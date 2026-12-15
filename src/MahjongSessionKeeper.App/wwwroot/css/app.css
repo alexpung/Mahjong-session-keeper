@@ -527,6 +527,10 @@ label.button {
         border-color: var(--danger);
     }
 
+    .photo-box.meld {
+        border-color: #6fb6ff;
+    }
+
     .photo-box.selected {
         border-color: var(--accent);
         border-width: 3px;
@@ -695,6 +699,32 @@ label.button {
         width: 100%;
     }
 
+.meld-tiles {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 0.15rem;
+}
+
+/* The claimed tile, turned sideways as on the table. */
+.meld-tile.sideways {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 2.67rem;
+    height: 2rem;
+}
+
+    .meld-tile.sideways .tile {
+        transform: rotate(-90deg);
+        transform-origin: center;
+        margin-bottom: -0.34rem;
+    }
+
+.meld-label small {
+    display: block;
+    color: var(--muted);
+}
+
 .melds {
     list-style: none;
     margin: 0;
@@ -703,6 +733,10 @@ label.button {
     flex-direction: column;
     gap: 0.5rem;
 }
+
+    .melds + .hint {
+        margin-top: 0.6rem;
+    }
 
     .melds li {
         display: flex;

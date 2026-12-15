@@ -9,9 +9,11 @@ import * as ort from "../lib/onnxruntime-web/ort.wasm.min.mjs";
 
 const MODEL_DIR = new URL("../models/", import.meta.url);
 const ORT_DIR = new URL("../lib/onnxruntime-web/", import.meta.url);
-const CONF_THRESHOLD = 0.3;
+// Candidates down to 0.15 are returned; the hand assembler keeps those under 0.3 only when they
+// lie sideways next to a confident tile (the model is less sure of rotated tiles).
+const CONF_THRESHOLD = 0.15;
 const IOU_THRESHOLD = 0.5;
-const MAX_DETECTIONS = 40;
+const MAX_DETECTIONS = 64;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 
 let loading = null;

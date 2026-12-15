@@ -1,3 +1,4 @@
+using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
 using MahjongSessionKeeper.Domain.Tiles;
 
 namespace MahjongSessionKeeper.Domain.Recognition;
@@ -22,20 +23,53 @@ public sealed record DetectedTile(Tile? Tile, double Confidence, bool Sideways, 
     public bool NeedsReview => Tile is null || Confidence < LowConfidence;
 }
 
-/// <summary>Puts detector output into reading order: rows top to bottom, tiles left to right.</summary>
+/// <summary>An exposed meld or kong found in the photo.</summary>
+/// <param name="Tiles">Indexes into the arranged tile list.</param>
+public sealed record MeldGroup(Meld Meld, IReadOnlyList<int> Tiles);
+
+/// <summary>
+/// Puts detector output into reading order (rows top to bottom, tiles left to right) and finds
+/// declared melds: groups of 3 or 4 tiles with one tile turned sideways (the claimed tile).
+/// </summary>
 public static class HandAssembler
 {
+    /// <summary>A tile is sideways when its width-to-height ratio is this much above its neighbours'.</summary>
+    public const double SidewaysRatio = 1.3;
+
+    /// <summary>A horizontal gap larger than this fraction of a tile's width separates groups.</summary>
+    public const double GroupGap = 0.35;
+
+    /// <summary>Detections below this confidence are dropped...</summary>
+    public const double MinConfidence = 0.3;
+
+    /// <summary>
+    /// ...unless they lie sideways right next to a confident tile: the model is less sure of
+    /// rotated tiles, and the claimed tile of a meld is the one that matters most.
+    /// </summary>
+    public const double MinSidewaysConfidence = 0.15;
+
+    /// <summary>
+    /// Places detections in reading order. <see cref="DetectedTile.DetectionIndex"/> refers to
+    /// <paramref name="detections"/>; weak detections that are not kept are left out.
+    /// </summary>
     public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections)
     {
         ArgumentNullException.ThrowIfNull(detections);
-        if (detections.Count == 0) return [];
+        var confident = Enumerable.Range(0, detections.Count).Where(i => detections[i].Confidence >= MinConfidence).ToList();
+        if (confident.Count == 0) return [];
 
-        var heights = detections.Select(d => Math.Min(d.Width, d.Height)).Order().ToList();
-        var rowGap = heights[heights.Count / 2] * 0.6; // tiles further apart vertically start a new row
+        var unit = TileUnit(confident.Select(i => detections[i]));
+        var rowGap = unit * 0.6; // tiles further apart vertically start a new row
+
+        var kept = confident
+            .Concat(Enumerable.Range(0, detections.Count).Where(i =>
+                detections[i].Confidence is >= MinSidewaysConfidence and < MinConfidence &&
+                IsSidewaysBesideConfident(detections, confident, i, unit, rowGap)))
+            .ToList();
 
         var rows = new List<List<int>>();
         var rowCenters = new List<double>();
-        foreach (var i in Enumerable.Range(0, detections.Count).OrderBy(i => detections[i].CenterY))
+        foreach (var i in kept.OrderBy(i => detections[i].CenterY))
         {
             var cy = detections[i].CenterY;
             if (rows.Count == 0 || cy - rowCenters[^1] > rowGap)
@@ -51,13 +85,164 @@ public static class HandAssembler
         var result = new List<DetectedTile>();
         for (var r = 0; r < rows.Count; r++)
         {
-            foreach (var i in rows[r].OrderBy(j => detections[j].CenterX))
+            var ordered = rows[r].OrderBy(j => detections[j].CenterX).ToList();
+            for (var k = 0; k < ordered.Count; k++)
             {
-                var d = detections[i];
+                var d = detections[ordered[k]];
                 Tile? tile = Tile.TryParse(d.Label, out var t) ? t : null;
-                result.Add(new DetectedTile(tile, d.Confidence, d.Width > d.Height * 1.15, r, i));
+                result.Add(new DetectedTile(tile, d.Confidence, IsSideways(detections, ordered, k), r, ordered[k]));
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Finds declared melds in an arranged hand: around each sideways tile, an exposed kong
+    /// (4 identical), pung (3 identical) or chow (3 in sequence); and a separate group of exactly
+    /// 4 identical upright tiles as a concealed kong.
+    /// </summary>
+    public static IReadOnlyList<MeldGroup> FindMelds(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged)
+    {
+        ArgumentNullException.ThrowIfNull(detections);
+        ArgumentNullException.ThrowIfNull(arranged);
+        if (arranged.Count == 0) return [];
+
+        var unit = TileUnit(arranged.Select(t => detections[t.DetectionIndex]));
+        var groups = new List<List<int>> { new() { 0 } };
+        for (var i = 1; i < arranged.Count; i++)
+        {
+            var prev = detections[arranged[i - 1].DetectionIndex];
+            var cur = detections[arranged[i].DetectionIndex];
+            var gap = cur.X - (prev.X + prev.Width);
+            if (arranged[i].Row != arranged[i - 1].Row || gap > GroupGap * unit) groups.Add([]);
+            groups[^1].Add(i);
+        }
+
+        var melds = new List<MeldGroup>();
+        var used = new bool[arranged.Count];
+
+        foreach (var group in groups)
+        {
+            for (var p = 0; p < group.Count; p++)
+            {
+                if (!arranged[group[p]].Sideways || used[group[p]]) continue;
+                var found = FindAround(arranged, group, p, used);
+                if (found is null) continue;
+                melds.Add(found);
+                foreach (var i in found.Tiles) used[i] = true;
+            }
+        }
+
+        // A separate group of exactly four identical upright tiles: a kong laid out face up.
+        // The biggest group is the concealed hand itself, so it is never taken as a kong.
+        var hand = groups.MaxBy(g => g.Count)!;
+        foreach (var group in groups)
+        {
+            if (group.Count != 4 || ReferenceEquals(group, hand)) continue;
+            if (group.Any(i => used[i] || arranged[i].Sideways)) continue;
+            if (TryMeld(group.Select(i => arranged[i].Tile).ToList()) is { Kind: MeldKind.Kong } kong)
+            {
+                melds.Add(new MeldGroup(kong with { Concealed = true }, group));
+                foreach (var i in group) used[i] = true;
+            }
+        }
+
+        return melds;
+    }
+
+    private static MeldGroup? FindAround(IReadOnlyList<DetectedTile> arranged, List<int> group, int p, bool[] used)
+    {
+        foreach (var length in new[] { 4, 3 })
+        {
+            for (var start = Math.Max(0, p - length + 1); start <= p && start + length <= group.Count; start++)
+            {
+                var window = group.GetRange(start, length);
+                if (window.Any(i => used[i])) continue;
+                if (window.Count(i => arranged[i].Sideways) > 1 && length == 3) continue; // two sideways tiles: not one meld
+                var meld = TryMeld(window.Select(i => arranged[i].Tile).ToList());
+                if (meld is not null && (length == 4) == (meld.Kind == MeldKind.Kong))
+                    return new MeldGroup(meld, window);
+            }
+        }
+        return null;
+    }
+
+    private static Meld? TryMeld(IReadOnlyList<Tile?> tiles)
+    {
+        if (tiles.Any(t => t is null)) return null;
+        var sorted = tiles.Select(t => t!.Value).Order().ToList();
+        if (sorted.All(t => t == sorted[0]))
+            return sorted.Count switch { 3 => Meld.Pung(sorted[0]), 4 => Meld.Kong(sorted[0]), _ => null };
+        if (sorted.Count == 3 && sorted[0].IsNumber && sorted[2].Suit == sorted[0].Suit &&
+            sorted[1].Index == sorted[0].Index + 1 && sorted[2].Index == sorted[0].Index + 2)
+            return Meld.Chow(sorted[0]);
+        return null;
+    }
+
+    /// <summary>Typical tile width: the median short side of the boxes.</summary>
+    private static double TileUnit(IEnumerable<Detection> detections)
+    {
+        var sides = detections.Select(d => Math.Min(d.Width, d.Height)).Order().ToList();
+        return sides[sides.Count / 2];
+    }
+
+    /// <summary>
+    /// A weak detection is worth keeping when it is clearly wider than the confident tiles in its
+    /// row and touches one of them, as the claimed tile of a meld does.
+    /// </summary>
+    private static bool IsSidewaysBesideConfident(IReadOnlyList<Detection> detections, List<int> confident, int i, double unit, double rowGap)
+    {
+        var d = detections[i];
+        var row = confident.Where(j => Math.Abs(detections[j].CenterY - d.CenterY) <= rowGap).ToList();
+        if (row.Count < 3) return false; // a meld is photographed with the hand, so its row has tiles
+
+        // A tile lying sideways is about as tall as an upright tile is wide and wider than one:
+        // tiny boxes (fragments of other tiles) don't qualify.
+        static double Median(IEnumerable<double> values) { var v = values.Order().ToList(); return v[v.Count / 2]; }
+        if (d.Height < 0.5 * Median(row.Select(j => detections[j].Height)) ||
+            d.Width < 0.9 * Median(row.Select(j => detections[j].Width)))
+            return false;
+
+        // Overlapping a confident tile means it's a duplicate or a fragment, not another tile.
+        if (row.Any(j => Overlap(detections[j], d) > 0.3)) return false;
+
+        var touches = row.Any(j =>
+        {
+            var o = detections[j];
+            var gap = Math.Max(o.X, d.X) - Math.Min(o.X + o.Width, d.X + d.Width);
+            return gap <= GroupGap * unit;
+        });
+        if (!touches) return false;
+
+        var aspects = row.Select(j => detections[j].Width / detections[j].Height).Order().ToList();
+        return d.Width / d.Height >= aspects[aspects.Count / 2] * SidewaysRatio;
+    }
+
+    /// <summary>The share of the smaller box covered by the other.</summary>
+    private static double Overlap(Detection a, Detection b)
+    {
+        var w = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
+        var h = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
+        if (w <= 0 || h <= 0) return 0;
+        return w * h / Math.Min(a.Width * a.Height, b.Width * b.Height);
+    }
+
+    /// <summary>
+    /// Compares a tile's width/height with up to three neighbours on each side in its row, so
+    /// perspective (tiles near the edge of a photo look wider) doesn't count as sideways.
+    /// </summary>
+    private static bool IsSideways(IReadOnlyList<Detection> detections, List<int> row, int k)
+    {
+        static double Aspect(Detection d) => d.Width / d.Height;
+
+        var neighbours = Enumerable.Range(Math.Max(0, k - 3), Math.Min(row.Count, k + 4) - Math.Max(0, k - 3))
+            .Where(j => j != k)
+            .Select(j => Aspect(detections[row[j]]))
+            .Order()
+            .ToList();
+        var own = Aspect(detections[row[k]]);
+        if (neighbours.Count < 2) return own > 1.15; // too few tiles to compare: wider than tall
+        var typical = neighbours[neighbours.Count / 2];
+        return own >= typical * SidewaysRatio;
     }
 }

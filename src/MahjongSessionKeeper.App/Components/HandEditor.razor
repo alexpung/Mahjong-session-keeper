@@ -16,8 +16,12 @@
                 <div class="photo-box @(selected.Contains(t.Id) ? "selected" : "") @(t.NeedsReview ? "review" : "")"
                      style="@BoxStyle(b, photo)"></div>
             }
+            @foreach (var t in melds.SelectMany(m => m.Source).Where(t => t.Box is not null))
+            {
+                <div class="photo-box meld" style="@BoxStyle(photo.Detections[t.Box!.Value], photo)"></div>
+            }
         </div>
-        <p class="hint small">Found @photo.Detections.Count tile@(photo.Detections.Count == 1 ? "" : "s") in @photo.ElapsedMs ms. Check them against the photo.</p>
+        <p class="hint small">Found @foundCount tile@(foundCount == 1 ? "" : "s") in @photo.ElapsedMs ms. Check them against the photo.</p>
     }
 
     <section>
@@ -51,7 +55,7 @@
                 }
                 @if (MeldFromSelection() is { } meld)
                 {
-                    <button type="button" @onclick="() => AddMeld(meld)">Make exposed @meld.Kind.ToString().ToLowerInvariant()</button>
+                    <button type="button" @onclick="() => AddMeld(meld)">Make exposed @MeldName(meld.Kind)</button>
                     @if (meld.Kind == MeldKind.Kong)
                     {
                         <button type="button" @onclick="() => AddMeld(meld with { Concealed = true })">Make concealed kong</button>
@@ -85,17 +89,29 @@
                 @foreach (var (meld, index) in melds.Select((m, i) => (m, i)))
                 {
                     <li>
-                        <span class="tile-strip compact">
-                            @foreach (var tile in meld.Meld.Tiles)
+                        <span class="meld-tiles">
+                            @foreach (var source in meld.Source)
                             {
-                                <TileFace Tile="tile" Small="true" />
+                                <span class="meld-tile @(source.Sideways ? "sideways" : "")">
+                                    <TileFace Tile="source.Tile" Small="true" />
+                                </span>
                             }
                         </span>
-                        <span>@(meld.Meld.Concealed ? "Concealed kong" : $"Exposed {meld.Meld.Kind.ToString().ToLowerInvariant()}")</span>
+                        <span class="meld-label">
+                            @(meld.Meld.Concealed ? "Concealed kong" : $"Exposed {MeldName(meld.Meld.Kind)}")
+                            @if (meld.FromPhoto)
+                            {
+                                <small>found in photo</small>
+                            }
+                        </span>
                         <button type="button" class="link" @onclick="() => BreakMeld(index)">Undo</button>
                     </li>
                 }
             </ul>
+            @if (melds.Any(m => m.FromPhoto))
+            {
+                <p class="hint small">Melds are found from tiles turned sideways. If one is wrong, for example the winning tile laid sideways, tap Undo.</p>
+            }
         </section>
     }
 
@@ -165,9 +181,12 @@
         public Tile? Tile { get; set; }
         public int? Box { get; init; }
         public bool NeedsReview { get; set; }
+        public bool Sideways { get; init; }
     }
 
-    private sealed record PlacedMeld(Meld Meld, List<HandTile> Source);
+    private int foundCount;
+
+    private sealed record PlacedMeld(Meld Meld, List<HandTile> Source, bool FromPhoto = false);
 
     private readonly List<HandTile> tiles = [];
     private readonly List<PlacedMeld> melds = [];
@@ -191,9 +210,29 @@
         winningId = null;
         if (Photo is null) return;
 
-        foreach (var d in HandAssembler.Arrange(Photo.ToDetections()))
-            tiles.Add(new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview });
+        var detections = Photo.ToDetections();
+        var arranged = HandAssembler.Arrange(detections);
+        foundCount = arranged.Count;
+        var loaded = arranged
+            .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways })
+            .ToList();
+        tiles.AddRange(loaded);
+
+        // Exposed melds (a sideways tile in a group of 3 or 4) and face-up kongs.
+        foreach (var group in HandAssembler.FindMelds(detections, arranged))
+        {
+            var source = group.Tiles.Select(i => loaded[i]).ToList();
+            tiles.RemoveAll(source.Contains);
+            melds.Add(new PlacedMeld(group.Meld, source, FromPhoto: true));
+        }
     }
+
+    private static string MeldName(MeldKind kind) => kind switch
+    {
+        MeldKind.Chow => "chow (chi)",
+        MeldKind.Pung => "pung (pong)",
+        _ => "kong",
+    };
 
     private void Toggle(int id)
     {

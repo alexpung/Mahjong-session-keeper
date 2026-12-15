@@ -6,9 +6,9 @@ A mobile web app for keeping score in mahjong sessions. It's built with Blazor W
 1. **Settings:** choose the ruleset (Japanese is listed as coming soon), then set the discard payout (everyone pays the same, or everyone pays up to a cap, default 25, and the discarder pays the rest), the Chicken Hand value (1, 0 or not allowed), the session length (1–4 rounds of 4 hands, or a time limit), the starting chips, and whether play continues below zero.
 2. **Players:** enter four names; seats are drawn at random.
 3. **Scoreboard:** shows seat winds, the dealer, scores and the hand history, with undo. The deal passes after every hand, as in Zung Jung.
-4. **Declare winner:** pick the winner and self-draw or discard (and the discarder when the cap rule is on), then photograph the hand. The Mahjong-YOLO model finds the tiles in the browser. You fix any it missed, mark declared melds and the winning tile, and the app scores the hand with the Zung Jung v3.3 patterns and applies the payments. Tiles can also be entered by hand.
+4. **Declare winner:** pick the winner and self-draw or discard (and the discarder when the cap rule is on), then photograph the hand. The Mahjong-YOLO model finds the tiles in the browser. Declared melds are found automatically: a group of 3 or 4 tiles with one turned sideways becomes an exposed chow (chi), pung (pong) or kong, and a separate set of four identical upright tiles becomes a concealed kong. You fix anything it got wrong (each found meld has Undo), mark the winning tile, and the app scores the hand with the Zung Jung v3.3 patterns and applies the payments. Tiles can also be entered by hand.
 
-Sessions aren't saved yet, so reloading the page loses them.
+Sessions aren't saved yet, so reloading the page loses them. Meld detection doesn't yet recognise an added kong (a fourth tile stacked on a pung) or a concealed kong with two tiles face down; mark those by hand. Lay melds out in the same row as the hand, with a small gap between groups.
 
 ## Project layout
 
