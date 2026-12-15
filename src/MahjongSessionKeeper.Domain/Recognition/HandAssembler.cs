@@ -119,6 +119,8 @@ public static class HandAssembler
             rowCenters[^1] = row.Average(j => detections[j].CenterY);
         }
 
+        JoinAddedKongTiles(detections, rows, unit);
+
         var result = new List<DetectedTile>();
         for (var r = 0; r < rows.Count; r++)
         {
@@ -131,6 +133,36 @@ public static class HandAssembler
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// A kong made by adding a tile to an exposed pung has the added tile lying sideways on the pung's
+    /// sideways tile. Seen from the far side it hangs below the row instead of straddling it, and starts
+    /// a row of its own: a sideways tile with no neighbour beside it in its row, stacked tight on a
+    /// sideways tile of another row, goes into that row.
+    /// </summary>
+    private static void JoinAddedKongTiles(IReadOnlyList<Detection> detections, List<List<int>> rows, double unit)
+    {
+        static bool Flat(Detection d) => d.Width > 1.15 * d.Height;
+        foreach (var row in rows.ToList())
+        {
+            foreach (var i in row.ToList())
+            {
+                var d = detections[i];
+                if (!Flat(d) || row.Any(j => j != i && Beside(d, detections[j]))) continue;
+                var target = rows.FirstOrDefault(other => other != row && other.Any(j =>
+                {
+                    var o = detections[j];
+                    var overlapX = Math.Min(d.X + d.Width, o.X + o.Width) - Math.Max(d.X, o.X);
+                    var gapY = Math.Max(d.Y, o.Y) - Math.Min(d.Y + d.Height, o.Y + o.Height);
+                    return Flat(o) && overlapX >= 0.5 * Math.Min(d.Width, o.Width) && gapY <= 0.3 * unit;
+                }));
+                if (target is null) continue;
+                row.Remove(i);
+                target.Add(i);
+            }
+        }
+        rows.RemoveAll(r => r.Count == 0);
     }
 
     /// <summary>
