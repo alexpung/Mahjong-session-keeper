@@ -50,7 +50,17 @@
                 </button>
             }
             <button type="button" class="tile-button add" aria-label="@L.T("Add a tile")" @onclick="() => OpenPalette(PaletteMode.Add)">+</button>
+            @* Empty slots keep the strip three rows tall, so what's below doesn't jump as tiles are added. *@
+            @for (var slot = tiles.Count + 1; slot < StripSlots; slot++)
+            {
+                <span class="tile-button tile-slot" aria-hidden="true"><TileFace Tile="null" /></span>
+            }
         </div>
+
+        @if (palette is not null)
+        {
+            <TilePalette Title="@(palette == PaletteMode.Add ? "Add a tile" : "Change to")" OnPick="PickTile" OnClose="() => palette = null" />
+        }
 
         @if (selected.Count > 0)
         {
@@ -75,11 +85,6 @@
                 }
                 <button type="button" class="link" @onclick="() => selected.Clear()">@L.H("Cancel")</button>
             </div>
-        }
-
-        @if (palette is not null)
-        {
-            <TilePalette Title="@(palette == PaletteMode.Add ? "Add a tile" : "Change to")" OnPick="PickTile" OnClose="() => palette = null" />
         }
 
         <p class="hint small">
@@ -211,6 +216,9 @@
     private int? winningId;
     private WinBonus bonuses;
     private PaletteMode? palette;
+
+    /// <summary>Cells in the strip, empty ones included: three rows of seven, more only for a longer hand.</summary>
+    private int StripSlots => Math.Max(21, (tiles.Count + 1 + 6) / 7 * 7);
     private int nextId;
     private bool initialized;
     private DetectionResult? loadedFrom;

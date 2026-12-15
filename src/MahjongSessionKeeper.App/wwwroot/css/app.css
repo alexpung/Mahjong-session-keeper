@@ -730,6 +730,11 @@ label.button {
         width: 100%;
     }
 
+    .tile-strip > .tile-slot {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
     .tile-strip > .tile-button.add {
         width: 100%;
         aspect-ratio: 3 / 4;
