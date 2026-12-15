@@ -9,27 +9,28 @@
 @inject Account Account
 @inject ApiClient Api
 
-<PageTitle>Mahjong Session Keeper</PageTitle>
+<PageTitle>@L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
     <header class="page-header">
-        <h1>Mahjong Session Keeper</h1>
-        <p>@(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
+        <LanguagePicker />
+        <h1>@L.H("Mahjong Session Keeper")</h1>
+        <p>@L.H(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
     </header>
 
     @if (Sessions.Current is not null)
     {
-        <p class="notice">A session is in progress. <a href="session">Return to it</a></p>
+        <p class="notice">@L.H("A session is in progress.") <a href="session">@L.H("Return to it")</a></p>
     }
     else if (saved.Count > 0)
     {
         <section class="resume">
-            <h2>Carry on a saved session</h2>
+            <h2>@L.H("Carry on a saved session")</h2>
             @foreach (var summary in saved)
             {
                 <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(summary.Id)">
                     @string.Join(", ", summary.Players)
-                    <small>@summary.HandsPlayed hand@(summary.HandsPlayed == 1 ? "" : "s") · @summary.UpdatedAt.ToLocalTime().ToString("ddd d MMM, HH:mm")</small>
+                    <small>@L.T(summary.HandsPlayed == 1 ? "1 hand" : $"{summary.HandsPlayed} hands", $"{summary.HandsPlayed} 局") · @L.When(summary.UpdatedAt)</small>
                 </button>
             }
             <ErrorList Errors="resumeErrors" />
@@ -42,13 +43,13 @@
     {
         <form class="settings" @onsubmit="ToPlayers">
             <label class="field">
-                <span>Ruleset</span>
+                <span>@L.H("Ruleset")</span>
                 <select value="@(ruleset?.ToString() ?? "")" @onchange="OnRulesetChanged">
-                    <option value="" disabled>Choose a ruleset…</option>
+                    <option value="" disabled>@L.T("Choose a ruleset…")</option>
                     @foreach (var r in Rulesets.All)
                     {
                         <option value="@r.Kind" disabled="@(!r.IsAvailable)">
-                            @r.Name@(r.IsAvailable ? "" : " – coming soon")
+                            @L.T(r.Name)@(r.IsAvailable ? "" : L.T(" – coming soon", "（即將推出）"))
                         </option>
                     }
                 </select>
@@ -61,19 +62,19 @@
 
             <ErrorList Errors="SettingsErrors" />
 
-            <button type="submit" class="primary" disabled="@(!CanContinue)">Next: players</button>
+            <button type="submit" class="primary" disabled="@(!CanContinue)">@L.H("Next: players")</button>
         </form>
     }
     else
     {
         <form class="settings" @onsubmit="Start">
             <fieldset class="settings-group">
-                <legend>Players</legend>
+                <legend>@L.H("Players")</legend>
                 @for (var i = 0; i < GameSession.PlayerCount; i++)
                 {
                     var index = i;
                     <label class="field">
-                        <span class="sub-label">Player @(index + 1)</span>
+                        <span class="sub-label">@L.H($"Player {index + 1}", $"玩家 {index + 1}")</span>
                         <input type="text" autocomplete="off" autocapitalize="words" enterkeyhint="next"
                                maxlength="@GameSession.MaxNameLength" value="@names[index]"
                                @oninput="e => names[index] = (string?)e.Value ?? string.Empty" />
@@ -86,8 +87,8 @@
                 <ErrorList Errors="GameSession.ValidateNames(names)" />
             }
 
-            <button type="submit" class="primary">Start session</button>
-            <button type="button" @onclick="() => step = Step.Settings">Back to settings</button>
+            <button type="submit" class="primary">@L.H("Start session")</button>
+            <button type="button" @onclick="() => step = Step.Settings">@L.H("Back to settings")</button>
         </form>
     }
 </main>

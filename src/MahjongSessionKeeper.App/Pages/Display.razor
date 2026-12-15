@@ -13,9 +13,9 @@
 @inject TimeProvider Clock
 @inject IJSRuntime JS
 
-<PageTitle>Display – Mahjong Session Keeper</PageTitle>
+<PageTitle>@L.T("Display", "大螢幕") – @L.T("Mahjong Session Keeper")</PageTitle>
 
-<div class="display" @ref="root">
+<div class="display lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
     @if (celebration is { } c)
     {
         <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" OnClose="EndCelebration" />
@@ -24,22 +24,25 @@
     @if (IsDemo)
     {
         <div class="display-message">
-            <h1>Win screen preview</h1>
-            <p>This is what the display shows for @CelebrationSeconds seconds after a win. Tap to replay.</p>
-            <button type="button" class="primary" @onclick="ShowDemo">Replay</button>
+            <LanguagePicker />
+            <h1>@L.H("Win screen preview")</h1>
+            <p>@L.H($"This is what the display shows for {CelebrationSeconds} seconds after a win. Tap to replay.", $"食糊後，大螢幕會顯示這個畫面 {CelebrationSeconds} 秒。按一下重播。")</p>
+            <button type="button" class="primary" @onclick="ShowDemo">@L.H("Replay")</button>
         </div>
     }
     else if (!Account.IsConfigured)
     {
         <div class="display-message">
-            <h1>Big-screen display</h1>
-            <p>The score server isn't set up for this site yet.</p>
+            <LanguagePicker />
+            <h1>@L.H("Big-screen display")</h1>
+            <p>@L.H("The score server isn't set up for this site yet.")</p>
         </div>
     }
     else if (!Account.IsSignedIn)
     {
         <div class="display-message">
-            <h1>Big-screen display</h1>
+            <LanguagePicker />
+            <h1>@L.H("Big-screen display")</h1>
             <AccountPanel Prompt="Sign in with an allowed Google account to show the scores live." />
         </div>
     }
@@ -49,34 +52,35 @@
             @if (sessions.Count > 1)
             {
                 <label>
-                    <span class="visually-hidden">Table</span>
+                    <span class="visually-hidden">@L.T("Table", "牌桌")</span>
                     <select value="@(pinned?.ToString() ?? "")" @onchange="Pin">
-                        <option value="">Follow the latest session</option>
+                        <option value="">@L.T("Follow the latest session")</option>
                         @foreach (var summary in sessions)
                         {
-                            <option value="@summary.Id">@summary.OwnerName: @string.Join(", ", summary.Players)@(summary.IsOver ? " (over)" : "")</option>
+                            <option value="@summary.Id">@summary.OwnerName: @string.Join(", ", summary.Players)@(summary.IsOver ? L.T(" (over)", "（已完）") : "")</option>
                         }
                     </select>
                 </label>
             }
-            <button type="button" @onclick="Rotate" title="Turn the seats to match the table">Rotate seats</button>
-            <button type="button" @onclick="ToggleFullscreen">Full screen</button>
-            <button type="button" class="link" @onclick="SignOut">Sign out</button>
+            <LanguagePicker />
+            <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
+            <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
+            <button type="button" class="link" @onclick="SignOut">@L.H("Sign out")</button>
         </div>
 
         @if (connection != ConnectionState.Connected)
         {
-            <p class="display-connection" role="status">@ConnectionText</p>
+            <p class="display-connection" role="status">@L.H(ConnectionText)</p>
         }
 
         @if (game is not { } s)
         {
             <div class="display-message">
-                <h1>Waiting for a session</h1>
-                <p>Start one on the phone while signed in, and the scores appear here.</p>
+                <h1>@L.H("Waiting for a session")</h1>
+                <p>@L.H("Start one on the phone while signed in, and the scores appear here.")</p>
                 @if (error is not null)
                 {
-                    <p class="errors">@error</p>
+                    <p class="errors">@L.H(error)</p>
                 }
             </div>
         }
@@ -96,14 +100,14 @@
                             }
                             else
                             {
-                                <span title="@s.SeatWind(seat).Name()">@s.SeatWind(seat).Char()</span>
+                                <span title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
                             }
                         </div>
                         <div class="big-seat-name">
                             @s.Players[seat]
                             @if (dealer)
                             {
-                                <small>Dealer</small>
+                                <small>@L.H("Dealer")</small>
                             }
                         </div>
                         <div class="big-seat-score @(s.Scores[seat] < 0 ? "negative" : "")">@s.Scores[seat].ToString("N0")</div>
@@ -112,18 +116,17 @@
                 }
 
                 <section class="table-centre">
-                    <p class="centre-ruleset">@Rulesets.Get(s.Ruleset).Name</p>
+                    <h1 class="round-title">@SessionText.Round(L, s)</h1>
                     @if (s.IsOver)
                     {
-                        <h1>Session over</h1>
-                        <p class="centre-detail">@s.EndReason</p>
+                        <p class="centre-detail">@L.H(s.EndReason!)</p>
                     }
                     else
                     {
-                        <h1>@SessionText.Progress(s, Clock.GetUtcNow())</h1>
+                        <p class="centre-detail">@SessionText.Progress(L, s, Clock.GetUtcNow())</p>
                         @if (s.IsLastHand(Clock.GetUtcNow()))
                         {
-                            <p class="centre-alert">Time is up: last hand</p>
+                            <p class="centre-alert">@L.H("Time is up: last hand")</p>
                         }
                     }
 
@@ -131,20 +134,20 @@
                     {
                         var hand = s.Hands[^1];
                         <div class="centre-last">
-                            <p class="centre-label">Last hand</p>
-                            <p class="centre-outcome">@SessionText.Outcome(s, hand)</p>
+                            <p class="centre-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                            <p class="centre-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
                             @if (hand is WinRecord { Patterns.Length: > 0 } w)
                             {
-                                <p class="centre-patterns">@string.Join(" · ", w.Patterns)</p>
+                                <p class="centre-patterns">@SessionText.PatternsMarkup(L, w, " · ")</p>
                             }
                         </div>
                     }
                     else
                     {
-                        <p class="centre-detail">Seats drawn. @s.Players[s.DealerSeat] deals first.</p>
+                        <p class="centre-detail">@L.H($"Seats drawn. {s.Players[s.DealerSeat]} deals first.", $"已抽座位，{s.Players[s.DealerSeat]} 先做莊。")</p>
                     }
-                    <p class="centre-meta">Kept by @document!.OwnerName</p>
                 </section>
+                <p class="table-info">@L.T(Rulesets.Get(s.Ruleset).Name) · @L.H($"Kept by {document!.OwnerName}", $"記分：{document!.OwnerName}")</p>
             </div>
         }
     }

@@ -17,8 +17,10 @@ builder.Services.AddSingleton<Detector>();
 builder.Services.AddSingleton<Account>();
 builder.Services.AddSingleton<ApiClient>();
 builder.Services.AddSingleton<SessionSync>();
+builder.Services.AddSingleton<Lang>();
 
 var host = builder.Build();
 host.Services.GetRequiredService<SessionSync>(); // starts saving sessions once signed in
+await host.Services.GetRequiredService<Lang>().InitializeAsync();
 await host.Services.GetRequiredService<Account>().InitializeAsync();
 await host.RunAsync();

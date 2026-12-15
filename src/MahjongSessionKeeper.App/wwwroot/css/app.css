@@ -940,7 +940,8 @@ label.button {
     flex: 1;
     display: grid;
     grid-template-columns: 1fr 1.6fr 1fr;
-    grid-template-rows: 1fr 1.3fr 1fr;
+    /* minmax(0, …): rows keep their share however much text the centre holds. */
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
     grid-template-areas:
         ".    top    ."
         "left centre right"
@@ -1462,4 +1463,159 @@ label.button {
 
     .win-rays { animation: none; }
     .win-timer { animation-duration: var(--seconds) !important; }
+}
+
+/* ---- Languages ---- */
+
+/* In "both", the English follows the Chinese, quieter. */
+.en2 {
+    font-size: 0.82em;
+    font-weight: normal;
+    opacity: 0.75;
+}
+
+:lang(zh-Hant) {
+    font-family: system-ui, -apple-system, "PingFang HK", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif;
+}
+
+.language-picker {
+    display: inline-flex;
+    gap: 0;
+    border: 1px solid var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+    .language-picker button {
+        min-height: 2rem;
+        padding: 0.25rem 0.8rem;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 0.85rem;
+    }
+
+        .language-picker button.selected {
+            background: var(--accent);
+            color: var(--accent-text);
+            font-weight: 600;
+        }
+
+.page-header .language-picker {
+    display: flex;
+    width: fit-content;
+    margin-left: auto;
+}
+
+.display-message .language-picker {
+    margin-bottom: 1rem;
+}
+
+/* The round: 東一局 / East 1. */
+.round-title {
+    letter-spacing: 0.04em;
+}
+
+    .round-title .en2 {
+        margin-left: 0.4em;
+        letter-spacing: 0;
+    }
+
+.round-tag {
+    margin: -0.25rem 0 1rem;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.table-centre h1.round-title {
+    font-size: 7vmin;
+    line-height: 1.1;
+    color: var(--accent);
+}
+
+/* Win screen in English: a word instead of 自摸 / 食糊. */
+.win-call-big.english {
+    font-size: 15vmin;
+    font-style: italic;
+    letter-spacing: 0.01em;
+}
+
+    .win-call-big.english.long {
+        font-size: 10.5vmin;
+    }
+
+.win-wind.word {
+    font-size: 5vmin;
+    text-transform: uppercase;
+}
+
+.win-score-label .en2 {
+    margin-left: 0.6em;
+    font-size: 0.7em;
+}
+
+/* Chinese has no italics: slanting it only blurs the strokes. */
+.win-screen [lang="zh-Hant"] {
+    font-style: normal;
+}
+
+/* The table always fits the screen: the seats keep their rows whatever the centre holds. */
+.display:has(.table-layout) {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+}
+
+.table-layout {
+    min-height: 0;
+}
+
+.table-centre {
+    max-height: 100%;
+    gap: 0.8vmin;
+}
+
+    .table-centre h1.round-title {
+        font-size: 6.4vmin;
+    }
+
+/* No room for both words in the seat's dealer tag: 莊家 is enough beside the highlighted seat. */
+.big-seat-name small .en2 {
+    display: none;
+}
+
+/* Ruleset and scorekeeper, out of the way in a corner. */
+.table-info {
+    position: absolute;
+    left: 2vmin;
+    bottom: 1.5vmin;
+    margin: 0;
+    color: var(--muted);
+    font-size: 1.9vmin;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* Both languages: the English of the last hand on its own, smaller line. */
+.display.lang-both .centre-outcome .en2 {
+    display: block;
+    font-size: 0.6em;
+}
+
+.display.lang-both .centre-patterns .en2 {
+    font-size: 0.75em;
+}
+
+.centre-patterns .pattern {
+    white-space: nowrap;
+}
+
+/* Both languages take two lines where one would do: a little smaller keeps the centre clear of the bottom seat. */
+.display.lang-both .table-centre h1.round-title {
+    font-size: 5.4vmin;
+}
+
+.display.lang-both .centre-patterns {
+    font-size: 2.4vmin;
 }

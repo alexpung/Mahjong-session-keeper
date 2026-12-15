@@ -17,7 +17,7 @@ function load() {
     return loading;
 }
 
-export async function renderButton(element, clientId, dotnet) {
+export async function renderButton(element, clientId, dotnet, locale) {
     await load();
     google.accounts.id.initialize({
         client_id: clientId,
@@ -27,7 +27,7 @@ export async function renderButton(element, clientId, dotnet) {
         itp_support: true,
     });
     const width = Math.min(320, Math.max(200, element.clientWidth || 280));
-    google.accounts.id.renderButton(element, { theme: "filled_black", size: "large", shape: "pill", text: "signin_with", width });
+    google.accounts.id.renderButton(element, { theme: "filled_black", size: "large", shape: "pill", text: "signin_with", width, locale });
 }
 
 export function forgetSelection() {

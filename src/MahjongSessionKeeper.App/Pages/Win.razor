@@ -6,25 +6,26 @@
 @inject SessionState Sessions
 @inject NavigationManager Nav
 
-<PageTitle>Declare winner – Mahjong Session Keeper</PageTitle>
+<PageTitle>@L.T("Declare winner") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
     @if (Sessions.Current is not { IsOver: false } s)
     {
         <header class="page-header">
-            <h1>No hand in progress</h1>
-            <p><a href="session">Back to the scores</a></p>
+            <h1>@L.H("No hand in progress")</h1>
+            <p><a href="session">@L.H("Back to the scores")</a></p>
         </header>
     }
     else if (s.Settings is not ZungJungSettings zj)
     {
-        <p>This ruleset doesn't support scoring yet.</p>
+        <p>@L.H("This ruleset doesn't support scoring yet.")</p>
     }
     else
     {
         <header class="page-header with-back">
-            <button type="button" class="link back" @onclick="Back">‹ @(step == Step.Winner ? "Scores" : "Back")</button>
-            <h1>@Title(s)</h1>
+            <button type="button" class="link back" @onclick="Back">‹ @L.H(step == Step.Winner ? "Scores" : "Back")</button>
+            <h1>@L.H(Title(s).En, Title(s).Zh)</h1>
+            <p class="round-tag">@L.RoundMarkup(s.HandNumber)</p>
         </header>
 
         @switch (step)
@@ -34,7 +35,7 @@
                     @foreach (var seat in TurnOrder(s))
                     {
                         <button type="button" class="choice-button" @onclick="() => PickWinner(seat)">
-                            <span class="seat-wind">@s.SeatWind(seat).Char()</span> @s.Players[seat]
+                            <span class="seat-wind">@L.WindMark(s.SeatWind(seat))</span> @s.Players[seat]
                         </button>
                     }
                 </div>
@@ -42,18 +43,18 @@
 
             case Step.Method:
                 <div class="choices">
-                    <button type="button" class="choice-button" @onclick="() => PickMethod(true)">Self-drawn</button>
-                    <button type="button" class="choice-button" @onclick="() => PickMethod(false)">On a discard</button>
+                    <button type="button" class="choice-button" @onclick="() => PickMethod(true)">@L.H("Self-drawn")</button>
+                    <button type="button" class="choice-button" @onclick="() => PickMethod(false)">@L.H("On a discard")</button>
                 </div>
                 break;
 
             case Step.Discarder:
-                <p class="hint">The discarder pays more on hands over @zj.DiscardCap points.</p>
+                <p class="hint">@L.H($"The discarder pays more on hands over {zj.DiscardCap} points.", $"牌值超過 {zj.DiscardCap} 分時，出銃者多付。")</p>
                 <div class="choices">
                     @foreach (var seat in TurnOrder(s).Where(seat => seat != winner))
                     {
                         <button type="button" class="choice-button" @onclick="() => PickDiscarder(seat)">
-                            <span class="seat-wind">@s.SeatWind(seat).Char()</span> @s.Players[seat]
+                            <span class="seat-wind">@L.WindMark(s.SeatWind(seat))</span> @s.Players[seat]
                         </button>
                     }
                 </div>
@@ -67,7 +68,7 @@
                 <HandEditor Session="s" Settings="zj" Winner="winner!.Value" SelfDrawn="selfDrawn!.Value" Discarder="discarder"
                             Photo="photo" OnConfirm="Record" />
                 <div class="actions">
-                    <button type="button" @onclick="() => step = Step.Capture">Retake photo</button>
+                    <button type="button" @onclick="() => step = Step.Capture">@L.H("Retake photo")</button>
                 </div>
                 break;
         }
@@ -86,13 +87,13 @@
     private static IEnumerable<int> TurnOrder(GameSession s) =>
         Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
 
-    private string Title(GameSession s) => step switch
+    private (string En, string Zh) Title(GameSession s) => step switch
     {
-        Step.Winner => "Who won?",
-        Step.Method => $"How did {s.Players[winner!.Value]} win?",
-        Step.Discarder => "Who discarded the winning tile?",
-        Step.Capture => $"Capture {s.Players[winner!.Value]}'s hand",
-        _ => $"{s.Players[winner!.Value]}'s hand",
+        Step.Winner => ("Who won?", "誰食糊？"),
+        Step.Method => ($"How did {s.Players[winner!.Value]} win?", $"{s.Players[winner!.Value]} 怎樣食糊？"),
+        Step.Discarder => ("Who discarded the winning tile?", "誰出銃？"),
+        Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌"),
+        _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
     };
 
     private void PickWinner(int seat)

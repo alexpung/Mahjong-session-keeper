@@ -9,14 +9,15 @@
         @if (Account.IsSignedIn)
         {
             <p>
-                Signed in as <strong>@Account.Name</strong>. Sessions are saved and shown live on the
-                <a href="display" target="_blank">big-screen display</a>.
+                @L.H("Signed in as", "已登入：") <strong>@Account.Name</strong>.
+                @L.H("Sessions are saved and shown live on the big-screen display.")
+                <a href="display" target="_blank">@L.H("Open the display")</a>
             </p>
-            <button type="button" class="link" @onclick="SignOut">Sign out</button>
+            <button type="button" class="link" @onclick="SignOut">@L.H("Sign out")</button>
         }
         else
         {
-            <p>@(Account.Notice ?? Prompt)</p>
+            <p>@L.H(Account.Notice ?? Prompt)</p>
             <GoogleSignInButton />
         }
     </section>

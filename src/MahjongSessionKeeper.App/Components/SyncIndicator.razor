@@ -9,17 +9,17 @@
         @switch (Sync.Status)
         {
             case SyncStatus.Off:
-                <span>Not signed in: scores stay on this phone. <a href="">Sign in</a> to show them on a big screen.</span>
+                <span>@L.H("Not signed in: scores stay on this phone.") <a href="">@L.H("Sign in to show them on a big screen.")</a></span>
                 break;
             case SyncStatus.Saving:
-                <span>Saving…</span>
+                <span>@L.H("Saving…")</span>
                 break;
             case SyncStatus.Saved:
-                <span>Saved · live on the <a href="display" target="_blank">display</a></span>
+                <span>@L.H("Saved") · <a href="display" target="_blank">@L.H("live on the display")</a></span>
                 break;
             case SyncStatus.Failed:
-                <span>Not saved: @Sync.Error</span>
-                <button type="button" class="link" @onclick="Sync.Retry">Try again</button>
+                <span>@L.H("Not saved:") @L.H(Sync.Error ?? "")</span>
+                <button type="button" class="link" @onclick="Sync.Retry">@L.H("Try again")</button>
                 break;
         }
     </p>

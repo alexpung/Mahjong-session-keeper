@@ -1,16 +1,16 @@
 @using MahjongSessionKeeper.Domain.Tiles
 
-<div class="palette" role="group" aria-label="@Title">
+<div class="palette" role="group" aria-label="@L.T(Title)">
     <div class="palette-head">
-        <strong>@Title</strong>
-        <button type="button" class="link" @onclick="OnClose">Close</button>
+        <strong>@L.H(Title)</strong>
+        <button type="button" class="link" @onclick="OnClose">@L.H("Close")</button>
     </div>
     @foreach (var group in Tile.All.GroupBy(t => t.Suit == Suit.Dragon ? Suit.Wind : t.Suit))
     {
         <div class="palette-row">
             @foreach (var tile in group)
             {
-                <button type="button" class="tile-button" aria-label="@tile.Name" @onclick="() => OnPick.InvokeAsync(tile)">
+                <button type="button" class="tile-button" aria-label="@L.TileName(tile)" @onclick="() => OnPick.InvokeAsync(tile)">
                     <TileFace Tile="tile" Small="true" />
                 </button>
             }

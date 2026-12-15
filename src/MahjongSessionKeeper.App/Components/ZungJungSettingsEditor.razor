@@ -3,27 +3,27 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 
 <fieldset class="settings-group">
-    <legend>Payment on a discard win</legend>
-    <p class="hint">On a self-drawn win, everyone pays the hand value under either option.</p>
+    <legend>@L.H("Payment on a discard win")</legend>
+    <p class="hint">@L.H("On a self-drawn win, everyone pays the hand value under either option.")</p>
 
     <label class="choice">
         <input type="radio" name="zj-payout"
                checked="@(Form.DiscardPayout == DiscardPayout.EveryonePaysSame)"
                @onchange="() => Set(() => Form.DiscardPayout = DiscardPayout.EveryonePaysSame)" />
-        <span>Everyone pays the same</span>
+        <span>@L.H("Everyone pays the same")</span>
     </label>
 
     <label class="choice">
         <input type="radio" name="zj-payout"
                checked="@(Form.DiscardPayout == DiscardPayout.DiscarderPaysExcess)"
                @onchange="() => Set(() => Form.DiscardPayout = DiscardPayout.DiscarderPaysExcess)" />
-        <span>Everyone pays up to a cap; the discarder pays the rest</span>
+        <span>@L.H("Everyone pays up to a cap; the discarder pays the rest")</span>
     </label>
 
     @if (Form.DiscardPayout == DiscardPayout.DiscarderPaysExcess)
     {
         <label class="field nested">
-            <span>Cap (points)</span>
+            <span>@L.H("Cap (points)")</span>
             <input type="number" inputmode="numeric"
                    min="@ZungJungSettings.MinDiscardCap" max="@ZungJungSettings.MaxDiscardCap"
                    value="@Form.DiscardCap"
@@ -33,37 +33,37 @@
 </fieldset>
 
 <fieldset class="settings-group">
-    <legend>Chicken hand</legend>
+    <legend>@L.H("Chicken hand")</legend>
     <label class="field">
-        <span class="visually-hidden">Chicken hand value</span>
+        <span class="visually-hidden">@L.T("Chicken hand value")</span>
         <select value="@Form.ChickenHand"
                 @onchange="e => Set(() => Form.ChickenHand = Enum.Parse<ChickenHandRule>((string)e.Value!))">
-            <option value="@ChickenHandRule.OnePoint">1 point</option>
-            <option value="@ChickenHandRule.ZeroPoints">0 points</option>
-            <option value="@ChickenHandRule.NotAllowed">Not allowed</option>
+            <option value="@ChickenHandRule.OnePoint">@L.T("1 point")</option>
+            <option value="@ChickenHandRule.ZeroPoints">@L.T("0 points")</option>
+            <option value="@ChickenHandRule.NotAllowed">@L.T("Not allowed")</option>
         </select>
     </label>
 </fieldset>
 
 <fieldset class="settings-group">
-    <legend>Session length</legend>
+    <legend>@L.H("Session length")</legend>
 
     <label class="choice">
         <input type="radio" name="zj-length"
                checked="@(Form.LengthChoice == SessionLengthChoice.Rounds)"
                @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Rounds)" />
-        <span>Limited by rounds</span>
+        <span>@L.H("Limited by rounds")</span>
     </label>
 
     @if (Form.LengthChoice == SessionLengthChoice.Rounds)
     {
         <label class="field nested">
-            <span>Rounds</span>
+            <span>@L.H("Rounds")</span>
             <select value="@Form.Rounds"
                     @onchange="e => Set(() => Form.Rounds = int.Parse((string)e.Value!))">
                 @for (var n = RoundLimit.MinRounds; n <= RoundLimit.MaxRounds; n++)
                 {
-                    <option value="@n">@RoundLimit.Describe(n)</option>
+                    <option value="@n">@L.T(RoundLimit.Describe(n))</option>
                 }
             </select>
         </label>
@@ -73,13 +73,13 @@
         <input type="radio" name="zj-length"
                checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
                @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
-        <span>Limited by time</span>
+        <span>@L.H("Limited by time")</span>
     </label>
 
     @if (Form.LengthChoice == SessionLengthChoice.Time)
     {
         <label class="field nested">
-            <span>Minutes</span>
+            <span>@L.H("Minutes")</span>
             <input type="number" inputmode="numeric" step="5"
                    min="@TimeLimit.MinMinutes" max="@TimeLimit.MaxMinutes"
                    value="@Form.TimeLimitMinutes"
@@ -89,27 +89,27 @@
 </fieldset>
 
 <fieldset class="settings-group">
-    <legend>Chips</legend>
+    <legend>@L.H("Chips")</legend>
     <label class="field">
-        <span class="sub-label">Starting chips per player</span>
+        <span class="sub-label">@L.H("Starting chips per player")</span>
         <input type="number" inputmode="numeric" step="100"
                min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
                value="@Form.StartingScore"
                @oninput="e => Set(() => Form.StartingScore = ParseInt(e.Value))" />
     </label>
 
-    <span class="sub-label">When a player goes below zero</span>
+    <span class="sub-label">@L.H("When a player goes below zero")</span>
     <label class="choice">
         <input type="radio" name="zj-negative"
                checked="@Form.AllowNegativeScores"
                @onchange="() => Set(() => Form.AllowNegativeScores = true)" />
-        <span>Keep playing</span>
+        <span>@L.H("Keep playing")</span>
     </label>
     <label class="choice">
         <input type="radio" name="zj-negative"
                checked="@(!Form.AllowNegativeScores)"
                @onchange="() => Set(() => Form.AllowNegativeScores = false)" />
-        <span>End the session</span>
+        <span>@L.H("End the session")</span>
     </label>
 </fieldset>
 

@@ -1,7 +1,7 @@
 @using MahjongSessionKeeper.Domain.Tiles
 
 @* A mahjong tile: the tile body (front.svg) with the face drawn on top. Art: wwwroot/tiles/LICENSE.txt *@
-<span class="tile @(Small ? "small" : "") @(Tile is null ? "unknown" : "")" role="img" aria-label="@(Tile?.Name ?? "Unknown tile")">
+<span class="tile @(Small ? "small" : "") @(Tile is null ? "unknown" : "")" role="img" aria-label="@L.TileName(Tile)">
     @if (Tile is { } t)
     {
         <img src="tiles/@(t).svg" alt="" draggable="false" />

@@ -9,17 +9,17 @@
         @if (cameraError is not null)
         {
             <div class="capture-message">
-                <p>@cameraError</p>
-                <button type="button" @onclick="StartCameraAsync">Try the camera again</button>
+                <p>@L.H(cameraError)</p>
+                <button type="button" @onclick="StartCameraAsync">@L.H("Try the camera again")</button>
             </div>
         }
         @if (busy)
         {
-            <div class="capture-message busy" role="status"><p>@status</p></div>
+            <div class="capture-message busy" role="status"><p>@L.H(status)</p></div>
         }
     </div>
 
-    <p class="hint">Lay the winning hand out in a row, including melds, and fill the frame with it.</p>
+    <p class="hint">@L.H("Lay the winning hand out in a row, including melds, and fill the frame with it.")</p>
 
     @if (error is not null)
     {
@@ -27,17 +27,17 @@
     }
 
     <div class="actions">
-        <button type="button" class="primary" disabled="@(busy || cameraError is not null)" @onclick="CaptureAsync">Capture hand</button>
+        <button type="button" class="primary" disabled="@(busy || cameraError is not null)" @onclick="CaptureAsync">@L.H("Capture hand")</button>
         <label class="button @(busy ? "disabled" : "")">
-            Choose a photo
+            @L.H("Choose a photo")
             <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@busy" />
         </label>
-        <button type="button" disabled="@busy" @onclick="OnManual">Enter tiles by hand</button>
+        <button type="button" disabled="@busy" @onclick="OnManual">@L.H("Enter tiles by hand")</button>
     </div>
 
     @if (modelStatus is not null)
     {
-        <p class="hint small">@modelStatus</p>
+        <p class="hint small">@L.H(modelStatus)</p>
     }
 </div>
 

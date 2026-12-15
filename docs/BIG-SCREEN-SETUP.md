@@ -150,6 +150,8 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
   - If the page reloads or the phone runs out of battery, the home page offers to carry on the saved session.
 - **Computer:** open `/display`, sign in with any allowed account, and press **Full screen**.
   - The display follows the most recently updated session. With several tables you can pin one from the list.
+  - The centre shows the hand in play (東一局 / East 1) and the last result.
+  - **English / 中文 / 中文 + English** sets the display's language. It is kept on that computer, separate from the phone's.
   - **Rotate seats** turns the layout until each name faces the right player.
   - When a hand is won, a win screen takes over for 20 seconds. It shows the winner and who dealt in, the winning hand, each pattern and the score. Tap or press any key to close it sooner. To see it without a game, open `/display?demo=win` (or `?demo=selfdrawn`).
   - The screen is kept awake while the page is open.

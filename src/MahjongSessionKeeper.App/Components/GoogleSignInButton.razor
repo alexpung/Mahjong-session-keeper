@@ -8,11 +8,11 @@
     <div @ref="host" class="google-button"></div>
     @if (busy)
     {
-        <p class="hint small" role="status">Signing in…</p>
+        <p class="hint small" role="status">@L.H("Signing in…")</p>
     }
     @if (error is not null)
     {
-        <p class="errors" role="alert">@error</p>
+        <p class="errors" role="alert">@L.H(error)</p>
     }
 </div>
 
@@ -22,15 +22,20 @@
     private IJSObjectReference? module;
     private string? error;
     private bool busy;
+    private Language? renderedIn;
+
+    // Google draws the button's words itself, so it is told the language and drawn again when that changes.
+    private string GoogleLocale => L.Mode == Language.English ? "en" : "zh-TW";
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-        self = DotNetObjectReference.Create(this);
+        if (renderedIn == L.Mode) return;
+        renderedIn = L.Mode;
+        self ??= DotNetObjectReference.Create(this);
         try
         {
-            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/google.js");
-            await module.InvokeVoidAsync("renderButton", host, Options.GoogleClientId, self);
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/google.js");
+            await module.InvokeVoidAsync("renderButton", host, Options.GoogleClientId, self, GoogleLocale);
         }
         catch (JSException e)
         {

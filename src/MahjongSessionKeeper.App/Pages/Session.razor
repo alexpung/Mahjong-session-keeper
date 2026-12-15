@@ -7,21 +7,21 @@
 @inject NavigationManager Nav
 @inject SessionSync Sync
 
-<PageTitle>Scores – Mahjong Session Keeper</PageTitle>
+<PageTitle>@L.T("Scores", "分數") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
     @if (Sessions.Current is not { } s)
     {
         <header class="page-header">
-            <h1>No session in progress</h1>
-            <p><a href="">Start a new session</a></p>
+            <h1>@L.H("No session in progress")</h1>
+            <p><a href="">@L.H("Start a new session")</a></p>
         </header>
     }
     else
     {
         <header class="page-header">
-            <h1>@Rulesets.Get(s.Ruleset).Name</h1>
-            <p>@SessionText.Progress(s, Sessions.Now)</p>
+            <h1 class="round-title">@SessionText.Round(L, s)</h1>
+            <p>@L.T(Rulesets.Get(s.Ruleset).Name) · @SessionText.Progress(L, s, Sessions.Now)</p>
         </header>
 
         <SyncIndicator />
@@ -29,22 +29,22 @@
         @if (s.IsOver)
         {
             <section class="banner" role="status">
-                <strong>Session over.</strong> @s.EndReason
+                <strong>@L.H("Session over.")</strong> @L.H(s.EndReason!)
             </section>
         }
         else if (s.IsLastHand(Sessions.Now))
         {
-            <section class="banner" role="status">Time is up: this is the last hand.</section>
+            <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
         }
 
-        <ol class="seats" aria-label="Players">
+        <ol class="seats" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
                 <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
                     @if (!s.IsOver)
                     {
-                        <span class="seat-wind" title="@s.SeatWind(seat).Name() seat">@s.SeatWind(seat).Char()</span>
+                        <span class="seat-wind" title="@L.T($"{s.SeatWind(seat)} seat", $"{Lang.WindChar(s.SeatWind(seat))}家")">@L.WindMark(s.SeatWind(seat))</span>
                     }
                     else
                     {
@@ -54,7 +54,7 @@
                         @s.Players[seat]
                         @if (seat == s.DealerSeat && !s.IsOver)
                         {
-                            <small>Dealer</small>
+                            <small>@L.H("Dealer")</small>
                         }
                     </span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
@@ -70,33 +70,33 @@
 
         @if (s.Hands.Count == 0)
         {
-            <p class="hint">Seats were drawn at random. Listed in turn order: the dealer (East) plays first.</p>
+            <p class="hint">@L.H("Seats were drawn at random. Listed in turn order: the dealer (East) plays first.")</p>
         }
 
         <div class="actions">
             @if (!s.IsOver)
             {
-                <a class="button primary" href="win">Declare winner</a>
-                <button class="button" @onclick="Draw">Draw (no winner)</button>
+                <a class="button primary" href="win">@L.H("Declare winner")</a>
+                <button class="button" @onclick="Draw">@L.H("Draw (no winner)")</button>
             }
             @if (s.Hands.Count > 0)
             {
-                <button class="button" @onclick="Undo">Undo last hand</button>
+                <button class="button" @onclick="Undo">@L.H("Undo last hand")</button>
             }
             @if (s.IsOver)
             {
-                <button class="button primary" @onclick="End">New session</button>
+                <button class="button primary" @onclick="End">@L.H("New session")</button>
             }
         </div>
 
         @if (s.Hands.Count > 0)
         {
             <section class="history">
-                <h2>Hands</h2>
+                <h2>@L.H("Hands")</h2>
                 <ol reversed>
                     @for (var i = s.Hands.Count - 1; i >= 0; i--)
                     {
-                        <li>@SessionText.Describe(s, i)</li>
+                        <li>@SessionText.Describe(L, s, i)</li>
                     }
                 </ol>
             </section>
@@ -105,7 +105,7 @@
         @if (!s.IsOver)
         {
             <p class="end-link">
-                <button class="link" @onclick="ConfirmEnd">@(confirmingEnd ? EndWarning : "End session now")</button>
+                <button class="link" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>
             </p>
         }
     }

@@ -1,0 +1,17 @@
+@* English, Traditional Chinese, or both. Saved on this device. *@
+<div class="language-picker" role="group" aria-label="Language 語言">
+    @foreach (var (mode, label) in Choices)
+    {
+        <button type="button" class="@(L.Mode == mode ? "selected" : "")" aria-pressed="@(L.Mode == mode)"
+                @onclick="() => L.SetAsync(mode)">@label</button>
+    }
+</div>
+
+@code {
+    private static readonly (Language, string)[] Choices =
+    [
+        (Language.English, "English"),
+        (Language.Chinese, "中文"),
+        (Language.Both, "中文 + English"),
+    ];
+}
