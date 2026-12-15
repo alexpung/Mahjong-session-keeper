@@ -1341,7 +1341,7 @@ label.button {
     pointer-events: none;
 }
 
-.win-screen > :not(.win-rays):not(.win-flash):not(.win-timer) {
+.win-screen > :not(.win-rays):not(.win-flash):not(.win-timer):not(.win-dismiss) {
     position: relative;
 }
 
@@ -1612,6 +1612,83 @@ label.button {
     background: linear-gradient(90deg, var(--hot), var(--gold-2));
     transform-origin: left;
     animation: win-timer var(--seconds) linear both;
+}
+
+/* Instead of the timer, when only a tap closes it: along the bottom edge. */
+.win-dismiss {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1.2vmin;
+    margin: 0;
+    text-align: center;
+    font-size: 2.6vmin;
+    color: #d9cde8;
+    animation: win-fade 0.5s ease-out var(--start) both;
+}
+
+/* Upright phone: one column, the hand wrapping onto more lines, everything sized to the width. */
+@media (orientation: portrait) {
+    .win-screen {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto 1fr auto auto;
+        grid-template-areas:
+            "top"
+            "hand"
+            "patterns"
+            "score"
+            "payments"
+            "dismiss";
+        row-gap: 4vw;
+        padding: 6vw 5vw;
+        overflow-y: auto;
+    }
+
+    .win-top {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3vw;
+    }
+
+    .win-hand {
+        flex-wrap: wrap;
+        row-gap: 4vw;
+    }
+
+    .win-group {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .win-tile .tile {
+        width: 10.5vw;
+    }
+
+    .win-tile.winning .tile {
+        width: 12.5vw;
+    }
+
+    .win-pattern {
+        font-size: 5.5vw;
+    }
+
+    .win-score {
+        justify-self: center;
+    }
+
+    .win-score-number {
+        font-size: 26vw;
+    }
+
+    .win-payments {
+        font-size: 4vw;
+    }
+
+    .win-dismiss {
+        position: static;
+        grid-area: dismiss;
+        font-size: 3.8vw;
+    }
 }
 
 @keyframes win-spin { to { rotate: 360deg; } }
@@ -2122,6 +2199,24 @@ label.button {
     .guest-last p {
         margin: 0;
     }
+
+button.guest-last {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    border: 1px solid var(--surface-2);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.guest-open {
+    margin-top: 0.5rem !important;
+    color: var(--accent);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
 
 .guest-label {
     color: var(--muted);

@@ -11,6 +11,10 @@
 <PageTitle>@L.T("Watch a table", "觀看牌局") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
+    @if (shown is { } w)
+    {
+        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" OnClose="() => shown = null" />
+    }
     <header class="page-header">
         <LanguagePicker />
         @if (game is { } current)
@@ -79,14 +83,26 @@
         @if (s.Hands.Count > 0)
         {
             var hand = s.Hands[^1];
-            <section class="guest-last">
-                <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
-                <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
-                @if (hand is WinRecord { Patterns.Length: > 0 } w)
-                {
-                    <p class="guest-patterns">@SessionText.PatternsMarkup(L, w, " · ")</p>
-                }
-            </section>
+            @if (hand is WinRecord win)
+            {
+                @* A win opens the display's win screen, there to look at until tapped away. *@
+                <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                    @if (win.Patterns.Length > 0)
+                    {
+                        <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
+                    }
+                    <p class="guest-open">@L.H(win.Details is null ? "Tap for the win screen" : "Tap to see the hand", win.Details is null ? "按此查看食糊畫面" : "按此查看牌")</p>
+                </button>
+            }
+            else
+            {
+                <section class="guest-last">
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                </section>
+            }
         }
 
         <TableInfo Session="s" Now="Clock.GetUtcNow()" Recent="int.MaxValue" />
@@ -121,6 +137,10 @@
 
     private TableWatcher watcher = default!;
     private GameSession? game => watcher.Session;
+
+    /// <summary>The win the guest tapped, as the table stood then: a new hand arriving doesn't change it.</summary>
+    private sealed record Shown(GameSession Session, int Index);
+    private Shown? shown;
 
     protected override void OnInitialized()
     {
@@ -171,6 +191,7 @@
 
     private async Task Leave()
     {
+        shown = null;
         await watcher.StopAsync();
         Nav.NavigateTo($"watch{Kept}");
     }

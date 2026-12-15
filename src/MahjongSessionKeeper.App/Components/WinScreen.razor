@@ -3,7 +3,8 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
 
-@* Full-screen winning-hand announcement for the big-screen display. Shown for Seconds, or until tapped. *@
+@* Full-screen winning-hand announcement: on the big-screen display for Seconds, or until tapped; on a
+   guest's phone when they tap the last hand (Seconds 0: no timer, until tapped). *@
 @{
     var w = (WinRecord)Session.Hands[HandIndex];
     var d = w.Details;
@@ -120,12 +121,20 @@
         <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分")</span>
     </div>
 
-    <div class="win-timer" aria-hidden="true"></div>
+    @if (Seconds > 0)
+    {
+        <div class="win-timer" aria-hidden="true"></div>
+    }
+    else
+    {
+        <p class="win-dismiss" style="--start:@(Inv(scoreStart + 1.4))s">@L.H("Tap anywhere to close", "按任何地方關閉")</p>
+    }
 </div>
 
 @code {
     [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
     [Parameter, EditorRequired] public int HandIndex { get; set; }
+    /// <summary>How long the display shows it, for the timer bar; 0 for no timer (closed by a tap).</summary>
     [Parameter] public int Seconds { get; set; } = 20;
     [Parameter] public EventCallback OnClose { get; set; }
 
