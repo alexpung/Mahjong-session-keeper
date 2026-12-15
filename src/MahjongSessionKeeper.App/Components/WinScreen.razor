@@ -20,7 +20,6 @@
     var reading = Sets && d is not null && Session.Settings is ZungJungSettings rules
         ? ZungJungScorer.BestReading(new WinningHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind), rules)
         : null;
-    var tileCount = d is null ? 0 : d.ConcealedTiles.Length + d.Melds.Sum(m => m.Tiles.Count());
     var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
     var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
 }
@@ -79,19 +78,11 @@
             {
                 @for (var g = 0; g < reading.Groups.Count; g++)
                 {
-                    var group = reading.Groups[g];
-                    var winningAt = g == reading.WinningGroup ? IndexOf(group, d.WinningTile) : -1;
+                    if (g == reading.WinningGroup) continue; // it comes last
                     <span class="win-group win-set">
-                        @for (var k = 0; k < group.Count; k++)
+                        @foreach (var t in reading.Groups[g])
                         {
-                            if (k == winningAt)
-                            {
-                                <span class="win-tile winning" style="--i:@(tileCount + 1)" title="@L.T("Winning tile")"><TileFace Tile="group[k]" /></span>
-                            }
-                            else
-                            {
-                                <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="group[k]" /></span>
-                            }
+                            <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
                         }
                     </span>
                 }
@@ -114,12 +105,19 @@
                     }
                 </span>
             }
-            @if (reading is null)
-            {
-                <span class="win-group">
-                    <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" /></span>
-                </span>
-            }
+            @* The winning tile always comes last: on its own, or at the end of the set it completed. *@
+            <span class="win-group @(reading is null ? "" : "win-set")">
+                @if (reading is not null)
+                {
+                    var rest = reading.Groups[reading.WinningGroup].ToList();
+                    rest.Remove(d.WinningTile);
+                    @foreach (var t in rest)
+                    {
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                    }
+                }
+                <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" /></span>
+            </span>
         </div>
     }
 
@@ -188,13 +186,6 @@
     private string MeldLabel(Meld m) => m.Concealed
         ? L.T("Concealed kong", "暗槓")
         : L.T($"Exposed {m.Kind.ToString().ToLowerInvariant()}", m.Kind switch { MeldKind.Chow => "吃牌", MeldKind.Pung => "碰牌", _ => "明槓" });
-
-    private static int IndexOf(IReadOnlyList<Tile> tiles, Tile tile)
-    {
-        for (var i = 0; i < tiles.Count; i++)
-            if (tiles[i] == tile) return i;
-        return -1;
-    }
 
     private static string Inv(double seconds) => seconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

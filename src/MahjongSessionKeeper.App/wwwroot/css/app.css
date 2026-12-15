@@ -1493,13 +1493,14 @@ label.button {
             animation: win-glow 1.2s ease-in-out calc(1.8s) infinite alternate;
         }
 
-/* On a phone the concealed tiles come in sets; the winning tile stays in its set, raised and glowing. */
+/* On a phone the concealed tiles come in sets; the winning tile ends the last set, glowing but in line. */
 .win-hand.sets .win-tile.winning {
     margin-left: 0;
 }
 
     .win-hand.sets .win-tile.winning .tile {
         width: 7.2vmin;
+        translate: none;
     }
 
 /* Patterns tick in one at a time. */
