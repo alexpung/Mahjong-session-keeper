@@ -1,8 +1,11 @@
 @using MahjongSessionKeeper.Domain.Tiles
 
 @* A mahjong tile: the tile body (front.svg) with the face drawn on top. Art: wwwroot/tiles/LICENSE.txt *@
-<span class="tile @(Small ? "small" : "") @(Tile is null ? "unknown" : "")" role="img" aria-label="@L.TileName(Tile)">
-    @if (Tile is { } t)
+<span class="tile @(Small ? "small" : "") @(FaceDown ? "back" : Tile is null ? "unknown" : "")" role="img" aria-label="@(FaceDown ? L.T("Face down", "背面") : L.TileName(Tile))">
+    @if (FaceDown)
+    {
+    }
+    else if (Tile is { } t)
     {
         <img src="tiles/@(t).svg" alt="" draggable="false" />
     }
@@ -15,4 +18,6 @@
 @code {
     [Parameter] public Tile? Tile { get; set; }
     [Parameter] public bool Small { get; set; }
+    /// <summary>A tile lying face down: an end of a concealed kong.</summary>
+    [Parameter] public bool FaceDown { get; set; }
 }

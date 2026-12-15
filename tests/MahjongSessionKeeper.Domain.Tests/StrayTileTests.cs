@@ -238,4 +238,37 @@ public class StrayTileTests
         Assert.Equal(14, tiles.Count);
         Assert.Equal(3, strays.Count);
     }
+
+    [Fact]
+    public void A_face_down_tile_on_its_own_is_not_part_of_the_hand()
+    {
+        // A tile back in line with the hand but not closing a kong (back, tile, tile, back): a tile of
+        // the wall pushed near the hand.
+        var detections = Row(Hand);
+        detections.Add(new Detection(HandAssembler.FaceDown, 0.6, 14 * (W + 1) + 5, 400, W, H));
+
+        var (tiles, strays) = Arrange(detections);
+
+        Assert.Equal(14, tiles.Count);
+        Assert.Equal([14], strays);
+    }
+
+    [Fact]
+    public void Face_down_ends_close_a_concealed_kong()
+    {
+        var detections = Row("1m 2m 3m 4p 5p 6p 7s 8s 9s 5m 5m");
+        var x = 11 * (W + 1) + Gap;
+        foreach (var label in new[] { HandAssembler.FaceDown, "1z", "1z", HandAssembler.FaceDown })
+        {
+            detections.Add(new Detection(label, 0.8, x, 400, W, H));
+            x += W + 1;
+        }
+
+        var (tiles, strays) = Arrange(detections);
+        var melds = HandAssembler.FindMelds(detections, tiles);
+
+        Assert.Empty(strays);
+        Assert.Equal(Meld.Kong(Tile.Parse("1z")) with { Concealed = true }, Assert.Single(melds).Meld);
+        Assert.Equal(4, melds[0].Tiles.Count);
+    }
 }

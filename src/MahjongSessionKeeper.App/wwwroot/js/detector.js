@@ -17,6 +17,11 @@ const CONF_THRESHOLD = 0.15;
 const IOU_THRESHOLD = 0.5;
 const MAX_DETECTIONS = 96;
 const STRIDE = 32; // the model's input sides are multiples of this
+// Labels the model gives a plain face: a tile lying face down reads as one of these.
+const PLAIN_LABELS = new Set(["5z", "UNKNOWN"]);
+const FACE_DOWN = "back"; // HandAssembler.FaceDown
+// Ivory faces stay well under this colour saturation even in warm light; tile backs are far above it.
+const FACE_DOWN_SATURATION = 0.35;
 // A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
 const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
@@ -124,9 +129,33 @@ async function detectCanvas(canvas) {
         best.detections = suppress([...best.detections, ...again.detections]);
     }
 
+    markFaceDown(best.canvas, best.detections);
+
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
     return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs, detections: best.detections };
+}
+
+/**
+ * The model reads a tile lying face down as a White Dragon (a plain face), but a back is a solid colour
+ * (yellow, green, blue) and a White Dragon's face is ivory: those whose middle is strongly coloured are
+ * relabelled FACE_DOWN. The ends of a concealed kong are laid this way.
+ */
+function markFaceDown(canvas, detections) {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    for (const d of detections) {
+        if (!PLAIN_LABELS.has(d.label)) continue;
+        // The middle 40% of the box: clear of the edges, frames and the tile's sides.
+        const x = Math.round(d.x + d.width * 0.3), y = Math.round(d.y + d.height * 0.3);
+        const w = Math.max(1, Math.round(d.width * 0.4)), h = Math.max(1, Math.round(d.height * 0.4));
+        const px = ctx.getImageData(x, y, w, h).data;
+        let saturation = 0;
+        for (let i = 0; i < px.length; i += 4) {
+            const max = Math.max(px[i], px[i + 1], px[i + 2]), min = Math.min(px[i], px[i + 1], px[i + 2]);
+            saturation += max === 0 ? 0 : (max - min) / max;
+        }
+        if (saturation / (px.length / 4) > FACE_DOWN_SATURATION) d.label = FACE_DOWN;
+    }
 }
 
 /** Wider than tall, for most of the tiles the model is sure of. An angled photo flattens upright tiles a little too. */

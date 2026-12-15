@@ -895,4 +895,78 @@ public class RealPhotoTests
         new("5p", 0.185, 1199.8, 246.4, 86.4, 64.2),
         new("8m", 0.184, 917.8, 110.6, 73.9, 62.1),
     ];
+
+    [Fact]
+    public void Two_concealed_kongs_with_their_ends_face_down()
+    {
+        // 1m 999p with the winning 1m set apart, concealed kongs of East and 9m each laid back, tile, tile,
+        // back, and an exposed White Dragon pung. The detector reads the yellow backs as plain faces and
+        // relabels them by colour: they close the kongs and are not White Dragons of the hand.
+        var (tiles, _, melds) = Read(Sample14);
+
+        Assert.Equal(
+            [Meld.Kong(Tile.Parse("1z")) with { Concealed = true }, Meld.Kong(Tile.Parse("9m")) with { Concealed = true }, Meld.Pung(Tile.Parse("5z"))],
+            melds.Select(m => m.Meld));
+        Assert.Equal(Tile.ParseMany("11m999p").Order(), Concealed(tiles, melds));
+
+        var hand = new WinningHand(Concealed(tiles, melds), melds.Select(m => m.Meld).ToList(), Tile.Parse("1m"), SelfDrawn: false, Wind.East);
+        Assert.NotNull(ZungJungScorer.Score(hand, ZungJungSettings.Default).Value);
+    }
+
+    private static readonly Detection[] Sample14 =
+    [
+        new("1z", 0.886, 662.2, 560.5, 77.3, 68.6),
+        new("9m", 0.852, 1083.7, 538.6, 81.7, 70.0),
+        new("9m", 0.851, 1010.7, 541.0, 84.6, 72.2),
+        new("9p", 0.848, 285.8, 573.0, 97.7, 79.7),
+        new("1z", 0.843, 739.1, 555.5, 74.5, 63.5),
+        new("9p", 0.835, 203.3, 577.6, 92.1, 80.1),
+        new("1p", 0.821, 558.2, 286.1, 70.3, 54.7),
+        new("3s", 0.816, 623.3, 212.2, 61.6, 54.1),
+        new("5z", 0.815, 1391.4, 526.1, 89.7, 65.1),
+        new("1p", 0.81, 496.9, 298.6, 73.3, 61.5),
+        new("9p", 0.801, 119.9, 581.8, 97.6, 83.2),
+        new("2s", 0.801, 774.0, 115.1, 75.6, 50.6),
+        new("5z", 0.788, 1452.5, 522.6, 97.3, 66.4),
+        new("1m", 0.764, 40.0, 582.0, 96.7, 80.8),
+        new("6p", 0.755, 559.8, 234.2, 64.9, 54.1),
+        new("1p", 0.742, 414.9, 325.6, 97.6, 57.3),
+        new("3s", 0.741, 697.7, 234.0, 92.6, 49.9),
+        new("9s", 0.709, 482.1, 249.6, 73.1, 58.3),
+        new("1m", 0.697, 780.0, 285.7, 68.8, 59.0),
+        new("back", 0.684, 936.2, 547.9, 89.4, 74.3),
+        new("2s", 0.678, 639.4, 95.4, 57.6, 45.9),
+        new("1p", 0.649, 631.4, 34.2, 52.4, 34.3),
+        new("back", 0.643, 813.2, 555.1, 77.6, 68.6),
+        new("4z", 0.639, 975.6, 188.6, 77.4, 45.7),
+        new("5z", 0.635, 1303.1, 546.5, 114.8, 54.0),
+        new("7z", 0.594, 217.8, 112.1, 85.4, 41.4),
+        new("1m", 0.587, 534.6, 53.4, 72.0, 33.7),
+        new("1m", 0.579, 397.6, 570.0, 87.6, 76.7),
+        new("3z", 0.49, 1018.6, 122.4, 59.4, 43.9),
+        new("4z", 0.473, 1188.0, 89.9, 62.0, 51.1),
+        new("back", 0.454, 585.5, 564.1, 78.3, 74.1),
+        new("2p", 0.452, 1101.8, 125.0, 65.0, 49.8),
+        new("6p", 0.45, 437.9, 0, 67.9, 30.4),
+        new("3m", 0.403, 726.1, 140.5, 56.1, 45.8),
+        new("8s", 0.394, 1276.0, 18.5, 61.7, 58.5),
+        new("9m", 0.343, 1211.8, 25.2, 71.6, 49.6),
+        new("7z", 0.327, 610.2, 133.6, 55.4, 44.8),
+        new("7z", 0.327, 510.8, 21.5, 68.4, 32.8),
+        new("7p", 0.308, 682.6, 195.2, 65.5, 48.3),
+        new("6s", 0.3, 675.7, 38.7, 53.7, 39.5),
+        new("4s", 0.277, 1016.0, 32.8, 64.6, 46.7),
+        new("8m", 0.253, 948.9, 112.1, 67.7, 52.3),
+        new("8p", 0.238, 565.7, 0, 67.7, 17.9),
+        new("3p", 0.231, 269.9, 339.8, 84.2, 67.2),
+        new("back", 0.229, 1148.2, 535.0, 89.4, 69.7),
+        new("2s", 0.225, 698.0, 9.0, 48.4, 37.7),
+        new("8s", 0.217, 215.6, 7.6, 76.2, 44.9),
+        new("9s", 0.201, 311.0, 89.5, 83.4, 47.2),
+        new("4z", 0.196, 249.9, 75.1, 76.8, 48.7),
+        new("3z", 0.177, 882.9, 120.4, 75.5, 53.9),
+        new("4z", 0.169, 1028.2, 63.2, 63.6, 41.6),
+        new("2p", 0.163, 460.0, 1028.9, 118.2, 171.7),
+        new("8s", 0.158, 1074.8, 0, 86.4, 27.4),
+    ];
 }

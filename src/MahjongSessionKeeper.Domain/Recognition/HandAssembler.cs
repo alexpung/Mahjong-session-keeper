@@ -33,6 +33,12 @@ public sealed record MeldGroup(Meld Meld, IReadOnlyList<int> Tiles);
 /// </summary>
 public static class HandAssembler
 {
+    /// <summary>
+    /// The label the detector gives a tile lying face down (its back, a solid colour), told from a plain
+    /// White Dragon face by its colour. Backs mark the ends of a concealed kong and are not tiles of the hand.
+    /// </summary>
+    public const string FaceDown = "back";
+
     /// <summary>A tile is sideways when its width-to-height ratio is this much above its neighbours'.</summary>
     public const double SidewaysRatio = 1.3;
 
@@ -121,6 +127,19 @@ public static class HandAssembler
 
         JoinAddedKongTiles(detections, rows, unit);
 
+        // Face-down tiles count only as the ends of a concealed kong (back, tile, tile, back); others are
+        // part of the wall or something else lying on the table.
+        var loose = new List<int>();
+        foreach (var row in rows)
+        {
+            row.Sort((a, b) => detections[a].CenterX.CompareTo(detections[b].CenterX));
+            var ends = KongEnds(detections, row);
+            loose.AddRange(row.Where(i => IsFaceDown(detections[i]) && !ends.Contains(i)));
+            row.RemoveAll(loose.Contains);
+        }
+        rows.RemoveAll(r => r.Count == 0);
+        if (loose.Count > 0) strays = strays.Concat(loose).Order().ToList();
+
         var result = new List<DetectedTile>();
         for (var r = 0; r < rows.Count; r++)
         {
@@ -133,6 +152,25 @@ public static class HandAssembler
             }
         }
         return result;
+    }
+
+    private static bool IsFaceDown(Detection d) => d.Label == FaceDown;
+
+    /// <summary>The face-down tiles in a row (left to right) that close a concealed kong: back, X, X, back.</summary>
+    private static HashSet<int> KongEnds(IReadOnlyList<Detection> detections, List<int> row)
+    {
+        var ends = new HashSet<int>();
+        for (var k = 0; k + 3 < row.Count; k++)
+        {
+            var (a, b, c, d) = (detections[row[k]], detections[row[k + 1]], detections[row[k + 2]], detections[row[k + 3]]);
+            if (IsFaceDown(a) && IsFaceDown(d) && !IsFaceDown(b) && b.Label == c.Label &&
+                Tile.TryParse(b.Label, out _) && Beside(a, b) && Beside(b, c) && Beside(c, d))
+            {
+                ends.Add(row[k]);
+                ends.Add(row[k + 3]);
+            }
+        }
+        return ends;
     }
 
     /// <summary>
@@ -189,6 +227,21 @@ public static class HandAssembler
 
         var melds = new List<MeldGroup>();
         var used = new bool[arranged.Count];
+
+        // A concealed kong laid with its ends face down: back, two identical tiles, back.
+        foreach (var group in groups)
+        {
+            for (var k = 0; k + 3 < group.Count; k++)
+            {
+                var window = group.GetRange(k, 4);
+                if (window.Any(i => used[i])) continue;
+                var (a, b, c, d) = (arranged[window[0]], arranged[window[1]], arranged[window[2]], arranged[window[3]]);
+                if (!IsFaceDown(detections[a.DetectionIndex]) || !IsFaceDown(detections[d.DetectionIndex])) continue;
+                if (b.Tile is not { } tile || c.Tile != tile) continue;
+                melds.Add(new MeldGroup(Meld.Kong(tile) with { Concealed = true }, window));
+                foreach (var i in window) used[i] = true;
+            }
+        }
 
         foreach (var group in groups)
         {

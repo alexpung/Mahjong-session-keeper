@@ -105,7 +105,7 @@
                             @foreach (var source in meld.Source)
                             {
                                 <span class="meld-tile @(source.Sideways ? "sideways" : "")">
-                                    <TileFace Tile="source.Tile" Small="true" />
+                                    <TileFace Tile="source.Tile" FaceDown="source.FaceDown" Small="true" />
                                 </span>
                             }
                         </span>
@@ -194,6 +194,8 @@
         public int? Box { get; init; }
         public bool NeedsReview { get; set; }
         public bool Sideways { get; init; }
+        /// <summary>A face-down end of a concealed kong: not a tile of the hand.</summary>
+        public bool FaceDown { get; init; }
     }
 
     private int foundCount;
@@ -230,7 +232,7 @@
         var arranged = HandAssembler.Arrange(detections, out strays);
         foundCount = arranged.Count;
         var loaded = arranged
-            .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways })
+            .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways, FaceDown = detections[d.DetectionIndex].Label == HandAssembler.FaceDown })
             .ToList();
         tiles.AddRange(loaded);
 
@@ -321,7 +323,7 @@
 
     private void BreakMeld(int index)
     {
-        tiles.AddRange(melds[index].Source);
+        tiles.AddRange(melds[index].Source.Where(t => !t.FaceDown));
         melds.RemoveAt(index);
     }
 
