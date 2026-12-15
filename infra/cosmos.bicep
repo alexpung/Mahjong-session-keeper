@@ -49,9 +49,10 @@ resource newAccount 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' = if (cre
   }
 }
 
+// The account either way. It mustn't depend on newAccount: that is the same resource, and Azure turns
+// down a deployment where a resource waits for itself. What needs the new account waits for it instead.
 resource account 'Microsoft.DocumentDB/databaseAccounts@2024-11-15' existing = {
   name: accountName
-  dependsOn: [newAccount]
 }
 
 resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15' = {
@@ -60,6 +61,7 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-11-15
   properties: {
     resource: { id: databaseName }
   }
+  dependsOn: [newAccount]
 }
 
 resource container 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-11-15' = {
