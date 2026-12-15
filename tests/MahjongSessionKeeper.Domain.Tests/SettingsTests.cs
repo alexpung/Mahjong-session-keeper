@@ -67,14 +67,25 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Starting_a_session_keeps_the_settings()
+    public void Round_limit_describes_hands()
     {
-        var settings = ZungJungSettings.Default with { Length = new TimeLimit(90) };
-        var now = DateTimeOffset.UnixEpoch;
-        var session = GameSession.Start(settings, now);
-        Assert.Equal(RulesetKind.ZungJung, session.Ruleset);
-        Assert.Same(settings, session.Settings);
-        Assert.Equal(now, session.StartedAt);
-        Assert.NotEqual(Guid.Empty, session.Id);
+        Assert.Equal("1 round (4 hands)", RoundLimit.Describe(1));
+        Assert.Equal("4 rounds (16 hands)", new RoundLimit(4).ToString());
+        Assert.Equal(16, new RoundLimit(4).TotalHands);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1_000_001)]
+    public void Starting_score_out_of_range_is_rejected(int score)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ZungJungSettings.Default with { StartingScore = score });
+    }
+
+    [Fact]
+    public void Zung_Jung_default_chips_and_negative_scores()
+    {
+        Assert.Equal(1000, ZungJungSettings.Default.StartingScore);
+        Assert.True(ZungJungSettings.Default.AllowNegativeScores);
     }
 }

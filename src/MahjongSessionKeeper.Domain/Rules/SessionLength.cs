@@ -6,32 +6,36 @@ public abstract record SessionLength
     private protected SessionLength() { }
 }
 
-/// <summary>The session ends after a number of prevailing-wind rounds (East, South, West, North).</summary>
+/// <summary>
+/// The session ends after a number of rounds. In a round every player deals once,
+/// so a round is <see cref="HandsPerRound"/> hands.
+/// </summary>
 public sealed record RoundLimit : SessionLength
 {
     public const int MinRounds = 1;
     public const int MaxRounds = 4;
+    public const int HandsPerRound = 4;
 
-    public RoundLimit(int windRounds)
+    public RoundLimit(int rounds)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(windRounds, MinRounds);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(windRounds, MaxRounds);
-        WindRounds = windRounds;
+        ArgumentOutOfRangeException.ThrowIfLessThan(rounds, MinRounds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rounds, MaxRounds);
+        Rounds = rounds;
     }
 
-    public int WindRounds { get; }
+    public int Rounds { get; }
 
-    /// <summary>Human-readable name, e.g. "East and South rounds".</summary>
-    public static string Describe(int windRounds) => windRounds switch
+    public int TotalHands => Rounds * HandsPerRound;
+
+    /// <summary>Human-readable name, e.g. "2 rounds (8 hands)".</summary>
+    public static string Describe(int rounds)
     {
-        1 => "East round only",
-        2 => "East and South rounds",
-        3 => "East, South and West rounds",
-        4 => "Full game (all four winds)",
-        _ => throw new ArgumentOutOfRangeException(nameof(windRounds)),
-    };
+        ArgumentOutOfRangeException.ThrowIfLessThan(rounds, MinRounds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rounds, MaxRounds);
+        return $"{rounds} round{(rounds == 1 ? "" : "s")} ({rounds * HandsPerRound} hands)";
+    }
 
-    public override string ToString() => Describe(WindRounds);
+    public override string ToString() => Describe(Rounds);
 }
 
 /// <summary>The session ends once a time limit has passed.</summary>

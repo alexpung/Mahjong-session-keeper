@@ -1,0 +1,144 @@
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Domain.Tests;
+
+public class GameSessionTests
+{
+    private static readonly string[] Names = ["Ann", "Ben", "Cat", "Dan"];
+    private static readonly DateTimeOffset T0 = DateTimeOffset.UnixEpoch;
+
+    private static GameSession NewSession(ZungJungSettings? settings = null, int seed = 1) =>
+        GameSession.Start(settings ?? ZungJungSettings.Default, Names, new Random(seed), T0);
+
+    [Fact]
+    public void Start_seats_every_player_once_in_random_order()
+    {
+        var orders = Enumerable.Range(0, 20).Select(seed => string.Join(",", NewSession(seed: seed).Players)).ToHashSet();
+        foreach (var order in orders)
+            Assert.Equal(Names.Order(), order.Split(',').Order());
+        Assert.True(orders.Count > 1, "Different seeds should give different seatings.");
+    }
+
+    [Fact]
+    public void Start_trims_names_and_everyone_starts_with_the_starting_score()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default with { StartingScore = 500 }, [" Ann ", "Ben", "Cat", "Dan"], new Random(3), T0);
+        Assert.Contains("Ann", s.Players);
+        Assert.Equal([500, 500, 500, 500], s.Scores.ToArray());
+        Assert.Equal(0, s.DealerSeat);
+        Assert.Equal(Wind.East, s.SeatWind(0));
+        Assert.Equal(Wind.North, s.SeatWind(3));
+    }
+
+    [Theory]
+    [InlineData(new[] { "Ann", "Ben", "Cat" }, "exactly 4")]
+    [InlineData(new[] { "Ann", "", "Cat", "Dan" }, "every player")]
+    [InlineData(new[] { "Ann", "ann", "Cat", "Dan" }, "different name")]
+    public void Invalid_names_are_reported(string[] names, string expected)
+    {
+        Assert.Contains(GameSession.ValidateNames(names), e => e.Contains(expected));
+        Assert.Throws<ArgumentException>(() => GameSession.Start(ZungJungSettings.Default, names, new Random(1), T0));
+    }
+
+    [Fact]
+    public void Win_applies_payout_and_deal_passes()
+    {
+        var s = NewSession().RecordWin(winner: 2, selfDrawn: false, discarder: 0, handValue: 40, ["Mixed One-Suit"], T0);
+        Assert.Equal([1000 - 70, 1000 - 25, 1000 + 120, 1000 - 25], s.Scores.ToArray());
+        Assert.Equal(1, s.DealerSeat);
+        Assert.Equal(Wind.East, s.SeatWind(1));
+        Assert.Equal(Wind.North, s.SeatWind(0));
+    }
+
+    [Fact]
+    public void Self_drawn_win_everyone_pays()
+    {
+        var s = NewSession().RecordWin(1, selfDrawn: true, discarder: null, 30, [], T0);
+        Assert.Equal([970, 1090, 970, 970], s.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Draw_changes_no_score_but_passes_the_deal()
+    {
+        var s = NewSession().RecordDraw(T0);
+        Assert.Equal([1000, 1000, 1000, 1000], s.Scores.ToArray());
+        Assert.Equal(1, s.DealerSeat);
+    }
+
+    [Fact]
+    public void Undo_removes_the_last_hand()
+    {
+        var s = NewSession().RecordWin(0, true, null, 10, [], T0).RecordDraw(T0).UndoLastHand();
+        Assert.Single(s.Hands);
+        Assert.Equal([1030, 990, 990, 990], s.Scores.ToArray());
+        Assert.Equal(1, s.DealerSeat);
+        Assert.Same(NewSession().UndoLastHand().Hands, NewSession().UndoLastHand().Hands);
+    }
+
+    [Fact]
+    public void Round_limit_ends_the_session_after_all_hands()
+    {
+        var s = NewSession(ZungJungSettings.Default with { Length = new RoundLimit(1) });
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.False(s.IsOver);
+            s = s.RecordDraw(T0);
+        }
+        Assert.True(s.IsOver);
+        Assert.Contains("1 round", s.EndReason);
+        Assert.Throws<InvalidOperationException>(() => s.RecordDraw(T0));
+    }
+
+    [Fact]
+    public void Round_number_advances_every_four_hands()
+    {
+        var s = NewSession();
+        for (var i = 0; i < 5; i++) s = s.RecordDraw(T0);
+        Assert.Equal(1, s.RoundNumber);
+        Assert.Equal(1, s.DealerSeat);
+    }
+
+    [Fact]
+    public void Time_limit_lets_the_current_hand_finish_then_ends()
+    {
+        var s = NewSession(ZungJungSettings.Default with { Length = new TimeLimit(60) });
+        var late = T0.AddMinutes(61);
+        Assert.False(s.IsLastHand(T0.AddMinutes(59)));
+        Assert.True(s.IsLastHand(late));
+        Assert.False(s.IsOver);
+        s = s.RecordDraw(late);
+        Assert.True(s.IsOver);
+        Assert.Contains("time limit", s.EndReason);
+    }
+
+    [Fact]
+    public void Negative_score_ends_the_session_only_when_not_allowed()
+    {
+        var strict = ZungJungSettings.Default with { StartingScore = 50, AllowNegativeScores = false };
+        var s = NewSession(strict).RecordWin(0, false, 1, 40, [], T0); // discarder pays 25 + 3 × 15 = 70
+        Assert.Equal(-20, s.Scores[1]);
+        Assert.True(s.IsOver);
+        Assert.Contains("below zero", s.EndReason);
+
+        var lenient = NewSession(strict with { AllowNegativeScores = true }).RecordWin(0, false, 1, 40, [], T0);
+        Assert.False(lenient.IsOver);
+    }
+
+    [Fact]
+    public void Self_drawn_win_with_a_discarder_is_rejected()
+    {
+        Assert.Throws<ArgumentException>(() => NewSession().RecordWin(0, true, 1, 10, [], T0));
+    }
+
+    [Fact]
+    public void Discard_win_needs_a_discarder_only_when_payment_depends_on_it()
+    {
+        Assert.Throws<ArgumentException>(() => NewSession().RecordWin(0, false, null, 10, [], T0));
+
+        var equal = NewSession(ZungJungSettings.Default with { DiscardPayout = DiscardPayout.EveryonePaysSame })
+            .RecordWin(0, false, null, 10, [], T0);
+        Assert.Equal([1030, 990, 990, 990], equal.Scores.ToArray());
+    }
+}

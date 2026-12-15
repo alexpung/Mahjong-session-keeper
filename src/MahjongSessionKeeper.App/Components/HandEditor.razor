@@ -1,0 +1,330 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Recognition
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tiles
+
+<div class="hand-editor">
+    @if (Photo is { } photo && !string.IsNullOrEmpty(photo.PhotoUrl))
+    {
+        <div class="photo">
+            <img src="@photo.PhotoUrl" alt="Captured hand" />
+            @foreach (var t in tiles.Where(t => t.Box is not null))
+            {
+                var b = photo.Detections[t.Box!.Value];
+                <div class="photo-box @(selected.Contains(t.Id) ? "selected" : "") @(t.NeedsReview ? "review" : "")"
+                     style="@BoxStyle(b, photo)"></div>
+            }
+        </div>
+        <p class="hint small">Found @photo.Detections.Count tile@(photo.Detections.Count == 1 ? "" : "s") in @photo.ElapsedMs ms. Check them against the photo.</p>
+    }
+
+    <section>
+        <h2>Tiles in hand <small>(@tiles.Count)</small></h2>
+        <div class="tile-strip">
+            @foreach (var t in tiles)
+            {
+                <button type="button"
+                        class="tile-button @(selected.Contains(t.Id) ? "selected" : "") @(t.NeedsReview ? "review" : "") @(t.Id == winningId ? "winning" : "")"
+                        aria-pressed="@selected.Contains(t.Id)"
+                        aria-label="@TileLabel(t)"
+                        @onclick="() => Toggle(t.Id)">
+                    <TileFace Tile="t.Tile" />
+                    @if (t.Id == winningId)
+                    {
+                        <span class="tile-tag">Win</span>
+                    }
+                </button>
+            }
+            <button type="button" class="tile-button add" aria-label="Add a tile" @onclick="() => OpenPalette(PaletteMode.Add)">+</button>
+        </div>
+
+        @if (selected.Count > 0)
+        {
+            <div class="selection-bar">
+                @if (selected.Count == 1)
+                {
+                    <button type="button" @onclick="() => OpenPalette(PaletteMode.Change)">Change</button>
+                    <button type="button" @onclick="MarkWinning">Winning tile</button>
+                    <button type="button" @onclick="RemoveSelected">Remove</button>
+                }
+                @if (MeldFromSelection() is { } meld)
+                {
+                    <button type="button" @onclick="() => AddMeld(meld)">Make exposed @meld.Kind.ToString().ToLowerInvariant()</button>
+                    @if (meld.Kind == MeldKind.Kong)
+                    {
+                        <button type="button" @onclick="() => AddMeld(meld with { Concealed = true })">Make concealed kong</button>
+                    }
+                }
+                else if (selected.Count >= 2)
+                {
+                    <span class="hint small">Select 3 tiles for a chow or pung, or 4 for a kong.</span>
+                }
+                <button type="button" class="link" @onclick="() => selected.Clear()">Cancel</button>
+            </div>
+        }
+
+        @if (palette is not null)
+        {
+            <TilePalette Title="@(palette == PaletteMode.Add ? "Add a tile" : "Change to")" OnPick="PickTile" OnClose="() => palette = null" />
+        }
+
+        <p class="hint small">
+            Tap tiles to select them.
+            @(SelfDrawn ? "" : "Mark the tile they won on with “Winning tile”.")
+            Tiles outlined in red are unclear, so check them.
+        </p>
+    </section>
+
+    @if (melds.Count > 0)
+    {
+        <section>
+            <h2>Declared melds</h2>
+            <ul class="melds">
+                @foreach (var (meld, index) in melds.Select((m, i) => (m, i)))
+                {
+                    <li>
+                        <span class="tile-strip compact">
+                            @foreach (var tile in meld.Meld.Tiles)
+                            {
+                                <TileFace Tile="tile" Small="true" />
+                            }
+                        </span>
+                        <span>@(meld.Meld.Concealed ? "Concealed kong" : $"Exposed {meld.Meld.Kind.ToString().ToLowerInvariant()}")</span>
+                        <button type="button" class="link" @onclick="() => BreakMeld(index)">Undo</button>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section>
+        <h2>Special wins</h2>
+        @foreach (var (bonus, label) in AvailableBonuses())
+        {
+            <label class="choice">
+                <input type="checkbox" checked="@bonuses.HasFlag(bonus)" @onchange="() => ToggleBonus(bonus)" />
+                <span>@label</span>
+            </label>
+        }
+    </section>
+
+    <section class="score-preview" aria-live="polite">
+        @{ var (errors, score) = Evaluate(); }
+        @if (errors.Count > 0)
+        {
+            <ErrorList Errors="errors" />
+        }
+        else if (score is not null)
+        {
+            <h2>@(score.Value is { } v ? $"{v} point{(v == 1 ? "" : "s")}" : "Not a valid win")</h2>
+            <ul class="patterns">
+                @foreach (var p in score.Patterns)
+                {
+                    <li><span>@p.Name@(p.Count > 1 ? $" ×{p.Count}" : "")</span><span>@p.Value</span></li>
+                }
+            </ul>
+            @if (score.Note is not null)
+            {
+                <p class="hint small">@score.Note</p>
+            }
+            @if (score.Value is { } value)
+            {
+                var deltas = Session.Settings.Payout(value, Winner, SelfDrawn ? null : Discarder);
+                <ul class="payments">
+                    @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                    {
+                        <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span></li>
+                    }
+                </ul>
+            }
+        }
+
+        <button type="button" class="primary" disabled="@(score?.Value is null)" @onclick="() => OnConfirm.InvokeAsync(score!)">Record win</button>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public ZungJungSettings Settings { get; set; } = default!;
+    [Parameter] public int Winner { get; set; }
+    [Parameter] public bool SelfDrawn { get; set; }
+    [Parameter] public int? Discarder { get; set; }
+
+    /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
+    [Parameter] public DetectionResult? Photo { get; set; }
+
+    [Parameter] public EventCallback<HandScore> OnConfirm { get; set; }
+
+    private enum PaletteMode { Add, Change }
+
+    private sealed class HandTile
+    {
+        public int Id { get; init; }
+        public Tile? Tile { get; set; }
+        public int? Box { get; init; }
+        public bool NeedsReview { get; set; }
+    }
+
+    private sealed record PlacedMeld(Meld Meld, List<HandTile> Source);
+
+    private readonly List<HandTile> tiles = [];
+    private readonly List<PlacedMeld> melds = [];
+    private readonly HashSet<int> selected = [];
+    private int? winningId;
+    private WinBonus bonuses;
+    private PaletteMode? palette;
+    private int nextId;
+    private bool initialized;
+    private DetectionResult? loadedFrom;
+
+    protected override void OnParametersSet()
+    {
+        // Load tiles once per photo, so re-renders from the parent don't wipe the user's edits.
+        if (initialized && ReferenceEquals(loadedFrom, Photo)) return;
+        initialized = true;
+        loadedFrom = Photo;
+        tiles.Clear();
+        melds.Clear();
+        selected.Clear();
+        winningId = null;
+        if (Photo is null) return;
+
+        foreach (var d in HandAssembler.Arrange(Photo.ToDetections()))
+            tiles.Add(new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview });
+    }
+
+    private void Toggle(int id)
+    {
+        if (!selected.Remove(id)) selected.Add(id);
+        palette = null;
+    }
+
+    private void OpenPalette(PaletteMode mode) => palette = mode;
+
+    private void PickTile(Tile tile)
+    {
+        if (palette == PaletteMode.Change && selected.Count == 1)
+        {
+            var t = tiles.First(t => t.Id == selected.First());
+            t.Tile = tile;
+            t.NeedsReview = false;
+            selected.Clear();
+            palette = null;
+        }
+        else
+        {
+            tiles.Add(new HandTile { Id = nextId++, Tile = tile }); // palette stays open for adding more
+        }
+    }
+
+    private void MarkWinning()
+    {
+        winningId = selected.First();
+        selected.Clear();
+    }
+
+    private void RemoveSelected()
+    {
+        tiles.RemoveAll(t => selected.Contains(t.Id));
+        if (winningId is { } w && selected.Contains(w)) winningId = null;
+        selected.Clear();
+    }
+
+    /// <summary>The meld the selected tiles form, if any.</summary>
+    private Meld? MeldFromSelection()
+    {
+        if (selected.Count is not (3 or 4)) return null;
+        var chosen = tiles.Where(t => selected.Contains(t.Id)).Select(t => t.Tile).ToList();
+        if (chosen.Any(t => t is null)) return null;
+        var sorted = chosen.Select(t => t!.Value).Order().ToList();
+
+        if (sorted.All(t => t == sorted[0]))
+            return sorted.Count == 3 ? Meld.Pung(sorted[0]) : Meld.Kong(sorted[0]);
+        if (sorted.Count == 3 && sorted[0].IsNumber && sorted[0].Suit == sorted[2].Suit &&
+            sorted[1].Index == sorted[0].Index + 1 && sorted[2].Index == sorted[0].Index + 2)
+            return Meld.Chow(sorted[0]);
+        return null;
+    }
+
+    private void AddMeld(Meld meld)
+    {
+        var source = tiles.Where(t => selected.Contains(t.Id)).ToList();
+        tiles.RemoveAll(source.Contains);
+        if (winningId is { } w && source.Any(t => t.Id == w)) winningId = null;
+        melds.Add(new PlacedMeld(meld, source));
+        selected.Clear();
+    }
+
+    private void BreakMeld(int index)
+    {
+        tiles.AddRange(melds[index].Source);
+        melds.RemoveAt(index);
+    }
+
+    private void ToggleBonus(WinBonus bonus) => bonuses ^= bonus;
+
+    private IEnumerable<(WinBonus, string)> AvailableBonuses()
+    {
+        var dealer = Session.SeatWind(Winner) == Wind.East;
+        if (SelfDrawn)
+        {
+            yield return (WinBonus.FinalDraw, "Final Draw: won on the last tile of the wall");
+            yield return (WinBonus.WinOnKong, "Win on Kong: won on a kong replacement tile");
+            if (dealer) yield return (WinBonus.BlessingOfHeaven, "Blessing of Heaven: dealer won on the initial deal");
+        }
+        else
+        {
+            yield return (WinBonus.FinalDiscard, "Final Discard: won on the last discard");
+            yield return (WinBonus.RobbingKong, "Robbing a Kong");
+            if (!dealer) yield return (WinBonus.BlessingOfEarth, "Blessing of Earth: won on the dealer's first discard");
+        }
+    }
+
+    /// <summary>Checks the hand and scores it when it is complete.</summary>
+    private (IReadOnlyList<string> Errors, HandScore? Score) Evaluate()
+    {
+        if (tiles.Any(t => t.Tile is null))
+            return (["Some tiles weren't recognised (shown as ?). Select each one and change or remove it."], null);
+
+        var concealed = tiles.Select(t => t.Tile!.Value).ToList();
+        var declared = melds.Select(m => m.Meld).ToList();
+        var seat = Session.SeatWind(Winner);
+        var bonus = bonuses & AvailableBonuses().Aggregate(WinBonus.None, (acc, b) => acc | b.Item1);
+
+        // Count problems first: they are the most common after a photo.
+        var shape = new WinningHand(concealed, declared, concealed.FirstOrDefault(), SelfDrawn, seat, bonus);
+        var countErrors = shape.Validate().Where(e => !e.Contains("winning tile")).ToList();
+        if (concealed.Count == 0) return (["Add the tiles in the hand, or capture a photo."], null);
+        if (countErrors.Count > 0) return (countErrors, null);
+
+        IEnumerable<Tile> candidates;
+        if (winningId is { } w)
+            candidates = [tiles.First(t => t.Id == w).Tile!.Value];
+        else if (SelfDrawn)
+            candidates = concealed.Distinct(); // only matters for Nine Gates: take the best
+        else
+            return (["Select the tile they won on and tap “Winning tile”."], null);
+
+        HandScore? best = null;
+        foreach (var winning in candidates)
+        {
+            var hand = shape with { WinningTile = winning };
+            if (!ZungJungScorer.IsComplete(hand)) continue;
+            var score = ZungJungScorer.Score(hand, Settings);
+            if (best is null || (score.Value ?? -1) > (best.Value ?? -1)) best = score;
+        }
+
+        return best is null
+            ? (["These tiles don't form a winning hand (4 sets and a pair, Seven Pairs or Thirteen Terminals). Check for missing or wrong tiles, and mark declared melds."], null)
+            : ([], best);
+    }
+
+    private string TileLabel(HandTile t) =>
+        (t.Tile?.Name ?? "Unknown tile") + (t.Id == winningId ? " (winning tile)" : "");
+
+    private static string BoxStyle(DetectionBox b, DetectionResult photo) =>
+        FormattableString.Invariant(
+            $"left:{100 * b.X / photo.Width:0.##}%;top:{100 * b.Y / photo.Height:0.##}%;width:{100 * b.Width / photo.Width:0.##}%;height:{100 * b.Height / photo.Height:0.##}%");
+}

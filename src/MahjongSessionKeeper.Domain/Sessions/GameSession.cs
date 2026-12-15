@@ -1,12 +1,154 @@
+using System.Collections.Immutable;
 using MahjongSessionKeeper.Domain.Rules;
 
 namespace MahjongSessionKeeper.Domain.Sessions;
 
-/// <summary>A session in progress: the ruleset and settings chosen at the start.</summary>
-public sealed record GameSession(Guid Id, RulesetSettings Settings, DateTimeOffset StartedAt)
+/// <summary>
+/// A session: its settings, the players by seat, and every hand played so far.
+/// Immutable: recording a hand returns a new session. Scores and the dealer are worked out
+/// from the hand history, so undo is just dropping the last hand.
+/// </summary>
+public sealed record GameSession
 {
+    public const int PlayerCount = 4;
+    public const int MaxNameLength = 30;
+
+    private GameSession(Guid id, RulesetSettings settings, DateTimeOffset startedAt, ImmutableArray<string> players)
+    {
+        Id = id;
+        Settings = settings;
+        StartedAt = startedAt;
+        Players = players;
+    }
+
+    public Guid Id { get; }
+    public RulesetSettings Settings { get; }
+    public DateTimeOffset StartedAt { get; }
+
+    /// <summary>Player names by seat. Seat 0 deals the first hand (East); turn order is seat 0, 1, 2, 3.</summary>
+    public ImmutableArray<string> Players { get; }
+
+    public ImmutableList<HandRecord> Hands { get; private init; } = [];
+
     public RulesetKind Ruleset => Settings.Kind;
 
-    public static GameSession Start(RulesetSettings settings, DateTimeOffset now) =>
-        new(Guid.NewGuid(), settings ?? throw new ArgumentNullException(nameof(settings)), now);
+    /// <summary>
+    /// Starts a session, seating the players in random order.
+    /// </summary>
+    /// <param name="names">The four player names, in the order entered.</param>
+    public static GameSession Start(RulesetSettings settings, IReadOnlyList<string> names, Random random, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(random);
+        var errors = ValidateNames(names);
+        if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(names));
+
+        var seats = names.Select(n => n.Trim()).ToArray();
+        random.Shuffle(seats);
+        return new GameSession(Guid.NewGuid(), settings, now, [.. seats]);
+    }
+
+    /// <summary>Problems with a set of player names; empty when they are fine.</summary>
+    public static IReadOnlyList<string> ValidateNames(IReadOnlyList<string?>? names)
+    {
+        var errors = new List<string>();
+        if (names is null || names.Count != PlayerCount)
+        {
+            errors.Add($"Enter exactly {PlayerCount} players.");
+            return errors;
+        }
+
+        var trimmed = names.Select(n => n?.Trim() ?? "").ToArray();
+        if (trimmed.Any(n => n.Length == 0)) errors.Add("Enter a name for every player.");
+        if (trimmed.Any(n => n.Length > MaxNameLength)) errors.Add($"Names can be at most {MaxNameLength} characters.");
+        if (trimmed.Where(n => n.Length > 0).GroupBy(n => n, StringComparer.CurrentCultureIgnoreCase).Any(g => g.Count() > 1))
+            errors.Add("Each player needs a different name.");
+        return errors;
+    }
+
+    // ---- Derived state ----
+
+    /// <summary>Current score of each seat.</summary>
+    public ImmutableArray<int> Scores
+    {
+        get
+        {
+            var scores = Enumerable.Repeat(Settings.StartingScore, PlayerCount).ToArray();
+            foreach (var hand in Hands)
+                for (var seat = 0; seat < PlayerCount; seat++)
+                    scores[seat] += hand.Deltas[seat];
+            return [.. scores];
+        }
+    }
+
+    /// <summary>
+    /// Zero-based number of the hand being played now. Zung Jung passes the deal after every hand,
+    /// so the dealer is simply the next seat each hand.
+    /// </summary>
+    public int HandNumber => Hands.Count;
+
+    /// <summary>Zero-based round; every player deals once per round.</summary>
+    public int RoundNumber => HandNumber / PlayerCount;
+
+    public int DealerSeat => HandNumber % PlayerCount;
+
+    /// <summary>Seat wind of a seat in the current hand (the dealer is East).</summary>
+    public Wind SeatWind(int seat) => (Wind)((seat - DealerSeat + PlayerCount) % PlayerCount);
+
+    public DateTimeOffset? Deadline => Settings.Length is TimeLimit t ? StartedAt + t.Duration : null;
+
+    /// <summary>Why the session is over, or null while play continues.</summary>
+    public string? EndReason
+    {
+        get
+        {
+            if (!Settings.AllowNegativeScores && Scores.Any(s => s < 0))
+                return "A player's score went below zero.";
+            if (Settings.Length is RoundLimit r && HandNumber >= r.TotalHands)
+                return $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played.";
+            if (Deadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
+                return "The time limit has passed.";
+            return null;
+        }
+    }
+
+    public bool IsOver => EndReason is not null;
+
+    /// <summary>True when the time limit has passed but the hand in progress may still be finished.</summary>
+    public bool IsLastHand(DateTimeOffset now) => !IsOver && Deadline is { } d && now >= d;
+
+    // ---- Recording hands ----
+
+    /// <summary>Records a win and applies the ruleset's payments.</summary>
+    public GameSession RecordWin(int winner, bool selfDrawn, int? discarder, int handValue,
+        IEnumerable<string> patterns, DateTimeOffset now)
+    {
+        EnsureInProgress();
+        if (selfDrawn && discarder is not null)
+            throw new ArgumentException("A self-drawn win has no discarder.", nameof(discarder));
+        if (!selfDrawn && discarder is null && Settings.PaymentDependsOnDiscarder)
+            throw new ArgumentException("These rules need to know who discarded the winning tile.", nameof(discarder));
+
+        var deltas = Settings.Payout(handValue, winner, selfDrawn ? null : discarder);
+        return this with
+        {
+            Hands = Hands.Add(new WinRecord(winner, selfDrawn, discarder, handValue, [.. deltas], [.. patterns], now)),
+        };
+    }
+
+    /// <summary>Records a hand that nobody won.</summary>
+    public GameSession RecordDraw(DateTimeOffset now)
+    {
+        EnsureInProgress();
+        return this with { Hands = Hands.Add(new DrawRecord(now)) };
+    }
+
+    /// <summary>Removes the most recent hand.</summary>
+    public GameSession UndoLastHand() =>
+        Hands.Count == 0 ? this : this with { Hands = Hands.RemoveAt(Hands.Count - 1) };
+
+    private void EnsureInProgress()
+    {
+        if (IsOver) throw new InvalidOperationException("The session is over.");
+    }
 }

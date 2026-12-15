@@ -28,6 +28,16 @@ jobs:
         with:
           global-json-file: global.json
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/MahjongSessionKeeper.App/package-lock.json
+
+      - name: Install front-end runtime (onnxruntime-web)
+        working-directory: src/MahjongSessionKeeper.App
+        run: npm ci
+
       - name: Test
         run: dotnet test MahjongSessionKeeper.slnx -c Release
 

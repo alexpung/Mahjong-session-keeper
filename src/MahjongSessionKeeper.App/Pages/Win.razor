@@ -1,0 +1,142 @@
+@page "/win"
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+@inject SessionState Sessions
+@inject NavigationManager Nav
+
+<PageTitle>Declare winner – Mahjong Session Keeper</PageTitle>
+
+<main class="page">
+    @if (Sessions.Current is not { IsOver: false } s)
+    {
+        <header class="page-header">
+            <h1>No hand in progress</h1>
+            <p><a href="session">Back to the scores</a></p>
+        </header>
+    }
+    else if (s.Settings is not ZungJungSettings zj)
+    {
+        <p>This ruleset doesn't support scoring yet.</p>
+    }
+    else
+    {
+        <header class="page-header with-back">
+            <button type="button" class="link back" @onclick="Back">‹ @(step == Step.Winner ? "Scores" : "Back")</button>
+            <h1>@Title(s)</h1>
+        </header>
+
+        @switch (step)
+        {
+            case Step.Winner:
+                <div class="choices">
+                    @foreach (var seat in TurnOrder(s))
+                    {
+                        <button type="button" class="choice-button" @onclick="() => PickWinner(seat)">
+                            <span class="seat-wind">@s.SeatWind(seat).Char()</span> @s.Players[seat]
+                        </button>
+                    }
+                </div>
+                break;
+
+            case Step.Method:
+                <div class="choices">
+                    <button type="button" class="choice-button" @onclick="() => PickMethod(true)">Self-drawn</button>
+                    <button type="button" class="choice-button" @onclick="() => PickMethod(false)">On a discard</button>
+                </div>
+                break;
+
+            case Step.Discarder:
+                <p class="hint">The discarder pays more on hands over @zj.DiscardCap points.</p>
+                <div class="choices">
+                    @foreach (var seat in TurnOrder(s).Where(seat => seat != winner))
+                    {
+                        <button type="button" class="choice-button" @onclick="() => PickDiscarder(seat)">
+                            <span class="seat-wind">@s.SeatWind(seat).Char()</span> @s.Players[seat]
+                        </button>
+                    }
+                </div>
+                break;
+
+            case Step.Capture:
+                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" />
+                break;
+
+            case Step.Confirm:
+                <HandEditor Session="s" Settings="zj" Winner="winner!.Value" SelfDrawn="selfDrawn!.Value" Discarder="discarder"
+                            Photo="photo" OnConfirm="Record" />
+                <div class="actions">
+                    <button type="button" @onclick="() => step = Step.Capture">Retake photo</button>
+                </div>
+                break;
+        }
+    }
+</main>
+
+@code {
+    private enum Step { Winner, Method, Discarder, Capture, Confirm }
+
+    private Step step = Step.Winner;
+    private int? winner;
+    private bool? selfDrawn;
+    private int? discarder;
+    private DetectionResult? photo;
+
+    private static IEnumerable<int> TurnOrder(GameSession s) =>
+        Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+
+    private string Title(GameSession s) => step switch
+    {
+        Step.Winner => "Who won?",
+        Step.Method => $"How did {s.Players[winner!.Value]} win?",
+        Step.Discarder => "Who discarded the winning tile?",
+        Step.Capture => $"Capture {s.Players[winner!.Value]}'s hand",
+        _ => $"{s.Players[winner!.Value]}'s hand",
+    };
+
+    private void PickWinner(int seat)
+    {
+        winner = seat;
+        step = Step.Method;
+    }
+
+    private void PickMethod(bool self)
+    {
+        selfDrawn = self;
+        discarder = null;
+        step = !self && Sessions.Current!.Settings.PaymentDependsOnDiscarder ? Step.Discarder : Step.Capture;
+    }
+
+    private void PickDiscarder(int seat)
+    {
+        discarder = seat;
+        step = Step.Capture;
+    }
+
+    private void OnDetected(DetectionResult result)
+    {
+        photo = result;
+        step = Step.Confirm;
+    }
+
+    private void Back()
+    {
+        switch (step)
+        {
+            case Step.Winner: Nav.NavigateTo("session"); break;
+            case Step.Method: step = Step.Winner; break;
+            case Step.Discarder: step = Step.Method; break;
+            case Step.Capture: step = discarder is null ? Step.Method : Step.Discarder; break;
+            case Step.Confirm: step = Step.Capture; break;
+        }
+    }
+
+    private void Record(HandScore score)
+    {
+        if (score.Value is not { } value) return;
+        var patterns = score.Patterns.Select(p => p.Count > 1 ? $"{p.Name} ×{p.Count}" : p.Name);
+        Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, patterns);
+        Nav.NavigateTo("session");
+    }
+}

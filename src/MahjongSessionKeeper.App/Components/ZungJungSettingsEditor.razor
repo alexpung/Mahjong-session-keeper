@@ -59,8 +59,8 @@
     {
         <label class="field nested">
             <span>Rounds</span>
-            <select value="@Form.WindRounds"
-                    @onchange="e => Set(() => Form.WindRounds = int.Parse((string)e.Value!))">
+            <select value="@Form.Rounds"
+                    @onchange="e => Set(() => Form.Rounds = int.Parse((string)e.Value!))">
                 @for (var n = RoundLimit.MinRounds; n <= RoundLimit.MaxRounds; n++)
                 {
                     <option value="@n">@RoundLimit.Describe(n)</option>
@@ -86,6 +86,31 @@
                    @oninput="e => Set(() => Form.TimeLimitMinutes = ParseInt(e.Value))" />
         </label>
     }
+</fieldset>
+
+<fieldset class="settings-group">
+    <legend>Chips</legend>
+    <label class="field">
+        <span class="sub-label">Starting chips per player</span>
+        <input type="number" inputmode="numeric" step="100"
+               min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
+               value="@Form.StartingScore"
+               @oninput="e => Set(() => Form.StartingScore = ParseInt(e.Value))" />
+    </label>
+
+    <span class="sub-label">When a player goes below zero</span>
+    <label class="choice">
+        <input type="radio" name="zj-negative"
+               checked="@Form.AllowNegativeScores"
+               @onchange="() => Set(() => Form.AllowNegativeScores = true)" />
+        <span>Keep playing</span>
+    </label>
+    <label class="choice">
+        <input type="radio" name="zj-negative"
+               checked="@(!Form.AllowNegativeScores)"
+               @onchange="() => Set(() => Form.AllowNegativeScores = false)" />
+        <span>End the session</span>
+    </label>
 </fieldset>
 
 @code {

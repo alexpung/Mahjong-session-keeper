@@ -1,73 +1,175 @@
 @page "/session"
+@implements IDisposable
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
-@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 @inject NavigationManager Nav
 
-<PageTitle>Session – Mahjong Session Keeper</PageTitle>
+<PageTitle>Scores – Mahjong Session Keeper</PageTitle>
 
 <main class="page">
-    @if (Sessions.Current is { } session)
-    {
-        <header class="page-header">
-            <h1>@Rulesets.Get(session.Ruleset).Name session</h1>
-            <p>Started at @session.StartedAt.ToLocalTime().ToString("t")</p>
-        </header>
-
-        <dl class="summary">
-            @foreach (var (label, value) in Describe(session.Settings))
-            {
-                <div>
-                    <dt>@label</dt>
-                    <dd>@value</dd>
-                </div>
-            }
-        </dl>
-
-        <div class="actions">
-            <a class="button primary" href="camera">Open camera</a>
-            <button class="button" @onclick="End">End session</button>
-        </div>
-    }
-    else
+    @if (Sessions.Current is not { } s)
     {
         <header class="page-header">
             <h1>No session in progress</h1>
             <p><a href="">Start a new session</a></p>
         </header>
     }
+    else
+    {
+        <header class="page-header">
+            <h1>@Rulesets.Get(s.Ruleset).Name</h1>
+            <p>@Progress(s)</p>
+        </header>
+
+        @if (s.IsOver)
+        {
+            <section class="banner" role="status">
+                <strong>Session over.</strong> @s.EndReason
+            </section>
+        }
+        else if (s.IsLastHand(Sessions.Now))
+        {
+            <section class="banner" role="status">Time is up: this is the last hand.</section>
+        }
+
+        <ol class="seats" aria-label="Players">
+            @foreach (var seat in SeatOrder(s))
+            {
+                var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
+                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                    @if (!s.IsOver)
+                    {
+                        <span class="seat-wind" title="@s.SeatWind(seat).Name() seat">@s.SeatWind(seat).Char()</span>
+                    }
+                    else
+                    {
+                        <span class="seat-wind rank">@(Rank(s, seat))</span>
+                    }
+                    <span class="seat-name">
+                        @s.Players[seat]
+                        @if (seat == s.DealerSeat && !s.IsOver)
+                        {
+                            <small>Dealer</small>
+                        }
+                    </span>
+                    <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
+                        @s.Scores[seat].ToString("N0")
+                        @if (last != 0)
+                        {
+                            <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
+                        }
+                    </span>
+                </li>
+            }
+        </ol>
+
+        @if (s.Hands.Count == 0)
+        {
+            <p class="hint">Seats were drawn at random. Listed in turn order: the dealer (East) plays first.</p>
+        }
+
+        <div class="actions">
+            @if (!s.IsOver)
+            {
+                <a class="button primary" href="win">Declare winner</a>
+                <button class="button" @onclick="Draw">Draw (no winner)</button>
+            }
+            @if (s.Hands.Count > 0)
+            {
+                <button class="button" @onclick="Undo">Undo last hand</button>
+            }
+            @if (s.IsOver)
+            {
+                <button class="button primary" @onclick="End">New session</button>
+            }
+        </div>
+
+        @if (s.Hands.Count > 0)
+        {
+            <section class="history">
+                <h2>Hands</h2>
+                <ol reversed>
+                    @for (var i = s.Hands.Count - 1; i >= 0; i--)
+                    {
+                        <li>@Describe(s, s.Hands[i])</li>
+                    }
+                </ol>
+            </section>
+        }
+
+        @if (!s.IsOver)
+        {
+            <p class="end-link">
+                <button class="link" @onclick="ConfirmEnd">@(confirmingEnd ? "Tap again to end the session and lose these scores" : "End session now")</button>
+            </p>
+        }
+    }
 </main>
 
 @code {
+    private Timer? timer;
+    private bool confirmingEnd;
+
+    private void ConfirmEnd()
+    {
+        if (confirmingEnd) End();
+        else confirmingEnd = true;
+    }
+
+    protected override void OnInitialized()
+    {
+        // Keep the time-limit display current.
+        if (Sessions.Current?.Deadline is not null)
+            timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    public void Dispose() => timer?.Dispose();
+
+    /// <summary>Seats in turn order starting from the dealer, so East is always on top.</summary>
+    private static IEnumerable<int> SeatOrder(GameSession s) =>
+        s.IsOver
+            ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
+            : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+
+    private static string Rank(GameSession s, int seat) =>
+        (s.Scores.Count(other => other > s.Scores[seat]) + 1).ToString();
+
+    private string Progress(GameSession s)
+    {
+        var hand = $"Hand {s.HandNumber + (s.IsOver ? 0 : 1)}";
+        switch (s.Settings.Length)
+        {
+            case RoundLimit r:
+                return $"Round {Math.Min(s.RoundNumber + 1, r.Rounds)} of {r.Rounds} · {hand} of {r.TotalHands}";
+            case TimeLimit when s.Deadline is { } d:
+                var left = d - Sessions.Now;
+                return left > TimeSpan.Zero ? $"{hand} · {Math.Ceiling(left.TotalMinutes):0} min left" : $"{hand} · time is up";
+            default:
+                return hand;
+        }
+    }
+
+    private static string Describe(GameSession s, HandRecord hand)
+    {
+        var number = s.Hands.IndexOf(hand) + 1;
+        return hand switch
+        {
+            WinRecord w => $"Hand {number}: {s.Players[w.Winner]} won {w.HandValue} " +
+                           (w.SelfDrawn ? "by self-draw" : w.Discarder is { } d ? $"on {s.Players[d]}'s discard" : "on a discard") +
+                           (w.Patterns.Length > 0 ? $" ({string.Join(", ", w.Patterns)})" : ""),
+            _ => $"Hand {number}: draw",
+        };
+    }
+
+    private void Draw() => Sessions.RecordDraw();
+
+    private void Undo() => Sessions.UndoLastHand();
+
     private void End()
     {
         Sessions.End();
         Nav.NavigateTo("");
-    }
-
-    private static IEnumerable<(string Label, string Value)> Describe(RulesetSettings settings)
-    {
-        if (settings is ZungJungSettings zj)
-        {
-            yield return ("Discard payment", zj.DiscardPayout switch
-            {
-                DiscardPayout.EveryonePaysSame => "Everyone pays the same",
-                _ => $"Everyone pays up to {zj.DiscardCap}; the discarder pays the rest",
-            });
-            yield return ("Chicken hand", zj.ChickenHandValue switch
-            {
-                null => "Not allowed",
-                1 => "1 point",
-                var v => $"{v} points",
-            });
-        }
-
-        yield return ("Session length", settings.Length switch
-        {
-            RoundLimit r => r.ToString(),
-            TimeLimit t => $"Time limit: {t}",
-            _ => settings.Length.ToString()!,
-        });
     }
 }

@@ -1,0 +1,46 @@
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* A mahjong tile drawn with text: number + suit character, or the honor's character. *@
+<span class="tile @SuitClass @(Small ? "small" : "")" title="@(Tile?.Name ?? "Unknown tile")">
+    @if (Tile is not { } t)
+    {
+        <span class="tile-honor">?</span>
+    }
+    else if (t.IsHonor)
+    {
+        <span class="tile-honor">@HonorChar(t)</span>
+    }
+    else
+    {
+        <span class="tile-rank">@t.Rank</span>
+        <span class="tile-suit">@SuitChar(t.Suit)</span>
+    }
+</span>
+
+@code {
+    [Parameter] public Tile? Tile { get; set; }
+    [Parameter] public bool Small { get; set; }
+
+    private string SuitClass => Tile switch
+    {
+        null => "tile-unknown",
+        { Suit: Suit.Characters } => "tile-m",
+        { Suit: Suit.Dots } => "tile-p",
+        { Suit: Suit.Bamboo } => "tile-s",
+        { Suit: Suit.Wind } => "tile-wind",
+        { Rank: 1 } => "tile-white",
+        { Rank: 2 } => "tile-green",
+        _ => "tile-red",
+    };
+
+    private static string SuitChar(Suit suit) => suit switch
+    {
+        Suit.Characters => "萬",
+        Suit.Dots => "筒",
+        _ => "索",
+    };
+
+    private static string HonorChar(Tile t) => t.Suit == Suit.Wind
+        ? "東南西北"[t.Rank - 1].ToString()
+        : "白發中"[t.Rank - 1].ToString();
+}

@@ -2,6 +2,7 @@
 @using MahjongSessionKeeper.App.Forms
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 @inject NavigationManager Nav
 
@@ -10,67 +11,97 @@
 <main class="page">
     <header class="page-header">
         <h1>Mahjong Session Keeper</h1>
-        <p>Choose the rules to start a new session.</p>
+        <p>@(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
     </header>
 
     @if (Sessions.Current is not null)
     {
-        <p class="notice">
-            A session is in progress. <a href="session">Return to it</a>
-        </p>
+        <p class="notice">A session is in progress. <a href="session">Return to it</a></p>
     }
 
-    <form class="settings" @onsubmit="Start">
-        <label class="field">
-            <span>Ruleset</span>
-            <select value="@(ruleset?.ToString() ?? "")" @onchange="OnRulesetChanged">
-                <option value="" disabled>Choose a ruleset…</option>
-                @foreach (var r in Rulesets.All)
+    @if (step == Step.Settings)
+    {
+        <form class="settings" @onsubmit="ToPlayers">
+            <label class="field">
+                <span>Ruleset</span>
+                <select value="@(ruleset?.ToString() ?? "")" @onchange="OnRulesetChanged">
+                    <option value="" disabled>Choose a ruleset…</option>
+                    @foreach (var r in Rulesets.All)
+                    {
+                        <option value="@r.Kind" disabled="@(!r.IsAvailable)">
+                            @r.Name@(r.IsAvailable ? "" : " – coming soon")
+                        </option>
+                    }
+                </select>
+            </label>
+
+            @if (ruleset == RulesetKind.ZungJung)
+            {
+                <ZungJungSettingsEditor Form="zungJung" Changed="StateHasChanged" />
+            }
+
+            <ErrorList Errors="SettingsErrors" />
+
+            <button type="submit" class="primary" disabled="@(!CanContinue)">Next: players</button>
+        </form>
+    }
+    else
+    {
+        <form class="settings" @onsubmit="Start">
+            <fieldset class="settings-group">
+                <legend>Players</legend>
+                @for (var i = 0; i < GameSession.PlayerCount; i++)
                 {
-                    <option value="@r.Kind" disabled="@(!r.IsAvailable)">
-                        @r.Name@(r.IsAvailable ? "" : " – coming soon")
-                    </option>
+                    var index = i;
+                    <label class="field">
+                        <span class="sub-label">Player @(index + 1)</span>
+                        <input type="text" autocomplete="off" autocapitalize="words" enterkeyhint="next"
+                               maxlength="@GameSession.MaxNameLength" value="@names[index]"
+                               @oninput="e => names[index] = (string?)e.Value ?? string.Empty" />
+                    </label>
                 }
-            </select>
-        </label>
+            </fieldset>
 
-        @if (ruleset == RulesetKind.ZungJung)
-        {
-            <ZungJungSettingsEditor Form="zungJung" Changed="StateHasChanged" />
-        }
+            @if (triedToStart)
+            {
+                <ErrorList Errors="GameSession.ValidateNames(names)" />
+            }
 
-        @if (errors.Count > 0)
-        {
-            <ul class="errors" role="alert">
-                @foreach (var e in errors)
-                {
-                    <li>@e</li>
-                }
-            </ul>
-        }
-
-        <button type="submit" class="primary" disabled="@(!CanStart)">Start session</button>
-    </form>
+            <button type="submit" class="primary">Start session</button>
+            <button type="button" @onclick="() => step = Step.Settings">Back to settings</button>
+        </form>
+    }
 </main>
 
 @code {
+    private enum Step { Settings, Players }
+
+    private Step step = Step.Settings;
     private RulesetKind? ruleset;
     private ZungJungForm zungJung = new();
+    private readonly string[] names = new string[GameSession.PlayerCount];
+    private bool triedToStart;
 
-    private IReadOnlyList<string> errors => ruleset switch
+    private IReadOnlyList<string> SettingsErrors => ruleset switch
     {
         RulesetKind.ZungJung => zungJung.Validate(),
         _ => [],
     };
 
-    private bool CanStart => ruleset is { } r && Rulesets.Get(r).IsAvailable && errors.Count == 0;
+    private bool CanContinue => ruleset is { } r && Rulesets.Get(r).IsAvailable && SettingsErrors.Count == 0;
 
     private void OnRulesetChanged(ChangeEventArgs e) =>
         ruleset = Enum.TryParse<RulesetKind>(e.Value as string, out var kind) ? kind : null;
 
+    private void ToPlayers()
+    {
+        if (CanContinue) step = Step.Players;
+    }
+
     private void Start()
     {
-        if (!CanStart) return;
+        triedToStart = true;
+        if (!CanContinue || GameSession.ValidateNames(names).Count > 0) return;
 
         RulesetSettings settings = ruleset switch
         {
@@ -78,7 +109,7 @@
             _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
         };
 
-        Sessions.Start(settings);
+        Sessions.Start(settings, names);
         Nav.NavigateTo("session");
     }
 }

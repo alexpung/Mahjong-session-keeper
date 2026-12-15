@@ -18,8 +18,10 @@ public sealed class ZungJungForm
     public int? DiscardCap { get; set; } = ZungJungSettings.Default.DiscardCap;
     public ChickenHandRule ChickenHand { get; set; } = ZungJungSettings.Default.ChickenHand;
     public SessionLengthChoice LengthChoice { get; set; } = SessionLengthChoice.Rounds;
-    public int WindRounds { get; set; } = RoundLimit.MaxRounds;
+    public int Rounds { get; set; } = RoundLimit.MaxRounds;
     public int? TimeLimitMinutes { get; set; } = DefaultTimeLimitMinutes;
+    public int? StartingScore { get; set; } = ZungJungSettings.DefaultStartingScore;
+    public bool AllowNegativeScores { get; set; } = ZungJungSettings.Default.AllowNegativeScores;
 
     public IReadOnlyList<string> Validate()
     {
@@ -34,6 +36,10 @@ public sealed class ZungJungForm
         {
             errors.Add($"Enter a time limit from {TimeLimit.MinMinutes} to {TimeLimit.MaxMinutes} minutes.");
         }
+        if (StartingScore is not (>= RulesetSettings.MinStartingScore and <= RulesetSettings.MaxStartingScore))
+        {
+            errors.Add($"Enter starting chips from {RulesetSettings.MinStartingScore} to {RulesetSettings.MaxStartingScore:N0}.");
+        }
         return errors;
     }
 
@@ -47,7 +53,9 @@ public sealed class ZungJungForm
             : ZungJungSettings.DefaultDiscardCap,
         ChickenHand = ChickenHand,
         Length = LengthChoice == SessionLengthChoice.Rounds
-            ? new RoundLimit(WindRounds)
+            ? new RoundLimit(Rounds)
             : new TimeLimit(TimeLimitMinutes!.Value),
+        StartingScore = StartingScore!.Value,
+        AllowNegativeScores = AllowNegativeScores,
     };
 }

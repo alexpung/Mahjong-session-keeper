@@ -56,6 +56,20 @@ public sealed record ZungJungSettings : RulesetSettings
         _ => null,
     };
 
-    /// <summary>The standard Zung Jung settings: cap of 25, Chicken Hand 1 point, a full four-wind game.</summary>
-    public static ZungJungSettings Default { get; } = new() { Length = new RoundLimit(4) };
+    public const int DefaultStartingScore = 1000;
+
+    public override bool PaymentDependsOnDiscarder => DiscardPayout == DiscardPayout.DiscarderPaysExcess;
+
+    public override int[] Payout(int handValue, int winner, int? discarder) =>
+        ZungJungPayout.Calculate(this, handValue, winner, discarder);
+
+    /// <summary>
+    /// The standard Zung Jung settings: cap of 25, Chicken Hand 1 point, 4 rounds,
+    /// 1000 starting chips, play continues on negative scores.
+    /// </summary>
+    public static ZungJungSettings Default { get; } = new()
+    {
+        Length = new RoundLimit(RoundLimit.MaxRounds),
+        StartingScore = DefaultStartingScore,
+    };
 }

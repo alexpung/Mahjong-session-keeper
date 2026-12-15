@@ -1,0 +1,138 @@
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.App.Services
+@inject IJSRuntime JS
+@inject Detector Detector
+
+<div class="capture">
+    <div class="capture-view">
+        <video @ref="video" autoplay muted playsinline></video>
+        @if (cameraError is not null)
+        {
+            <div class="capture-message">
+                <p>@cameraError</p>
+                <button type="button" @onclick="StartCameraAsync">Try the camera again</button>
+            </div>
+        }
+        @if (busy)
+        {
+            <div class="capture-message busy" role="status"><p>@status</p></div>
+        }
+    </div>
+
+    <p class="hint">Lay the winning hand out in a row, including melds, and fill the frame with it.</p>
+
+    @if (error is not null)
+    {
+        <ErrorList Errors="[error]" />
+    }
+
+    <div class="actions">
+        <button type="button" class="primary" disabled="@(busy || cameraError is not null)" @onclick="CaptureAsync">Capture hand</button>
+        <label class="button @(busy ? "disabled" : "")">
+            Choose a photo
+            <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@busy" />
+        </label>
+        <button type="button" disabled="@busy" @onclick="OnManual">Enter tiles by hand</button>
+    </div>
+
+    @if (modelStatus is not null)
+    {
+        <p class="hint small">@modelStatus</p>
+    }
+</div>
+
+@code {
+    /// <summary>Raised with the detector's result for a photo.</summary>
+    [Parameter] public EventCallback<DetectionResult> OnDetected { get; set; }
+
+    /// <summary>Raised when the user prefers to type the tiles in.</summary>
+    [Parameter] public EventCallback OnManual { get; set; }
+
+    private ElementReference video;
+    private ElementReference fileInput;
+    private IJSObjectReference? camera;
+    private string? cameraError;
+    private string? error;
+    private string? modelStatus = "Loading the tile recogniser… (about 25 MB the first time)";
+    private string status = "";
+    private bool busy;
+    private Task? modelReady;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        modelReady = LoadModelAsync();
+        camera = await JS.InvokeAsync<IJSObjectReference>("import", "./js/camera.js");
+        await StartCameraAsync();
+    }
+
+    private async Task LoadModelAsync()
+    {
+        try
+        {
+            await Detector.InitAsync();
+            modelStatus = null;
+        }
+        catch (JSException ex)
+        {
+            modelStatus = $"The tile recogniser couldn't load ({FirstLine(ex.Message)}). You can still enter tiles by hand.";
+        }
+        StateHasChanged();
+    }
+
+    private async Task StartCameraAsync()
+    {
+        if (camera is null) return;
+        try
+        {
+            cameraError = null;
+            await camera.InvokeVoidAsync("start", video);
+        }
+        catch (JSException ex)
+        {
+            cameraError = $"Could not open the camera. {FirstLine(ex.Message)}";
+        }
+        StateHasChanged();
+    }
+
+    private Task CaptureAsync() => RunAsync(() => Detector.DetectVideoAsync(video));
+
+    private Task FromFileAsync() => RunAsync(() => Detector.DetectFileInputAsync(fileInput));
+
+    private async Task RunAsync(Func<Task<DetectionResult>> detect)
+    {
+        busy = true;
+        error = null;
+        status = modelReady is { IsCompleted: false } ? "Loading the tile recogniser…" : "Recognising tiles…";
+        StateHasChanged();
+        try
+        {
+            if (modelReady is not null) await modelReady;
+            status = "Recognising tiles…";
+            StateHasChanged();
+            var result = await detect();
+            await OnDetected.InvokeAsync(result);
+        }
+        catch (JSException ex)
+        {
+            error = $"Couldn't recognise the tiles: {FirstLine(ex.Message)}";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string FirstLine(string message) => message.Split('\n')[0];
+
+    public async ValueTask DisposeAsync()
+    {
+        if (camera is null) return;
+        try
+        {
+            await camera.InvokeVoidAsync("stop", video);
+            await camera.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

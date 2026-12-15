@@ -11,5 +11,6 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<SessionState>();
+builder.Services.AddSingleton<Detector>();
 
 await builder.Build().RunAsync();

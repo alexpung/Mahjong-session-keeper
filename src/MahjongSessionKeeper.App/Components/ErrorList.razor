@@ -1,0 +1,13 @@
+@if (Errors.Count > 0)
+{
+    <ul class="errors" role="alert">
+        @foreach (var e in Errors)
+        {
+            <li>@e</li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+}

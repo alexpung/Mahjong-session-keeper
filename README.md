@@ -2,22 +2,29 @@
 
 A mobile web app for keeping score in mahjong sessions. It's built with Blazor WebAssembly (C#) and hosted on GitHub Pages. See [docs/PLAN.md](docs/PLAN.md) for the full plan.
 
-**Current state:**
-- **Front page:** choose a ruleset to start a session. Zung Jung is available; Japanese (Riichi) is listed as coming soon.
-- **Zung Jung settings:** discard payout (everyone pays the same, or everyone pays up to a cap, default 25, and the discarder pays the rest), chicken hand value (1 point, 0 points or not allowed), and session length (1–4 wind rounds, or a time limit in minutes).
-- **Session page:** shows the chosen settings and opens the camera. Sessions aren't saved yet, so reloading the page loses them.
+**What it does now (Zung Jung):**
+1. **Settings:** choose the ruleset (Japanese is listed as coming soon), then set the discard payout (everyone pays the same, or everyone pays up to a cap, default 25, and the discarder pays the rest), the Chicken Hand value (1, 0 or not allowed), the session length (1–4 rounds of 4 hands, or a time limit), the starting chips, and whether play continues below zero.
+2. **Players:** enter four names; seats are drawn at random.
+3. **Scoreboard:** shows seat winds, the dealer, scores and the hand history, with undo. The deal passes after every hand, as in Zung Jung.
+4. **Declare winner:** pick the winner and self-draw or discard (and the discarder when the cap rule is on), then photograph the hand. The Mahjong-YOLO model finds the tiles in the browser. You fix any it missed, mark declared melds and the winning tile, and the app scores the hand with the Zung Jung v3.3 patterns and applies the payments. Tiles can also be entered by hand.
+
+Sessions aren't saved yet, so reloading the page loses them.
 
 ## Project layout
 
 - `src/MahjongSessionKeeper.App`: Blazor WebAssembly app (UI)
-- `src/MahjongSessionKeeper.Domain`: rules, settings and payout logic in plain C#
+- `src/MahjongSessionKeeper.Domain`: rules, settings, payouts, session state and the Zung Jung hand scorer, in plain C#
+- `src/MahjongSessionKeeper.App/wwwroot/js/detector.js`: tile detection with onnxruntime-web
+- `src/MahjongSessionKeeper.App/wwwroot/models`: the exported tile-detection model and its licence
+- `tools/model-export`: script that exports the model to ONNX
 - `tests/MahjongSessionKeeper.Domain.Tests`: xUnit tests for the domain
 
 ## Run locally
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK and Node.js.
 
 ```sh
+npm ci --prefix src/MahjongSessionKeeper.App   # copies onnxruntime-web into wwwroot/lib
 dotnet run --project src/MahjongSessionKeeper.App
 ```
 
@@ -28,3 +35,9 @@ Run the tests with `dotnet test`. Browsers allow camera access only on `https://
 `.github/workflows/deploy-pages.yml` runs the tests and builds the app on every push and pull request. Pushes to `main` are also deployed to `https://<owner>.github.io/<repo>/`. The workflow sets the app's `<base href>` to the repo path, adds `404.html` so in-app links survive a page reload, and adds `.nojekyll` so GitHub serves the `_framework` folder.
 
 One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+## Credits
+
+- Tile detection model: [Mahjong-YOLO](https://github.com/nikmomo/Mahjong-YOLO) by Shin Zhang, MIT licence (see `wwwroot/models/LICENSE-Mahjong-YOLO.txt`).
+- [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web), MIT licence.
+- Zung Jung rules by Alan Kwan: [zj-mahjong.info](http://www.zj-mahjong.info/).

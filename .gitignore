@@ -4,3 +4,5 @@ publish/
 *.user
 .vs/
 .vscode/
+node_modules/
+src/MahjongSessionKeeper.App/wwwroot/lib/
