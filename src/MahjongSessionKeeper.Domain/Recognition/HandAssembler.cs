@@ -305,8 +305,8 @@ public static class HandAssembler
 
     private const int MaxHandTiles = 18;
 
-    // Melds set to one side of the hand or stacked against it: lines next to the hand or tight above or
-    // below it, of tiles the same size.
+    // Melds set to one side of the hand or stacked against it: lines next to the hand, or melds tight above
+    // or below it.
     private static HashSet<int> Grow(IReadOnlyList<Detection> detections, List<List<int>> lines, List<int> seed)
     {
         var hand = seed.ToHashSet();
@@ -316,7 +316,11 @@ public static class HandAssembler
             added = false;
             foreach (var line in lines.Where(l => !hand.Contains(l[0])))
             {
-                if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || Stacked(detections[i], detections[h])))) continue;
+                // A meld stacked against the hand is a kong at most, and a longer row of melds has a sideways
+                // tile in each: discards are laid in longer rows, upright.
+                var stacks = line.Count <= 4 ||
+                    Enumerable.Range(0, line.Count).Count(k => IsSideways(detections, line, k)) * 4 >= line.Count;
+                if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || (stacks && Stacked(detections[i], detections[h]))))) continue;
                 hand.UnionWith(line);
                 added = true;
             }
