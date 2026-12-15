@@ -235,8 +235,12 @@ public sealed class AllowListTests
     }
 
     [Fact]
-    public void Empty_list_allows_nobody() =>
-        Assert.False(new MahjongSessionKeeper.Api.Auth.AllowList(new MutableOptions { CurrentValue = new() }).IsAllowed("ann@example.com"));
+    public void Empty_list_fails_closed()
+    {
+        var list = new MahjongSessionKeeper.Api.Auth.AllowList(new MutableOptions { CurrentValue = new() });
+        Assert.False(list.IsConfigured);
+        Assert.False(list.IsAllowed("ann@example.com"));
+    }
 
     private sealed class MutableOptions : Microsoft.Extensions.Options.IOptionsMonitor<MahjongSessionKeeper.Api.Auth.AuthOptions>
     {

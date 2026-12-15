@@ -4,9 +4,15 @@ using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Auth;
 
-/// <summary>The Google accounts allowed to use the API (from <see cref="AuthOptions.AllowedEmails"/>).</summary>
+/// <summary>
+/// The Google accounts allowed to use the API (from <see cref="AuthOptions.AllowedEmails"/>).
+/// This is the real security boundary: Google proves who someone is, the list decides whether
+/// they get in. An empty list fails closed and lets nobody in.
+/// </summary>
 public sealed class AllowList(IOptionsMonitor<AuthOptions> options)
 {
+    public bool IsConfigured => Parse(options.CurrentValue.AllowedEmails).Count > 0;
+
     public bool IsAllowed(string? email)
     {
         if (string.IsNullOrWhiteSpace(email)) return false;
@@ -24,12 +30,23 @@ public sealed class AllowedUserRequirement : IAuthorizationRequirement
     public const string Policy = "AllowedUser";
 }
 
-public sealed class AllowedUserHandler(AllowList allowList) : AuthorizationHandler<AllowedUserRequirement>
+public sealed class AllowedUserHandler(AllowList allowList, ILogger<AllowedUserHandler> log) : AuthorizationHandler<AllowedUserRequirement>
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, AllowedUserRequirement requirement)
     {
-        if (context.User.Identity?.IsAuthenticated == true && allowList.IsAllowed(context.User.FindFirstValue(ClaimTypes.Email)))
+        if (context.User.Identity?.IsAuthenticated != true) return Task.CompletedTask;
+
+        var email = context.User.FindFirstValue(ClaimTypes.Email);
+        if (allowList.IsAllowed(email))
+        {
             context.Succeed(requirement);
+        }
+        else
+        {
+            // Say what was seen and whether a list is set at all, so a refusal is easy to diagnose.
+            log.LogWarning("Refused a signed-in request: {Email} isn't on the allow list (list configured: {Configured}).",
+                email, allowList.IsConfigured);
+        }
         return Task.CompletedTask;
     }
 }

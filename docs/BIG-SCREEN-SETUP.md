@@ -15,6 +15,17 @@ Without this setup the app works exactly as before, with no sign-in and no displ
 You need a Google account, an Azure subscription and admin rights on this GitHub repository.
 Allow about 30 minutes. Steps 1–4 are once only.
 
+**How this relates to MttTracker.** The security model is the same: the API is the real boundary,
+it checks every request against an allow list kept in the app settings, and an empty list fails
+closed (nobody gets in). The difference is the sign-in. MttTracker uses Static Web Apps' built-in
+GitHub login, but Static Web Apps only has GitHub and Microsoft sign-in built in. Google needs its
+custom authentication, which is only on the Standard plan (about $9 a month). So here the API
+checks the Google sign-in itself, which works on the free App Service plan and keeps the app on
+GitHub Pages.
+
+> The commands below are written for **bash**. In Windows PowerShell, use `$VAR = "value"` and a
+> backtick `` ` `` for line continuation, or run them in Git Bash or the Azure Cloud Shell.
+
 ## 1. Google sign-in client
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/), and create a project (any name).
@@ -43,6 +54,9 @@ az deployment group create -g mahjong-rg -f infra/main.bicep \
      googleClientId=<client-id>.apps.googleusercontent.com \
      allowedEmails='you@gmail.com,friend@gmail.com'
 ```
+
+> **First time on a subscription?** If you see `MissingSubscriptionRegistration`, register the
+> provider once (takes a minute) and run the deployment again: `az provider register --namespace Microsoft.Web`
 
 The output `apiBaseUrl` is the API address. This creates:
 - a free **F1** Linux App Service plan;
@@ -111,7 +125,10 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
 ## Managing who can sign in
 
 The allow list is the `Auth__AllowedEmails` app setting: comma-separated, not case-sensitive. It is
-checked on every request, so removing an address locks that account out at once.
+checked on every request, so removing an address locks that account out at once. If it's empty,
+nobody can sign in. Refusals are logged with the email address that was refused, so a typo is easy
+to spot. To see them, turn on the web app → **Monitoring → App Service logs → Application logging:
+File System** once, then open **Monitoring → Log stream**.
 
 ```bash
 az webapp config appsettings set -g mahjong-rg -n <your-app-name> \

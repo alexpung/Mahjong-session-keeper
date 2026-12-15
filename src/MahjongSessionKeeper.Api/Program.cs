@@ -66,6 +66,11 @@ builder.Services.AddProblemDetails();
 
 var app = builder.Build();
 
+if (!app.Services.GetRequiredService<AllowList>().IsConfigured)
+    app.Logger.LogWarning("Auth:AllowedEmails is empty, so nobody can sign in. Set it to the Google accounts that may use the app.");
+if (string.IsNullOrWhiteSpace(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value.GoogleClientId))
+    app.Logger.LogWarning("Auth:GoogleClientId is empty, so Google sign-in can't be checked and nobody can sign in.");
+
 app.UseExceptionHandler();
 app.UseCors();
 app.UseAuthentication();
@@ -82,7 +87,8 @@ app.MapPost("/api/auth/google", async (GoogleSignIn request, IGoogleTokenValidat
     if (user is null) return Results.Problem("Google sign-in couldn't be verified. Try again.", statusCode: 401);
     if (!allowList.IsAllowed(user.Email))
     {
-        log.LogInformation("Refused sign-in for an account that isn't on the allow list.");
+        log.LogWarning("Refused sign-in: {Email} isn't on the allow list (list configured: {Configured}).",
+            user.Email, allowList.IsConfigured);
         return Results.Problem($"{user.Email} isn't allowed to use this app. Ask the organiser to add it.", statusCode: 403);
     }
 
