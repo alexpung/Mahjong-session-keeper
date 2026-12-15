@@ -80,7 +80,7 @@
         {
             var hand = s.Hands[^1];
             <section class="guest-last">
-                <p class="centre-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
                 <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
                 @if (hand is WinRecord { Patterns.Length: > 0 } w)
                 {
@@ -116,6 +116,9 @@
 
     [Parameter] public string? Code { get; set; }
 
+    /// <summary>"phone" keeps this layout on a big screen too.</summary>
+    [SupplyParameterFromQuery] public string? View { get; set; }
+
     private TableWatcher watcher = default!;
     private GameSession? game => watcher.Session;
 
@@ -127,6 +130,12 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // On a monitor or a TV, show the table as the big-screen display does: readable across the room.
+        if (View != "phone" && await IsBigScreenAsync())
+        {
+            Nav.NavigateTo(Code is null ? "display" : $"display/{ShareCode.Normalize(Code) ?? Code}", replace: true);
+            return;
+        }
         if (Code is null)
         {
             await watcher.StopAsync();
@@ -136,18 +145,34 @@
         await watcher.StartAsync(Code, Every);
     }
 
+    /// <summary>Keeps the phone layout asked for in the address when moving to another table.</summary>
+    private string Kept => View == "phone" ? "?view=phone" : "";
+
+    private async Task<bool> IsBigScreenAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/visibility.js");
+            return await module.InvokeAsync<bool>("isBigScreen");
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
     private async Task Submit(string typed)
     {
         var code = ShareCode.Normalize(typed);
         // The same address again doesn't navigate, so start straight away.
         if (code is null || code == ShareCode.Normalize(Code)) await watcher.StartAsync(typed, Every);
-        else Nav.NavigateTo($"watch/{code}");
+        else Nav.NavigateTo($"watch/{code}{Kept}");
     }
 
     private async Task Leave()
     {
         await watcher.StopAsync();
-        Nav.NavigateTo("watch");
+        Nav.NavigateTo($"watch{Kept}");
     }
 
     private static IEnumerable<int> SeatOrder(GameSession s) =>

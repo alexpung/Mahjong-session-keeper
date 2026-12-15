@@ -41,7 +41,11 @@
 
     @if (Account.IsConfigured)
     {
-        <p class="hint watch-link">@L.H("Watching someone else's table?", "觀看別人的牌局？") <a href="watch">@L.H("Enter its code", "輸入牌桌代碼")</a></p>
+        <p class="hint watch-link">
+            @L.H("Watching a table? Enter its code", "觀看牌局？輸入牌桌代碼")
+            <a href="watch?view=phone">@L.H("on your phone", "用手機觀看")</a> ·
+            <a href="display">@L.H("on a TV or monitor", "在電視或螢幕顯示")</a>
+        </p>
     }
 
     @if (step == Step.Settings)

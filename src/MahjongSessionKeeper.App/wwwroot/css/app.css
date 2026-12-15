@@ -1642,12 +1642,14 @@ label.button {
     z-index: 1;
 }
 
+    /* As big as the corner allows, like a tournament clock: by height on a wide screen, by width on a
+       squarer one, where the top seat comes closer to the corner. */
     .display-clock .clock-time {
-        font-size: 8vmin;
+        font-size: min(12vmin, 6.5vw);
     }
 
     .display-clock .clock-label {
-        font-size: 2vmin;
+        font-size: min(2.8vmin, 1.5vw);
         margin-bottom: 0.6vmin;
     }
 
@@ -1938,6 +1940,14 @@ label.button {
     .guest-last p {
         margin: 0;
     }
+
+.guest-label {
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
 
 .guest-outcome {
     font-size: 1.2rem;

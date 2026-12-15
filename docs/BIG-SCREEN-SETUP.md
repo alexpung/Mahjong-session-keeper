@@ -159,7 +159,7 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
   addresses to type it into.
   - If the page reloads or the phone runs out of battery, the home page offers to carry on the saved session.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
-- **Computer:** open `/display`, enter the table code (or open `/display/<code>` directly), and press **Full screen**.
+- **Computer:** open `/display` (on the home page: *on a TV or monitor*), enter the table code (or open `/display/<code>` directly), and press **Full screen**. A big screen that opens the guest page `/watch` is sent to the display too; add `?view=phone` to keep the phone layout.
   - The top-left corner shows the time, or in a timed session the time left.
   - The centre shows the hand in play (東一局 / East 1) and the last result.
   - **Table info** opens a menu with the code, the session, the standings, the hands so far and who has won and dealt in.
