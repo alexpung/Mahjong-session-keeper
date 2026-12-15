@@ -9,8 +9,16 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
+var api = builder.Configuration.GetSection("Api").Get<ApiOptions>() ?? new ApiOptions();
+builder.Services.AddSingleton(api);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<SessionState>();
 builder.Services.AddSingleton<Detector>();
+builder.Services.AddSingleton<Account>();
+builder.Services.AddSingleton<ApiClient>();
+builder.Services.AddSingleton<SessionSync>();
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+host.Services.GetRequiredService<SessionSync>(); // starts saving sessions once signed in
+await host.Services.GetRequiredService<Account>().InitializeAsync();
+await host.RunAsync();

@@ -1,0 +1,61 @@
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.App.Services
+@inject IJSRuntime JS
+@inject ApiOptions Options
+@inject Account Account
+
+<div class="google-signin">
+    <div @ref="host" class="google-button"></div>
+    @if (busy)
+    {
+        <p class="hint small" role="status">Signing in…</p>
+    }
+    @if (error is not null)
+    {
+        <p class="errors" role="alert">@error</p>
+    }
+</div>
+
+@code {
+    private ElementReference host;
+    private DotNetObjectReference<GoogleSignInButton>? self;
+    private IJSObjectReference? module;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/google.js");
+            await module.InvokeVoidAsync("renderButton", host, Options.GoogleClientId, self);
+        }
+        catch (JSException e)
+        {
+            error = e.Message.Split('\n')[0];
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnCredential(string credential)
+    {
+        busy = true;
+        error = null;
+        StateHasChanged();
+        error = await Account.SignInAsync(credential);
+        busy = false;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        self?.Dispose();
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); } catch (JSDisconnectedException) { }
+        }
+    }
+}

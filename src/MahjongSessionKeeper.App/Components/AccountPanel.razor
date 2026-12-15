@@ -1,0 +1,44 @@
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@inject Account Account
+@inject IJSRuntime JS
+
+@if (Account.IsConfigured)
+{
+    <section class="account-panel">
+        @if (Account.IsSignedIn)
+        {
+            <p>
+                Signed in as <strong>@Account.Name</strong>. Sessions are saved and shown live on the
+                <a href="display" target="_blank">big-screen display</a>.
+            </p>
+            <button type="button" class="link" @onclick="SignOut">Sign out</button>
+        }
+        else
+        {
+            <p>@(Account.Notice ?? Prompt)</p>
+            <GoogleSignInButton />
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public string Prompt { get; set; } = "Sign in to save sessions and show the scores on a big screen.";
+
+    protected override void OnInitialized() => Account.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task SignOut()
+    {
+        await Account.SignOutAsync();
+        try
+        {
+            await using var google = await JS.InvokeAsync<IJSObjectReference>("import", "./js/google.js");
+            await google.InvokeVoidAsync("forgetSelection");
+        }
+        catch (JSException) { }
+    }
+
+    public void Dispose() => Account.Changed -= OnChanged;
+}

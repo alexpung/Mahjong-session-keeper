@@ -1,0 +1,148 @@
+# Big-screen display: setup
+
+The phone keeps score as before. When it is signed in, every change is sent to a small API on
+Azure, which saves the session and pushes it live to any computer showing the display page
+(`https://alexpung.github.io/Mahjong-session-keeper/display`). Both the phone and the display
+sign in with Google, and only the accounts on the API's allow list get in.
+
+```
+iPhone (scores, photos) ──PUT session──▶ API on Azure App Service ──live push──▶ computer (/display, full screen)
+          └──────── Google sign-in ───────────┘   checks allow list   └──────── Google sign-in ────────┘
+```
+
+Without this setup the app works exactly as before, with no sign-in and no display.
+
+You need a Google account, an Azure subscription and admin rights on this GitHub repository.
+Allow about 30 minutes. Steps 1–4 are once only.
+
+## 1. Google sign-in client
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/), and create a project (any name).
+2. **APIs & Services → OAuth consent screen**: choose *External*, then fill in the app name and your email.
+   The app only asks for name and email, so no Google review is needed.
+   - While it is in *Testing* mode, only accounts listed under **Test users** can sign in, so add every
+     player who will sign in there. Alternatively, choose **Publish app**; the API's allow list still decides who gets in.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**
+   - Authorized JavaScript origins: `https://alexpung.github.io`
+     (add `http://localhost:5188` too if you want to try it locally)
+   - No redirect URIs are needed.
+4. Copy the **Client ID** (`…apps.googleusercontent.com`). It isn't secret.
+
+## 2. Azure resources
+
+With the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli):
+
+```bash
+az login
+az group create -n mahjong-rg -l westeurope            # any region near you
+
+# Pick an app name that is unique across Azure; it becomes https://<name>.azurewebsites.net
+az deployment group create -g mahjong-rg -f infra/main.bicep \
+  -p appName=<your-app-name> \
+     googleClientId=<client-id>.apps.googleusercontent.com \
+     allowedEmails='you@gmail.com,friend@gmail.com'
+```
+
+The output `apiBaseUrl` is the API address. This creates:
+- a free **F1** Linux App Service plan;
+- a web app running .NET 10, with WebSockets on, HTTPS only, and FTP and basic publishing credentials off.
+
+If the deployment complains about the runtime, `az webapp list-runtimes --os linux` lists the .NET
+versions App Service offers in your region.
+
+**About the free plan:** it sleeps after about 20 idle minutes, and the first call afterwards takes
+10–30 seconds. The phone shows "Not saved" briefly and retries by itself. It also has a quota of
+60 CPU minutes a day, plenty for a game night. For instant responses, deploy with `-p sku=B1`
+(always on, a few pounds or dollars a month).
+
+## 3. Let GitHub deploy to Azure (no passwords)
+
+GitHub Actions signs in to Azure with OpenID Connect: Azure trusts this repository's `main` branch, so
+no secret password is stored anywhere.
+
+```bash
+APP_ID=$(az ad app create --display-name mahjong-session-keeper-deploy --query appId -o tsv)
+az ad sp create --id $APP_ID
+az ad app federated-credential create --id $APP_ID --parameters '{
+  "name": "github-main",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "repo:alexpung/Mahjong-session-keeper:ref:refs/heads/main",
+  "audiences": ["api://AzureADTokenExchange"]
+}'
+# Allow it to deploy to this one web app only.
+az role assignment create --assignee $APP_ID --role "Website Contributor" \
+  --scope $(az webapp show -g mahjong-rg -n <your-app-name> --query id -o tsv)
+
+echo "AZURE_CLIENT_ID=$APP_ID"
+az account show --query "{AZURE_TENANT_ID:tenantId, AZURE_SUBSCRIPTION_ID:id}"
+```
+
+## 4. Repository settings
+
+In GitHub: **Settings → Secrets and variables → Actions**.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `AZURE_CLIENT_ID` | from step 3 |
+| Secret | `AZURE_TENANT_ID` | from step 3 |
+| Secret | `AZURE_SUBSCRIPTION_ID` | from step 3 |
+| Variable | `AZURE_WEBAPP_NAME` | your app name |
+| Variable | `API_BASE_URL` | `https://<your-app-name>.azurewebsites.net` |
+| Variable | `GOOGLE_CLIENT_ID` | the client ID from step 1 |
+
+Then deploy both parts:
+1. **Actions → Deploy API to Azure → Run workflow**. It runs the tests, deploys, and checks `/api/health`.
+2. **Actions → Build and deploy to GitHub Pages → Run workflow** on `main`, so the site picks up the API address.
+
+After that, both deploy themselves on every push to `main`. The API redeploys only when its code changes.
+
+## Using it
+
+- **Phone:** open the site, tap **Sign in with Google**, and start a session as usual. Under the
+  title the scoreboard shows "Saved · live on the display".
+  - If the page reloads or the phone runs out of battery, the home page offers to carry on the saved session.
+- **Computer:** open `/display`, sign in with any allowed account, and press **Full screen**.
+  - The display follows the most recently updated session. With several tables you can pin one from the list.
+  - **Rotate seats** turns the layout until each name faces the right player.
+  - The screen is kept awake while the page is open.
+- A session can only be changed by the account that started it. Anyone on the allow list can watch it.
+
+## Managing who can sign in
+
+The allow list is the `Auth__AllowedEmails` app setting: comma-separated, not case-sensitive. It is
+checked on every request, so removing an address locks that account out at once.
+
+```bash
+az webapp config appsettings set -g mahjong-rg -n <your-app-name> \
+  --settings Auth__AllowedEmails='you@gmail.com,friend@gmail.com,new@gmail.com'
+```
+
+Or use the Azure portal: the web app → **Settings → Environment variables**.
+
+## What is stored, and where
+
+- **Sessions:** player names, settings, scores and hand results, as JSON files in `/home/data/sessions`
+  on the web app (App Service's persistent storage), with the Google name and email of the person keeping score.
+- **Sign-in:** the API checks the Google token once, then issues its own token, valid for 30 days
+  (`Auth__TokenLifetimeDays`). The browser keeps it in local storage. The keys that protect these
+  tokens are in `/home/data/keys`.
+- Nothing is sent anywhere else. Photos of hands never leave the phone.
+
+## Running it locally
+
+```bash
+# API on http://localhost:5080
+export Auth__GoogleClientId=<client-id>.apps.googleusercontent.com
+export Auth__AllowedEmails=you@gmail.com
+dotnet run --project src/MahjongSessionKeeper.Api
+
+# App on http://localhost:5188, pointed at the local API
+cat > src/MahjongSessionKeeper.App/wwwroot/appsettings.Development.json <<'JSON'
+{ "Api": { "BaseUrl": "http://localhost:5080", "GoogleClientId": "<client-id>.apps.googleusercontent.com" } }
+JSON
+dotnet run --project src/MahjongSessionKeeper.App
+```
+
+Add `http://localhost:5188` to the client's authorized JavaScript origins (step 1) for local sign-in.
+`appsettings.Development.json` is ignored by git.

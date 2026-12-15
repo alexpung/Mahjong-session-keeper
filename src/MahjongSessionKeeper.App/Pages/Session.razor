@@ -5,6 +5,7 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 @inject NavigationManager Nav
+@inject SessionSync Sync
 
 <PageTitle>Scores – Mahjong Session Keeper</PageTitle>
 
@@ -20,8 +21,10 @@
     {
         <header class="page-header">
             <h1>@Rulesets.Get(s.Ruleset).Name</h1>
-            <p>@Progress(s)</p>
+            <p>@SessionText.Progress(s, Sessions.Now)</p>
         </header>
+
+        <SyncIndicator />
 
         @if (s.IsOver)
         {
@@ -45,7 +48,7 @@
                     }
                     else
                     {
-                        <span class="seat-wind rank">@(Rank(s, seat))</span>
+                        <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
                     }
                     <span class="seat-name">
                         @s.Players[seat]
@@ -93,7 +96,7 @@
                 <ol reversed>
                     @for (var i = s.Hands.Count - 1; i >= 0; i--)
                     {
-                        <li>@Describe(s, s.Hands[i])</li>
+                        <li>@SessionText.Describe(s, i)</li>
                     }
                 </ol>
             </section>
@@ -102,7 +105,7 @@
         @if (!s.IsOver)
         {
             <p class="end-link">
-                <button class="link" @onclick="ConfirmEnd">@(confirmingEnd ? "Tap again to end the session and lose these scores" : "End session now")</button>
+                <button class="link" @onclick="ConfirmEnd">@(confirmingEnd ? EndWarning : "End session now")</button>
             </p>
         }
     }
@@ -111,6 +114,10 @@
 @code {
     private Timer? timer;
     private bool confirmingEnd;
+
+    private string EndWarning => Sync.Status == SyncStatus.Saved
+        ? "Tap again to end the session (it stays saved)"
+        : "Tap again to end the session and lose these scores";
 
     private void ConfirmEnd()
     {
@@ -132,36 +139,6 @@
         s.IsOver
             ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
             : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
-
-    private static string Rank(GameSession s, int seat) =>
-        (s.Scores.Count(other => other > s.Scores[seat]) + 1).ToString();
-
-    private string Progress(GameSession s)
-    {
-        var hand = $"Hand {s.HandNumber + (s.IsOver ? 0 : 1)}";
-        switch (s.Settings.Length)
-        {
-            case RoundLimit r:
-                return $"Round {Math.Min(s.RoundNumber + 1, r.Rounds)} of {r.Rounds} · {hand} of {r.TotalHands}";
-            case TimeLimit when s.Deadline is { } d:
-                var left = d - Sessions.Now;
-                return left > TimeSpan.Zero ? $"{hand} · {Math.Ceiling(left.TotalMinutes):0} min left" : $"{hand} · time is up";
-            default:
-                return hand;
-        }
-    }
-
-    private static string Describe(GameSession s, HandRecord hand)
-    {
-        var number = s.Hands.IndexOf(hand) + 1;
-        return hand switch
-        {
-            WinRecord w => $"Hand {number}: {s.Players[w.Winner]} won {w.HandValue} " +
-                           (w.SelfDrawn ? "by self-draw" : w.Discarder is { } d ? $"on {s.Players[d]}'s discard" : "on a discard") +
-                           (w.Patterns.Length > 0 ? $" ({string.Join(", ", w.Patterns)})" : ""),
-            _ => $"Hand {number}: draw",
-        };
-    }
 
     private void Draw() => Sessions.RecordDraw();
 

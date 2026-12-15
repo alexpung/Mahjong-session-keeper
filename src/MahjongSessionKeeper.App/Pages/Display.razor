@@ -1,0 +1,332 @@
+@page "/display"
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+@using Microsoft.AspNetCore.SignalR.Client
+@inject Account Account
+@inject ApiClient Api
+@inject ApiOptions Options
+@inject TimeProvider Clock
+@inject IJSRuntime JS
+
+<PageTitle>Display – Mahjong Session Keeper</PageTitle>
+
+<div class="display" @ref="root">
+    @if (!Account.IsConfigured)
+    {
+        <div class="display-message">
+            <h1>Big-screen display</h1>
+            <p>The score server isn't set up for this site yet.</p>
+        </div>
+    }
+    else if (!Account.IsSignedIn)
+    {
+        <div class="display-message">
+            <h1>Big-screen display</h1>
+            <AccountPanel Prompt="Sign in with an allowed Google account to show the scores live." />
+        </div>
+    }
+    else
+    {
+        <div class="display-controls">
+            @if (sessions.Count > 1)
+            {
+                <label>
+                    <span class="visually-hidden">Table</span>
+                    <select value="@(pinned?.ToString() ?? "")" @onchange="Pin">
+                        <option value="">Follow the latest session</option>
+                        @foreach (var summary in sessions)
+                        {
+                            <option value="@summary.Id">@summary.OwnerName: @string.Join(", ", summary.Players)@(summary.IsOver ? " (over)" : "")</option>
+                        }
+                    </select>
+                </label>
+            }
+            <button type="button" @onclick="Rotate" title="Turn the seats to match the table">Rotate seats</button>
+            <button type="button" @onclick="ToggleFullscreen">Full screen</button>
+            <button type="button" class="link" @onclick="SignOut">Sign out</button>
+        </div>
+
+        @if (connection != ConnectionState.Connected)
+        {
+            <p class="display-connection" role="status">@ConnectionText</p>
+        }
+
+        @if (game is not { } s)
+        {
+            <div class="display-message">
+                <h1>Waiting for a session</h1>
+                <p>Start one on the phone while signed in, and the scores appear here.</p>
+                @if (error is not null)
+                {
+                    <p class="errors">@error</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-layout">
+                @for (var position = 0; position < GameSession.PlayerCount; position++)
+                {
+                    var seat = (position + rotation) % GameSession.PlayerCount;
+                    var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
+                    var dealer = seat == s.DealerSeat && !s.IsOver;
+                    <section class="big-seat pos-@position @(dealer ? "dealer" : "") @(LastWinner(s) == seat ? "winner" : "")">
+                        <div class="big-seat-wind">
+                            @if (s.IsOver)
+                            {
+                                <span class="rank">#@SessionText.Rank(s, seat)</span>
+                            }
+                            else
+                            {
+                                <span title="@s.SeatWind(seat).Name()">@s.SeatWind(seat).Char()</span>
+                            }
+                        </div>
+                        <div class="big-seat-name">
+                            @s.Players[seat]
+                            @if (dealer)
+                            {
+                                <small>Dealer</small>
+                            }
+                        </div>
+                        <div class="big-seat-score @(s.Scores[seat] < 0 ? "negative" : "")">@s.Scores[seat].ToString("N0")</div>
+                        <div class="big-seat-change @(last > 0 ? "up" : last < 0 ? "down" : "")">@(last != 0 ? Labels.Signed(last) : " ")</div>
+                    </section>
+                }
+
+                <section class="table-centre">
+                    <p class="centre-ruleset">@Rulesets.Get(s.Ruleset).Name</p>
+                    @if (s.IsOver)
+                    {
+                        <h1>Session over</h1>
+                        <p class="centre-detail">@s.EndReason</p>
+                    }
+                    else
+                    {
+                        <h1>@SessionText.Progress(s, Clock.GetUtcNow())</h1>
+                        @if (s.IsLastHand(Clock.GetUtcNow()))
+                        {
+                            <p class="centre-alert">Time is up: last hand</p>
+                        }
+                    }
+
+                    @if (s.Hands.Count > 0)
+                    {
+                        var hand = s.Hands[^1];
+                        <div class="centre-last">
+                            <p class="centre-label">Last hand</p>
+                            <p class="centre-outcome">@SessionText.Outcome(s, hand)</p>
+                            @if (hand is WinRecord { Patterns.Length: > 0 } w)
+                            {
+                                <p class="centre-patterns">@string.Join(" · ", w.Patterns)</p>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="centre-detail">Seats drawn. @s.Players[s.DealerSeat] deals first.</p>
+                    }
+                    <p class="centre-meta">Kept by @document!.OwnerName</p>
+                </section>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private enum ConnectionState { Connecting, Connected, Reconnecting, Disconnected }
+
+    private ElementReference root;
+    private IJSObjectReference? module;
+    private HubConnection? hub;
+    private ConnectionState connection = ConnectionState.Connecting;
+    private List<SessionSummaryDto> sessions = [];
+    private Guid? pinned;
+    private SessionDocumentDto? document;
+    private GameSession? game;
+    private string? error;
+    private int rotation;
+    private Timer? clockTimer;
+    private Timer? retryTimer;
+
+    private string ConnectionText => connection switch
+    {
+        ConnectionState.Connecting => "Connecting…",
+        ConnectionState.Reconnecting => "Connection lost, reconnecting…",
+        _ => "Not connected. Retrying every 30 seconds…",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account.Changed += OnAccountChanged;
+        await Account.InitializeAsync();
+        clockTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        if (Account.IsSignedIn) await ConnectAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/display.js");
+        await module.InvokeVoidAsync("keepAwake");
+    }
+
+    private void OnAccountChanged() => InvokeAsync(async () =>
+    {
+        if (Account.IsSignedIn && hub is null) await ConnectAsync();
+        else if (!Account.IsSignedIn) await DisconnectAsync();
+        StateHasChanged();
+    });
+
+    private async Task ConnectAsync()
+    {
+        if (hub is not null) return;
+        hub = new HubConnectionBuilder()
+            .WithUrl(new Uri(Options.BaseUri, "hubs/sessions"), o => o.AccessTokenProvider = () => Task.FromResult(Account.Token))
+            .WithAutomaticReconnect(new KeepTrying())
+            .AddJsonProtocol(o => o.PayloadSerializerOptions = SessionSnapshot.JsonOptions)
+            .Build();
+
+        hub.On<SessionDocumentDto>("SessionUpdated", d => InvokeAsync(() => Show(d)));
+        hub.On("SessionsChanged", () => InvokeAsync(RefreshAsync));
+        hub.On<Guid>("SessionDeleted", _ => InvokeAsync(RefreshAsync));
+        hub.Reconnecting += _ => InvokeAsync(() => { connection = ConnectionState.Reconnecting; StateHasChanged(); });
+        hub.Reconnected += _ => InvokeAsync(async () =>
+        {
+            connection = ConnectionState.Connected;
+            if (document is not null) await hub.InvokeAsync("Watch", document.Id, (Guid?)null);
+            await RefreshAsync();
+        });
+        hub.Closed += _ => InvokeAsync(() => { connection = ConnectionState.Disconnected; ScheduleRetry(); StateHasChanged(); });
+
+        await StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        if (hub is null) return;
+        connection = ConnectionState.Connecting;
+        try
+        {
+            await hub.StartAsync();
+            connection = ConnectionState.Connected;
+            retryTimer?.Dispose();
+            retryTimer = null;
+            await RefreshAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TimeoutException)
+        {
+            connection = ConnectionState.Disconnected;
+            if (e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized })
+                await Account.SignOutAsync("Your sign-in has expired. Sign in again.");
+            else
+                ScheduleRetry();
+        }
+        StateHasChanged();
+    }
+
+    private void ScheduleRetry()
+    {
+        retryTimer?.Dispose();
+        retryTimer = new Timer(_ => InvokeAsync(StartAsync), null, TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Reloads the session list and follows the pinned or latest session.</summary>
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            sessions = await Api.ListSessionsAsync();
+            error = null;
+            var target = pinned is { } p && sessions.Any(x => x.Id == p) ? p : sessions.FirstOrDefault()?.Id;
+            if (target is null)
+            {
+                document = null;
+                game = null;
+            }
+            else if (target != document?.Id)
+            {
+                var previous = document?.Id;
+                Show(await Api.GetSessionAsync(target.Value));
+                if (hub?.State == HubConnectionState.Connected) await hub.InvokeAsync("Watch", target.Value, previous);
+            }
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        StateHasChanged();
+    }
+
+    private void Show(SessionDocumentDto d)
+    {
+        if (document is not null && d.Id == document.Id && d.UpdatedAt < document.UpdatedAt) return;
+        try
+        {
+            game = d.Snapshot.ToSession();
+            document = d;
+        }
+        catch (FormatException e)
+        {
+            error = e.Message;
+        }
+        StateHasChanged();
+    }
+
+    private async Task Pin(ChangeEventArgs e)
+    {
+        pinned = Guid.TryParse(e.Value as string, out var id) ? id : null;
+        await RefreshAsync();
+    }
+
+    private static int? LastWinner(GameSession s) => s.Hands.Count > 0 && s.Hands[^1] is WinRecord w ? w.Winner : null;
+
+    private void Rotate() => rotation = (rotation + 1) % GameSession.PlayerCount;
+
+    private async Task ToggleFullscreen()
+    {
+        if (module is not null) await module.InvokeVoidAsync("toggleFullscreen", root);
+    }
+
+    private async Task SignOut() => await Account.SignOutAsync();
+
+    private async Task DisconnectAsync()
+    {
+        retryTimer?.Dispose();
+        retryTimer = null;
+        if (hub is not null) await hub.DisposeAsync();
+        hub = null;
+        document = null;
+        game = null;
+        sessions = [];
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Account.Changed -= OnAccountChanged;
+        clockTimer?.Dispose();
+        await DisconnectAsync();
+        if (module is not null)
+        {
+            try
+            {
+                await module.InvokeVoidAsync("release");
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    /// <summary>Reconnects quickly at first, then every 30 seconds, without giving up.</summary>
+    private sealed class KeepTrying : IRetryPolicy
+    {
+        public TimeSpan? NextRetryDelay(RetryContext context) => context.PreviousRetryCount switch
+        {
+            0 => TimeSpan.Zero,
+            1 => TimeSpan.FromSeconds(2),
+            2 => TimeSpan.FromSeconds(10),
+            _ => TimeSpan.FromSeconds(30),
+        };
+    }
+}

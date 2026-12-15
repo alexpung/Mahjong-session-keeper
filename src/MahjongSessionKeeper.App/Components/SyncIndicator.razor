@@ -1,0 +1,34 @@
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@inject SessionSync Sync
+@inject Account Account
+
+@if (Account.IsConfigured)
+{
+    <p class="sync sync-@Sync.Status.ToString().ToLowerInvariant()" role="status">
+        @switch (Sync.Status)
+        {
+            case SyncStatus.Off:
+                <span>Not signed in: scores stay on this phone. <a href="">Sign in</a> to show them on a big screen.</span>
+                break;
+            case SyncStatus.Saving:
+                <span>Saving…</span>
+                break;
+            case SyncStatus.Saved:
+                <span>Saved · live on the <a href="display" target="_blank">display</a></span>
+                break;
+            case SyncStatus.Failed:
+                <span>Not saved: @Sync.Error</span>
+                <button type="button" class="link" @onclick="Sync.Retry">Try again</button>
+                break;
+        }
+    </p>
+}
+
+@code {
+    protected override void OnInitialized() => Sync.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sync.Changed -= OnChanged;
+}

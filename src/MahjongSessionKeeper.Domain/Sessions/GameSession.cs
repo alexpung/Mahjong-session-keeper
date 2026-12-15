@@ -48,6 +48,11 @@ public sealed record GameSession
         return new GameSession(Guid.NewGuid(), settings, now, [.. seats]);
     }
 
+    /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
+    internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
+        IEnumerable<string> players, IEnumerable<HandRecord> hands) =>
+        new(id, settings, startedAt, [.. players]) { Hands = [.. hands] };
+
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
     public static IReadOnlyList<string> ValidateNames(IReadOnlyList<string?>? names)
     {

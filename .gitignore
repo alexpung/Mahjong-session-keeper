@@ -6,3 +6,4 @@ publish/
 .vscode/
 node_modules/
 src/MahjongSessionKeeper.App/wwwroot/lib/
+src/MahjongSessionKeeper.App/wwwroot/appsettings.Development.json

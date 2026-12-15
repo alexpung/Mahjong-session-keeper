@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MahjongSessionKeeper.Api/MahjongSessionKeeper.Api.csproj" />
     <Project Path="src/MahjongSessionKeeper.App/MahjongSessionKeeper.App.csproj" />
     <Project Path="src/MahjongSessionKeeper.Domain/MahjongSessionKeeper.Domain.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MahjongSessionKeeper.Api.Tests/MahjongSessionKeeper.Api.Tests.csproj" />
     <Project Path="tests/MahjongSessionKeeper.Domain.Tests/MahjongSessionKeeper.Domain.Tests.csproj" />
   </Folder>
 </Solution>

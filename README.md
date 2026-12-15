@@ -7,17 +7,21 @@ A mobile web app for keeping score in mahjong sessions. It's built with Blazor W
 2. **Players:** enter four names; seats are drawn at random.
 3. **Scoreboard:** shows seat winds, the dealer, scores and the hand history, with undo. The deal passes after every hand, as in Zung Jung.
 4. **Declare winner:** pick the winner and self-draw or discard (and the discarder when the cap rule is on), then photograph the hand. The Mahjong-YOLO model finds the tiles in the browser. Declared melds are found automatically: a group of 3 or 4 tiles with one turned sideways becomes an exposed chow (chi), pung (pong) or kong, and a separate set of four identical upright tiles becomes a concealed kong. You fix anything it got wrong (each found meld has Undo), mark the winning tile, and the app scores the hand with the Zung Jung v3.3 patterns and applies the payments. Tiles can also be entered by hand.
+5. **Big-screen display (optional):** sign in with Google on the phone and the session is saved to a small API on Azure and shown live, full screen, on a computer at `/display`. Only accounts on the API's allow list can sign in. After a reload, the phone can carry on a saved session. Setup: [docs/BIG-SCREEN-SETUP.md](docs/BIG-SCREEN-SETUP.md).
 
-Sessions aren't saved yet, so reloading the page loses them. Meld detection doesn't yet recognise an added kong (a fourth tile stacked on a pung) or a concealed kong with two tiles face down; mark those by hand. Lay melds out in the same row as the hand, with a small gap between groups.
+Without signing in, sessions live only in the page, so reloading loses them. Meld detection doesn't yet recognise an added kong (a fourth tile stacked on a pung) or a concealed kong with two tiles face down; mark those by hand. Lay melds out in the same row as the hand, with a small gap between groups.
 
 ## Project layout
 
 - `src/MahjongSessionKeeper.App`: Blazor WebAssembly app (UI)
+- `src/MahjongSessionKeeper.Api`: ASP.NET Core API on Azure App Service: Google sign-in with an allow list, saved sessions, live updates (SignalR) for the display
+- `infra/main.bicep`: the Azure resources for the API
 - `src/MahjongSessionKeeper.Domain`: rules, settings, payouts, session state and the Zung Jung hand scorer, in plain C#
 - `src/MahjongSessionKeeper.App/wwwroot/js/detector.js`: tile detection with onnxruntime-web
 - `src/MahjongSessionKeeper.App/wwwroot/models`: the exported tile-detection model and its licence
 - `tools/model-export`: script that exports the model to ONNX
 - `tests/MahjongSessionKeeper.Domain.Tests`: xUnit tests for the domain
+- `tests/MahjongSessionKeeper.Api.Tests`: API integration tests (sign-in, allow list, ownership, live updates)
 
 ## Run locally
 

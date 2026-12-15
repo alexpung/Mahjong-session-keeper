@@ -4,12 +4,25 @@ using MahjongSessionKeeper.Domain.Sessions;
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// Holds the session in progress for the lifetime of the page.
-/// Not saved across reloads yet.
+/// Holds the session in progress for the lifetime of the page. When signed in,
+/// <see cref="SessionSync"/> saves it to the server after every change.
 /// </summary>
 public sealed class SessionState(TimeProvider clock)
 {
-    public GameSession? Current { get; private set; }
+    private GameSession? current;
+
+    public GameSession? Current
+    {
+        get => current;
+        private set
+        {
+            current = value;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Raised after every change, including starting and ending a session.</summary>
+    public event Action? Changed;
 
     public DateTimeOffset Now => clock.GetUtcNow();
 
@@ -26,6 +39,9 @@ public sealed class SessionState(TimeProvider clock)
     public void RecordDraw() => Current = Require().RecordDraw(Now);
 
     public void UndoLastHand() => Current = Require().UndoLastHand();
+
+    /// <summary>Continues a session saved earlier.</summary>
+    public void Resume(GameSession session) => Current = session;
 
     public void End() => Current = null;
 

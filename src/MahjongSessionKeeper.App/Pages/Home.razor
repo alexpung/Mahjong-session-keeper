@@ -3,8 +3,11 @@
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Sessions
+@implements IDisposable
 @inject SessionState Sessions
 @inject NavigationManager Nav
+@inject Account Account
+@inject ApiClient Api
 
 <PageTitle>Mahjong Session Keeper</PageTitle>
 
@@ -18,6 +21,22 @@
     {
         <p class="notice">A session is in progress. <a href="session">Return to it</a></p>
     }
+    else if (saved.Count > 0)
+    {
+        <section class="resume">
+            <h2>Carry on a saved session</h2>
+            @foreach (var summary in saved)
+            {
+                <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(summary.Id)">
+                    @string.Join(", ", summary.Players)
+                    <small>@summary.HandsPlayed hand@(summary.HandsPlayed == 1 ? "" : "s") · @summary.UpdatedAt.ToLocalTime().ToString("ddd d MMM, HH:mm")</small>
+                </button>
+            }
+            <ErrorList Errors="resumeErrors" />
+        </section>
+    }
+
+    <AccountPanel />
 
     @if (step == Step.Settings)
     {
@@ -81,6 +100,60 @@
     private ZungJungForm zungJung = new();
     private readonly string[] names = new string[GameSession.PlayerCount];
     private bool triedToStart;
+    private List<SessionSummaryDto> saved = [];
+    private List<string> resumeErrors = [];
+    private bool resuming;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account.Changed += OnAccountChanged;
+        await LoadSavedAsync();
+    }
+
+    private void OnAccountChanged() => InvokeAsync(async () =>
+    {
+        await LoadSavedAsync();
+        StateHasChanged();
+    });
+
+    /// <summary>Your unfinished sessions on the server, newest first.</summary>
+    private async Task LoadSavedAsync()
+    {
+        if (!Account.IsSignedIn || Sessions.Current is not null)
+        {
+            saved = [];
+            return;
+        }
+        try
+        {
+            saved = [.. (await Api.ListSessionsAsync()).Where(s => s.Mine && !s.IsOver).Take(3)];
+        }
+        catch (ApiException)
+        {
+            saved = []; // offline: just start a new one
+        }
+    }
+
+    private async Task Resume(Guid id)
+    {
+        resuming = true;
+        try
+        {
+            var document = await Api.GetSessionAsync(id);
+            Sessions.Resume(document.Snapshot.ToSession());
+            Nav.NavigateTo("session");
+        }
+        catch (Exception e) when (e is ApiException or FormatException)
+        {
+            resumeErrors = [e.Message];
+        }
+        finally
+        {
+            resuming = false;
+        }
+    }
+
+    public void Dispose() => Account.Changed -= OnAccountChanged;
 
     private IReadOnlyList<string> SettingsErrors => ruleset switch
     {

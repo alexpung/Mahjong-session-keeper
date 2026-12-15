@@ -60,6 +60,19 @@ jobs:
           # Stop Jekyll from hiding the _framework folder.
           touch .nojekyll
 
+      - name: Point the app at the score server
+        if: vars.API_BASE_URL != '' && vars.GOOGLE_CLIENT_ID != ''
+        working-directory: publish/wwwroot
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          # Without these variables the app runs on its own, with no sign-in or big-screen display.
+          jq -n --arg url "$API_BASE_URL" --arg id "$GOOGLE_CLIENT_ID" \
+            '{Api: {BaseUrl: $url, GoogleClientId: $id}}' > appsettings.json
+          rm -f appsettings.json.gz appsettings.json.br
+          cat appsettings.json
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: publish/wwwroot
