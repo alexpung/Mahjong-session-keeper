@@ -1,0 +1,73 @@
+@page "/session"
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@inject SessionState Sessions
+@inject NavigationManager Nav
+
+<PageTitle>Session – Mahjong Session Keeper</PageTitle>
+
+<main class="page">
+    @if (Sessions.Current is { } session)
+    {
+        <header class="page-header">
+            <h1>@Rulesets.Get(session.Ruleset).Name session</h1>
+            <p>Started at @session.StartedAt.ToLocalTime().ToString("t")</p>
+        </header>
+
+        <dl class="summary">
+            @foreach (var (label, value) in Describe(session.Settings))
+            {
+                <div>
+                    <dt>@label</dt>
+                    <dd>@value</dd>
+                </div>
+            }
+        </dl>
+
+        <div class="actions">
+            <a class="button primary" href="camera">Open camera</a>
+            <button class="button" @onclick="End">End session</button>
+        </div>
+    }
+    else
+    {
+        <header class="page-header">
+            <h1>No session in progress</h1>
+            <p><a href="">Start a new session</a></p>
+        </header>
+    }
+</main>
+
+@code {
+    private void End()
+    {
+        Sessions.End();
+        Nav.NavigateTo("");
+    }
+
+    private static IEnumerable<(string Label, string Value)> Describe(RulesetSettings settings)
+    {
+        if (settings is ZungJungSettings zj)
+        {
+            yield return ("Discard payment", zj.DiscardPayout switch
+            {
+                DiscardPayout.EveryonePaysSame => "Everyone pays the same",
+                _ => $"Everyone pays up to {zj.DiscardCap}; the discarder pays the rest",
+            });
+            yield return ("Chicken hand", zj.ChickenHandValue switch
+            {
+                null => "Not allowed",
+                1 => "1 point",
+                var v => $"{v} points",
+            });
+        }
+
+        yield return ("Session length", settings.Length switch
+        {
+            RoundLimit r => r.ToString(),
+            TimeLimit t => $"Time limit: {t}",
+            _ => settings.Length.ToString()!,
+        });
+    }
+}

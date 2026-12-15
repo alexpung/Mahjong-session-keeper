@@ -28,6 +28,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      - name: Test
+        run: dotnet test MahjongSessionKeeper.slnx -c Release
+
       - name: Publish
         run: dotnet publish "$APP_PROJECT" -c Release -o publish
 

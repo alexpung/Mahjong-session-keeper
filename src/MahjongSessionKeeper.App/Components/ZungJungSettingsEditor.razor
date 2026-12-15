@@ -1,0 +1,105 @@
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+
+<fieldset class="settings-group">
+    <legend>Payment on a discard win</legend>
+    <p class="hint">On a self-drawn win, everyone pays the hand value under either option.</p>
+
+    <label class="choice">
+        <input type="radio" name="zj-payout"
+               checked="@(Form.DiscardPayout == DiscardPayout.EveryonePaysSame)"
+               @onchange="() => Set(() => Form.DiscardPayout = DiscardPayout.EveryonePaysSame)" />
+        <span>Everyone pays the same</span>
+    </label>
+
+    <label class="choice">
+        <input type="radio" name="zj-payout"
+               checked="@(Form.DiscardPayout == DiscardPayout.DiscarderPaysExcess)"
+               @onchange="() => Set(() => Form.DiscardPayout = DiscardPayout.DiscarderPaysExcess)" />
+        <span>Everyone pays up to a cap; the discarder pays the rest</span>
+    </label>
+
+    @if (Form.DiscardPayout == DiscardPayout.DiscarderPaysExcess)
+    {
+        <label class="field nested">
+            <span>Cap (points)</span>
+            <input type="number" inputmode="numeric"
+                   min="@ZungJungSettings.MinDiscardCap" max="@ZungJungSettings.MaxDiscardCap"
+                   value="@Form.DiscardCap"
+                   @oninput="e => Set(() => Form.DiscardCap = ParseInt(e.Value))" />
+        </label>
+    }
+</fieldset>
+
+<fieldset class="settings-group">
+    <legend>Chicken hand</legend>
+    <label class="field">
+        <span class="visually-hidden">Chicken hand value</span>
+        <select value="@Form.ChickenHand"
+                @onchange="e => Set(() => Form.ChickenHand = Enum.Parse<ChickenHandRule>((string)e.Value!))">
+            <option value="@ChickenHandRule.OnePoint">1 point</option>
+            <option value="@ChickenHandRule.ZeroPoints">0 points</option>
+            <option value="@ChickenHandRule.NotAllowed">Not allowed</option>
+        </select>
+    </label>
+</fieldset>
+
+<fieldset class="settings-group">
+    <legend>Session length</legend>
+
+    <label class="choice">
+        <input type="radio" name="zj-length"
+               checked="@(Form.LengthChoice == SessionLengthChoice.Rounds)"
+               @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Rounds)" />
+        <span>Limited by rounds</span>
+    </label>
+
+    @if (Form.LengthChoice == SessionLengthChoice.Rounds)
+    {
+        <label class="field nested">
+            <span>Rounds</span>
+            <select value="@Form.WindRounds"
+                    @onchange="e => Set(() => Form.WindRounds = int.Parse((string)e.Value!))">
+                @for (var n = RoundLimit.MinRounds; n <= RoundLimit.MaxRounds; n++)
+                {
+                    <option value="@n">@RoundLimit.Describe(n)</option>
+                }
+            </select>
+        </label>
+    }
+
+    <label class="choice">
+        <input type="radio" name="zj-length"
+               checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
+               @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
+        <span>Limited by time</span>
+    </label>
+
+    @if (Form.LengthChoice == SessionLengthChoice.Time)
+    {
+        <label class="field nested">
+            <span>Minutes</span>
+            <input type="number" inputmode="numeric" step="5"
+                   min="@TimeLimit.MinMinutes" max="@TimeLimit.MaxMinutes"
+                   value="@Form.TimeLimitMinutes"
+                   @oninput="e => Set(() => Form.TimeLimitMinutes = ParseInt(e.Value))" />
+        </label>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public ZungJungForm Form { get; set; } = default!;
+
+    /// <summary>Raised after any value changes, so the parent can re-validate.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Set(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private static int? ParseInt(object? value) =>
+        int.TryParse(value as string, out var n) ? n : null;
+}

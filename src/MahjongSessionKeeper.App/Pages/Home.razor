@@ -1,60 +1,84 @@
 @page "/"
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules
+@inject SessionState Sessions
+@inject NavigationManager Nav
 
 <PageTitle>Mahjong Session Keeper</PageTitle>
 
-<div class="camera">
-    @* muted + playsinline are required for inline autoplay on iOS Safari *@
-    <video @ref="video" autoplay muted playsinline></video>
+<main class="page">
+    <header class="page-header">
+        <h1>Mahjong Session Keeper</h1>
+        <p>Choose the rules to start a new session.</p>
+    </header>
 
-    @if (error is not null)
+    @if (Sessions.Current is not null)
     {
-        <div class="camera-message" role="alert">
-            <p>@error</p>
-            <button @onclick="StartAsync">Try again</button>
-        </div>
+        <p class="notice">
+            A session is in progress. <a href="session">Return to it</a>
+        </p>
     }
-</div>
+
+    <form class="settings" @onsubmit="Start">
+        <label class="field">
+            <span>Ruleset</span>
+            <select value="@(ruleset?.ToString() ?? "")" @onchange="OnRulesetChanged">
+                <option value="" disabled>Choose a ruleset…</option>
+                @foreach (var r in Rulesets.All)
+                {
+                    <option value="@r.Kind" disabled="@(!r.IsAvailable)">
+                        @r.Name@(r.IsAvailable ? "" : " – coming soon")
+                    </option>
+                }
+            </select>
+        </label>
+
+        @if (ruleset == RulesetKind.ZungJung)
+        {
+            <ZungJungSettingsEditor Form="zungJung" Changed="StateHasChanged" />
+        }
+
+        @if (errors.Count > 0)
+        {
+            <ul class="errors" role="alert">
+                @foreach (var e in errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        }
+
+        <button type="submit" class="primary" disabled="@(!CanStart)">Start session</button>
+    </form>
+</main>
 
 @code {
-    private ElementReference video;
-    private IJSObjectReference? camera;
-    private string? error;
+    private RulesetKind? ruleset;
+    private ZungJungForm zungJung = new();
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private IReadOnlyList<string> errors => ruleset switch
     {
-        if (firstRender)
-        {
-            camera = await JS.InvokeAsync<IJSObjectReference>("import", "./js/camera.js");
-            await StartAsync();
-        }
-    }
+        RulesetKind.ZungJung => zungJung.Validate(),
+        _ => [],
+    };
 
-    private async Task StartAsync()
-    {
-        if (camera is null) return;
-        try
-        {
-            error = null;
-            await camera.InvokeVoidAsync("start", video);
-        }
-        catch (JSException ex)
-        {
-            // JSException messages carry the JS stack after the first line.
-            error = $"Could not open the camera. {ex.Message.Split('\n')[0]}";
-        }
-        StateHasChanged();
-    }
+    private bool CanStart => ruleset is { } r && Rulesets.Get(r).IsAvailable && errors.Count == 0;
 
-    public async ValueTask DisposeAsync()
+    private void OnRulesetChanged(ChangeEventArgs e) =>
+        ruleset = Enum.TryParse<RulesetKind>(e.Value as string, out var kind) ? kind : null;
+
+    private void Start()
     {
-        if (camera is null) return;
-        try
+        if (!CanStart) return;
+
+        RulesetSettings settings = ruleset switch
         {
-            await camera.InvokeVoidAsync("stop", video);
-            await camera.DisposeAsync();
-        }
-        catch (JSDisconnectedException) { }
+            RulesetKind.ZungJung => zungJung.ToSettings(),
+            _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
+        };
+
+        Sessions.Start(settings);
+        Nav.NavigateTo("session");
     }
 }
