@@ -286,15 +286,30 @@ public static class HandAssembler
             return line;
         }).ToList();
 
-        // The longest line; between equals, the one with bigger tiles: the hand is what the photo is of.
-        var hand = lines
+        // Start from the longest line; between equals, the one with bigger tiles: the hand is what the photo
+        // is of. A line in the heap of the wall or the discards grows past any hand once its neighbours join
+        // (a hand is 18 tiles at most, four kongs), so the next line is tried.
+        var seeds = lines
             .OrderByDescending(l => l.Count)
             .ThenByDescending(l => l.Average(i => detections[i].Width * detections[i].Height))
-            .First()
-            .ToHashSet();
+            .ToList();
+        HashSet<int>? first = null;
+        foreach (var seed in seeds)
+        {
+            var hand = Grow(detections, lines, seed);
+            if (hand.Count <= MaxHandTiles) return hand;
+            first ??= hand;
+        }
+        return first ?? [];
+    }
 
-        // Melds set to one side of the hand or stacked against it: lines next to the hand or tight
-        // above or below it, of tiles the same size.
+    private const int MaxHandTiles = 18;
+
+    // Melds set to one side of the hand or stacked against it: lines next to the hand or tight above or
+    // below it, of tiles the same size.
+    private static HashSet<int> Grow(IReadOnlyList<Detection> detections, List<List<int>> lines, List<int> seed)
+    {
+        var hand = seed.ToHashSet();
         var added = true;
         while (added)
         {
