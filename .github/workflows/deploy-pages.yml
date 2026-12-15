@@ -1,0 +1,66 @@
+name: Build and deploy to GitHub Pages
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_PROJECT: src/MahjongSessionKeeper.App/MahjongSessionKeeper.App.csproj
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Publish
+        run: dotnet publish "$APP_PROJECT" -c Release -o publish
+
+      - name: Prepare for GitHub Pages
+        working-directory: publish/wwwroot
+        env:
+          REPO_NAME: ${{ github.event.repository.name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          # Project sites are served from /<repo>/; a <owner>.github.io repo is served from /.
+          shopt -s nocasematch
+          if [[ "$REPO_NAME" == "$OWNER.github.io" ]]; then BASE="/"; else BASE="/$REPO_NAME/"; fi
+          sed -i "s|<base href=\"/\" />|<base href=\"$BASE\" />|" index.html
+          grep -q "<base href=\"$BASE\" />" index.html || { echo "base href rewrite failed"; exit 1; }
+          # Serve unknown paths with the app so client-side routes survive a reload.
+          cp index.html 404.html
+          # Stop Jekyll from hiding the _framework folder.
+          touch .nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: publish/wwwroot
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
