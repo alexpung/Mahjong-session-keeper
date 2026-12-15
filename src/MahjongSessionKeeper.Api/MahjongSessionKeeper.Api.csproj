@@ -7,7 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Google.Apis.Auth" Version="1.79.0" />
+    <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.65.0" />
+    <!-- The Cosmos SDK needs Newtonsoft.Json present even though the app serializes with System.Text.Json. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>

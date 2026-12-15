@@ -1,13 +1,15 @@
 # Big-screen display: setup
 
 The phone keeps score as before. When it is signed in, every change is sent to a small API on
-Azure, which saves the session and pushes it live to any computer showing the display page
+Azure, which saves the session, winning hands included, in an Azure Cosmos DB database and pushes it live to any computer showing the display page
 (`https://alexpung.github.io/Mahjong-session-keeper/display`). Both the phone and the display
 sign in with Google, and only the accounts on the API's allow list get in.
 
 ```
 iPhone (scores, photos) ──PUT session──▶ API on Azure App Service ──live push──▶ computer (/display, full screen)
           └──────── Google sign-in ───────────┘   checks allow list   └──────── Google sign-in ────────┘
+                                                         │
+                                                  Azure Cosmos DB (sessions and winning hands)
 ```
 
 Without this setup the app works exactly as before, with no sign-in and no display.
@@ -17,7 +19,8 @@ Allow about 30 minutes. Steps 1–4 are once only.
 
 **How this relates to MttTracker.** The security model is the same: the API is the real boundary,
 it checks every request against an allow list kept in the app settings, and an empty list fails
-closed (nobody gets in). The difference is the sign-in. MttTracker uses Static Web Apps' built-in
+closed (nobody gets in). Data goes to Cosmos DB in both, and this app can share the MttTracker's
+Cosmos DB account (see step 2). The difference is the sign-in. MttTracker uses Static Web Apps' built-in
 GitHub login, but Static Web Apps only has GitHub and Microsoft sign-in built in. Google needs its
 custom authentication, which is only on the Standard plan (about $9 a month). So here the API
 checks the Google sign-in itself, which works on the free App Service plan and keeps the app on
@@ -56,11 +59,40 @@ az deployment group create -g mahjong-rg -f infra/main.bicep \
 ```
 
 > **First time on a subscription?** If you see `MissingSubscriptionRegistration`, register the
-> provider once (takes a minute) and run the deployment again: `az provider register --namespace Microsoft.Web`
+> providers once (takes a minute) and run the deployment again:
+> `az provider register --namespace Microsoft.Web` and `az provider register --namespace Microsoft.DocumentDB`
 
 The output `apiBaseUrl` is the API address. This creates:
 - a free **F1** Linux App Service plan;
-- a web app running .NET 10, with WebSockets on, HTTPS only, and FTP and basic publishing credentials off.
+- a web app running .NET 10, with WebSockets on, HTTPS only, and FTP and basic publishing credentials off;
+- a **serverless** Cosmos DB account `<your-app-name>-db` with a database `MahjongSessionKeeper` and a
+  container `sessions`. Serverless is billed per request: a game night is a few hundred small writes, so
+  expect pennies a month. Account keys are turned off;
+- read and write access for the web app's managed identity to that database only. The app signs in to
+  the database as itself, so there is no database password to keep.
+
+### Or: use the MttTracker's Cosmos DB account
+
+A subscription can have only one free-tier Cosmos DB account. If the MttTracker already has it, add this
+app's database to that account instead: its free 1000 RU/s covers the MttTracker's container (400 RU/s)
+and this one (400 RU/s). The two apps' data stay in separate databases, and this app's access is
+limited to its own database.
+
+```bash
+# Find the account and its resource group.
+az cosmosdb list --query "[].{name:name, resourceGroup:resourceGroup, freeTier:enableFreeTier}" -o table
+
+az deployment group create -g mahjong-rg -f infra/main.bicep \
+  -p appName=<your-app-name> \
+     googleClientId=<client-id>.apps.googleusercontent.com \
+     allowedEmails='you@gmail.com,friend@gmail.com' \
+     createCosmosAccount=false \
+     cosmosAccountName=<mtt-account-name> \
+     cosmosResourceGroup=<mtt-resource-group>
+```
+
+If that account is serverless, add `cosmosThroughput=0`. To create a new free-tier account rather than a
+serverless one, use `cosmosCapacity=FreeTier` (only if the subscription doesn't have one yet).
 
 If the deployment complains about the runtime, `az webapp list-runtimes --os linux` lists the .NET
 versions App Service offers in your region.
@@ -140,14 +172,37 @@ Or use the Azure portal: the web app → **Settings → Environment variables**.
 
 ## What is stored, and where
 
-- **Sessions:** player names, settings, scores and hand results, as JSON files in `/home/data/sessions`
-  on the web app (App Service's persistent storage), with the Google name and email of the person keeping score.
+- **Sessions:** player names, settings, scores and every hand result, with the Google name and email of
+  the person keeping score. A won hand also keeps the winning hand: its tiles, melds, winning tile and
+  the scored patterns. Each session is one item in the Cosmos DB container `sessions`, saved after every
+  change, so nothing is lost if the phone's battery dies. Sessions are kept until you delete them;
+  the display lists those changed in the last 7 days.
+- **Looking at the data:** account keys are off, so to browse it in the portal's **Data Explorer**, give
+  yourself read access once (use `…-000000000002` instead for read and write):
+
+  ```bash
+  az cosmosdb sql role assignment create -g <cosmos-resource-group> -a <cosmos-account> --scope / \
+    --role-definition-id 00000000-0000-0000-0000-000000000001 \
+    --principal-id $(az ad signed-in-user show --query id -o tsv)
+  ```
 - **Sign-in:** the API checks the Google token once, then issues its own token, valid for 30 days
   (`Auth__TokenLifetimeDays`). The browser keeps it in local storage. The keys that protect these
-  tokens are in `/home/data/keys`.
+  tokens are in `/home/data/keys` on the web app (App Service's persistent storage).
 - Nothing is sent anywhere else. Photos of hands never leave the phone.
 
 ## Running it locally
+
+Run locally, the API keeps sessions as JSON files in `src/MahjongSessionKeeper.Api/data`. To use
+the Cosmos DB emulator instead (needs Docker):
+
+```bash
+docker run -d -p 8081:8081 mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-preview
+# The emulator's published key, the same for everyone.
+export Cosmos__ConnectionString='AccountEndpoint=http://localhost:8081/;AccountKey=C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==;'
+```
+
+With a connection string the API creates the database and container itself. The same variable, as
+`COSMOS_TEST_CONNECTION_STRING`, runs the Cosmos DB tests, which are skipped without it.
 
 ```bash
 # API on http://localhost:5080

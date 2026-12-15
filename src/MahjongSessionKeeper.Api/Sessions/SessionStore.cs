@@ -11,15 +11,16 @@ public sealed record SessionDocument(Guid Id, string OwnerEmail, string OwnerNam
 
 public interface ISessionStore
 {
-    IReadOnlyList<SessionDocument> List();
-    SessionDocument? Get(Guid id);
+    /// <summary>Sessions changed since <paramref name="since"/>, newest first.</summary>
+    Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken);
+    Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task SaveAsync(SessionDocument document, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Keeps sessions in memory and writes each one to a JSON file, so they survive restarts.
-/// Plenty for a few tables; one instance only.
+/// Used when no database is configured: for running locally and for tests. One instance only.
 /// </summary>
 public sealed class FileSessionStore : ISessionStore
 {
@@ -45,9 +46,12 @@ public sealed class FileSessionStore : ISessionStore
         }
     }
 
-    public IReadOnlyList<SessionDocument> List() => [.. sessions.Values.OrderByDescending(s => s.UpdatedAt)];
+    public Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SessionDocument>>(
+            [.. sessions.Values.Where(s => s.UpdatedAt >= since).OrderByDescending(s => s.UpdatedAt)]);
 
-    public SessionDocument? Get(Guid id) => sessions.GetValueOrDefault(id);
+    public Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(sessions.GetValueOrDefault(id));
 
     public async Task SaveAsync(SessionDocument document, CancellationToken cancellationToken)
     {

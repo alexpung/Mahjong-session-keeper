@@ -25,14 +25,14 @@ public static class SessionEndpoints
     {
         var group = app.MapGroup("/api/sessions").RequireAuthorization(AllowedUserRequirement.Policy);
 
-        group.MapGet("/", (ISessionStore store, TimeProvider clock, ClaimsPrincipal user) =>
+        group.MapGet("/", async (ISessionStore store, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var since = clock.GetUtcNow() - ListWindow;
-            return store.List().Where(d => d.UpdatedAt >= since).Select(d => Summarize(d, user)).ToList();
+            var documents = await store.ListAsync(clock.GetUtcNow() - ListWindow, ct);
+            return documents.Select(d => Summarize(d, user)).ToList();
         });
 
-        group.MapGet("/{id:guid}", (Guid id, ISessionStore store) =>
-            store.Get(id) is { } document ? Results.Ok(document) : Results.NotFound());
+        group.MapGet("/{id:guid}", async (Guid id, ISessionStore store, CancellationToken ct) =>
+            await store.GetAsync(id, ct) is { } document ? Results.Ok(document) : Results.NotFound());
 
         group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, ISessionStore store,
             IHubContext<SessionHub> hub, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
@@ -40,7 +40,7 @@ public static class SessionEndpoints
             if (snapshot.Id != id) return Results.Problem("The session id doesn't match the address.", statusCode: 400);
             if (Problem(snapshot) is { } problem) return Results.Problem(problem, statusCode: 400);
 
-            if (store.Get(id) is { } existing && !string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
+            if (await store.GetAsync(id, ct) is { } existing && !string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
                 return Results.Problem($"This session is kept by {existing.OwnerName}; only they can change it.", statusCode: 403);
 
             var document = new SessionDocument(id, user.Email(), user.DisplayName(), clock.GetUtcNow(), snapshot);
@@ -53,7 +53,7 @@ public static class SessionEndpoints
         group.MapDelete("/{id:guid}", async (Guid id, ISessionStore store, IHubContext<SessionHub> hub,
             ClaimsPrincipal user, CancellationToken ct) =>
         {
-            if (store.Get(id) is not { } existing) return Results.NoContent();
+            if (await store.GetAsync(id, ct) is not { } existing) return Results.NoContent();
             if (!string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
                 return Results.Problem($"This session is kept by {existing.OwnerName}; only they can remove it.", statusCode: 403);
 

@@ -21,6 +21,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public string AllowedEmails { get; set; } = "ann@example.com, Ben@Example.com";
 
+    /// <summary>More configuration, e.g. a Cosmos DB connection.</summary>
+    public IReadOnlyDictionary<string, string?> ExtraSettings { get; init; } = new Dictionary<string, string?>();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -28,6 +31,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:GoogleClientId", "test-client");
         builder.UseSetting("Storage:Directory", DataDirectory);
         builder.UseSetting("Cors:AllowedOrigins", "https://alexpung.github.io");
+        foreach (var (key, value) in ExtraSettings) builder.UseSetting(key, value);
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IGoogleTokenValidator, FakeGoogle>();

@@ -147,7 +147,7 @@ public sealed class ApiTests : IDisposable
         using var restarted = new ApiFactory();
         var store = restarted.WithWebHostBuilder(b => b.UseSetting("Storage:Directory", dir))
             .Services.GetRequiredService<MahjongSessionKeeper.Api.Sessions.ISessionStore>();
-        Assert.NotNull(store.Get(snapshot.Id));
+        Assert.NotNull(await store.GetAsync(snapshot.Id, CancellationToken.None));
     }
 
     [Fact]

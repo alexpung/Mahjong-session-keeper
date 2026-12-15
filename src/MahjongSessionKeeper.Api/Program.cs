@@ -28,7 +28,18 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 builder.Services.AddSingleton<AllowList>();
 builder.Services.AddSingleton<IAuthorizationHandler, AllowedUserHandler>();
-builder.Services.AddSingleton<ISessionStore, FileSessionStore>();
+// Sessions go to Cosmos DB when it's configured, otherwise to JSON files (local runs and tests).
+builder.Services.Configure<CosmosOptions>(builder.Configuration.GetSection(CosmosOptions.Section));
+var cosmos = builder.Configuration.GetSection(CosmosOptions.Section).Get<CosmosOptions>() ?? new();
+if (cosmos.IsConfigured)
+{
+    builder.Services.AddSingleton(_ => CosmosSessionStore.CreateClient(cosmos));
+    builder.Services.AddSingleton<ISessionStore, CosmosSessionStore>();
+}
+else
+{
+    builder.Services.AddSingleton<ISessionStore, FileSessionStore>();
+}
 
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
     .AddBearerToken(options =>
@@ -70,6 +81,10 @@ if (!app.Services.GetRequiredService<AllowList>().IsConfigured)
     app.Logger.LogWarning("Auth:AllowedEmails is empty, so nobody can sign in. Set it to the Google accounts that may use the app.");
 if (string.IsNullOrWhiteSpace(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value.GoogleClientId))
     app.Logger.LogWarning("Auth:GoogleClientId is empty, so Google sign-in can't be checked and nobody can sign in.");
+
+app.Logger.LogInformation("Sessions are kept in {Store}", cosmos.IsConfigured
+    ? $"Cosmos DB ({cosmos.Database}/{cosmos.Container})"
+    : $"files under {Path.GetFullPath(storage.Directory)}");
 
 app.UseExceptionHandler();
 app.UseCors();
