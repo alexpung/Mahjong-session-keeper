@@ -83,6 +83,7 @@
                     {
                         <ShareCodePanel Code="@shareCode" />
                     }
+                    <ScoreSheet Session="s" OnShowHand="i => { showInfo = false; StartCelebration(new Celebration(s, i)); }" />
                     <TableInfo Session="s" Now="Clock.GetUtcNow()" />
                 </div>
             </div>

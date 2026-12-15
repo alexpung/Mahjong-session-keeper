@@ -2876,3 +2876,96 @@ button.guest-last {
         font-size: 1.3rem;
         line-height: 1;
     }
+
+/* ---- Score sheet: a row of payouts per hand under the players' names ---- */
+
+.score-sheet {
+    margin: 0 0 1rem;
+    padding-inline: 0.7rem;
+}
+
+.sheet-scroll {
+    overflow-x: auto;
+}
+
+.score-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.score-sheet th, .score-sheet td {
+    padding: 0.35rem 0.3rem;
+    border-bottom: 1px solid #2c4a43;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.score-sheet thead th {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.score-sheet .sheet-player {
+    max-width: 4.6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+}
+
+.score-sheet .sheet-hand {
+    text-align: left;
+    font-weight: 600;
+    color: var(--accent);
+}
+
+    .score-sheet .sheet-hand small {
+        margin-left: 0.3rem;
+        font-weight: 400;
+        color: var(--muted);
+    }
+
+.score-sheet td.winner {
+    font-weight: 800;
+}
+
+.score-sheet td.discarder {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.score-sheet tr.draw td {
+    color: var(--muted);
+}
+
+.score-sheet .sheet-show {
+    width: 2.4rem;
+    text-align: center;
+}
+
+    .score-sheet .sheet-show button {
+        min-height: 2rem;
+        padding: 0.1rem 0.6rem;
+        font-size: 0.75rem;
+        line-height: 1;
+    }
+
+.score-sheet tfoot tr:first-child > * {
+    border-top: 2px solid #3b5f56;
+    font-weight: 700;
+}
+
+.score-sheet tfoot .sheet-hand {
+    color: var(--text);
+}
+
+.score-sheet .sheet-scores > * {
+    color: var(--muted);
+    border-bottom: 0;
+}
+
+.score-sheet .hint {
+    margin: 0.5rem 0 0;
+}

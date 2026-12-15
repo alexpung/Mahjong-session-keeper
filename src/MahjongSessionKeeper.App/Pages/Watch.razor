@@ -114,6 +114,8 @@
             }
         }
 
+        <ScoreSheet Session="s" OnShowHand="i => shown = new Shown(s, i)" />
+
         <TableInfo Session="s" Now="Clock.GetUtcNow()" Recent="int.MaxValue" />
 
         <p class="hint guest-status" role="status">

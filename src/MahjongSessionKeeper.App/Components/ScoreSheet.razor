@@ -1,0 +1,86 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* Every hand as a row of payouts under the players' names, like a score sheet on paper, with the totals at
+   the foot and, on a win, a button to see its win screen. *@
+<section class="info-card score-sheet" aria-label="@L.T("Score sheet", "計分表")">
+    <h2>@L.H("Score sheet", "計分表")</h2>
+    @if (Session.Hands.Count == 0)
+    {
+        <p class="info-empty">@L.H("No hands yet.", "尚未有牌局。")</p>
+    }
+    else
+    {
+        <div class="sheet-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col" class="sheet-hand">@L.H("Hand", "局")</th>
+                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        {
+                            <th scope="col" class="sheet-player">@Session.Players[seat]</th>
+                        }
+                        <th scope="col" class="sheet-show"><span class="visually-hidden">@L.H("Win screen", "食糊畫面")</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Session.Hands.Count; i++)
+                    {
+                        var index = i;
+                        var hand = Session.Hands[i];
+                        var win = hand as WinRecord;
+                        <tr class="@(win is null ? "draw" : "")">
+                            <th scope="row" class="sheet-hand">
+                                @L.RoundMarkup(index)
+                                @if (win is null)
+                                {
+                                    <small>@L.H("Draw")</small>
+                                }
+                            </th>
+                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            {
+                                var delta = hand.Deltas[seat];
+                                var role = win is null ? "" : win.Winner == seat ? "winner" : win.Discarder == seat ? "discarder" : "";
+                                <td class="@role @(delta > 0 ? "up" : delta < 0 ? "down" : "")">@(delta == 0 ? "–" : Labels.Signed(delta))</td>
+                            }
+                            <td class="sheet-show">
+                                @if (win is not null && OnShowHand.HasDelegate)
+                                {
+                                    <button type="button" aria-label="@L.T($"Win screen for {L.Round(index)}", $"{L.Round(index)} 的食糊畫面")"
+                                            @onclick="() => OnShowHand.InvokeAsync(index)">▶</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" class="sheet-hand">@L.H("Total", "合計")</th>
+                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        {
+                            var total = Session.Scores[seat] - Session.Settings.StartingScore;
+                            <td class="@(total > 0 ? "up" : total < 0 ? "down" : "")">@(total == 0 ? "0" : Labels.Signed(total))</td>
+                        }
+                        <td></td>
+                    </tr>
+                    <tr class="sheet-scores">
+                        <th scope="row" class="sheet-hand">@L.H("Score", "分數")</th>
+                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        {
+                            <td class="@(Session.Scores[seat] < 0 ? "down" : "")">@Session.Scores[seat].ToString("N0")</td>
+                        }
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <p class="hint small">@L.H("Bold: the winner. Underlined: who dealt in.", "粗體：食糊者。底線：出銃者。")</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+
+    /// <summary>Opens the win screen of a hand (by its index). Without it the sheet has no buttons.</summary>
+    [Parameter] public EventCallback<int> OnShowHand { get; set; }
+}
