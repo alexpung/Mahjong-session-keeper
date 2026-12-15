@@ -217,8 +217,11 @@
     private WinBonus bonuses;
     private PaletteMode? palette;
 
-    /// <summary>Cells in the strip, empty ones included: three rows of seven, more only for a longer hand.</summary>
-    private int StripSlots => Math.Max(21, (tiles.Count + 1 + 6) / 7 * 7);
+    /// <summary>
+    /// Cells in the strip, empty ones included: room for the tiles the hand still needs (14, less 3 for each
+    /// declared meld; a kong's fourth tile is the extra one) and the + button, in whole rows of seven.
+    /// </summary>
+    private int StripSlots => (Math.Max(14 - 3 * melds.Count, tiles.Count) + 1 + 6) / 7 * 7;
     private int nextId;
     private bool initialized;
     private DetectionResult? loadedFrom;
