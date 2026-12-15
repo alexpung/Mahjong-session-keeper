@@ -33,8 +33,9 @@ public sealed class SessionState(TimeProvider clock)
         return Current;
     }
 
-    public void RecordWin(int winner, bool selfDrawn, int? discarder, int handValue, IEnumerable<string> patterns) =>
-        Current = Require().RecordWin(winner, selfDrawn, discarder, handValue, patterns, Now);
+    public void RecordWin(int winner, bool selfDrawn, int? discarder, int handValue, IEnumerable<string> patterns,
+        WinDetails? details = null) =>
+        Current = Require().RecordWin(winner, selfDrawn, discarder, handValue, patterns, Now, details);
 
     public void RecordDraw() => Current = Require().RecordDraw(Now);
 

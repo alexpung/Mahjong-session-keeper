@@ -1,0 +1,123 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* Full-screen winning-hand announcement for the big-screen display. Shown for Seconds, or until tapped. *@
+@{
+    var w = (WinRecord)Session.Hands[HandIndex];
+    var d = w.Details;
+    var tileIndex = 0;
+    var patterns = d?.Patterns.Select(p => (Name: p.Count > 1 ? $"{p.Name} ×{p.Count}" : p.Name, Value: (int?)p.Value)).ToList()
+                   ?? w.Patterns.Select(p => (Name: p, Value: (int?)null)).ToList();
+    var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
+    var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
+}
+
+<div class="win-screen @(w.SelfDrawn ? "self-drawn" : "on-discard")" role="dialog" aria-modal="true"
+     aria-label="@SessionText.Outcome(Session, w)" tabindex="-1" @ref="root"
+     @onclick="Close" @onkeydown="Close" style="--seconds:@(Seconds)s">
+    <div class="win-rays" aria-hidden="true"></div>
+    <div class="win-flash" aria-hidden="true"></div>
+
+    <header class="win-top">
+        <div class="win-call" aria-hidden="true">
+            <span class="win-call-big">@(w.SelfDrawn ? "自摸" : "食糊")</span>
+            <span class="win-call-small">@(w.SelfDrawn ? "SELF-DRAWN!" : "WIN!")</span>
+        </div>
+        <div class="win-who">
+            <p class="win-winner">
+                <span class="win-wind">@WinnerWind.Char()</span>
+                <span class="win-name">@Session.Players[w.Winner]</span>
+            </p>
+            @if (w.Discarder is { } discarder)
+            {
+                <p class="win-discarder"><span class="win-discarder-mark">出銃</span> Dealt in by <strong>@Session.Players[discarder]</strong></p>
+            }
+            else if (w.SelfDrawn)
+            {
+                <p class="win-discarder win-everyone">Everyone pays</p>
+            }
+        </div>
+    </header>
+
+    @if (d is not null)
+    {
+        <div class="win-hand" aria-label="Winning hand">
+            <span class="win-group">
+                @foreach (var t in d.RestOfHand)
+                {
+                    <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                }
+            </span>
+            @foreach (var meld in d.Melds)
+            {
+                <span class="win-group win-meld @(meld.Concealed ? "concealed" : "exposed")" title="@MeldLabel(meld)">
+                    @foreach (var t in meld.Tiles)
+                    {
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                    }
+                </span>
+            }
+            <span class="win-group">
+                <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="Winning tile"><TileFace Tile="d.WinningTile" /></span>
+            </span>
+        </div>
+    }
+
+    <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s">
+        @for (var i = 0; i < patterns.Count; i++)
+        {
+            <p class="win-pattern" style="--p:@i">
+                <span class="win-pattern-name">@patterns[i].Name</span>
+                @if (patterns[i].Value is { } v)
+                {
+                    <span class="win-pattern-value">@v</span>
+                }
+            </p>
+        }
+        @if (d?.Note is { } note)
+        {
+            <p class="win-note" style="--p:@patterns.Count">@note</p>
+        }
+    </section>
+
+    <section class="win-payments" style="--start:@(Inv(scoreStart + 1.4))s" aria-label="Payments">
+        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+        {
+            var delta = w.Deltas[seat];
+            <span class="@(delta > 0 ? "up" : delta < 0 ? "down" : "")">@Session.Players[seat] <strong>@Labels.Signed(delta)</strong></span>
+        }
+    </section>
+
+    <div class="win-score" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
+        <span class="win-score-label">Points</span>
+        <span class="win-score-number" aria-hidden="true"></span>
+        <span class="visually-hidden">@w.HandValue points</span>
+    </div>
+
+    <div class="win-timer" aria-hidden="true"></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public int HandIndex { get; set; }
+    [Parameter] public int Seconds { get; set; } = 20;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference root;
+
+    /// <summary>The winner's seat wind in the hand they won (the dealer was seat HandIndex % 4).</summary>
+    private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - HandIndex % GameSession.PlayerCount + GameSession.PlayerCount) % GameSession.PlayerCount);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await root.FocusAsync(); // so any key closes it
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private static string MeldLabel(Meld m) =>
+        m.Concealed ? "Concealed kong" : $"Exposed {m.Kind.ToString().ToLowerInvariant()}";
+
+    private static string Inv(double seconds) => seconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+}

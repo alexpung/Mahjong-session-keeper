@@ -56,6 +56,55 @@ public class SessionSnapshotTests
         Assert.Equal(1, next.RoundNumber);
     }
 
+    private static GameSession WithHand()
+    {
+        var hand = new MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.WinningHand(
+            MahjongSessionKeeper.Domain.Tiles.Tile.ParseMany("234m345p66s777z"),
+            [MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.Meld.Pung(MahjongSessionKeeper.Domain.Tiles.Tile.Parse("5s"))],
+            MahjongSessionKeeper.Domain.Tiles.Tile.Parse("7z"), SelfDrawn: false, Wind.South);
+        var score = MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.ZungJungScorer.Score(hand, ZungJungSettings.Default);
+        var s = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);
+        return s.RecordWin(1, false, 2, score.Value!.Value, score.Patterns.Select(p => p.Name), T0, WinDetails.From(hand, score));
+    }
+
+    [Fact]
+    public void Winning_hand_round_trips()
+    {
+        var session = WithHand();
+        var restored = SessionSnapshot.FromJson(SessionSnapshot.From(session).ToJson()).ToSession();
+        var before = ((WinRecord)session.Hands[0]).Details!;
+        var after = ((WinRecord)restored.Hands[0]).Details!;
+        Assert.Equal(before.ConcealedTiles.ToArray(), after.ConcealedTiles.ToArray());
+        Assert.Equal(before.Melds.ToArray(), after.Melds.ToArray());
+        Assert.Equal(before.WinningTile, after.WinningTile);
+        Assert.Equal(before.Patterns.ToArray(), after.Patterns.ToArray());
+        Assert.Equal(before.Note, after.Note);
+        Assert.Equal(10, after.RestOfHand.Count());
+    }
+
+    [Fact]
+    public void Win_without_a_hand_still_loads() =>
+        Assert.Null(((WinRecord)SessionSnapshot.From(Played(ZungJungSettings.Default)).ToSession().Hands[0]).Details);
+
+    public static TheoryData<string, Func<WinDetailsSnapshot, WinDetailsSnapshot>> BadHands => new()
+    {
+        { "not a tile", h => h with { WinningTile = "9z" } },
+        { "winning tile missing", h => h with { WinningTile = "1m" } },
+        { "too few tiles", h => h with { Concealed = h.Concealed.Skip(1).ToList() } },
+        { "chow from 8", h => h with { Melds = [new MeldSnapshot(MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.MeldKind.Chow, "8m", false)] } },
+        { "concealed pung", h => h with { Melds = [new MeldSnapshot(MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.MeldKind.Pung, "5s", true)] } },
+        { "huge pattern name", h => h with { Patterns = [new PatternSnapshot("1", new string('x', 500), 5, 1)] } },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadHands))]
+    public void Invalid_winning_hands_are_rejected(string _, Func<WinDetailsSnapshot, WinDetailsSnapshot> spoil)
+    {
+        var good = SessionSnapshot.From(WithHand());
+        var bad = good with { Hands = [good.Hands[0] with { Hand = spoil(good.Hands[0].Hand!) }] };
+        Assert.Throws<FormatException>(() => bad.ToSession());
+    }
+
     public static TheoryData<string, Func<SessionSnapshot, SessionSnapshot>> BadSnapshots => new()
     {
         { "version", s => s with { Version = 99 } },

@@ -119,6 +119,7 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
 - **Computer:** open `/display`, sign in with any allowed account, and press **Full screen**.
   - The display follows the most recently updated session. With several tables you can pin one from the list.
   - **Rotate seats** turns the layout until each name faces the right player.
+  - When a hand is won, a win screen takes over for 20 seconds. It shows the winner and who dealt in, the winning hand, each pattern and the score. Tap or press any key to close it sooner. To see it without a game, open `/display?demo=win`.
   - The screen is kept awake while the page is open.
 - A session can only be changed by the account that started it. Anyone on the allow list can watch it.
 

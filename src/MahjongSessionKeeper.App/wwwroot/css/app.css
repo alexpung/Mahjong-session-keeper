@@ -1089,3 +1089,377 @@ label.button {
     font-size: 2.8vmin;
     color: var(--muted);
 }
+
+/* ---- Win screen (big-screen display) ----
+   Timeline: call slams in (0–0.6s), tiles flip in one by one, patterns tick in,
+   then the score counts up and stamps. A bar along the bottom shows the time left. */
+
+@property --score {
+    syntax: "<integer>";
+    initial-value: 0;
+    inherits: false;
+}
+
+.win-screen {
+    --gold-1: #fff6c2;
+    --gold-2: #ffcf3a;
+    --gold-3: #d1780b;
+    --hot: #ff3b5c;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 3vmin 4vmin 4vmin;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas:
+        "top      top"
+        "hand     hand"
+        "patterns score"
+        "payments score";
+    column-gap: 4vmin;
+    row-gap: 2.5vmin;
+    color: #fff;
+    background:
+        radial-gradient(ellipse at 50% 30%, rgba(255, 190, 60, 0.18), transparent 60%),
+        linear-gradient(160deg, #1a0b2e 0%, #2b0d3a 45%, #0b1d2e 100%);
+    cursor: pointer;
+    outline: none;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+    .win-screen.self-drawn {
+        background:
+            radial-gradient(ellipse at 50% 30%, rgba(255, 210, 80, 0.24), transparent 60%),
+            linear-gradient(160deg, #2a1200 0%, #3d0f17 45%, #14092a 100%);
+    }
+
+/* Slowly turning light rays behind everything. */
+.win-rays {
+    position: absolute;
+    left: 50%;
+    top: 30%;
+    width: 220vmax;
+    height: 220vmax;
+    translate: -50% -50%;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 220, 120, 0.07) 0deg 6deg, transparent 6deg 18deg);
+    animation: win-spin 40s linear infinite;
+    pointer-events: none;
+}
+
+.win-flash {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    opacity: 0;
+    animation: win-flash 0.7s ease-out 0.25s;
+    pointer-events: none;
+}
+
+.win-screen > :not(.win-rays):not(.win-flash):not(.win-timer) {
+    position: relative;
+}
+
+/* Top: the call, the winner and who dealt in. */
+.win-top {
+    grid-area: top;
+    display: flex;
+    align-items: center;
+    gap: 5vmin;
+}
+
+.win-call {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: skewX(-10deg);
+    animation: win-slam 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.win-call-big {
+    font-size: 19vmin;
+    line-height: 0.95;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 45%, var(--gold-3) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    /* An outline from stacked shadows: a text stroke would eat the thin strokes of the characters. */
+    filter: drop-shadow(0.25vmin 0 0 #5a1a00) drop-shadow(-0.25vmin 0 0 #5a1a00) drop-shadow(0 0.25vmin 0 #5a1a00)
+        drop-shadow(0 -0.25vmin 0 #5a1a00) drop-shadow(0 0.8vmin 0 #5a1a00) drop-shadow(0 0 3vmin rgba(255, 190, 60, 0.55));
+}
+
+.win-call-small {
+    margin-top: 0.8vmin;
+    padding: 0.4vmin 2.4vmin;
+    font-size: 3.4vmin;
+    font-weight: 900;
+    font-style: italic;
+    letter-spacing: 0.25em;
+    background: var(--hot);
+    box-shadow: 0 0.5vmin 0 #7a0018;
+}
+
+.win-who {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6vmin;
+    min-width: 0;
+}
+
+.win-winner {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 2.5vmin;
+    font-size: 11vmin;
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1;
+    text-shadow: 0 0.6vmin 0 rgba(0, 0, 0, 0.5);
+    animation: win-from-left 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) 0.3s both;
+    white-space: nowrap;
+}
+
+.win-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.win-wind {
+    font-style: normal;
+    font-size: 8vmin;
+    color: var(--gold-2);
+}
+
+.win-discarder {
+    margin: 0;
+    align-self: flex-start;
+    padding: 0.8vmin 3vmin 0.8vmin 2vmin;
+    font-size: 3.8vmin;
+    font-weight: 700;
+    background: linear-gradient(90deg, rgba(255, 59, 92, 0.95), rgba(255, 59, 92, 0.6));
+    clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
+    animation: win-from-right 0.45s ease-out 0.55s both;
+}
+
+    .win-discarder strong {
+        font-weight: 900;
+    }
+
+    .win-discarder.win-everyone {
+        background: linear-gradient(90deg, rgba(255, 190, 60, 0.95), rgba(255, 190, 60, 0.55));
+        color: #2a1200;
+    }
+
+.win-discarder-mark {
+    margin-right: 1.2vmin;
+    padding: 0 1vmin;
+    border: 0.3vmin solid currentColor;
+    font-size: 3vmin;
+}
+
+/* The hand: rest of the tiles, then declared melds, then the winning tile apart. */
+.win-hand {
+    grid-area: hand;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 2.4vmin;
+    perspective: 80vmin;
+}
+
+.win-group {
+    display: flex;
+    gap: 0.35vmin;
+}
+
+.win-meld {
+    padding: 0.8vmin;
+    border-radius: 1vmin;
+    background: rgba(255, 255, 255, 0.08);
+    animation: win-fade 0.4s ease-out 1s both;
+}
+
+    .win-meld.concealed {
+        background: rgba(0, 0, 0, 0.3);
+    }
+
+.win-tile {
+    display: block;
+    animation: win-tile-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) calc(0.6s + var(--i) * 0.07s) both;
+}
+
+    .win-tile .tile {
+        display: block;
+        width: 7.2vmin;
+        border-radius: 0.8vmin;
+        box-shadow: 0 0.6vmin 0 #b9ad8c, 0 1vmin 1.4vmin rgba(0, 0, 0, 0.5);
+    }
+
+    .win-tile.winning {
+        margin-left: 1.6vmin;
+    }
+
+        .win-tile.winning .tile {
+            width: 8.6vmin;
+            translate: 0 -1.2vmin;
+            animation: win-glow 1.2s ease-in-out calc(1.8s) infinite alternate;
+        }
+
+/* Patterns tick in one at a time. */
+.win-patterns {
+    grid-area: patterns;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2vmin;
+    max-width: 110vmin;
+}
+
+    .win-patterns.two-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 4vmin;
+    }
+
+.win-pattern {
+    margin: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 2vmin;
+    padding: 0.6vmin 2vmin;
+    font-size: 4.6vmin;
+    font-weight: 800;
+    font-style: italic;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0));
+    border-left: 0.8vmin solid var(--gold-2);
+    animation: win-tick 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) calc(var(--start) + var(--p) * 0.35s) both;
+}
+
+.win-pattern-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.win-pattern-value {
+    color: var(--gold-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.win-note {
+    margin: 0;
+    font-size: 3vmin;
+    color: #e6d6ff;
+    animation: win-tick 0.35s ease-out calc(var(--start) + var(--p) * 0.35s) both;
+}
+
+.win-payments {
+    grid-area: payments;
+    align-self: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2vmin 3vmin;
+    font-size: 3vmin;
+    color: #d9cde8;
+    animation: win-fade 0.5s ease-out var(--start) both;
+}
+
+    .win-payments strong {
+        margin-left: 0.6vmin;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .win-payments .up strong { color: #6dffa8; }
+    .win-payments .down strong { color: #ff8a9b; }
+
+/* Bottom right: the score counts up, then stamps. */
+.win-score {
+    grid-area: score;
+    align-self: end;
+    justify-self: end;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    transform: skewX(-8deg);
+    animation: win-fade 0.3s ease-out var(--start) both;
+}
+
+.win-score-label {
+    font-size: 4vmin;
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--gold-1);
+}
+
+.win-score-number {
+    --score: 0;
+    counter-reset: score var(--score);
+    font-size: 30vmin;
+    line-height: 0.85;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    animation:
+        win-count 1.2s cubic-bezier(0.1, 0.7, 0.3, 1) var(--start) forwards,
+        win-stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) calc(var(--start) + 1.2s);
+}
+
+    .win-score-number::after {
+        content: counter(score);
+        background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 50%, var(--gold-3) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-stroke: 0.6vmin #5a1a00;
+        filter: drop-shadow(0 1vmin 0 #5a1a00) drop-shadow(0 0 4vmin rgba(255, 190, 60, 0.6));
+    }
+
+.win-timer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.8vmin;
+    background: linear-gradient(90deg, var(--hot), var(--gold-2));
+    transform-origin: left;
+    animation: win-timer var(--seconds) linear both;
+}
+
+@keyframes win-spin { to { rotate: 360deg; } }
+@keyframes win-flash { 0% { opacity: 0.75; } 100% { opacity: 0; } }
+@keyframes win-slam {
+    from { transform: skewX(-10deg) scale(3.2); opacity: 0; }
+    to { transform: skewX(-10deg) scale(1); opacity: 1; }
+}
+@keyframes win-from-left { from { transform: translateX(-30vmin); opacity: 0; } }
+@keyframes win-from-right { from { transform: translateX(30vmin); opacity: 0; } }
+@keyframes win-tile-in {
+    from { transform: translateY(-6vmin) rotateY(90deg); opacity: 0; }
+    to { transform: none; opacity: 1; }
+}
+@keyframes win-glow {
+    from { box-shadow: 0 0.6vmin 0 #b9ad8c, 0 0 1vmin 0.4vmin rgba(255, 207, 58, 0.5); }
+    to { box-shadow: 0 0.6vmin 0 #b9ad8c, 0 0 4vmin 1.4vmin rgba(255, 207, 58, 0.95); }
+}
+@keyframes win-tick { from { transform: translateX(-12vmin) skewX(-12deg); opacity: 0; } }
+@keyframes win-fade { from { opacity: 0; } }
+@keyframes win-count { to { --score: var(--target); } }
+@keyframes win-stamp { 0% { scale: 1.35; } 100% { scale: 1; } }
+@keyframes win-timer { from { scale: 1 1; } to { scale: 0 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .win-screen *, .win-screen *::after {
+        animation-duration: 0.01s !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+    }
+
+    .win-rays { animation: none; }
+    .win-timer { animation-duration: var(--seconds) !important; }
+}

@@ -16,3 +16,6 @@ public sealed record HandScore(int? Value, IReadOnlyList<ScoredPattern> Patterns
 {
     public bool IsAllowed => Value is not null;
 }
+
+/// <summary>A winning hand together with its score.</summary>
+public sealed record ScoredHand(WinningHand Hand, HandScore Score);

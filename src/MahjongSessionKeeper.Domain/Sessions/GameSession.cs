@@ -126,7 +126,7 @@ public sealed record GameSession
 
     /// <summary>Records a win and applies the ruleset's payments.</summary>
     public GameSession RecordWin(int winner, bool selfDrawn, int? discarder, int handValue,
-        IEnumerable<string> patterns, DateTimeOffset now)
+        IEnumerable<string> patterns, DateTimeOffset now, WinDetails? details = null)
     {
         EnsureInProgress();
         if (selfDrawn && discarder is not null)
@@ -137,7 +137,7 @@ public sealed record GameSession
         var deltas = Settings.Payout(handValue, winner, selfDrawn ? null : discarder);
         return this with
         {
-            Hands = Hands.Add(new WinRecord(winner, selfDrawn, discarder, handValue, [.. deltas], [.. patterns], now)),
+            Hands = Hands.Add(new WinRecord(winner, selfDrawn, discarder, handValue, [.. deltas], [.. patterns], now, details)),
         };
     }
 

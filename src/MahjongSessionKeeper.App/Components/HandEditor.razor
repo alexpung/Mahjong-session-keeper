@@ -127,7 +127,7 @@
     </section>
 
     <section class="score-preview" aria-live="polite">
-        @{ var (errors, score) = Evaluate(); }
+        @{ var (errors, scored) = Evaluate(); var score = scored?.Score; }
         @if (errors.Count > 0)
         {
             <ErrorList Errors="errors" />
@@ -157,7 +157,7 @@
             }
         }
 
-        <button type="button" class="primary" disabled="@(score?.Value is null)" @onclick="() => OnConfirm.InvokeAsync(score!)">Record win</button>
+        <button type="button" class="primary" disabled="@(score?.Value is null)" @onclick="() => OnConfirm.InvokeAsync(scored!)">Record win</button>
     </section>
 </div>
 
@@ -171,7 +171,7 @@
     /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
     [Parameter] public DetectionResult? Photo { get; set; }
 
-    [Parameter] public EventCallback<HandScore> OnConfirm { get; set; }
+    [Parameter] public EventCallback<ScoredHand> OnConfirm { get; set; }
 
     private enum PaletteMode { Add, Change }
 
@@ -322,7 +322,7 @@
     }
 
     /// <summary>Checks the hand and scores it when it is complete.</summary>
-    private (IReadOnlyList<string> Errors, HandScore? Score) Evaluate()
+    private (IReadOnlyList<string> Errors, ScoredHand? Scored) Evaluate()
     {
         if (tiles.Any(t => t.Tile is null))
             return (["Some tiles weren't recognised (shown as ?). Select each one and change or remove it."], null);
@@ -346,13 +346,13 @@
         else
             return (["Select the tile they won on and tap “Winning tile”."], null);
 
-        HandScore? best = null;
+        ScoredHand? best = null;
         foreach (var winning in candidates)
         {
             var hand = shape with { WinningTile = winning };
             if (!ZungJungScorer.IsComplete(hand)) continue;
             var score = ZungJungScorer.Score(hand, Settings);
-            if (best is null || (score.Value ?? -1) > (best.Value ?? -1)) best = score;
+            if (best is null || (score.Value ?? -1) > (best.Score.Value ?? -1)) best = new ScoredHand(hand, score);
         }
 
         return best is null

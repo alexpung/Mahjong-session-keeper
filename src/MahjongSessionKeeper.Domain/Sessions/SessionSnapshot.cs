@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
+using MahjongSessionKeeper.Domain.Tiles;
 
 namespace MahjongSessionKeeper.Domain.Sessions;
 
@@ -151,6 +153,9 @@ public sealed record HandSnapshot
     public IReadOnlyList<int>? Deltas { get; init; }
     public IReadOnlyList<string>? Patterns { get; init; }
 
+    /// <summary>The winning hand, when it was captured or entered (older sessions don't have it).</summary>
+    public WinDetailsSnapshot? Hand { get; init; }
+
     public static HandSnapshot From(HandRecord hand) => hand switch
     {
         WinRecord w => new HandSnapshot
@@ -162,6 +167,7 @@ public sealed record HandSnapshot
             HandValue = w.HandValue,
             Deltas = [.. w.PaymentDeltas],
             Patterns = [.. w.Patterns],
+            Hand = w.Details is { } d ? WinDetailsSnapshot.From(d) : null,
         },
         DrawRecord d => new HandSnapshot { At = d.FinishedAt },
         _ => throw new NotSupportedException($"Unknown hand type {hand.GetType().Name}."),
@@ -180,6 +186,63 @@ public sealed record HandSnapshot
         if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Sum() != 0)
             throw new FormatException($"{label}: the payments must be four numbers that add up to zero.");
 
-        return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At);
+        return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,
+            Hand?.ToDetails(label));
     }
 }
+
+/// <summary>A winning hand as plain data. Tiles are written like "5p", "7z".</summary>
+public sealed record WinDetailsSnapshot
+{
+    public const int MaxPatterns = 40;
+    public const int MaxTextLength = 200;
+
+    public IReadOnlyList<string> Concealed { get; init; } = [];
+    public IReadOnlyList<MeldSnapshot> Melds { get; init; } = [];
+    public string WinningTile { get; init; } = "";
+    public IReadOnlyList<PatternSnapshot> Patterns { get; init; } = [];
+    public string? Note { get; init; }
+
+    public static WinDetailsSnapshot From(WinDetails d) => new()
+    {
+        Concealed = [.. d.ConcealedTiles.Select(t => t.ToString())],
+        Melds = [.. d.Melds.Select(m => new MeldSnapshot(m.Kind, m.First.ToString(), m.Concealed))],
+        WinningTile = d.WinningTile.ToString(),
+        Patterns = [.. d.Patterns.Select(p => new PatternSnapshot(p.Number, p.Name, p.Value, p.Count))],
+        Note = d.Note,
+    };
+
+    internal WinDetails ToDetails(string label)
+    {
+        Tile Parse(string? s) => s is not null && Tile.TryParse(s, out var t)
+            ? t
+            : throw new FormatException($"{label}: \"{s}\" isn't a tile.");
+
+        if (Concealed is null || Melds is null || Patterns is null) throw new FormatException($"{label}: the hand is incomplete.");
+        if (Melds.Count > 4 || Concealed.Count + 3 * Melds.Count != 14)
+            throw new FormatException($"{label}: the winning hand has the wrong number of tiles.");
+        if (Patterns.Count > MaxPatterns || Patterns.Any(p => p is null || (p.Name?.Length ?? 0) is 0 or > MaxTextLength || (p.Number?.Length ?? 0) > 20) ||
+            (Note?.Length ?? 0) > MaxTextLength)
+            throw new FormatException($"{label}: the scoring patterns aren't valid.");
+
+        var concealed = Concealed.Select(Parse).ToList();
+        var winning = Parse(WinningTile);
+        if (!concealed.Contains(winning)) throw new FormatException($"{label}: the winning tile isn't in the hand.");
+
+        var melds = Melds.Select(m =>
+        {
+            if (m is null || !Enum.IsDefined(m.Kind)) throw new FormatException($"{label}: a meld isn't valid.");
+            var first = Parse(m.First);
+            if (m.Kind == MeldKind.Chow && (first.IsHonor || first.Rank > 7)) throw new FormatException($"{label}: a chow can't start at {first}.");
+            if (m.Concealed && m.Kind != MeldKind.Kong) throw new FormatException($"{label}: only a kong can be concealed.");
+            return new Meld(m.Kind, first, m.Concealed);
+        }).ToList();
+
+        return new WinDetails([.. concealed], [.. melds], winning,
+            [.. Patterns.Select(p => new ScoredPattern(p.Number ?? "", p.Name!, p.Value, p.Count))], Note);
+    }
+}
+
+public sealed record MeldSnapshot(MeldKind Kind, string First, bool Concealed);
+
+public sealed record PatternSnapshot(string Number, string Name, int Value, int Count);

@@ -2,7 +2,10 @@
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tiles
 @using Microsoft.AspNetCore.SignalR.Client
 @inject Account Account
 @inject ApiClient Api
@@ -13,7 +16,20 @@
 <PageTitle>Display – Mahjong Session Keeper</PageTitle>
 
 <div class="display" @ref="root">
-    @if (!Account.IsConfigured)
+    @if (celebration is { } c)
+    {
+        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" OnClose="EndCelebration" />
+    }
+
+    @if (Demo == "win")
+    {
+        <div class="display-message">
+            <h1>Win screen preview</h1>
+            <p>This is what the display shows for @CelebrationSeconds seconds after a win. Tap to replay.</p>
+            <button type="button" class="primary" @onclick="ShowDemo">Replay</button>
+        </div>
+    }
+    else if (!Account.IsConfigured)
     {
         <div class="display-message">
             <h1>Big-screen display</h1>
@@ -150,6 +166,14 @@
     private Timer? clockTimer;
     private Timer? retryTimer;
 
+    private const int CelebrationSeconds = 20;
+    private sealed record Celebration(GameSession Session, int Index);
+    private Celebration? celebration;
+    private Timer? celebrationTimer;
+
+    /// <summary>"win" shows a sample win screen without signing in, to preview the look.</summary>
+    [SupplyParameterFromQuery] public string? Demo { get; set; }
+
     private string ConnectionText => connection switch
     {
         ConnectionState.Connecting => "Connecting…",
@@ -162,7 +186,8 @@
         Account.Changed += OnAccountChanged;
         await Account.InitializeAsync();
         clockTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
-        if (Account.IsSignedIn) await ConnectAsync();
+        if (Demo == "win") ShowDemo();
+        else if (Account.IsSignedIn) await ConnectAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -174,6 +199,7 @@
 
     private void OnAccountChanged() => InvokeAsync(async () =>
     {
+        if (Demo == "win") return;
         if (Account.IsSignedIn && hub is null) await ConnectAsync();
         else if (!Account.IsSignedIn) await DisconnectAsync();
         StateHasChanged();
@@ -264,8 +290,16 @@
         if (document is not null && d.Id == document.Id && d.UpdatedAt < document.UpdatedAt) return;
         try
         {
+            var previous = document?.Id == d.Id ? game : null;
             game = d.Snapshot.ToSession();
             document = d;
+
+            // A new win on the session being shown: celebrate it. Not on first load or a reload.
+            if (previous is not null && game.Hands.Count > previous.Hands.Count && game.Hands[^1] is WinRecord)
+                StartCelebration(new Celebration(game, game.Hands.Count - 1));
+            // The celebrated hand was undone: stop.
+            else if (celebration is { } c && (game.Hands.Count <= c.Index || game.Hands[c.Index] != c.Session.Hands[c.Index]))
+                EndCelebration();
         }
         catch (FormatException e)
         {
@@ -278,6 +312,37 @@
     {
         pinned = Guid.TryParse(e.Value as string, out var id) ? id : null;
         await RefreshAsync();
+    }
+
+    private void StartCelebration(Celebration c)
+    {
+        celebration = c;
+        celebrationTimer?.Dispose();
+        celebrationTimer = new Timer(_ => InvokeAsync(EndCelebration), null, TimeSpan.FromSeconds(CelebrationSeconds), Timeout.InfiniteTimeSpan);
+        StateHasChanged();
+    }
+
+    private void EndCelebration()
+    {
+        celebrationTimer?.Dispose();
+        celebrationTimer = null;
+        celebration = null;
+        StateHasChanged();
+    }
+
+    /// <summary>A sample hand: Ben wins on Cai's discard with a 1–9 Dots straight and a Red Dragon pung.</summary>
+    private void ShowDemo()
+    {
+        var t0 = DateTimeOffset.UtcNow;
+        var settings = ZungJungSettings.Default;
+        var session = GameSession.Start(settings, ["Ann", "Ben", "Cai", "Dee"], new Random(2), t0).RecordDraw(t0);
+        var winner = session.Players.IndexOf("Ben");
+        var discarder = session.Players.IndexOf("Cai");
+        var hand = new WinningHand(Tile.ParseMany("123p456p55p"), [Meld.Pung(Tile.Parse("7z")), Meld.Chow(Tile.Parse("7p"))],
+            Tile.Parse("5p"), SelfDrawn: false, session.SeatWind(winner));
+        var score = ZungJungScorer.Score(hand, settings);
+        session = session.RecordWin(winner, false, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
+        StartCelebration(new Celebration(session, session.Hands.Count - 1));
     }
 
     private static int? LastWinner(GameSession s) => s.Hands.Count > 0 && s.Hands[^1] is WinRecord w ? w.Winner : null;
@@ -306,6 +371,7 @@
     {
         Account.Changed -= OnAccountChanged;
         clockTimer?.Dispose();
+        celebrationTimer?.Dispose();
         await DisconnectAsync();
         if (module is not null)
         {
