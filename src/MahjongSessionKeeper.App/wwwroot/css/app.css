@@ -2945,6 +2945,12 @@ button.guest-last {
     text-align: center;
 }
 
+    .score-sheet td.sheet-show small {
+        font-size: 0.75rem;
+        white-space: normal;
+        color: var(--muted);
+    }
+
     .score-sheet .sheet-show button {
         min-height: 2rem;
         padding: 0.1rem 0.6rem;
@@ -2969,3 +2975,29 @@ button.guest-last {
 .score-sheet .hint {
     margin: 0.5rem 0 0;
 }
+
+.score-sheet tr.sheet-subtotal > * {
+    border-top: 1px solid #3b5f56;
+    border-bottom: 2px solid #3b5f56;
+    background: rgba(255, 255, 255, 0.04);
+    font-weight: 700;
+}
+
+.score-sheet tr.sheet-subtotal .sheet-hand {
+    color: var(--text);
+}
+
+/* On a narrow phone a long label (a subtotal's, or two languages) wraps rather than widening the table. */
+.score-sheet tbody .sheet-hand {
+    white-space: normal;
+}
+
+.score-sheet .sheet-round {
+    white-space: nowrap;
+}
+
+    .score-sheet tr.sheet-subtotal .sheet-hand small {
+        display: block;
+        margin-left: 0;
+        font-size: 0.75rem;
+    }

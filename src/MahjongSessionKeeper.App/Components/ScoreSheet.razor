@@ -1,4 +1,5 @@
 @using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Sessions
 
 @* Every hand as a row of payouts under the players' names, like a score sheet on paper, with the totals at
@@ -31,11 +32,7 @@
                         var win = hand as WinRecord;
                         <tr class="@(win is null ? "draw" : "")">
                             <th scope="row" class="sheet-hand">
-                                @L.RoundMarkup(index)
-                                @if (win is null)
-                                {
-                                    <small>@L.H("Draw")</small>
-                                }
+                                <span class="sheet-round">@L.RoundMarkup(index)</span>
                             </th>
                             @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                             {
@@ -49,8 +46,25 @@
                                     <button type="button" aria-label="@L.T($"Win screen for {L.Round(index)}", $"{L.Round(index)} 的食糊畫面")"
                                             @onclick="() => OnShowHand.InvokeAsync(index)">▶</button>
                                 }
+                                else if (win is null)
+                                {
+                                    <small>@L.H("Draw")</small>
+                                }
                             </td>
                         </tr>
+                        @if ((index + 1) % SubtotalHands == 0)
+                        {
+                            var first = index + 1 - SubtotalHands;
+                            <tr class="sheet-subtotal">
+                                <th scope="row" class="sheet-hand">@SubtotalLabel(first, index)<small>@L.H("Subtotal", "小計")</small></th>
+                                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                                {
+                                    var sum = BlockSum(first, index, seat);
+                                    <td class="@(sum > 0 ? "up" : sum < 0 ? "down" : "")">@(sum == 0 ? "0" : Labels.Signed(sum))</td>
+                                }
+                                <td></td>
+                            </tr>
+                        }
                     }
                 </tbody>
                 <tfoot>
@@ -83,4 +97,24 @@
 
     /// <summary>Opens the win screen of a hand (by its index). Without it the sheet has no buttons.</summary>
     [Parameter] public EventCallback<int> OnShowHand { get; set; }
+
+    /// <summary>A subtotal row closes every two rounds of hands: East and South, then West and North.</summary>
+    private const int SubtotalHands = 2 * RoundLimit.HandsPerRound;
+
+    private int BlockSum(int first, int last, int seat)
+    {
+        var sum = 0;
+        for (var i = first; i <= last; i++) sum += Session.Hands[i].Deltas[seat];
+        return sum;
+    }
+
+    private MarkupString SubtotalLabel(int first, int last)
+    {
+        var from = RoundWind(first);
+        var to = RoundWind(last);
+        return L.H($"{from}–\u200B{to}", $"{Lang.WindChar(from)}{Lang.WindChar(to)}圈");
+    }
+
+    private static Wind RoundWind(int index) =>
+        (Wind)(index / RoundLimit.HandsPerRound % GameSession.PlayerCount);
 }
