@@ -2,6 +2,7 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tiles
 
 @* Full-screen winning-hand announcement: on the big-screen display for Seconds, or until tapped; on a
    guest's phone when they tap the last hand (Seconds 0: no timer, until tapped). *@
@@ -15,6 +16,11 @@
     var patterns = scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (int?)p.Value)).ToList()
                    ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (int?)null)).ToList();
     var english = L.Mode == Language.English;
+    // On a phone, the concealed tiles go in the sets the scorer counted (the reading worth most).
+    var reading = Sets && d is not null && Session.Settings is ZungJungSettings rules
+        ? ZungJungScorer.BestReading(new WinningHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind), rules)
+        : null;
+    var tileCount = d is null ? 0 : d.ConcealedTiles.Length + d.Melds.Sum(m => m.Tiles.Count());
     var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
     var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
 }
@@ -68,13 +74,37 @@
 
     @if (d is not null)
     {
-        <div class="win-hand" aria-label="@L.T("Winning hand")">
-            <span class="win-group">
-                @foreach (var t in d.RestOfHand)
+        <div class="win-hand @(reading is null ? "" : "sets")" aria-label="@L.T("Winning hand")">
+            @if (reading is not null)
+            {
+                @for (var g = 0; g < reading.Groups.Count; g++)
                 {
-                    <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                    var group = reading.Groups[g];
+                    var winningAt = g == reading.WinningGroup ? IndexOf(group, d.WinningTile) : -1;
+                    <span class="win-group win-set">
+                        @for (var k = 0; k < group.Count; k++)
+                        {
+                            if (k == winningAt)
+                            {
+                                <span class="win-tile winning" style="--i:@(tileCount + 1)" title="@L.T("Winning tile")"><TileFace Tile="group[k]" /></span>
+                            }
+                            else
+                            {
+                                <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="group[k]" /></span>
+                            }
+                        }
+                    </span>
                 }
-            </span>
+            }
+            else
+            {
+                <span class="win-group">
+                    @foreach (var t in d.RestOfHand)
+                    {
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                    }
+                </span>
+            }
             @foreach (var meld in d.Melds)
             {
                 <span class="win-group win-meld @(meld.Concealed ? "concealed" : "exposed")" title="@MeldLabel(meld)">
@@ -84,9 +114,12 @@
                     }
                 </span>
             }
-            <span class="win-group">
-                <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" /></span>
-            </span>
+            @if (reading is null)
+            {
+                <span class="win-group">
+                    <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" /></span>
+                </span>
+            }
         </div>
     }
 
@@ -136,6 +169,8 @@
     [Parameter, EditorRequired] public int HandIndex { get; set; }
     /// <summary>How long the display shows it, for the timer bar; 0 for no timer (closed by a tap).</summary>
     [Parameter] public int Seconds { get; set; } = 20;
+    /// <summary>Group the concealed tiles into the sets the scorer read (for a phone's narrow screen).</summary>
+    [Parameter] public bool Sets { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
     private ElementReference root;
@@ -153,6 +188,13 @@
     private string MeldLabel(Meld m) => m.Concealed
         ? L.T("Concealed kong", "暗槓")
         : L.T($"Exposed {m.Kind.ToString().ToLowerInvariant()}", m.Kind switch { MeldKind.Chow => "吃牌", MeldKind.Pung => "碰牌", _ => "明槓" });
+
+    private static int IndexOf(IReadOnlyList<Tile> tiles, Tile tile)
+    {
+        for (var i = 0; i < tiles.Count; i++)
+            if (tiles[i] == tile) return i;
+        return -1;
+    }
 
     private static string Inv(double seconds) => seconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

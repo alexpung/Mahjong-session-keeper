@@ -21,22 +21,71 @@ public static class ZungJungScorer
         var errors = hand.Validate();
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(hand));
 
-        var candidates = new List<List<ScoredPattern>>();
+        var candidates = Candidates(hand);
+        if (candidates.Count == 0)
+            throw new ArgumentException("These tiles don't make a winning hand.", nameof(hand));
+
+        return Best(candidates, settings).Score;
+    }
+
+    /// <summary>
+    /// How the reading that <see cref="Score"/> counts groups the concealed tiles: sets of three and
+    /// the pair, or seven pairs. Null for Thirteen Terminals, or when the tiles don't make a winning hand.
+    /// </summary>
+    public static HandReading? BestReading(WinningHand hand, ZungJungSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(hand);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (hand.Validate().Count > 0) return null;
+        var candidates = Candidates(hand);
+        return candidates.Count == 0 ? null : Best(candidates, settings).Candidate.Reading;
+    }
+
+    /// <summary>One way to read the hand: the patterns it scores and how it groups the concealed tiles.</summary>
+    private sealed record Candidate(List<ScoredPattern> Patterns, HandReading? Reading);
+
+    private static List<Candidate> Candidates(WinningHand hand)
+    {
+        var candidates = new List<Candidate>();
 
         foreach (var arrangement in Arrangements(hand))
-            candidates.Add(RegularPatterns(hand, arrangement));
+            candidates.Add(new(RegularPatterns(hand, arrangement), Reading(hand, arrangement)));
 
         if (hand.Melds.Count == 0)
         {
             var counts = Counts(hand.ConcealedTiles);
-            if (IsSevenPairs(counts)) candidates.Add(SevenPairsPatterns(hand));
-            if (IsThirteenTerminals(counts)) candidates.Add(ThirteenTerminalsPatterns(hand));
+            if (IsSevenPairs(counts)) candidates.Add(new(SevenPairsPatterns(hand), PairsReading(hand)));
+            if (IsThirteenTerminals(counts)) candidates.Add(new(ThirteenTerminalsPatterns(hand), null));
         }
 
-        if (candidates.Count == 0)
-            throw new ArgumentException("These tiles don't make a winning hand.", nameof(hand));
+        return candidates;
+    }
 
-        return candidates.Select(c => ApplyLimit(c, settings)).MaxBy(s => s.Value ?? -1)!;
+    /// <summary>The reading worth most; the first of those worth the same.</summary>
+    private static (Candidate Candidate, HandScore Score) Best(List<Candidate> candidates, ZungJungSettings settings) =>
+        candidates.Select(c => (Candidate: c, Score: ApplyLimit(c.Patterns, settings))).MaxBy(x => x.Score.Value ?? -1);
+
+    private static HandReading Reading(WinningHand hand, Arrangement a)
+    {
+        var sets = a.Sets.Skip(hand.Melds.Count).ToList(); // the declared melds come first
+        var groups = sets.Select(s => (IReadOnlyList<Tile>)(s.IsTriplet ? [s.First, s.First, s.First] : [.. s.Tiles]))
+            .Append([a.Pair, a.Pair]).ToList();
+
+        // A triplet the winning discard completed is the one marked exposed. Otherwise the first group
+        // the winning tile can be in, except that a concealed triplet can't have taken a discard.
+        var winning = sets.FindIndex(s => !s.Concealed);
+        if (winning < 0)
+        {
+            winning = groups.FindIndex(g => g.Contains(hand.WinningTile) &&
+                                            (hand.SelfDrawn || g.Count == 2 || g[0] != g[1]));
+        }
+        return new HandReading(groups, Math.Max(winning, 0));
+    }
+
+    private static HandReading PairsReading(WinningHand hand)
+    {
+        var groups = hand.ConcealedTiles.Order().Chunk(2).Select(g => (IReadOnlyList<Tile>)g).ToList();
+        return new HandReading(groups, Math.Max(groups.FindIndex(g => g.Contains(hand.WinningTile)), 0));
     }
 
     /// <summary>True when the tiles form four sets and a pair, Seven Pairs or Thirteen Terminals.</summary>

@@ -13,7 +13,7 @@
 <main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
     @if (shown is { } w)
     {
-        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" OnClose="() => shown = null" />
+        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" OnClose="() => shown = null" />
     }
     <header class="page-header">
         <LanguagePicker />

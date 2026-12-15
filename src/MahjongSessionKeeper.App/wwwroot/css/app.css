@@ -1493,6 +1493,15 @@ label.button {
             animation: win-glow 1.2s ease-in-out calc(1.8s) infinite alternate;
         }
 
+/* On a phone the concealed tiles come in sets; the winning tile stays in its set, raised and glowing. */
+.win-hand.sets .win-tile.winning {
+    margin-left: 0;
+}
+
+    .win-hand.sets .win-tile.winning .tile {
+        width: 7.2vmin;
+    }
+
 /* Patterns tick in one at a time. */
 .win-patterns {
     grid-area: patterns;
@@ -1667,6 +1676,21 @@ label.button {
     .win-tile.winning .tile {
         width: 12.5vw;
     }
+
+    /* Sets keep together, three to a row. */
+    .win-hand.sets {
+        column-gap: 3.5vw;
+        row-gap: 5vw;
+    }
+
+        .win-hand.sets .win-group {
+            flex-wrap: nowrap;
+        }
+
+        .win-hand.sets .win-tile .tile,
+        .win-hand.sets .win-tile.winning .tile {
+            width: 8.6vw;
+        }
 
     .win-pattern {
         font-size: 5.5vw;
