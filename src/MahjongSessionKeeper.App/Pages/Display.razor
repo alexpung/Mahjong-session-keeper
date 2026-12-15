@@ -18,7 +18,7 @@
 <div class="display" @ref="root">
     @if (celebration is { } c)
     {
-        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" Layout="WinLayout" OnClose="EndCelebration" />
+        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" OnClose="EndCelebration" />
     }
 
     @if (IsDemo)
@@ -174,12 +174,7 @@
     /// <summary>"win" (on a discard) or "selfdrawn" shows a sample win screen without signing in, to preview the look.</summary>
     [SupplyParameterFromQuery] public string? Demo { get; set; }
 
-    /// <summary>The look of the win screen: classic, banner, versus or neon.</summary>
-    [SupplyParameterFromQuery(Name = "layout")] public string? LayoutName { get; set; }
-
     private bool IsDemo => Demo is "win" or "selfdrawn";
-
-    private WinLayout WinLayout => Enum.TryParse<WinLayout>(LayoutName, ignoreCase: true, out var l) && Enum.IsDefined(l) ? l : WinLayout.Classic;
 
     private string ConnectionText => connection switch
     {
