@@ -1,0 +1,161 @@
+@* Everything about a table besides the seats: the session, the standings, the hands so far and who has won
+   and dealt in. Shown in the display's Table info menu and on a guest's phone. *@
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+
+<div class="table-info-grid">
+    <section class="info-card">
+        <h2>@L.H("Session", "牌局")</h2>
+        <dl class="info-facts">
+            <dt>@L.H("Rules", "規則")</dt>
+            <dd>@L.H(Rulesets.Get(Session.Ruleset).Name)</dd>
+            @if (KeptBy is not null)
+            {
+                <dt>@L.H("Scorekeeper", "記分")</dt>
+                <dd>@KeptBy</dd>
+            }
+            <dt>@L.H("Started", "開局")</dt>
+            <dd>@Session.StartedAt.ToLocalTime().ToString("HH:mm") · @Elapsed</dd>
+            <dt>@L.H("Progress", "進度")</dt>
+            <dd>@(Session.IsOver ? L.H(Session.EndReason!) : new MarkupString(System.Net.WebUtility.HtmlEncode(SessionText.Progress(L, Session, Now))))</dd>
+            <dt>@L.H("Hands", "局數")</dt>
+            <dd>@HandsSummary</dd>
+        </dl>
+    </section>
+
+    <section class="info-card">
+        <h2>@L.H("Standings", "排名")</h2>
+        <ol class="info-standings">
+            @foreach (var seat in Standings)
+            {
+                var gap = Session.Scores[seat] - Session.Scores[Standings[0]];
+                <li>
+                    <span class="rank">@SessionText.Rank(Session, seat)</span>
+                    <span class="name">@Session.Players[seat]</span>
+                    <span class="score @(Session.Scores[seat] < 0 ? "negative" : "")">@Session.Scores[seat].ToString("N0")</span>
+                    <span class="gap">@(gap == 0 ? "" : gap.ToString("N0"))</span>
+                </li>
+            }
+        </ol>
+    </section>
+
+    <section class="info-card">
+        <h2>@(Recent >= Session.Hands.Count ? L.H("Hands", "牌局紀錄") : L.H("Recent hands", "近局"))</h2>
+        @if (Session.Hands.Count == 0)
+        {
+            <p class="info-empty">@L.H("No hands yet", "尚未有結果")</p>
+        }
+        else
+        {
+            <ol class="info-hands">
+                @for (var i = Session.Hands.Count - 1; i >= Math.Max(0, Session.Hands.Count - Recent); i--)
+                {
+                    var hand = Session.Hands[i];
+                    <li>
+                        <span class="round">@L.RoundMarkup(i)</span>
+                        @if (hand is WinRecord w)
+                        {
+                            <span class="who">@Session.Players[w.Winner]</span>
+                            <span class="points">@w.HandValue</span>
+                            <span class="how">@How(w)</span>
+                        }
+                        else
+                        {
+                            <span class="who draw">@L.H("Draw", "流局")</span>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+    </section>
+
+    <section class="info-card">
+        <h2>@L.H("So far", "戰績")</h2>
+        <table class="info-stats">
+            <thead>
+                <tr>
+                    <th scope="col"><span class="visually-hidden">@L.T("Player", "玩家")</span></th>
+                    <th scope="col">@L.H("Wins", "食糊")</th>
+                    <th scope="col">@L.H("Self-drawn", "自摸")</th>
+                    <th scope="col">@L.H("Dealt in", "出銃")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                {
+                    var s = seat;
+                    <tr>
+                        <th scope="row">@Session.Players[s]</th>
+                        <td>@Wins.Count(w => w.Winner == s)</td>
+                        <td>@Wins.Count(w => w.Winner == s && w.SelfDrawn)</td>
+                        <td>@Wins.Count(w => w.Discarder == s)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @if (Biggest is { } big)
+        {
+            <p class="info-biggest">
+                @L.H("Biggest hand", "最大一局") ·
+                <strong>@Session.Players[big.Hand.Winner] @big.Hand.HandValue</strong> ·
+                <span class="round">@L.RoundMarkup(big.Index)</span>
+            </p>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+
+    /// <summary>Who keeps the score; left out for guests.</summary>
+    [Parameter] public string? KeptBy { get; set; }
+
+    [Parameter] public DateTimeOffset Now { get; set; }
+
+    /// <summary>How many of the latest hands to list.</summary>
+    [Parameter] public int Recent { get; set; } = 8;
+
+    private List<WinRecord> Wins => [.. Session.Hands.OfType<WinRecord>()];
+
+    /// <summary>Seats from first place to last; ties keep seat order.</summary>
+    private List<int> Standings => [.. Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(seat => Session.Scores[seat])];
+
+    private (WinRecord Hand, int Index)? Biggest =>
+        Session.Hands.Select((h, i) => (Hand: h as WinRecord, Index: i))
+            .Where(x => x.Hand is not null)
+            .OrderByDescending(x => x.Hand!.HandValue).ThenBy(x => x.Index)
+            .Select(x => ((WinRecord, int)?)(x.Hand!, x.Index))
+            .FirstOrDefault();
+
+    private MarkupString HandsSummary
+    {
+        get
+        {
+            var wins = Wins.Count;
+            var draws = Session.Hands.Count - wins;
+            return L.H($"{Session.Hands.Count} played, {wins} won, {draws} drawn", $"{Session.Hands.Count} 局：食糊 {wins}、流局 {draws}");
+        }
+    }
+
+    /// <summary>Time at the table: until now, or until the last hand once the session is over.</summary>
+    private MarkupString Elapsed
+    {
+        get
+        {
+            var end = Session.IsOver && Session.Hands.Count > 0 ? Session.Hands[^1].FinishedAt : Now;
+            var t = end - Session.StartedAt;
+            if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+            var hours = (int)t.TotalHours;
+            return hours > 0
+                ? L.H($"{hours} h {t.Minutes:00} min", $"已玩 {hours} 小時 {t.Minutes:00} 分")
+                : L.H($"{t.Minutes} min", $"已玩 {t.Minutes} 分鐘");
+        }
+    }
+
+    private MarkupString How(WinRecord w) => w switch
+    {
+        { SelfDrawn: true } => L.H("self-drawn", "自摸"),
+        { Discarder: { } d } => L.H($"off {Session.Players[d]}", $"{Session.Players[d]} 出銃"),
+        _ => L.H("on a discard", "食糊"),
+    };
+}

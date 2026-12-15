@@ -1,0 +1,42 @@
+@* Asks for a table's share code. Used by the guest page and the big-screen display. *@
+
+<form class="share-code-form" @onsubmit="Submit">
+    <label class="field">
+        <span>@L.H("Table code", "牌桌代碼")</span>
+        <input @bind="typed" @bind:event="oninput" maxlength="16" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="ABCD-2345" translate="no" aria-describedby="share-code-error" />
+    </label>
+    <button type="submit" class="primary" disabled="@(Busy || CoolingDown)">@(Busy ? L.H("Looking…", "搜尋中…") : L.H(ButtonText, ButtonChinese))</button>
+    @if (Problem is not null)
+    {
+        <p class="errors" id="share-code-error" role="alert">@L.H(Problem)</p>
+    }
+</form>
+
+@code {
+    private string typed = "";
+    private string? shownFor;
+
+    /// <summary>A code to fill in, e.g. from the address.</summary>
+    [Parameter] public string? Initial { get; set; }
+
+    [Parameter] public string? Problem { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CoolingDown { get; set; }
+    [Parameter] public string ButtonText { get; set; } = "Watch";
+    [Parameter] public string ButtonChinese { get; set; } = "觀看";
+
+    /// <summary>Gets the code as typed; the watcher checks it.</summary>
+    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Initial != shownFor)
+        {
+            shownFor = Initial;
+            typed = Initial is { } code ? ShareCode.Display(ShareCode.Normalize(code) ?? code) : "";
+        }
+    }
+
+    private Task Submit() => OnSubmit.InvokeAsync(typed);
+}

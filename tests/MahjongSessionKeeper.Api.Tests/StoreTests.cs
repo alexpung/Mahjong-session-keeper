@@ -100,6 +100,18 @@ public abstract class StoreContract
         Assert.Equal([newest.Id, older.Id, exactlyOnTheLine.Id], listed.Select(d => d.Id).ToArray());
     }
 
+    protected async Task Finds_a_session_by_its_share_code()
+    {
+        var shared = Document(T0) with { ShareCode = "ABCD2345" };
+        await Store.SaveAsync(shared, None);
+        await Store.SaveAsync(Document(T0.AddMinutes(1)) with { ShareCode = "WXYZ6789" }, None);
+        await Store.SaveAsync(Document(T0.AddMinutes(2)), None);
+
+        Assert.Equal(shared.Id, (await Store.FindByShareCodeAsync("ABCD2345", None))?.Id);
+        Assert.Null(await Store.FindByShareCodeAsync("ABCD2346", None));
+        Assert.Null(await Store.FindByShareCodeAsync("abcd2345", None));
+    }
+
     protected async Task Removes_a_session()
     {
         var saved = Document(T0);
@@ -131,6 +143,7 @@ public sealed class FileStoreTests : StoreContract, IDisposable
     [Fact] public Task Saving_again_replaces_the_session_() => Saving_again_replaces_the_session();
     [Fact] public Task Lists_recent_sessions_newest_first_() => Lists_recent_sessions_newest_first();
     [Fact] public Task Removes_a_session_() => Removes_a_session();
+    [Fact] public Task Finds_a_session_by_its_share_code_() => Finds_a_session_by_its_share_code();
 }
 
 /// <summary>The same checks against Cosmos DB, each test class in a database of its own that is removed afterwards.</summary>
@@ -167,6 +180,7 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
     [CosmosFact] public Task Saving_again_replaces_the_session_() => Saving_again_replaces_the_session();
     [CosmosFact] public Task Lists_recent_sessions_newest_first_() => Lists_recent_sessions_newest_first();
     [CosmosFact] public Task Removes_a_session_() => Removes_a_session();
+    [CosmosFact] public Task Finds_a_session_by_its_share_code_() => Finds_a_session_by_its_share_code();
 
     [CosmosFact]
     public async Task Api_keeps_sessions_in_cosmos_across_restarts()

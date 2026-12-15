@@ -1,0 +1,159 @@
+@page "/watch"
+@page "/watch/{Code}"
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Sessions
+@inject ApiClient Api
+@inject Account Account
+@inject NavigationManager Nav
+@inject TimeProvider Clock
+@inject IJSRuntime JS
+
+<PageTitle>@L.T("Watch a table", "觀看牌局") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
+    <header class="page-header">
+        <LanguagePicker />
+        @if (game is { } current)
+        {
+            <div class="guest-title">
+                <div>
+                    <h1 class="round-title">@SessionText.Round(L, current)</h1>
+                    <p>@SessionText.Progress(L, current, Clock.GetUtcNow())</p>
+                </div>
+                <DisplayClock Session="current" Class="guest-clock" />
+            </div>
+        }
+        else
+        {
+            <h1>@L.H("Watch a table", "觀看牌局")</h1>
+            <p>@L.H("Enter the code shown on the table's display or the scorekeeper's phone.", "輸入大螢幕或記分手機上顯示的代碼。")</p>
+        }
+    </header>
+
+    @if (!Account.IsConfigured)
+    {
+        <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+    }
+    else if (game is { } s)
+    {
+        @if (s.IsOver)
+        {
+            <section class="banner" role="status"><strong>@L.H("Session over.")</strong> @L.H(s.EndReason!)</section>
+        }
+        else if (s.IsLastHand(Clock.GetUtcNow()))
+        {
+            <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
+        }
+
+        <ol class="seats" aria-label="@L.T("Players")">
+            @foreach (var seat in SeatOrder(s))
+            {
+                var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
+                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                    @if (!s.IsOver)
+                    {
+                        <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
+                    }
+                    else
+                    {
+                        <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
+                    }
+                    <span class="seat-name">
+                        @s.Players[seat]
+                        @if (seat == s.DealerSeat && !s.IsOver)
+                        {
+                            <small>@L.H("Dealer")</small>
+                        }
+                    </span>
+                    <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
+                        @s.Scores[seat].ToString("N0")
+                        @if (last != 0)
+                        {
+                            <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
+                        }
+                    </span>
+                </li>
+            }
+        </ol>
+
+        @if (s.Hands.Count > 0)
+        {
+            var hand = s.Hands[^1];
+            <section class="guest-last">
+                <p class="centre-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                @if (hand is WinRecord { Patterns.Length: > 0 } w)
+                {
+                    <p class="guest-patterns">@SessionText.PatternsMarkup(L, w, " · ")</p>
+                }
+            </section>
+        }
+
+        <TableInfo Session="s" Now="Clock.GetUtcNow()" Recent="int.MaxValue" />
+
+        <p class="hint guest-status" role="status">
+            @if (watcher.Problem is { } problem)
+            {
+                @L.H(problem)
+            }
+            else if (watcher.UpdatedAt is { } at)
+            {
+                @L.H($"Live · last change {at.ToLocalTime():HH:mm}", $"即時更新 · 最後更新 {at.ToLocalTime():HH:mm}")
+            }
+            · <a href="watch" @onclick="Leave" @onclick:preventDefault="true">@L.H("Watch another table", "觀看其他牌局")</a>
+        </p>
+    }
+    else
+    {
+        <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
+        <p class="hint">@L.H("Guests can only look: nothing here changes the scores.", "觀眾只可觀看，不能更改分數。")</p>
+        <p><a href="">@L.H("Back", "返回")</a></p>
+    }
+</main>
+
+@code {
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(5);
+
+    [Parameter] public string? Code { get; set; }
+
+    private TableWatcher watcher = default!;
+    private GameSession? game => watcher.Session;
+
+    protected override void OnInitialized()
+    {
+        watcher = new TableWatcher(Api, JS);
+        watcher.Changed += _ => InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Code is null)
+        {
+            await watcher.StopAsync();
+            return;
+        }
+        if (ShareCode.Normalize(Code) is { } code && code == watcher.Code) return;
+        await watcher.StartAsync(Code, Every);
+    }
+
+    private async Task Submit(string typed)
+    {
+        var code = ShareCode.Normalize(typed);
+        // The same address again doesn't navigate, so start straight away.
+        if (code is null || code == ShareCode.Normalize(Code)) await watcher.StartAsync(typed, Every);
+        else Nav.NavigateTo($"watch/{code}");
+    }
+
+    private async Task Leave()
+    {
+        await watcher.StopAsync();
+        Nav.NavigateTo("watch");
+    }
+
+    private static IEnumerable<int> SeatOrder(GameSession s) =>
+        s.IsOver
+            ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
+            : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+
+    public ValueTask DisposeAsync() => watcher.DisposeAsync();
+}

@@ -4,8 +4,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
-using Microsoft.AspNetCore.Http.Connections;
-using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MahjongSessionKeeper.Api.Tests;
@@ -166,57 +164,6 @@ public sealed class ApiTests : IDisposable
 
         Assert.Equal("https://alexpung.github.io", await Preflight("https://alexpung.github.io"));
         Assert.Null(await Preflight("https://evil.example"));
-    }
-
-    [Fact]
-    public async Task Display_hears_updates_live()
-    {
-        var ann = await SignedIn("ann@example.com", "Ann");
-        var display = await SignedIn("ben@example.com", "Ben");
-        var token = display.DefaultRequestHeaders.Authorization!.Parameter;
-
-        var snapshot = NewSnapshot();
-        (await ann.PutAsJsonAsync($"/api/sessions/{snapshot.Id}", snapshot, Json)).EnsureSuccessStatusCode();
-
-        var server = factory.Server;
-        await using var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(server.BaseAddress, "hubs/sessions"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                o.Transports = HttpTransportType.LongPolling;
-                o.AccessTokenProvider = () => Task.FromResult<string?>(token);
-            })
-            .AddJsonProtocol(o => o.PayloadSerializerOptions = Json)
-            .Build();
-
-        var updated = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var listChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        connection.On<JsonElement>("SessionUpdated", d => updated.TrySetResult(d));
-        connection.On("SessionsChanged", () => listChanged.TrySetResult());
-        await connection.StartAsync();
-        await connection.InvokeAsync("Watch", snapshot.Id, (Guid?)null);
-
-        var next = SessionSnapshot.From(snapshot.ToSession().RecordDraw(DateTimeOffset.UtcNow));
-        (await ann.PutAsJsonAsync($"/api/sessions/{snapshot.Id}", next, Json)).EnsureSuccessStatusCode();
-
-        var document = await updated.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        await listChanged.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Equal(2, document.GetProperty("snapshot").GetProperty("hands").GetArrayLength());
-    }
-
-    [Fact]
-    public async Task Hub_refuses_connections_without_sign_in()
-    {
-        var server = factory.Server;
-        await using var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(server.BaseAddress, "hubs/sessions"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => server.CreateHandler();
-                o.Transports = HttpTransportType.LongPolling;
-            })
-            .Build();
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => connection.StartAsync());
-        Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
     }
 }
 

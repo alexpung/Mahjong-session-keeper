@@ -2,7 +2,6 @@ using System.Security.Claims;
 using MahjongSessionKeeper.Api.Auth;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 
 namespace MahjongSessionKeeper.Api.Sessions;
 
@@ -35,33 +34,58 @@ public static class SessionEndpoints
             await store.GetAsync(id, ct) is { } document ? Results.Ok(document) : Results.NotFound());
 
         group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, ISessionStore store,
-            IHubContext<SessionHub> hub, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+            GuestGuard guests, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (snapshot.Id != id) return Results.Problem("The session id doesn't match the address.", statusCode: 400);
             if (Problem(snapshot) is { } problem) return Results.Problem(problem, statusCode: 400);
 
-            if (await store.GetAsync(id, ct) is { } existing && !string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
+            var existing = await store.GetAsync(id, ct);
+            if (existing is not null && !string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
                 return Results.Problem($"This session is kept by {existing.OwnerName}; only they can change it.", statusCode: 403);
 
-            var document = new SessionDocument(id, user.Email(), user.DisplayName(), clock.GetUtcNow(), snapshot);
+            // The share code is the server's: kept from the saved session, or made for a new one.
+            var shareCode = existing?.ShareCode ?? await NewShareCodeAsync(store, ct);
+            var document = new SessionDocument(id, user.Email(), user.DisplayName(), clock.GetUtcNow(), snapshot, shareCode);
             await store.SaveAsync(document, ct);
-            await hub.Clients.Group(SessionHub.Group(id)).SendAsync("SessionUpdated", document, ct);
-            await hub.Clients.All.SendAsync("SessionsChanged", ct);
-            return Results.Ok(new { document.UpdatedAt });
+            guests.Forget(shareCode);
+            return Results.Ok(new { document.UpdatedAt, document.ShareCode });
         }).WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
 
-        group.MapDelete("/{id:guid}", async (Guid id, ISessionStore store, IHubContext<SessionHub> hub,
-            ClaimsPrincipal user, CancellationToken ct) =>
+        // A new share code, for when the old one has gone further than it should: the old one stops working at once.
+        group.MapPost("/{id:guid}/share-code", async (Guid id, ISessionStore store,
+            GuestGuard guests, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            if (await store.GetAsync(id, ct) is not { } existing) return Results.NotFound();
+            if (!string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
+                return Results.Problem($"This session is kept by {existing.OwnerName}; only they can change it.", statusCode: 403);
+
+            var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow() };
+            await store.SaveAsync(document, ct);
+            guests.Forget(existing.ShareCode);
+            return Results.Ok(new { document.UpdatedAt, document.ShareCode });
+        });
+
+        group.MapDelete("/{id:guid}", async (Guid id, ISessionStore store,
+            GuestGuard guests, ClaimsPrincipal user, CancellationToken ct) =>
         {
             if (await store.GetAsync(id, ct) is not { } existing) return Results.NoContent();
             if (!string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
                 return Results.Problem($"This session is kept by {existing.OwnerName}; only they can remove it.", statusCode: 403);
 
             await store.DeleteAsync(id, ct);
-            await hub.Clients.Group(SessionHub.Group(id)).SendAsync("SessionDeleted", id, ct);
-            await hub.Clients.All.SendAsync("SessionsChanged", ct);
+            guests.Forget(existing.ShareCode);
             return Results.NoContent();
         });
+    }
+
+    /// <summary>A code no other session has. A clash is about one in a trillion, but checking is cheap.</summary>
+    private static async Task<string> NewShareCodeAsync(ISessionStore store, CancellationToken ct)
+    {
+        while (true)
+        {
+            var code = ShareCodes.New();
+            if (await store.FindByShareCodeAsync(code, ct) is null) return code;
+        }
     }
 
     private static SessionSummary Summarize(SessionDocument d, ClaimsPrincipal user)

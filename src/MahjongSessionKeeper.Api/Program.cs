@@ -42,18 +42,7 @@ else
 }
 
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme)
-    .AddBearerToken(options =>
-    {
-        options.BearerTokenExpiration = TimeSpan.FromDays(tokenDays);
-        options.Events.OnMessageReceived = context =>
-        {
-            // WebSockets can't send headers, so the hub takes the token from the query string.
-            var token = context.Request.Query["access_token"];
-            if (!string.IsNullOrEmpty(token) && context.Request.Path.StartsWithSegments(SessionHub.Path))
-                context.Token = token;
-            return Task.CompletedTask;
-        };
-    });
+    .AddBearerToken(options => options.BearerTokenExpiration = TimeSpan.FromDays(tokenDays));
 
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(AllowedUserRequirement.Policy, p => p.RequireAuthenticatedUser().AddRequirements(new AllowedUserRequirement()));
@@ -69,11 +58,8 @@ builder.Services.Configure<JsonOptions>(o =>
 {
     foreach (var converter in SessionSnapshot.JsonOptions.Converters) o.SerializerOptions.Converters.Add(converter);
 });
-builder.Services.AddSignalR().AddJsonProtocol(o =>
-{
-    foreach (var converter in SessionSnapshot.JsonOptions.Converters) o.PayloadSerializerOptions.Converters.Add(converter);
-});
 builder.Services.AddProblemDetails();
+builder.Services.AddGuestAccess(builder.Configuration);
 
 var app = builder.Build();
 
@@ -87,7 +73,13 @@ app.Logger.LogInformation("Sessions are kept in {Store}", cosmos.IsConfigured
     : $"files under {Path.GetFullPath(storage.Directory)}");
 
 app.UseExceptionHandler();
+app.Use((http, next) =>
+{
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    return next(http);
+});
 app.UseCors();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -117,7 +109,7 @@ app.MapGet("/api/me", (ClaimsPrincipal user) => new { email = user.Email(), name
     .RequireAuthorization(AllowedUserRequirement.Policy);
 
 app.MapSessionEndpoints();
-app.MapHub<SessionHub>(SessionHub.Path);
+app.MapGuestEndpoints();
 
 app.Run();
 

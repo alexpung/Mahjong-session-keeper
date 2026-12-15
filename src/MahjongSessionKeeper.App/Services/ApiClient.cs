@@ -10,7 +10,10 @@ public sealed record SessionSummaryDto(
     Guid Id, string OwnerName, bool Mine, DateTimeOffset UpdatedAt, DateTimeOffset StartedAt,
     IReadOnlyList<string> Players, int HandsPlayed, bool IsOver);
 
-public sealed record SessionDocumentDto(Guid Id, string OwnerName, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot);
+public sealed record SessionDocumentDto(Guid Id, string OwnerName, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot, string? ShareCode = null);
+
+/// <summary>A table as a guest sees it through its share code.</summary>
+public sealed record GuestTableDto(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt);
 
 /// <summary>A call to the API failed; <see cref="Exception.Message"/> is fit to show.</summary>
 public sealed class ApiException(string message, HttpStatusCode? status = null) : Exception(message)
@@ -36,11 +39,48 @@ public sealed class ApiClient(ApiOptions options, Account account)
     public Task<SessionDocumentDto> GetSessionAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<SessionDocumentDto>(new HttpRequestMessage(HttpMethod.Get, $"api/sessions/{id}"), ct)!;
 
-    public Task SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default) =>
-        SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{snapshot.Id}")
+    /// <summary>Saves the session; returns the code guests can watch it with.</summary>
+    public async Task<string?> SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default)
+    {
+        var body = await SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{snapshot.Id}")
         {
             Content = JsonContent.Create(snapshot, options: Json),
         }, ct);
+        return ShareCodeOf(body);
+    }
+
+    /// <summary>Replaces the session's share code; the old one stops working.</summary>
+    public async Task<string?> NewShareCodeAsync(Guid id, CancellationToken ct = default) =>
+        ShareCodeOf(await SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Post, $"api/sessions/{id}/share-code"), ct));
+
+    private static string? ShareCodeOf(JsonElement body) =>
+        body.ValueKind == JsonValueKind.Object && body.TryGetProperty("shareCode", out var code) ? code.GetString() : null;
+
+    /// <summary>
+    /// The table behind a share code, without signing in. Returns null for the table when it hasn't changed
+    /// since <paramref name="etag"/>. Throws with the status for an unknown code (404) or too many tries (429).
+    /// </summary>
+    public async Task<(GuestTableDto? Table, string? ETag)> WatchAsync(string code, string? etag, CancellationToken ct = default)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"api/watch/{Uri.EscapeDataString(code)}");
+        if (etag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiException("Can't reach the score server. Check the connection.");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiException("The score server took too long to answer.");
+        }
+        if (response.StatusCode == HttpStatusCode.NotModified) return (null, etag);
+        var table = await ReadAsync<GuestTableDto>(response, ct);
+        return (table, response.Headers.ETag?.ToString());
+    }
 
     /// <summary>Exchanges a Google sign-in credential for an API token.</summary>
     public async Task<(string Token, DateTimeOffset ExpiresAt)> SignInAsync(string googleCredential, CancellationToken ct = default)

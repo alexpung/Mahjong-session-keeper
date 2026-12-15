@@ -6,14 +6,16 @@ using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Sessions;
 
-/// <summary>A saved session and who keeps its score.</summary>
-public sealed record SessionDocument(Guid Id, string OwnerEmail, string OwnerName, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot);
+/// <summary>A saved session, who keeps its score, and the code guests use to watch it (see <see cref="ShareCodes"/>).</summary>
+public sealed record SessionDocument(Guid Id, string OwnerEmail, string OwnerName, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
+    string? ShareCode = null);
 
 public interface ISessionStore
 {
     /// <summary>Sessions changed since <paramref name="since"/>, newest first.</summary>
     Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken);
     Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken);
+    Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken cancellationToken);
     Task SaveAsync(SessionDocument document, CancellationToken cancellationToken);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }
@@ -52,6 +54,9 @@ public sealed class FileSessionStore : ISessionStore
 
     public Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(sessions.GetValueOrDefault(id));
+
+    public Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult(sessions.Values.FirstOrDefault(s => s.ShareCode == code));
 
     public async Task SaveAsync(SessionDocument document, CancellationToken cancellationToken)
     {

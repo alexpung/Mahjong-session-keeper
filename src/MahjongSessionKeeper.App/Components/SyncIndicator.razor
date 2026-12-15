@@ -15,7 +15,7 @@
                 <span>@L.H("Saving…")</span>
                 break;
             case SyncStatus.Saved:
-                <span>@L.H("Saved") · <a href="display" target="_blank">@L.H("live on the display")</a></span>
+                <span>@L.H("Saved") · <a href="@(Sync.ShareCode is { } c ? $"display/{c}" : "display")" target="_blank">@L.H("live on the display")</a></span>
                 break;
             case SyncStatus.Failed:
                 <span>@L.H("Not saved:") @L.H(Sync.Error ?? "")</span>
@@ -23,12 +23,18 @@
                 break;
         }
     </p>
+    @if (Sync.Status == SyncStatus.Saved && Sync.ShareCode is { } shareCode)
+    {
+        <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
+    }
 }
 
 @code {
     protected override void OnInitialized() => Sync.Changed += OnChanged;
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ChangeCode(ShareCodePanel.ShareCodeChange change) => change.Error = await Sync.ChangeShareCodeAsync();
 
     public void Dispose() => Sync.Changed -= OnChanged;
 }

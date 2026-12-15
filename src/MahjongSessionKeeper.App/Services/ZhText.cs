@@ -222,6 +222,16 @@ public static partial class ZhText
         ["Full screen"] = "全螢幕",
         ["Connecting…"] = "連接中…",
         ["Connection lost, reconnecting…"] = "連線中斷，重新連接中…",
+
+        // Guests watching a table with its share code
+        ["That isn't a table code. It has 8 letters and numbers, like ABCD-2345."] = "這不是牌桌代碼。代碼有 8 個英文字母和數字，例如 ABCD-2345。",
+        ["No table has that code. Check it with the scorekeeper."] = "沒有牌桌使用這個代碼，請向記分員確認。",
+        ["This table can no longer be watched: its code was changed or the session was removed."] = "這張牌桌已不能觀看：代碼已更換，或牌局已刪除。",
+        ["Too many tries from this network. Wait a few minutes and try again."] = "這個網絡嘗試次數過多，請等幾分鐘再試。",
+        ["This table's data couldn't be read."] = "無法讀取這張牌桌的資料。",
+        ["No table has that code, or it has been changed."] = "沒有牌桌使用這個代碼，或代碼已更換。",
+        ["Too many wrong codes. Wait a while and try again."] = "輸入錯誤代碼次數過多，請稍後再試。",
+        ["The server is busy. Try again shortly."] = "伺服器繁忙，請稍後再試。",
         ["Not connected. Retrying every 30 seconds…"] = "未連線，每 30 秒重試…",
         ["Waiting for a session"] = "等待牌局",
         ["Start one on the phone while signed in, and the scores appear here."] = "在手機登入並開始牌局，分數便會顯示在這裏。",

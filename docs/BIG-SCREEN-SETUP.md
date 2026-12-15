@@ -1,13 +1,15 @@
 # Big-screen display: setup
 
 The phone keeps score as before. When it is signed in, every change is sent to a small API on
-Azure, which saves the session, winning hands included, in an Azure Cosmos DB database and pushes it live to any computer showing the display page
-(`https://alexpung.github.io/Mahjong-session-keeper/display`). Both the phone and the display
-sign in with Google, and only the accounts on the API's allow list get in.
+Azure, which saves the session, winning hands included, in an Azure Cosmos DB database. Each saved
+session gets a **table code** (like `7K9Y-83AB`). With that code, a computer can show the table full
+screen (`https://alexpung.github.io/Mahjong-session-keeper/display`) and guests can follow it on their
+phones (`…/watch`), without signing in. Only the scorekeeper's phone signs in with Google, and only
+the accounts on the API's allow list can keep score.
 
 ```
-iPhone (scores, photos) ──PUT session──▶ API on Azure App Service ──live push──▶ computer (/display, full screen)
-          └──────── Google sign-in ───────────┘   checks allow list   └──────── Google sign-in ────────┘
+iPhone (scores, photos) ──PUT session──▶ API on Azure App Service ◀──table code, read only── computer (/display)
+          └──────── Google sign-in ───────────┘   checks allow list  ◀──table code, read only── guests' phones (/watch)
                                                          │
                                                   Azure Cosmos DB (sessions and winning hands)
 ```
@@ -145,17 +147,42 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
 
 ## Using it
 
-- **Phone:** open the site, tap **Sign in with Google**, and start a session as usual. Under the
-  title the scoreboard shows "Saved · live on the display".
+- **Phone (scorekeeper):** open the site, tap **Sign in with Google**, and start a session as usual.
+  Under the title the scoreboard shows "Saved · live on the display" and the table code, with the
+  addresses to type it into.
   - If the page reloads or the phone runs out of battery, the home page offers to carry on the saved session.
-- **Computer:** open `/display`, sign in with any allowed account, and press **Full screen**.
-  - The display follows the most recently updated session. With several tables you can pin one from the list.
+  - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
+- **Computer:** open `/display`, enter the table code (or open `/display/<code>` directly), and press **Full screen**.
+  - The top-left corner shows the time, or in a timed session the time left.
   - The centre shows the hand in play (東一局 / East 1) and the last result.
-  - **English / 中文 / 中文 + English** sets the display's language. It is kept on that computer, separate from the phone's.
-  - **Rotate seats** turns the layout until each name faces the right player.
+  - **Table info** opens a menu with the code, the session, the standings, the hands so far and who has won and dealt in.
+  - **English / 中文 / 中文 + English** sets the display's language. It is kept on that computer.
+  - **Rotate seats** turns the layout until each name faces the right player. **Another table** switches to a different code.
   - When a hand is won, a win screen takes over for 20 seconds. It shows the winner and who dealt in, the winning hand, each pattern and the score. Tap or press any key to close it sooner. To see it without a game, open `/display?demo=win` (or `?demo=selfdrawn`).
   - The screen is kept awake while the page is open.
-- A session can only be changed by the account that started it. Anyone on the allow list can watch it.
+- **Guests:** open `/watch` on a phone (the home page links to it) and enter the code. They see the
+  scores, the last hand, the standings, every hand so far and the clock, updated every few seconds.
+- Only the account that started a session can change it. The display and guests can only look.
+
+## How the table code is protected
+
+The code is the only thing that opens a table without signing in, so the API guards it:
+
+- **Hard to guess:** 8 characters from 31 letters and digits (about 850 billion codes), made by the
+  server with a secure random generator. The phone can't choose its own.
+- **Guessing is shut out:** an address that tries 10 wrong codes is refused for 15 minutes, even for the right code.
+- **No flooding:** each address may make 180 requests a minute (a display asks every 2 seconds, a phone
+  every 5), and the database is asked at most 600 times a minute for all guests together; a table that
+  many people watch is answered from memory for a few seconds.
+- **Read only, and only the table:** guests get the players, scores and hands. Not the scorekeeper's name
+  or email, not the session's id, and nothing else in the API (all other calls need a Google sign-in).
+- **Short-lived:** a code works until 24 hours after the table's last change, or until the scorekeeper
+  changes it or deletes the session.
+
+The limits are app settings: `Guests__FailedCodesAllowed`, `Guests__LockoutMinutes`,
+`Guests__RequestsPerMinute`, `Guests__LookupsPerMinute` and `Guests__ViewHours`. Behind App Service the
+caller's address comes from the `X-Forwarded-For` header, which the deployment turns on with
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
 
 ## Managing who can sign in
 
@@ -178,7 +205,7 @@ Or use the Azure portal: the web app → **Settings → Environment variables**.
   the person keeping score. A won hand also keeps the winning hand: its tiles, melds, winning tile and
   the scored patterns. Each session is one item in the Cosmos DB container `sessions`, saved after every
   change, so nothing is lost if the phone's battery dies. Sessions are kept until you delete them;
-  the display lists those changed in the last 7 days.
+  the home page offers to carry on those changed in the last 7 days. Each session also keeps its table code.
 - **Looking at the data:** account keys are off, so to browse it in the portal's **Data Explorer**, give
   yourself read access once (use `…-000000000002` instead for read and write):
 

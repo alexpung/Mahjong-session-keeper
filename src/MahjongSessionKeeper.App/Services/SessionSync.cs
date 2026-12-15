@@ -39,6 +39,29 @@ public sealed class SessionSync
     public string? Error { get; private set; }
     public DateTimeOffset? SavedAt { get; private set; }
 
+    /// <summary>The code guests can watch the current session with, once it has been saved.</summary>
+    public string? ShareCode => shareCodeFor == sessions.Current?.Id ? shareCode : null;
+
+    private string? shareCode;
+    private Guid? shareCodeFor;
+
+    /// <summary>Gives the session a new share code, so the old one stops working. Returns an error to show, or null.</summary>
+    public async Task<string?> ChangeShareCodeAsync()
+    {
+        if (sessions.Current is not { } current || !account.IsSignedIn) return "Sign in first.";
+        try
+        {
+            shareCode = await api.NewShareCodeAsync(current.Id);
+            shareCodeFor = current.Id;
+            Changed?.Invoke();
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
+    }
+
     public event Action? Changed;
 
     /// <summary>Tries again now after a failure.</summary>
@@ -68,7 +91,12 @@ public sealed class SessionSync
                 Set(SyncStatus.Saving, null);
                 try
                 {
-                    await api.SaveSessionAsync(snapshot);
+                    var code = await api.SaveSessionAsync(snapshot);
+                    if (code is not null)
+                    {
+                        shareCode = code;
+                        shareCodeFor = snapshot.Id;
+                    }
                     attempt = 0;
                     SavedAt = DateTimeOffset.Now;
                     Set(SyncStatus.Saved, null);

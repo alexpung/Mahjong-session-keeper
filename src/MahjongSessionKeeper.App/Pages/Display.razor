@@ -1,4 +1,5 @@
 @page "/display"
+@page "/display/{Code}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
@@ -6,12 +7,14 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tiles
-@using Microsoft.AspNetCore.SignalR.Client
-@inject Account Account
 @inject ApiClient Api
-@inject ApiOptions Options
+@inject Account Account
+@inject NavigationManager Nav
 @inject TimeProvider Clock
 @inject IJSRuntime JS
+
+@* The big-screen display: the guest view of a table, laid out for a monitor. Like a guest it only needs
+   the table's share code (no sign-in), and it can't change anything. *@
 
 <PageTitle>@L.T("Display", "大螢幕") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -38,54 +41,51 @@
             <p>@L.H("The score server isn't set up for this site yet.")</p>
         </div>
     }
-    else if (!Account.IsSignedIn)
+    else if (game is not { } s)
     {
+        <DisplayClock Class="display-clock" />
         <div class="display-message">
             <LanguagePicker />
             <h1>@L.H("Big-screen display")</h1>
-            <AccountPanel Prompt="Sign in with an allowed Google account to show the scores live." />
+            <p>@L.H("Enter the code shown on the scorekeeper's phone to show that table here.", "輸入記分手機上顯示的代碼，在這裏顯示該牌桌。")</p>
+            <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown"
+                           ButtonText="Show the table" ButtonChinese="顯示牌桌" OnSubmit="Submit" />
         </div>
     }
     else
     {
         <div class="display-controls">
-            @if (sessions.Count > 1)
-            {
-                <label>
-                    <span class="visually-hidden">@L.T("Table", "牌桌")</span>
-                    <select value="@(pinned?.ToString() ?? "")" @onchange="Pin">
-                        <option value="">@L.T("Follow the latest session")</option>
-                        @foreach (var summary in sessions)
-                        {
-                            <option value="@summary.Id">@summary.OwnerName: @string.Join(", ", summary.Players)@(summary.IsOver ? L.T(" (over)", "（已完）") : "")</option>
-                        }
-                    </select>
-                </label>
-            }
             <LanguagePicker />
+            <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料")</button>
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
             <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
-            <button type="button" class="link" @onclick="SignOut">@L.H("Sign out")</button>
+            <button type="button" class="link" @onclick="Leave">@L.H("Another table", "其他牌桌")</button>
         </div>
 
-        @if (connection != ConnectionState.Connected)
+        <DisplayClock Session="s" Class="display-clock" />
+
+        @if (watcher.Problem is { } problem)
         {
-            <p class="display-connection" role="status">@L.H(ConnectionText)</p>
+            <p class="display-connection" role="status">@L.H(problem)</p>
         }
 
-        @if (game is not { } s)
+        @if (showInfo)
         {
-            <div class="display-message">
-                <h1>@L.H("Waiting for a session")</h1>
-                <p>@L.H("Start one on the phone while signed in, and the scores appear here.")</p>
-                @if (error is not null)
-                {
-                    <p class="errors">@L.H(error)</p>
-                }
+            <div class="info-overlay" @onclick="() => showInfo = false">
+                <div class="info-panel" role="dialog" aria-label="@L.T("Table info", "牌桌資料")" @onclick:stopPropagation="true">
+                    <header>
+                        <h2>@L.H("Table info", "牌桌資料")</h2>
+                        <button type="button" @onclick="() => showInfo = false">@L.H("Close")</button>
+                    </header>
+                    @if (watcher.Code is { } shareCode)
+                    {
+                        <ShareCodePanel Code="@shareCode" />
+                    }
+                    <TableInfo Session="s" Now="Clock.GetUtcNow()" />
+                </div>
             </div>
         }
-        else
-        {
+
             <div class="table-layout">
                 @for (var position = 0; position < GameSession.PlayerCount; position++)
                 {
@@ -147,52 +147,54 @@
                         <p class="centre-detail">@L.H($"Seats drawn. {s.Players[s.DealerSeat]} deals first.", $"已抽座位，{s.Players[s.DealerSeat]} 先做莊。")</p>
                     }
                 </section>
-                <p class="table-info">@L.T(Rulesets.Get(s.Ruleset).Name) · @L.H($"Kept by {document!.OwnerName}", $"記分：{document!.OwnerName}")</p>
             </div>
-        }
     }
 </div>
 
 @code {
-    private enum ConnectionState { Connecting, Connected, Reconnecting, Disconnected }
+    /// <summary>The display asks more often than a phone, so a win reaches the screen quickly.</summary>
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
+    private const int CelebrationSeconds = 20;
+
+    [Parameter] public string? Code { get; set; }
+
+    /// <summary>"win" (on a discard) or "selfdrawn" shows a sample win screen without a table, to preview the look.</summary>
+    [SupplyParameterFromQuery] public string? Demo { get; set; }
 
     private ElementReference root;
     private IJSObjectReference? module;
-    private HubConnection? hub;
-    private ConnectionState connection = ConnectionState.Connecting;
-    private List<SessionSummaryDto> sessions = [];
-    private Guid? pinned;
-    private SessionDocumentDto? document;
-    private GameSession? game;
-    private string? error;
+    private TableWatcher watcher = default!;
     private int rotation;
+    private bool showInfo;
     private Timer? clockTimer;
-    private Timer? retryTimer;
 
-    private const int CelebrationSeconds = 20;
     private sealed record Celebration(GameSession Session, int Index);
     private Celebration? celebration;
     private Timer? celebrationTimer;
 
-    /// <summary>"win" (on a discard) or "selfdrawn" shows a sample win screen without signing in, to preview the look.</summary>
-    [SupplyParameterFromQuery] public string? Demo { get; set; }
+    private GameSession? game => watcher.Session;
 
     private bool IsDemo => Demo is "win" or "selfdrawn";
 
-    private string ConnectionText => connection switch
+    protected override void OnInitialized()
     {
-        ConnectionState.Connecting => "Connecting…",
-        ConnectionState.Reconnecting => "Connection lost, reconnecting…",
-        _ => "Not connected. Retrying every 30 seconds…",
-    };
-
-    protected override async Task OnInitializedAsync()
-    {
-        Account.Changed += OnAccountChanged;
-        await Account.InitializeAsync();
+        watcher = new TableWatcher(Api, JS);
+        watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
+        // The centre's "min left" moves on even when the table doesn't.
         clockTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         if (IsDemo) ShowDemo();
-        else if (Account.IsSignedIn) await ConnectAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsDemo) return;
+        if (Code is null)
+        {
+            await watcher.StopAsync();
+            return;
+        }
+        if (ShareCode.Normalize(Code) is { } code && code == watcher.Code) return;
+        await watcher.StartAsync(Code, Every);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -202,121 +204,33 @@
         await module.InvokeVoidAsync("keepAwake");
     }
 
-    private void OnAccountChanged() => InvokeAsync(async () =>
+    private void OnTableChanged(GameSession? before)
     {
-        if (IsDemo) return;
-        if (Account.IsSignedIn && hub is null) await ConnectAsync();
-        else if (!Account.IsSignedIn) await DisconnectAsync();
-        StateHasChanged();
-    });
-
-    private async Task ConnectAsync()
-    {
-        if (hub is not null) return;
-        hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(Options.BaseUri, "hubs/sessions"), o => o.AccessTokenProvider = () => Task.FromResult(Account.Token))
-            .WithAutomaticReconnect(new KeepTrying())
-            .AddJsonProtocol(o => o.PayloadSerializerOptions = SessionSnapshot.JsonOptions)
-            .Build();
-
-        hub.On<SessionDocumentDto>("SessionUpdated", d => InvokeAsync(() => Show(d)));
-        hub.On("SessionsChanged", () => InvokeAsync(RefreshAsync));
-        hub.On<Guid>("SessionDeleted", _ => InvokeAsync(RefreshAsync));
-        hub.Reconnecting += _ => InvokeAsync(() => { connection = ConnectionState.Reconnecting; StateHasChanged(); });
-        hub.Reconnected += _ => InvokeAsync(async () =>
-        {
-            connection = ConnectionState.Connected;
-            if (document is not null) await hub.InvokeAsync("Watch", document.Id, (Guid?)null);
-            await RefreshAsync();
-        });
-        hub.Closed += _ => InvokeAsync(() => { connection = ConnectionState.Disconnected; ScheduleRetry(); StateHasChanged(); });
-
-        await StartAsync();
-    }
-
-    private async Task StartAsync()
-    {
-        if (hub is null) return;
-        connection = ConnectionState.Connecting;
-        try
-        {
-            await hub.StartAsync();
-            connection = ConnectionState.Connected;
-            retryTimer?.Dispose();
-            retryTimer = null;
-            await RefreshAsync();
-        }
-        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or TimeoutException)
-        {
-            connection = ConnectionState.Disconnected;
-            if (e is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized })
-                await Account.SignOutAsync("Your sign-in has expired. Sign in again.");
-            else
-                ScheduleRetry();
-        }
+        var now = watcher.Session;
+        // A new win on the table being shown: celebrate it. Not on first load or a reload.
+        if (before is not null && now is not null && now.Hands.Count > before.Hands.Count && now.Hands[^1] is WinRecord)
+            StartCelebration(new Celebration(now, now.Hands.Count - 1));
+        // The celebrated hand was undone, or the table is gone: stop.
+        else if (celebration is { } c && (now is null || now.Hands.Count <= c.Index || now.Hands[c.Index] != c.Session.Hands[c.Index]))
+            EndCelebration();
+        if (now is null) showInfo = false;
         StateHasChanged();
     }
 
-    private void ScheduleRetry()
+    private async Task Submit(string typed)
     {
-        retryTimer?.Dispose();
-        retryTimer = new Timer(_ => InvokeAsync(StartAsync), null, TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
+        var code = ShareCode.Normalize(typed);
+        // The same address again doesn't navigate, so start straight away.
+        if (code is null || code == ShareCode.Normalize(Code)) await watcher.StartAsync(typed, Every);
+        else Nav.NavigateTo($"display/{code}");
     }
 
-    /// <summary>Reloads the session list and follows the pinned or latest session.</summary>
-    private async Task RefreshAsync()
+    private async Task Leave()
     {
-        try
-        {
-            sessions = await Api.ListSessionsAsync();
-            error = null;
-            var target = pinned is { } p && sessions.Any(x => x.Id == p) ? p : sessions.FirstOrDefault()?.Id;
-            if (target is null)
-            {
-                document = null;
-                game = null;
-            }
-            else if (target != document?.Id)
-            {
-                var previous = document?.Id;
-                Show(await Api.GetSessionAsync(target.Value));
-                if (hub?.State == HubConnectionState.Connected) await hub.InvokeAsync("Watch", target.Value, previous);
-            }
-        }
-        catch (ApiException e)
-        {
-            error = e.Message;
-        }
-        StateHasChanged();
-    }
-
-    private void Show(SessionDocumentDto d)
-    {
-        if (document is not null && d.Id == document.Id && d.UpdatedAt < document.UpdatedAt) return;
-        try
-        {
-            var previous = document?.Id == d.Id ? game : null;
-            game = d.Snapshot.ToSession();
-            document = d;
-
-            // A new win on the session being shown: celebrate it. Not on first load or a reload.
-            if (previous is not null && game.Hands.Count > previous.Hands.Count && game.Hands[^1] is WinRecord)
-                StartCelebration(new Celebration(game, game.Hands.Count - 1));
-            // The celebrated hand was undone: stop.
-            else if (celebration is { } c && (game.Hands.Count <= c.Index || game.Hands[c.Index] != c.Session.Hands[c.Index]))
-                EndCelebration();
-        }
-        catch (FormatException e)
-        {
-            error = e.Message;
-        }
-        StateHasChanged();
-    }
-
-    private async Task Pin(ChangeEventArgs e)
-    {
-        pinned = Guid.TryParse(e.Value as string, out var id) ? id : null;
-        await RefreshAsync();
+        showInfo = false;
+        EndCelebration();
+        await watcher.StopAsync();
+        Nav.NavigateTo("display");
     }
 
     private void StartCelebration(Celebration c)
@@ -360,25 +274,11 @@
         if (module is not null) await module.InvokeVoidAsync("toggleFullscreen", root);
     }
 
-    private async Task SignOut() => await Account.SignOutAsync();
-
-    private async Task DisconnectAsync()
-    {
-        retryTimer?.Dispose();
-        retryTimer = null;
-        if (hub is not null) await hub.DisposeAsync();
-        hub = null;
-        document = null;
-        game = null;
-        sessions = [];
-    }
-
     public async ValueTask DisposeAsync()
     {
-        Account.Changed -= OnAccountChanged;
         clockTimer?.Dispose();
         celebrationTimer?.Dispose();
-        await DisconnectAsync();
+        await watcher.DisposeAsync();
         if (module is not null)
         {
             try
@@ -388,17 +288,5 @@
             }
             catch (JSDisconnectedException) { }
         }
-    }
-
-    /// <summary>Reconnects quickly at first, then every 30 seconds, without giving up.</summary>
-    private sealed class KeepTrying : IRetryPolicy
-    {
-        public TimeSpan? NextRetryDelay(RetryContext context) => context.PreviousRetryCount switch
-        {
-            0 => TimeSpan.Zero,
-            1 => TimeSpan.FromSeconds(2),
-            2 => TimeSpan.FromSeconds(10),
-            _ => TimeSpan.FromSeconds(30),
-        };
     }
 }

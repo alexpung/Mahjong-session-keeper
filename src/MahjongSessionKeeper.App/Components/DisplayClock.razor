@@ -1,0 +1,39 @@
+@* The time: the computer's clock, or in a timed session the time left until its end. *@
+@implements IDisposable
+@using MahjongSessionKeeper.Domain.Sessions
+@inject TimeProvider Clock
+
+<div class="clock @(Countdown <= TimeSpan.Zero ? "time-up" : "") @Class" role="timer" aria-live="off">
+    @if (Countdown is { } left)
+    {
+        <span class="clock-label">@(left > TimeSpan.Zero ? L.H("Time left", "尚餘時間") : L.H("Time is up", "時間已到"))</span>
+        <span class="clock-time">@Format(left)</span>
+    }
+    else
+    {
+        <span class="clock-time">@Clock.GetLocalNow().ToString("HH:mm")</span>
+    }
+</div>
+
+@code {
+    private Timer? timer;
+
+    [Parameter] public GameSession? Session { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Time to the end of a timed session that is still going; null otherwise.</summary>
+    private TimeSpan? Countdown => Session is { IsOver: false, Deadline: { } end } ? end - Clock.GetUtcNow() : null;
+
+    protected override void OnInitialized() =>
+        timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    private static string Format(TimeSpan left)
+    {
+        if (left <= TimeSpan.Zero) return "0:00";
+        // Round up, so the last second shows 0:01 rather than 0:00.
+        var t = TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

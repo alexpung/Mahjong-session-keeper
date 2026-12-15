@@ -108,6 +108,8 @@ resource settings 'Microsoft.Web/sites/config@2024-04-01' = {
     // /home is the app's persistent storage: the sign-in keys live there.
     Storage__Directory: '/home/data'
     WEBSITES_ENABLE_APP_SERVICE_STORAGE: 'true'
+    // The caller's real address comes in X-Forwarded-For; the guest limits count per address.
+    ASPNETCORE_FORWARDEDHEADERS_ENABLED: 'true'
   }
 }
 

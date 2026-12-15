@@ -92,6 +92,19 @@ public sealed class CosmosSessionStore : ISessionStore
         }
     }
 
+    public async Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken cancellationToken)
+    {
+        var sessions = await GetContainerAsync(cancellationToken);
+        var query = new QueryDefinition("SELECT TOP 1 * FROM c WHERE c.shareCode = @code").WithParameter("@code", code);
+        using var feed = sessions.GetItemQueryIterator<SessionDocument>(query);
+        while (feed.HasMoreResults)
+        {
+            var page = await feed.ReadNextAsync(cancellationToken);
+            if (page.FirstOrDefault() is { } found) return found;
+        }
+        return null;
+    }
+
     public async Task SaveAsync(SessionDocument document, CancellationToken cancellationToken)
     {
         var sessions = await GetContainerAsync(cancellationToken);

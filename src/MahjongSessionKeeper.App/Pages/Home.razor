@@ -39,6 +39,11 @@
 
     <AccountPanel />
 
+    @if (Account.IsConfigured)
+    {
+        <p class="hint watch-link">@L.H("Watching someone else's table?", "觀看別人的牌局？") <a href="watch">@L.H("Enter its code", "輸入牌桌代碼")</a></p>
+    }
+
     @if (step == Step.Settings)
     {
         <form class="settings" @onsubmit="ToPlayers">
