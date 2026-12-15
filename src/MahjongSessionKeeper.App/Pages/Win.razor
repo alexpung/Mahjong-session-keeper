@@ -6,6 +6,7 @@
 @inject SessionState Sessions
 @inject NavigationManager Nav
 @inject PhotoStore Photos
+@inject Detector Detector
 
 <PageTitle>@L.T("Declare winner") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -61,8 +62,39 @@
                 </div>
                 break;
 
+            case Step.Entry:
+                @* The camera opens only when asked for, so nobody is asked for camera access who doesn't want it. *@
+                <div class="choices entry-choices">
+                    <button type="button" class="choice-button" @onclick="() => step = Step.Capture">
+                        <span>@L.H("Take a photo of the winning hand", "拍攝食糊的牌")</span>
+                        <small>@L.H("The tiles are read from the photo; you check them.", "從相片辨認牌，再由你核對。")</small>
+                    </button>
+                    <label class="button choice-button @(reading ? "disabled" : "")">
+                        <span>@L.H("Choose a photo", "選擇相片")</span>
+                        <small>@L.H("One already taken, from the phone's photos or files.", "從手機的相片或檔案中選擇已拍的相片。")</small>
+                        <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@reading" />
+                    </label>
+                    <button type="button" class="choice-button" @onclick="() => { photo = null; step = Step.Confirm; }">
+                        <span>@L.H("Enter tiles by hand")</span>
+                        <small>@L.H("Tap the tiles in from a list.", "從牌表逐隻點選。")</small>
+                    </button>
+                    <button type="button" class="choice-button" @onclick="() => step = Step.Patterns">
+                        <span>@L.H("Pick the patterns", "只選番種")</span>
+                        <small>@L.H("No tiles: choose the patterns and the points add up.", "不用輸入牌：選番種，自動計分。")</small>
+                    </button>
+                </div>
+                @if (reading)
+                {
+                    <p class="hint" role="status">@L.H(readingStatus)</p>
+                }
+                @if (readError is not null)
+                {
+                    <ErrorList Errors="[readError]" />
+                }
+                break;
+
             case Step.Capture:
-                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns"
+                <HandCapture OnDetected="r => { OnDetected(r); photoFromCamera = true; }" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns"
                              OnBack="Back" Title="@L.H(Title(s).En, Title(s).Zh)" />
                 break;
 
@@ -70,7 +102,14 @@
                 <HandEditor Session="s" Settings="zj" Winner="winner!.Value" SelfDrawn="selfDrawn!.Value" Discarder="discarder"
                             Photo="photo" OnConfirm="Record" />
                 <div class="actions">
-                    <button type="button" @onclick="() => step = Step.Capture">@L.H("Retake photo")</button>
+                    @if (photo is not null && !photoFromCamera)
+                    {
+                        <button type="button" @onclick="() => step = Step.Entry">@L.H("Use another photo", "改用其他相片")</button>
+                    }
+                    else
+                    {
+                        <button type="button" @onclick="() => step = Step.Capture">@(photo is null ? L.H("Take a photo instead", "改為拍照") : L.H("Retake photo"))</button>
+                    }
                 </div>
                 break;
 
@@ -82,13 +121,18 @@
 </main>
 
 @code {
-    private enum Step { Winner, Method, Discarder, Capture, Confirm, Patterns }
+    private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns }
 
     private Step step = Step.Winner;
     private int? winner;
     private bool? selfDrawn;
     private int? discarder;
     private DetectionResult? photo;
+    private ElementReference fileInput;
+    private bool photoFromCamera; // the photo came from the camera screen, not chosen from the phone
+    private bool reading;
+    private string readingStatus = "";
+    private string? readError;
 
     private static IEnumerable<int> TurnOrder(GameSession s) =>
         Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
@@ -98,6 +142,7 @@
         Step.Winner => ("Who won?", "誰食糊？"),
         Step.Method => ($"How did {s.Players[winner!.Value]} win?", $"{s.Players[winner!.Value]} 怎樣食糊？"),
         Step.Discarder => ("Who discarded the winning tile?", "誰出銃？"),
+        Step.Entry => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
         Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌"),
         Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種"),
         _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
@@ -113,13 +158,38 @@
     {
         selfDrawn = self;
         discarder = null;
-        step = !self && Sessions.Current!.Settings.PaymentDependsOnDiscarder ? Step.Discarder : Step.Capture;
+        step = !self && Sessions.Current!.Settings.PaymentDependsOnDiscarder ? Step.Discarder : Step.Entry;
     }
 
     private void PickDiscarder(int seat)
     {
         discarder = seat;
-        step = Step.Capture;
+        step = Step.Entry;
+    }
+
+    /// <summary>A photo chosen from the phone: read without opening the camera.</summary>
+    private async Task FromFileAsync()
+    {
+        reading = true;
+        readError = null;
+        readingStatus = "Loading the tile recogniser… (about 25 MB the first time)";
+        StateHasChanged();
+        try
+        {
+            await Detector.InitAsync();
+            readingStatus = "Recognising tiles…";
+            StateHasChanged();
+            OnDetected(await Detector.DetectFileInputAsync(fileInput));
+            photoFromCamera = false;
+        }
+        catch (JSException ex)
+        {
+            readError = $"Couldn't recognise the tiles: {ex.Message.Split('\n')[0]}";
+        }
+        finally
+        {
+            reading = false;
+        }
     }
 
     private void OnDetected(DetectionResult result)
@@ -135,9 +205,10 @@
             case Step.Winner: Nav.NavigateTo("session"); break;
             case Step.Method: step = Step.Winner; break;
             case Step.Discarder: step = Step.Method; break;
-            case Step.Capture: step = discarder is null ? Step.Method : Step.Discarder; break;
-            case Step.Confirm: step = Step.Capture; break;
-            case Step.Patterns: step = Step.Capture; break;
+            case Step.Entry: step = discarder is null ? Step.Method : Step.Discarder; break;
+            case Step.Capture: step = Step.Entry; break;
+            case Step.Confirm: step = photo is not null && photoFromCamera ? Step.Capture : Step.Entry; break;
+            case Step.Patterns: step = Step.Entry; break;
         }
     }
 

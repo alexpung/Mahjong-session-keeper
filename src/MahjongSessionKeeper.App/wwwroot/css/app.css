@@ -466,6 +466,36 @@ label.button {
     min-height: 3.5rem;
 }
 
+.entry-choices .choice-button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    padding-block: 0.8rem;
+    text-align: left;
+}
+
+    .entry-choices label.choice-button {
+        cursor: pointer;
+        justify-content: center;
+        font-weight: 600;
+    }
+
+    .entry-choices label.choice-button.disabled {
+        opacity: 0.45;
+        pointer-events: none;
+    }
+
+    .entry-choices label.choice-button:focus-within {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    .entry-choices .choice-button small {
+        font-size: 0.85rem;
+        font-weight: 400;
+        color: var(--muted);
+    }
+
 /* The camera takes the whole screen, like a camera app. Portrait: notes on top, preview, then the
    shutter under the thumb. Landscape (a phone held sideways): the controls move to the right edge. */
 .capture {
