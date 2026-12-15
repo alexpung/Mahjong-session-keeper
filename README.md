@@ -46,4 +46,4 @@ One-time setup: **Settings → Pages → Build and deployment → Source: GitHub
 - Tile detection model: [Mahjong-YOLO](https://github.com/nikmomo/Mahjong-YOLO) by Shin Zhang, MIT licence (see `wwwroot/models/LICENSE-Mahjong-YOLO.txt`).
 - Tile artwork: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) by FluffyStuff, public domain (CC0); the White Dragon frame is drawn for this app (see `wwwroot/tiles/LICENSE.txt`).
 - [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web), MIT licence.
-- Zung Jung rules by Alan Kwan: [zj-mahjong.info](http://www.zj-mahjong.info/).
+- Zung Jung rules by Alan Kwan: [zj-mahjong.info](http://www.zj-mahjong.info/). Its text is licensed CC BY-NC-SA 3.0 HK, so none of it is copied here: the pattern reference on the guest page describes each pattern in the app's own words, with sample hands checked against the scorer.

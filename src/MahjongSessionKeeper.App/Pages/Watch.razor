@@ -2,6 +2,7 @@
 @page "/watch/{Code}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
 @inject ApiClient Api
 @inject Account Account
 @inject NavigationManager Nav
@@ -15,8 +16,15 @@
     {
         <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" OnClose="() => shown = null" />
     }
+    @if (showPatterns)
+    {
+        <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
+    }
     <header class="page-header">
-        <LanguagePicker />
+        <div class="guest-tools">
+            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@L.H("Patterns", "番種表")</button>
+            <LanguagePicker />
+        </div>
         @if (game is { } current)
         {
             <div class="guest-title">
@@ -141,6 +149,9 @@
     /// <summary>The win the guest tapped, as the table stood then: a new hand arriving doesn't change it.</summary>
     private sealed record Shown(GameSession Session, int Index);
     private Shown? shown;
+
+    /// <summary>The pattern reference is open (watching a table or not).</summary>
+    private bool showPatterns;
 
     protected override void OnInitialized()
     {

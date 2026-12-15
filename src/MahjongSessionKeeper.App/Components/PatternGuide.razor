@@ -1,0 +1,173 @@
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* The Zung Jung patterns at a glance: what each one needs, its points and a sample hand. The pattern
+   names and points come from the scorer's catalog; the wording here is this app's own, and the sample
+   hands are checked against the scorer (PatternExampleTests). *@
+<div class="info-overlay" @onclick="Close">
+    <div class="info-panel pattern-guide" role="dialog" aria-modal="true" aria-label="@L.T("Scoring patterns", "番種表")" @onclick:stopPropagation="true">
+        <header>
+            <h2>@L.H("Scoring patterns", "番種表")</h2>
+            <button type="button" @onclick="Close">@L.H("Close")</button>
+        </header>
+
+        <nav class="guide-jump" aria-label="@L.T("Pattern groups", "番種分類")">
+            @foreach (var (series, en, zh) in Groups)
+            {
+                <button type="button" @onclick="() => JumpTo(series)">@L.H(en, zh)</button>
+            }
+        </nav>
+
+        <ul class="guide-rules">
+            <li>@L.H("Patterns from different groups add up. Within one group only the highest counts.", "不同類別的番種可以相加；同一類別只計最高的一個。")</li>
+            <li>@L.H($"A hand scores at most {ZungJungScorer.Limit}. A pattern worth {ZungJungScorer.Limit} or more counts on its own.", $"每手上限 {ZungJungScorer.Limit} 分；{ZungJungScorer.Limit} 分或以上的番種只計該番種。")</li>
+            <li>@ChickenRule</li>
+            <li>@L.H($"★ marks a limit pattern ({ZungJungScorer.Limit} or more).", $"★ 為滿貫番種（{ZungJungScorer.Limit} 分或以上）。")</li>
+        </ul>
+
+        @foreach (var (series, en, zh) in Groups)
+        {
+            <section class="guide-group" id="guide-@series">
+                <h3>@L.H(en, zh)</h3>
+                @foreach (var p in ZungJungPatterns.All.Where(p => p.Number.Split('.')[0] == series))
+                {
+                    var (describeEn, describeZh) = Descriptions[p.Number];
+                    var example = ZungJungPatternExamples.For(p.Number);
+                    <article class="guide-pattern @(p.Value >= ZungJungScorer.Limit ? "limit" : "")">
+                        <h4>
+                            <span class="guide-name">@L.H(p.Name)</span>
+                            <span class="guide-points">@Points(p)</span>
+                        </h4>
+                        <p>@L.H(describeEn, describeZh)</p>
+                        @if (example is not null)
+                        {
+                            <div class="guide-example" aria-label="@L.T("Example", "例子")">
+                                @foreach (var group in Layout(example))
+                                {
+                                    <span class="guide-set @(group.Meld is { } m ? m.Concealed ? "meld concealed" : "meld" : "")">
+                                        @foreach (var t in group.Tiles)
+                                        {
+                                            <TileFace Tile="t" />
+                                        }
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </section>
+        }
+
+        <p class="guide-credit">
+            @L.H("Zung Jung scoring system by Alan Kwan: ", "中庸麻雀計分法由 Alan Kwan 設計：")<a href="http://www.zj-mahjong.info/" target="_blank" rel="noopener">zj-mahjong.info</a>.
+            @L.H("The descriptions here are this app's own.", "以上說明為本程式自行撰寫。")
+        </p>
+    </div>
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    /// <summary>The table's rules, for the Chicken Hand; the standard rules when not watching a table.</summary>
+    [Parameter] public ZungJungSettings? Settings { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task JumpTo(string series)
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scroll.js");
+            await module.InvokeVoidAsync("scrollToId", $"guide-{series}");
+        }
+        catch (JSException)
+        {
+            // Not scrolled: the list is still there to scroll by hand.
+        }
+    }
+
+    private MarkupString ChickenRule => (Settings ?? ZungJungSettings.Default).ChickenHandValue switch
+    {
+        { } v => L.H($"A hand with no patterns is a Chicken Hand, worth {v}.", $"沒有番種的和牌是雞和，計 {v} 分。"),
+        null => L.H("A hand with no patterns (Chicken Hand) can't win at this table.", "此牌桌不准雞和（沒有番種的和牌）。"),
+    };
+
+    private string Points(PatternInfo p) => p.PerSet
+        ? L.T($"{p.Value} per set", $"每組 {p.Value}")
+        : p.Value.ToString();
+
+    private sealed record Group(IReadOnlyList<Tile> Tiles, Meld? Meld = null);
+
+    /// <summary>The sample's concealed tiles in the sets the scorer reads, then its declared melds.</summary>
+    private static IEnumerable<Group> Layout(WinningHand hand)
+    {
+        var reading = ZungJungScorer.BestReading(hand, ZungJungSettings.Default);
+        var concealed = reading?.Groups.Select(g => new Group(g)) ?? [new Group([.. hand.ConcealedTiles.Order()])];
+        return concealed.Concat(hand.Melds.Select(m => new Group([.. m.Tiles], m)));
+    }
+
+    private static readonly (string Series, string English, string Chinese)[] Groups =
+    [
+        ("1", "Trivial patterns", "基本番種"),
+        ("2", "One suit", "一色"),
+        ("3", "Honours", "字牌"),
+        ("4", "Triplets and kongs", "刻子與槓"),
+        ("5", "Identical chows", "相同順子"),
+        ("6", "Three suits alike", "三色"),
+        ("7", "Runs", "連續"),
+        ("8", "Terminals", "么九"),
+        ("9", "Lucky wins", "偶然"),
+        ("10", "Irregular hands", "特殊牌型"),
+    ];
+
+    // The app's own short wording of each pattern's condition.
+    private static readonly Dictionary<string, (string English, string Chinese)> Descriptions = new()
+    {
+        ["1.1"] = ("Four chows and a pair: no pungs or kongs.", "四組順子加一對眼，沒有刻子或槓。"),
+        ["1.2"] = ("Nothing called from a discard before the win. Winning on a discard still counts, and concealed kongs are fine.", "和牌前沒有吃、碰或明槓。食出銃亦計，暗槓無妨。"),
+        ["1.3"] = ("Only number tiles from 2 to 8: no 1s, 9s or honours.", "全手只有二至八的數牌，沒有么九或字牌。"),
+        ["2.1.1"] = ("One number suit, plus honours.", "一種花色的數牌加字牌。"),
+        ["2.1.2"] = ("Every tile from one number suit, with no honours.", "全手同一花色數牌，沒有字牌。"),
+        ["2.2"] = ("1112345678999 of one suit held concealed, completed by any tile of that suit.", "門前持有同一花色 1112345678999，再和同色任何一張。"),
+        ["3.1"] = ("Each pung or kong of a dragon, or of your seat wind. The prevailing wind doesn't count.", "每組三元牌或本門風的刻子（或槓）。圈風不計。"),
+        ["3.2.1"] = ("Pungs or kongs of two dragons, and a pair of the third.", "兩種三元牌成刻子（或槓），第三種作眼。"),
+        ["3.2.2"] = ("Pungs or kongs of all three dragons.", "三種三元牌都成刻子或槓。"),
+        ["3.3.1"] = ("Pungs or kongs of two winds, and a pair of a third.", "兩種風牌成刻子（或槓），第三種風牌作眼。"),
+        ["3.3.2"] = ("Pungs or kongs of three winds.", "三種風牌成刻子或槓。"),
+        ["3.3.3"] = ("Pungs or kongs of three winds, and a pair of the fourth.", "三種風牌成刻子（或槓），第四種風牌作眼。"),
+        ["3.3.4"] = ("Pungs or kongs of all four winds.", "四種風牌都成刻子或槓。"),
+        ["3.4"] = ("Every tile is a wind or a dragon.", "全手都是字牌。"),
+        ["4.1"] = ("Four pungs or kongs and a pair: no chows.", "四組刻子或槓加一對眼，沒有順子。"),
+        ["4.2.1"] = ("Two pungs or kongs made from your own draws. A pung finished by the winning discard isn't concealed.", "兩組自己摸成的刻子（或暗槓）。靠食出銃完成的刻子不算暗刻。"),
+        ["4.2.2"] = ("Three concealed pungs or kongs.", "三組暗刻（或暗槓）。"),
+        ["4.2.3"] = ("Four concealed pungs or kongs.", "四組暗刻（或暗槓）。"),
+        ["4.3.1"] = ("One kong, exposed or concealed.", "一組槓，明槓暗槓皆可。"),
+        ["4.3.2"] = ("Two kongs.", "兩組槓。"),
+        ["4.3.3"] = ("Three kongs.", "三組槓。"),
+        ["4.3.4"] = ("Four kongs.", "四組槓。"),
+        ["5.1.1"] = ("Two identical chows: same suit, same numbers.", "兩組完全相同的順子（同色同數）。"),
+        ["5.1.2"] = ("Two different pairs of identical chows.", "兩對不同的相同順子。"),
+        ["5.1.3"] = ("Three identical chows.", "三組相同的順子。"),
+        ["5.1.4"] = ("Four identical chows.", "四組相同的順子。"),
+        ["6.1"] = ("A chow of the same numbers in each of the three suits.", "三種花色各有一組同數的順子。"),
+        ["6.2.1"] = ("Pungs or kongs of one number in two suits, and a pair of that number in the third.", "兩種花色同數的刻子（或槓），第三種花色同數作眼。"),
+        ["6.2.2"] = ("Pungs or kongs of one number in all three suits.", "三種花色同數的刻子或槓。"),
+        ["7.1"] = ("123, 456 and 789 of one suit.", "同一花色的 123、456、789。"),
+        ["7.2.1"] = ("Pungs or kongs of three numbers in a row, in one suit.", "同一花色三組數字相連的刻子或槓。"),
+        ["7.2.2"] = ("Pungs or kongs of four numbers in a row, in one suit.", "同一花色四組數字相連的刻子或槓。"),
+        ["8.1.1"] = ("Every set and the pair hold a 1, 9 or honour, and the hand has both 1s or 9s and honours.", "每組及眼都帶么九或字牌，全手兼有么九和字牌。"),
+        ["8.1.2"] = ("Every set and the pair hold a 1 or 9, with no honours.", "每組及眼都帶么九，沒有字牌。"),
+        ["8.1.3"] = ("Only 1s, 9s and honours, as pungs or as Seven Pairs.", "全手只有么九及字牌（成刻子或七對子）。"),
+        ["8.1.4"] = ("Only 1s and 9s.", "全手只有么九數牌。"),
+        ["9.1.1"] = ("Self-drawn on the last tile of the wall.", "摸牌牆最後一張自摸。"),
+        ["9.1.2"] = ("Won on the very last discard of the hand.", "食最後一張打出的牌。"),
+        ["9.2"] = ("Self-drawn on the replacement tile after a kong.", "開槓後補牌自摸。"),
+        ["9.3"] = ("Won on the tile another player adds to an exposed pung to make a kong.", "食別家加槓的那張牌。"),
+        ["9.4.1"] = ("The dealer wins with the 14 tiles dealt.", "莊家起手十四張即和。"),
+        ["9.4.2"] = ("Another player, waiting on the tiles dealt, wins on the dealer's first discard.", "閒家起手即聽，食莊家打出的第一張牌。"),
+        ["10.1"] = ("One each of every 1, 9, wind and dragon, plus a second of any of them.", "十三種么九及字牌各一張，再多一張成對。"),
+        ["10.2"] = ("Seven pairs; four alike count as two. It isn't a Concealed Hand, and only patterns that need no sets go with it.", "七對；四張相同可當兩對。不計門前清，只可加計不需要組子的番種。"),
+    };
+}

@@ -2441,3 +2441,141 @@ button.guest-last {
     .pattern-total button {
         flex: none;
     }
+
+/* ---- Pattern reference (guest phone) ---- */
+
+.guest-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+    .guest-tools .guest-patterns-button {
+        flex: none;
+        min-height: 2rem;
+        padding: 0.25rem 0.85rem;
+    }
+
+    .guest-tools .language-picker button {
+        padding-inline: 0.6rem;
+    }
+
+.pattern-guide {
+    width: min(40rem, 100%);
+    padding: 1rem 1rem 2rem;
+}
+
+    .pattern-guide > header {
+        position: sticky;
+        top: -1rem;
+        z-index: 1;
+        margin: -1rem -1rem 0.5rem;
+        padding: 0.75rem 1rem;
+        background: var(--bg);
+        border-bottom: 1px solid var(--surface-2);
+    }
+
+        .pattern-guide > header button {
+            min-height: 2.25rem;
+            padding: 0.3rem 1rem;
+        }
+
+.guide-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+}
+
+    .guide-jump button {
+        min-height: 2rem;
+        padding: 0.2rem 0.75rem;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+.guide-rules {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem 0.75rem 1.75rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.guide-group {
+    scroll-margin-top: 3.5rem;
+}
+
+    .guide-group h3 {
+        margin: 1.25rem 0 0.5rem;
+        color: var(--accent);
+        font-size: 1.05rem;
+    }
+
+.guide-pattern {
+    margin-bottom: 0.6rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+    .guide-pattern h4 {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin: 0;
+        font-size: 1rem;
+    }
+
+    .guide-pattern p {
+        margin: 0.25rem 0 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+    }
+
+.guide-points {
+    flex: none;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+
+.guide-pattern.limit .guide-points::after {
+    content: " ★";
+}
+
+.guide-example {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.4rem;
+    margin-top: 0.55rem;
+}
+
+.guide-set {
+    display: flex;
+    gap: 1px;
+}
+
+    .guide-set.meld {
+        padding: 0.15rem;
+        border-radius: 0.3rem;
+        background: rgba(255, 255, 255, 0.1);
+    }
+
+        .guide-set.meld.concealed {
+            background: rgba(0, 0, 0, 0.35);
+        }
+
+    .guide-set .tile {
+        width: min(1.5rem, 5.3vw);
+        border-radius: 0.18rem;
+        box-shadow: 0 0.1rem 0 #b9ad8c;
+    }
+
+.guide-credit {
+    margin-top: 1.5rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+}
