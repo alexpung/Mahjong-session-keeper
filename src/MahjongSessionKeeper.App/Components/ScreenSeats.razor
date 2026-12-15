@@ -1,0 +1,34 @@
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Sessions
+@inject SessionState Sessions
+
+@* The big screen's layout, turned from the scorekeeper's phone: the display follows within a few seconds,
+   so nobody has to walk over to it. Positions as on the display: bottom, right, top, left. *@
+@if (Sessions.Current is { } s)
+{
+    <section class="screen-seats" aria-label="@L.T("Big-screen seats", "大螢幕座位")">
+        <div class="screen-map" aria-hidden="true">
+            @for (var position = 0; position < GameSession.PlayerCount; position++)
+            {
+                <span class="screen-name at-@position">@s.Players[(position + s.ScreenTurn) % GameSession.PlayerCount]</span>
+            }
+            <span class="screen-box">@L.H("Screen", "螢幕")</span>
+        </div>
+        <div class="screen-turn">
+            <p class="hint">@L.H("Turn the big screen until each name faces its player.", "轉動大螢幕，直至每個名字對着該玩家。")</p>
+            <div class="screen-buttons">
+                <button type="button" aria-label="@L.T("Turn the big screen anticlockwise", "大螢幕逆時針轉")" @onclick="() => Sessions.TurnScreen(-1)">↺</button>
+                <button type="button" aria-label="@L.T("Turn the big screen clockwise", "大螢幕順時針轉")" @onclick="() => Sessions.TurnScreen(1)">↻</button>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    protected override void OnInitialized() => Sessions.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sessions.Changed -= OnChanged;
+}

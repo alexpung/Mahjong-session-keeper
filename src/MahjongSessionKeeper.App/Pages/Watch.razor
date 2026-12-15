@@ -21,6 +21,7 @@
         <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
     }
     <header class="page-header">
+        <KeeperBack />
         <div class="guest-tools">
             <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@L.H("Patterns", "番種表")</button>
             <LanguagePicker />

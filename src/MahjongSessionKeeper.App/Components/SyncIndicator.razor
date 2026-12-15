@@ -15,7 +15,7 @@
                 <span>@L.H("Saving…")</span>
                 break;
             case SyncStatus.Saved:
-                <span>@L.H("Saved") · <a href="@(Sync.ShareCode is { } c ? $"display/{c}" : "display")" target="_blank">@L.H("live on the display")</a></span>
+                <span>@L.H("Saved") · <a href="@(Sync.ShareCode is { } c ? $"display/{c}" : "display")">@L.H("live on the display")</a></span>
                 break;
             case SyncStatus.Failed:
                 <span>@L.H("Not saved:") @L.H(Sync.Error ?? "")</span>
@@ -23,9 +23,10 @@
                 break;
         }
     </p>
-    @if (Sync.Status == SyncStatus.Saved && Sync.ShareCode is { } shareCode)
+    @if (Sync.ShareCode is { } shareCode)
     {
         <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
+        <ScreenSeats />
     }
 }
 

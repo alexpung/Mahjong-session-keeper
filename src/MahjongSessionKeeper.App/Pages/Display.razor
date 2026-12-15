@@ -46,6 +46,7 @@
         <DisplayClock Class="display-clock" />
         <div class="display-message">
             <LanguagePicker />
+            <KeeperBack />
             <h1>@L.H("Big-screen display")</h1>
             <p>@L.H("Enter the code shown on the scorekeeper's phone to show that table here.", "輸入記分手機上顯示的代碼，在這裏顯示該牌桌。")</p>
             <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown"
@@ -55,6 +56,7 @@
     else
     {
         <div class="display-controls">
+            <KeeperBack />
             <LanguagePicker />
             <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料")</button>
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
@@ -161,10 +163,14 @@
     /// <summary>"win" (on a discard) or "selfdrawn" shows a sample win screen without a table, to preview the look.</summary>
     [SupplyParameterFromQuery] public string? Demo { get; set; }
 
+    /// <summary>"big" keeps the big-screen layout on a phone too.</summary>
+    [SupplyParameterFromQuery] public string? View { get; set; }
+
     private ElementReference root;
     private IJSObjectReference? module;
     private TableWatcher watcher = default!;
     private int rotation;
+    private int? followedTurn; // the scorekeeper's last turn, which the screen follows
     private bool showInfo;
     private Timer? clockTimer;
 
@@ -188,6 +194,12 @@
     protected override async Task OnParametersSetAsync()
     {
         if (IsDemo) return;
+        // On a phone, show the table as the guest page does: the big-screen layout doesn't fit.
+        if (View != "big" && await IsSmallScreenAsync())
+        {
+            Nav.NavigateTo(Code is null ? "watch" : $"watch/{ShareCode.Normalize(Code) ?? Code}", replace: true);
+            return;
+        }
         if (Code is null)
         {
             await watcher.StopAsync();
@@ -204,6 +216,22 @@
         await module.InvokeVoidAsync("keepAwake");
     }
 
+    /// <summary>Keeps the big-screen layout asked for in the address when moving to another table.</summary>
+    private string Kept => View == "big" ? "?view=big" : "";
+
+    private async Task<bool> IsSmallScreenAsync()
+    {
+        try
+        {
+            await using var visibility = await JS.InvokeAsync<IJSObjectReference>("import", "./js/visibility.js");
+            return await visibility.InvokeAsync<bool>("isSmallScreen");
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
     private void OnTableChanged(GameSession? before)
     {
         var now = watcher.Session;
@@ -214,6 +242,12 @@
         else if (celebration is { } c && (now is null || now.Hands.Count <= c.Index || !SameHand(now.Hands[c.Index], c.Session.Hands[c.Index])))
             EndCelebration();
         if (now is null) showInfo = false;
+        // Turned from the scorekeeper's phone: follow it. "Rotate seats" here still turns it locally.
+        if (now is not null && now.ScreenTurn != followedTurn)
+        {
+            followedTurn = now.ScreenTurn;
+            rotation = now.ScreenTurn;
+        }
         StateHasChanged();
     }
 
@@ -222,7 +256,7 @@
         var code = ShareCode.Normalize(typed);
         // The same address again doesn't navigate, so start straight away.
         if (code is null || code == ShareCode.Normalize(Code)) await watcher.StartAsync(typed, Every);
-        else Nav.NavigateTo($"display/{code}");
+        else Nav.NavigateTo($"display/{code}{Kept}");
     }
 
     private async Task Leave()
@@ -230,7 +264,7 @@
         showInfo = false;
         EndCelebration();
         await watcher.StopAsync();
-        Nav.NavigateTo("display");
+        Nav.NavigateTo($"display{Kept}");
     }
 
     private void StartCelebration(Celebration c)

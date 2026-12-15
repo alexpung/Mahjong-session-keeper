@@ -2745,3 +2745,99 @@ button.guest-last {
     color: var(--muted);
     font-size: 0.8rem;
 }
+
+/* ---- Back to scorekeeping, and turning the big screen from the phone ---- */
+
+.keeper-back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    padding: 0.3rem 0.9rem;
+    font-size: 0.9rem;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.page-header > .keeper-back {
+    margin: 0 0 0.75rem;
+}
+
+.display-controls .keeper-back {
+    font-size: 0.85rem;
+}
+
+.display-message .keeper-back {
+    align-self: center;
+}
+
+.screen-seats {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.screen-map {
+    flex: 0 0 11rem;
+    display: grid;
+    grid-template-columns: 1fr 3.2rem 1fr;
+    grid-template-rows: auto 2.2rem auto;
+    grid-template-areas: ". top ." "left box right" ". bottom .";
+    align-items: center;
+    justify-items: center;
+    gap: 0.2rem;
+    font-size: 0.8rem;
+}
+
+    .screen-name {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+
+    .screen-name.at-0 { grid-area: bottom; }
+    .screen-name.at-1 { grid-area: right; }
+    .screen-name.at-2 { grid-area: top; }
+    .screen-name.at-3 { grid-area: left; }
+
+    .screen-box {
+        grid-area: box;
+        align-self: stretch;
+        justify-self: stretch;
+        display: grid;
+        place-items: center;
+        border: 1px solid #3b5f56;
+        border-radius: 6px;
+        color: var(--muted);
+        font-size: 0.7rem;
+    }
+
+.screen-turn {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+    .screen-turn .hint {
+        margin: 0;
+        font-size: 0.85rem;
+    }
+
+.screen-buttons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+    .screen-buttons button {
+        min-height: 2.75rem;
+        min-width: 3.25rem;
+        padding: 0.3rem 0.8rem;
+        font-size: 1.3rem;
+        line-height: 1;
+    }

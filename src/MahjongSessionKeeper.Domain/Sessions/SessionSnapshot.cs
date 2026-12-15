@@ -27,6 +27,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? EndedEarlyAt { get; init; }
 
+    /// <summary>How the big-screen display is turned (0–3); left out when 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ScreenTurn { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -44,6 +48,7 @@ public sealed record SessionSnapshot
             Settings = SettingsSnapshot.From(session.Settings),
             Hands = [.. session.Hands.Select(HandSnapshot.From)],
             EndedEarlyAt = session.EndedEarlyAt,
+            ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
         };
     }
 
@@ -56,10 +61,11 @@ public sealed record SessionSnapshot
         var nameErrors = GameSession.ValidateNames(Players);
         if (nameErrors.Count > 0) throw new FormatException(string.Join(" ", nameErrors));
         if (Hands is null) throw new FormatException("The session has no hand list.");
+        if (ScreenTurn is < 0 or >= GameSession.PlayerCount) throw new FormatException("The screen turn must be 0 to 3.");
 
         var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
-        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt);
+        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

@@ -161,6 +161,10 @@ If the API was set up when it still had Google sign-in:
   - **Past games** lists the games on this phone and those saved under the key in the last 60 days.
     Unfinished ones can be carried on; the home page also offers the latest unfinished ones.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
+  - **Turning the big screen:** under the code, a small map shows which name is on each side of the big
+    screen. **↺ / ↻** turn it until each name faces its player; the display follows within a few seconds.
+  - Opening the display or guest page on the phone shows the guest layout (the big-screen layout doesn't fit
+    a phone; add `?view=big` to see it anyway), with **‹ Back to scorekeeping** at the top.
   - **At the end of a game** (or from Past games) the phone offers:
     - **Hand photos:** the photo taken of each winning hand, kept on the phone only. **Share** opens the
       phone's share menu (WhatsApp, Save Image, Files…) with one winner's photos, or all of them; each photo
@@ -176,7 +180,7 @@ If the API was set up when it still had Google sign-in:
   - The centre shows the hand in play (東一局 / East 1) and the last result.
   - **Table info** opens a menu with the code, the session, the standings, the hands so far and who has won and dealt in.
   - **English / 中文 / 中文 + English** sets the display's language. It is kept on that computer.
-  - **Rotate seats** turns the layout until each name faces the right player. **Another table** switches to a different code.
+  - **Rotate seats** turns the layout until each name faces the right player. The scorekeeper can do the same from the phone; the display then follows the phone. **Another table** switches to a different code.
   - When a hand is won, a win screen takes over for 20 seconds. It shows the winner and who dealt in, the winning hand (left out when the scorekeeper picked the patterns instead of entering the tiles), each pattern and the score. Tap or press any key to close it sooner. Guests watching on a phone don't get it by itself: they tap the last hand on their page to open it, and tap again to close it. To see it without a game, open `/display?demo=win` (or `?demo=selfdrawn`).
   - The screen is kept awake while the page is open.
 - **Guests:** open `/watch` on a phone (the home page links to it) and enter the code. They see the

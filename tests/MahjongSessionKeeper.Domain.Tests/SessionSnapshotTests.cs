@@ -149,4 +149,16 @@ public class SessionSnapshotTests
         Assert.True(restored.IsOver);
         Assert.DoesNotContain("endedEarlyAt", SessionSnapshot.From(s.UndoLastHand()).ToJson());
     }
+
+    [Fact]
+    public void Screen_turn_round_trips_and_is_checked()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);
+        Assert.DoesNotContain("screenTurn", SessionSnapshot.From(s).ToJson());
+        Assert.Equal(3, s.TurnScreen(-1).ScreenTurn);
+        Assert.Equal(1, s.TurnScreen(5).ScreenTurn);
+        var turned = s.TurnScreen(2);
+        Assert.Equal(2, SessionSnapshot.FromJson(SessionSnapshot.From(turned).ToJson()).ToSession().ScreenTurn);
+        Assert.Throws<FormatException>(() => (SessionSnapshot.From(s) with { ScreenTurn = 4 }).ToSession());
+    }
 }

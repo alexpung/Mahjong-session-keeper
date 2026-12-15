@@ -33,6 +33,12 @@ public sealed record GameSession
     /// <summary>When the scorekeeper ended the session before the rules did, or null.</summary>
     public DateTimeOffset? EndedEarlyAt { get; private init; }
 
+    /// <summary>
+    /// How the big-screen display is turned, 0–3: the seat at the bottom of the screen, so each name faces
+    /// its player. Set from the scorekeeper's phone; it doesn't affect play.
+    /// </summary>
+    public int ScreenTurn { get; private init; }
+
     public RulesetKind Ruleset => Settings.Kind;
 
     /// <summary>
@@ -53,8 +59,8 @@ public sealed record GameSession
 
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
-        IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null) =>
-        new(id, settings, startedAt, [.. players]) { Hands = [.. hands], EndedEarlyAt = endedEarlyAt };
+        IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0) =>
+        new(id, settings, startedAt, [.. players]) { Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
     public static IReadOnlyList<string> ValidateNames(IReadOnlyList<string?>? names)
@@ -157,6 +163,10 @@ public sealed record GameSession
     /// <summary>Undoes the last hand; a session ended early is open again.</summary>
     public GameSession UndoLastHand() =>
         Hands.Count == 0 ? this with { EndedEarlyAt = null } : this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null };
+
+    /// <summary>Turns the big-screen layout by a quarter per step (negative turns back).</summary>
+    public GameSession TurnScreen(int steps) =>
+        this with { ScreenTurn = ((ScreenTurn + steps) % PlayerCount + PlayerCount) % PlayerCount };
 
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
     public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };

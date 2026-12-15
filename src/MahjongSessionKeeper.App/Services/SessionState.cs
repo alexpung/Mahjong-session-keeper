@@ -41,6 +41,9 @@ public sealed class SessionState(TimeProvider clock)
 
     public void UndoLastHand() => Current = Require().UndoLastHand();
 
+    /// <summary>Turns the big-screen layout a quarter (negative: the other way).</summary>
+    public void TurnScreen(int steps) => Current = Require().TurnScreen(steps);
+
     /// <summary>Continues a session saved earlier.</summary>
     public void Resume(GameSession session) => Current = session;
 

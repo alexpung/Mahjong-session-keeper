@@ -7,3 +7,8 @@ export function isHidden() {
 export function isBigScreen() {
     return window.matchMedia("(min-width: 1100px) and (min-height: 600px)").matches;
 }
+
+// A phone, upright or sideways: too small for the big-screen layout.
+export function isSmallScreen() {
+    return window.matchMedia("(max-width: 700px), (max-height: 500px)").matches;
+}
