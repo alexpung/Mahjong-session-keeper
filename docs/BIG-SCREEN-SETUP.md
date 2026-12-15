@@ -115,7 +115,7 @@ az ad sp create --id $APP_ID
 az ad app federated-credential create --id $APP_ID --parameters '{
   "name": "github-main",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:alexpung/Mahjong-session-keeper:ref:refs/heads/main",
+  "subject": "repo:alexpung@31250276/Mahjong-session-keeper@1497625873:ref:refs/heads/main",
   "audiences": ["api://AzureADTokenExchange"]
 }'
 # Allow it to deploy to this one web app only.
@@ -125,6 +125,13 @@ az role assignment create --assignee $APP_ID --role "Website Contributor" \
 echo "AZURE_CLIENT_ID=$APP_ID"
 az account show --query "{AZURE_TENANT_ID:tenantId, AZURE_SUBSCRIPTION_ID:id}"
 ```
+
+The subject is how GitHub names a run on `main`: the account and the repository, each with its ID
+number (`gh api repos/<owner>/<repo> --jq '.owner.id, .id'`), then the branch. For a fork, put in your
+own names and IDs. If the deploy stops at the Azure sign-in with *No matching federated identity
+record found for presented assertion subject '…'*, the error quotes the subject GitHub sent; set that
+one with `az ad app federated-credential update --id $APP_ID --federated-credential-id github-main
+--parameters '{…}'`, the same fields as above.
 
 ## 4. Repository settings
 
