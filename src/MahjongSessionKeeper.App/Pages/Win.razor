@@ -61,8 +61,8 @@
                 break;
 
             case Step.Capture:
-                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns" />
-                <p class="hint">@L.H("Picking the patterns skips the tiles: the score counts as usual, but the display won't show the hand.", "只選番種便不用輸入牌：分數照計，但大螢幕不會顯示這手牌。")</p>
+                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns"
+                             OnBack="Back" Title="@L.H(Title(s).En, Title(s).Zh)" />
                 break;
 
             case Step.Confirm:

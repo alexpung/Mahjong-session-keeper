@@ -15,6 +15,10 @@ const CONF_THRESHOLD = 0.15;
 const IOU_THRESHOLD = 0.5;
 const MAX_DETECTIONS = 64;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
+// A photo whose tiles mostly look this much wider than tall may be turned a quarter...
+const SIDEWAYS_ASPECT = 1.2;
+// ...and is turned when the model is this much surer of the turned photo.
+const SIDEWAYS_MARGIN = 1.2;
 
 let loading = null;
 let photoUrl = null;
@@ -91,6 +95,63 @@ function drawScaled(source, width, height) {
 }
 
 async function detectCanvas(canvas) {
+    let best = { canvas, ...(await detectRaw(canvas)) };
+    let elapsedMs = best.elapsedMs;
+
+    // Most tiles lying sideways means the phone was held sideways while the screen stayed upright
+    // (orientation lock), so the photo came out turned. Try it turned both ways and keep the
+    // reading the model is surest of: it was trained on upright tiles.
+    if (lyingSideways(best.detections) || runsDown(best.detections, canvas)) {
+        for (const turn of [1, -1]) {
+            const turned = rotate(canvas, turn);
+            const tried = { canvas: turned, ...(await detectRaw(turned)) };
+            elapsedMs += tried.elapsedMs;
+            if (score(tried.detections) > SIDEWAYS_MARGIN * score(best.detections)) best = tried;
+        }
+    }
+
+    releasePhoto();
+    photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
+    return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs, detections: best.detections };
+}
+
+/** Wider than tall, for most of the tiles the model is sure of. An angled photo flattens upright tiles a little too. */
+function lyingSideways(detections) {
+    const aspects = detections.filter(d => d.confidence >= 0.3).map(d => d.width / d.height).sort((a, b) => a - b);
+    return aspects.length >= 4 && aspects[Math.floor(aspects.length / 2)] > SIDEWAYS_ASPECT;
+}
+
+/**
+ * A portrait photo whose tiles run down the picture rather than across it: a row of tiles shot with
+ * the phone held sideways. Angled photos flatten the tiles, so their boxes needn't look wide.
+ */
+function runsDown(detections, canvas) {
+    if (canvas.height <= canvas.width) return false;
+    const sure = detections.filter(d => d.confidence >= 0.3);
+    if (sure.length < 4) return false;
+    const span = values => Math.max(...values) - Math.min(...values);
+    return span(sure.map(d => d.y + d.height / 2)) > 1.5 * span(sure.map(d => d.x + d.width / 2));
+}
+
+/** How sure the model is of what it found: the confidence of the tiles it is reasonably sure of, added up. */
+function score(detections) {
+    return detections.filter(d => d.confidence >= 0.3).reduce((sum, d) => sum + d.confidence, 0);
+}
+
+/** The canvas turned a quarter: 1 clockwise, -1 anticlockwise. */
+function rotate(canvas, turn) {
+    const out = document.createElement("canvas");
+    out.width = canvas.height;
+    out.height = canvas.width;
+    const ctx = out.getContext("2d");
+    ctx.translate(out.width / 2, out.height / 2);
+    ctx.rotate(turn * Math.PI / 2);
+    ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+    return out;
+}
+
+/** Runs the model on a canvas: the boxes in canvas pixels. */
+async function detectRaw(canvas) {
     const { manifest, session } = await loading_();
     const size = manifest.inputSize;
     const { tensor, scale, padX, padY } = letterbox(canvas, size);
@@ -109,11 +170,7 @@ async function detectCanvas(canvas) {
             width: d.width / scale,
             height: d.height / scale,
         }));
-
-    releasePhoto();
-    photoUrl = URL.createObjectURL(await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85)));
-
-    return { photoUrl, width: canvas.width, height: canvas.height, elapsedMs, detections };
+    return { detections, elapsedMs };
 }
 
 function loading_() {

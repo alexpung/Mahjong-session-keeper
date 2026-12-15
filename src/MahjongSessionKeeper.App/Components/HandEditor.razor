@@ -20,8 +20,16 @@
             {
                 <div class="photo-box meld" style="@BoxStyle(photo.Detections[t.Box!.Value], photo)"></div>
             }
+            @foreach (var i in strays)
+            {
+                <div class="photo-box stray" style="@BoxStyle(photo.Detections[i], photo)"></div>
+            }
         </div>
         <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。")</p>
+        @if (strays.Count > 0)
+        {
+            <p class="hint small">@L.H(strays.Count == 1 ? "Left out 1 tile away from the hand (dashed on the photo). If it belongs to the hand, add it with +." : $"Left out {strays.Count} tiles away from the hand (dashed on the photo). If one belongs to the hand, add it with +.", $"略去了 {strays.Count} 隻不在手牌行列的牌（相片上以虛線標示）。如屬手牌，請用 + 加入。")</p>
+        }
     }
 
     <section>
@@ -75,10 +83,11 @@
         }
 
         <p class="hint small">
-            @L.H("Tap tiles to select them.")
+            @* Blazor drops whitespace between these, so the spaces between sentences are written out. *@
+            @L.H("Tap tiles to select them.")@(" ")
             @if (!SelfDrawn)
             {
-                @L.H("Mark the tile they won on with “Winning tile”.")
+                @L.H("Mark the tile they won on with “Winning tile”.")@(" ")
             }
             @L.H("Tiles outlined in red are unclear, so check them.")
         </p>
@@ -189,6 +198,9 @@
 
     private int foundCount;
 
+    /// <summary>Tiles found in the photo but away from the hand: discards and the like.</summary>
+    private IReadOnlyList<int> strays = [];
+
     private sealed record PlacedMeld(Meld Meld, List<HandTile> Source, bool FromPhoto = false);
 
     private readonly List<HandTile> tiles = [];
@@ -211,10 +223,11 @@
         melds.Clear();
         selected.Clear();
         winningId = null;
+        strays = [];
         if (Photo is null) return;
 
         var detections = Photo.ToDetections();
-        var arranged = HandAssembler.Arrange(detections);
+        var arranged = HandAssembler.Arrange(detections, out strays);
         foundCount = arranged.Count;
         var loaded = arranged
             .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways })

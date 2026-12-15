@@ -147,12 +147,23 @@ public class MeldDetectionTests
     }
 
     [Fact]
-    public void Weak_upright_tile_is_dropped()
+    public void Weak_tile_in_line_with_the_hand_is_kept_for_review()
     {
+        // In a real photo the model was only 0.27 sure of a 7m that was there: in the hand's line, it counts.
         var detections = WithConfidence(Row("1m 2m 3m 9s 9s | 3p 4p 5p"), 5, 0.2);
         var (tiles, _) = Find(detections);
-        Assert.Equal(7, tiles.Count);
-        Assert.DoesNotContain(tiles, t => t.DetectionIndex == 5);
+        Assert.Equal(8, tiles.Count);
+        Assert.True(Assert.Single(tiles, t => t.DetectionIndex == 5).NeedsReview);
+    }
+
+    [Fact]
+    public void Weak_tile_away_from_the_hand_is_dropped()
+    {
+        var detections = Row("1m 2m 3m 9s 9s | 3p 4p 5p");
+        detections.Add(new Detection("7m", 0.2, 100, 300, W, H));
+        var (tiles, _) = Find(detections);
+        Assert.Equal(8, tiles.Count);
+        Assert.DoesNotContain(tiles, t => t.DetectionIndex == 8);
     }
 
     [Fact]

@@ -48,13 +48,36 @@ public static class HandAssembler
     /// </summary>
     public const double MinSidewaysConfidence = 0.15;
 
+    /// <summary>Tiles in one line of the hand may be this many tile widths apart (melds set apart, a tile the model missed).</summary>
+    public const double LineGap = 2.5;
+
+    /// <summary>A second row belongs to the hand when it is laid this close (in tile heights) above or below it.</summary>
+    public const double StackedRowGap = 0.8;
+
+    /// <summary>Melds may be set this many tile widths apart from the rest of the hand.</summary>
+    public const double MeldGap = 3.0;
+
+    /// <summary>Tiles of one hand are photographed at about the same size: a tile this much bigger or smaller is elsewhere.</summary>
+    public const double SizeRatio = 1.5;
+
     /// <summary>
-    /// Places detections in reading order. <see cref="DetectedTile.DetectionIndex"/> refers to
-    /// <paramref name="detections"/>; weak detections that are not kept are left out.
+    /// Places the hand's detections in reading order. <see cref="DetectedTile.DetectionIndex"/> refers to
+    /// <paramref name="detections"/>; weak detections that are not kept are left out, and so are tiles
+    /// away from the hand (see <see cref="Arrange(IReadOnlyList{Detection}, out IReadOnlyList{int})"/>).
     /// </summary>
-    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections)
+    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections) => Arrange(detections, out _);
+
+    /// <summary>
+    /// Places the hand's detections in reading order, leaving out tiles elsewhere on the table.
+    /// </summary>
+    /// <param name="strays">
+    /// Detections that are tiles but not part of the hand: discards and other stray tiles in the photo,
+    /// away from the line of tiles that makes up the hand.
+    /// </param>
+    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections, out IReadOnlyList<int> strays)
     {
         ArgumentNullException.ThrowIfNull(detections);
+        strays = [];
         var confident = Enumerable.Range(0, detections.Count).Where(i => detections[i].Confidence >= MinConfidence).ToList();
         if (confident.Count == 0) return [];
 
@@ -66,6 +89,20 @@ public static class HandAssembler
                 detections[i].Confidence is >= MinSidewaysConfidence and < MinConfidence &&
                 IsSidewaysBesideConfident(detections, confident, i, unit, rowGap)))
             .ToList();
+
+        var hand = HandOnly(detections, kept);
+        strays = kept.Where(i => !hand.Contains(i)).Order().ToList();
+        kept = kept.Where(hand.Contains).ToList();
+
+        // A tile the model is unsure of, in line with the hand and not a second box on a tile already
+        // found, is a hand tile all the same: kept, and marked for review.
+        var unsure = Enumerable.Range(0, detections.Count)
+            .Where(i => detections[i].Confidence is >= MinSidewaysConfidence and < MinConfidence && !kept.Contains(i))
+            .Where(i => kept.Any(h => Beside(detections[i], detections[h])) && kept.All(k => Overlap(detections[k], detections[i]) <= 0.3))
+            .ToList();
+        kept.AddRange(unsure);
+        unit = TileUnit(kept.Select(i => detections[i]));
+        rowGap = unit * 0.6;
 
         var rows = new List<List<int>>();
         var rowCenters = new List<double>();
@@ -147,7 +184,39 @@ public static class HandAssembler
             }
         }
 
+        // A concealed kong is often laid with its two end tiles face down, and the model can't see tile backs:
+        // what shows is two identical tiles standing alone, with a tile's space each side where the backs lie.
+        // Take it as a kong only when the hand needs those two tiles to add up (14 tiles, plus one per kong),
+        // so a pair set apart isn't mistaken for one.
+        var kongs = melds.Count(m => m.Meld.Kind == MeldKind.Kong);
+        if (arranged.Count + 2 == 14 + kongs + 1)
+        {
+            var candidates = groups
+                .Where(g => g.Count == 2 && !ReferenceEquals(g, hand) && g.All(i => !used[i] && !arranged[i].Sideways))
+                .Where(g => arranged[g[0]].Tile is { } t && arranged[g[1]].Tile == t)
+                .Where(g => SpaceEachSide(detections, arranged, g, unit))
+                .ToList();
+            if (candidates is [var pair])
+                melds.Add(new MeldGroup(Meld.Kong(arranged[pair[0]].Tile!.Value) with { Concealed = true }, pair));
+        }
+
         return melds;
+    }
+
+    /// <summary>Room for a tile (a face-down one the model can't see) on each side of a group, or the row's end.</summary>
+    private static bool SpaceEachSide(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged, List<int> group, double unit)
+    {
+        var first = group[0];
+        var last = group[^1];
+        bool Room(int from, int to) // from: the group's end tile; to: its neighbour in the row, or -1
+        {
+            if (to < 0 || to >= arranged.Count || arranged[to].Row != arranged[from].Row) return true;
+            var a = detections[arranged[from].DetectionIndex];
+            var b = detections[arranged[to].DetectionIndex];
+            var gap = Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width);
+            return gap >= 0.9 * unit;
+        }
+        return Room(first, first - 1) && Room(last, last + 1);
     }
 
     private static MeldGroup? FindAround(IReadOnlyList<DetectedTile> arranged, List<int> group, int p, bool[] used)
@@ -158,8 +227,10 @@ public static class HandAssembler
             {
                 var window = group.GetRange(start, length);
                 if (window.Any(i => used[i])) continue;
-                if (window.Count(i => arranged[i].Sideways) > 1 && length == 3) continue; // two sideways tiles: not one meld
                 var meld = TryMeld(window.Select(i => arranged[i].Tile).ToList());
+                // Two sideways tiles in three make one meld only when it's a pung (some lay a pung that way);
+                // otherwise they are the claimed tiles of two melds side by side.
+                if (window.Count(i => arranged[i].Sideways) > 1 && length == 3 && meld?.Kind != MeldKind.Pung) continue;
                 if (meld is not null && (length == 4) == (meld.Kind == MeldKind.Kong))
                     return new MeldGroup(meld, window);
             }
@@ -177,6 +248,113 @@ public static class HandAssembler
             sorted[1].Index == sorted[0].Index + 1 && sorted[2].Index == sorted[0].Index + 2)
             return Meld.Chow(sorted[0]);
         return null;
+    }
+
+    /// <summary>
+    /// The hand among the tiles in a photo. Players lay the winning hand out in a row, so the hand is the
+    /// longest straight line of tiles side by side at about the same size. Discards and the walls are
+    /// heaped or in short rows: a heap packs tiles together, but not into one long line. Melds set a
+    /// little apart, beside the hand or stacked above or below it, belong to it too.
+    /// </summary>
+    private static HashSet<int> HandOnly(IReadOnlyList<Detection> detections, List<int> kept)
+    {
+        // Each tile links to the nearest tile to its right in line with it, and each tile takes one link
+        // from its left (the closest): lines, never heaps.
+        var byX = kept.OrderBy(i => detections[i].CenterX).ToList();
+        var links = new List<(int From, int To, double Cost)>();
+        foreach (var i in byX)
+        {
+            var next = byX
+                .Where(j => detections[j].CenterX > detections[i].CenterX && Beside(detections[i], detections[j]))
+                .Select(j => (To: j, Cost: LinkCost(detections[i], detections[j])))
+                .OrderBy(c => c.Cost)
+                .FirstOrDefault((To: -1, Cost: 0));
+            if (next.To >= 0) links.Add((i, next.To, next.Cost));
+        }
+        var right = new Dictionary<int, int>();
+        var hasLeft = new HashSet<int>();
+        foreach (var (from, to, _) in links.OrderBy(l => l.Cost))
+        {
+            if (hasLeft.Contains(to)) continue;
+            right[from] = to;
+            hasLeft.Add(to);
+        }
+        var lines = byX.Where(i => !hasLeft.Contains(i)).Select(start =>
+        {
+            var line = new List<int> { start };
+            while (right.TryGetValue(line[^1], out var next)) line.Add(next);
+            return line;
+        }).ToList();
+
+        // The longest line; between equals, the one with bigger tiles: the hand is what the photo is of.
+        var hand = lines
+            .OrderByDescending(l => l.Count)
+            .ThenByDescending(l => l.Average(i => detections[i].Width * detections[i].Height))
+            .First()
+            .ToHashSet();
+
+        // Melds set to one side of the hand or stacked against it: lines next to the hand or tight
+        // above or below it, of tiles the same size.
+        var added = true;
+        while (added)
+        {
+            added = false;
+            foreach (var line in lines.Where(l => !hand.Contains(l[0])))
+            {
+                if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || Stacked(detections[i], detections[h])))) continue;
+                hand.UnionWith(line);
+                added = true;
+            }
+        }
+        return hand;
+    }
+
+    /// <summary>How far apart two tiles in a line are: the gap between them, and any step up or down, in tile widths.</summary>
+    private static double LinkCost(Detection a, Detection b)
+    {
+        var width = Math.Min(Math.Min(a.Width, a.Height), Math.Min(b.Width, b.Height));
+        var gap = Math.Max(0, Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width));
+        return (gap + 2 * Math.Abs(a.CenterY - b.CenterY)) / width;
+    }
+
+    /// <summary>The long side of a box: an upright tile's height, a sideways tile's width.</summary>
+    private static double Long(Detection d) => Math.Max(d.Width, d.Height);
+
+    private static bool SameSize(Detection a, Detection b) => Math.Max(Long(a), Long(b)) <= SizeRatio * Math.Min(Long(a), Long(b));
+
+    /// <summary>Next to each other in a line: level, of a size, and close enough sideways.</summary>
+    private static bool Beside(Detection a, Detection b)
+    {
+        if (!SameSize(a, b)) return false;
+        var size = Math.Min(Long(a), Long(b));
+        // Level: a sideways tile lies a little lower than its upright neighbours, and an angled
+        // photo tilts the row, but the next row of a heap is further off.
+        if (Math.Abs(a.CenterY - b.CenterY) > 0.4 * size) return false;
+        var gap = Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width);
+        var width = Math.Min(Math.Min(a.Width, a.Height), Math.Min(b.Width, b.Height));
+        return gap <= LineGap * width;
+    }
+
+    /// <summary>Beside each other at overlapping heights, close enough sideways, though maybe not level.</summary>
+    private static bool NextTo(Detection a, Detection b)
+    {
+        if (!SameSize(a, b)) return false;
+        var overlapY = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
+        if (overlapY < 0.3 * Math.Min(a.Height, b.Height)) return false;
+        var gap = Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width);
+        // In upright tiles' widths: a sideways tile's short side is shorter than an upright tile is wide.
+        var width = Math.Max(Math.Min(a.Width, a.Height), Math.Min(b.Width, b.Height));
+        return gap <= MeldGap * width;
+    }
+
+    /// <summary>One right above the other, with little or no space between.</summary>
+    private static bool Stacked(Detection a, Detection b)
+    {
+        if (!SameSize(a, b)) return false;
+        var overlapX = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
+        if (overlapX <= 0) return false;
+        var gap = Math.Max(a.Y, b.Y) - Math.Min(a.Y + a.Height, b.Y + b.Height);
+        return gap <= StackedRowGap * Math.Min(Long(a), Long(b));
     }
 
     /// <summary>Typical tile width: the median short side of the boxes.</summary>

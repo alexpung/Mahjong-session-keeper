@@ -3,7 +3,20 @@
 @inject IJSRuntime JS
 @inject Detector Detector
 
+@* A full-screen camera: the preview shows the whole frame that is photographed, and the shutter sits
+   where a thumb reaches it, at the bottom in portrait and on the right in landscape. *@
 <div class="capture">
+    <div class="camera-top">
+        @if (OnBack.HasDelegate)
+        {
+            <button type="button" class="camera-back" @onclick="OnBack">‹ @L.H("Back")</button>
+        }
+        <div class="camera-title">
+            <strong>@Title</strong>
+            <span>@L.H("Lay the hand out in a row, melds included. Hold the phone sideways and fill the frame.", "將整副牌（包括上牌）排成一行，打橫手機拍攝，讓牌填滿畫面。")</span>
+        </div>
+    </div>
+
     <div class="capture-view">
         <video @ref="video" autoplay muted playsinline></video>
         @if (cameraError is not null)
@@ -17,32 +30,36 @@
         {
             <div class="capture-message busy" role="status"><p>@L.H(status)</p></div>
         }
-    </div>
-
-    <p class="hint">@L.H("Lay the winning hand out in a row, including melds, and fill the frame with it.")</p>
-
-    @if (error is not null)
-    {
-        <ErrorList Errors="[error]" />
-    }
-
-    <div class="actions">
-        <button type="button" class="primary" disabled="@(busy || cameraError is not null)" @onclick="CaptureAsync">@L.H("Capture hand")</button>
-        <label class="button @(busy ? "disabled" : "")">
-            @L.H("Choose a photo")
-            <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@busy" />
-        </label>
-        <button type="button" disabled="@busy" @onclick="OnManual">@L.H("Enter tiles by hand")</button>
-        @if (OnPatterns.HasDelegate)
+        @if (error is not null || modelStatus is not null)
         {
-            <button type="button" disabled="@busy" @onclick="OnPatterns">@L.H("Pick the patterns", "只選番種")</button>
+            <div class="camera-notes">
+                @if (error is not null)
+                {
+                    <ErrorList Errors="[error]" />
+                }
+                @if (modelStatus is not null)
+                {
+                    <p class="hint small">@L.H(modelStatus)</p>
+                }
+            </div>
         }
     </div>
 
-    @if (modelStatus is not null)
-    {
-        <p class="hint small">@L.H(modelStatus)</p>
-    }
+    <div class="camera-controls">
+        <label class="camera-side @(busy ? "disabled" : "")">
+            @L.H("Choose a photo")
+            <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@busy" />
+        </label>
+        <button type="button" class="shutter" disabled="@(busy || cameraError is not null)" @onclick="CaptureAsync"
+                aria-label="@L.T("Capture hand")" title="@L.T("Capture hand")"><span></span></button>
+        <div class="camera-side camera-other">
+            <button type="button" disabled="@busy" @onclick="OnManual">@L.H("Enter tiles by hand")</button>
+            @if (OnPatterns.HasDelegate)
+            {
+                <button type="button" disabled="@busy" @onclick="OnPatterns">@L.H("Pick the patterns", "只選番種")</button>
+            }
+        </div>
+    </div>
 </div>
 
 @code {
@@ -54,6 +71,12 @@
 
     /// <summary>Score by picking the patterns, without the tiles.</summary>
     [Parameter] public EventCallback OnPatterns { get; set; }
+
+    /// <summary>Leaves the camera (the page's own Back is under the full-screen camera).</summary>
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    /// <summary>Whose hand this is, shown at the top.</summary>
+    [Parameter] public MarkupString Title { get; set; }
 
     private ElementReference video;
     private ElementReference fileInput;

@@ -4,7 +4,7 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 
 <div class="pattern-picker">
-    <p class="hint">@L.H("Tick the patterns the hand scored. Picking one replaces any it can't go with.", "選擇這手牌的番種。選擇一個番種時，與它不能並存的番種會被取消。")</p>
+    <p class="hint">@L.H("Tick the patterns the hand scored. Picking one replaces any it can't go with. The score counts as usual, but the display won't show the tiles.", "選擇這手牌的番種。選擇一個番種時，與它不能並存的番種會被取消。分數照計，但大螢幕不會顯示這手牌。")</p>
 
     @foreach (var group in Groups)
     {

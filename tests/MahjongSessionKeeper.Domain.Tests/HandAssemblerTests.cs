@@ -13,8 +13,8 @@ public class HandAssemblerTests
     {
         var detections = new[]
         {
-            D("3m", 100, 300), D("1m", 0, 305), D("2m", 50, 298), // bottom row, slightly uneven
-            D("7z", 60, 100), D("7z", 10, 102),                      // top row
+            D("3m", 100, 160), D("1m", 0, 165), D("2m", 50, 158), // bottom row, slightly uneven
+            D("7z", 60, 100), D("7z", 10, 102),                      // top row, laid right above it
         };
         var tiles = HandAssembler.Arrange(detections);
         Assert.Equal(["7z", "7z", "1m", "2m", "3m"], tiles.Select(t => t.Tile.ToString()));
