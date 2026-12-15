@@ -45,14 +45,17 @@ public static class ZungJungScorer
         (Arrangements(hand).Any() ||
          hand.Melds.Count == 0 && (IsSevenPairs(Counts(hand.ConcealedTiles)) || IsThirteenTerminals(Counts(hand.ConcealedTiles))));
 
+    /// <summary>A pattern as the catalog (<see cref="ZungJungPatterns"/>) has it, so names and points live in one place.</summary>
+    private static ScoredPattern P(string number) => ZungJungPatterns.Get(number).Scored();
+
     // ---- Limit and Chicken Hand ----
 
-    private static HandScore ApplyLimit(List<ScoredPattern> patterns, ZungJungSettings settings)
+    internal static HandScore ApplyLimit(List<ScoredPattern> patterns, ZungJungSettings settings)
     {
         if (patterns.Count == 0)
         {
             return settings.ChickenHandValue is { } v
-                ? new HandScore(v, [new ScoredPattern("", "Chicken Hand", v)], "No scoring patterns: Chicken Hand.")
+                ? new HandScore(v, [new ScoredPattern("", ZungJungPatterns.ChickenHand, v)], "No scoring patterns: Chicken Hand.")
                 : new HandScore(null, [], "No scoring patterns: a Chicken Hand, which these settings don't allow.");
         }
 
@@ -177,82 +180,82 @@ public static class ZungJungScorer
         var triplets = sets.Where(s => s.IsTriplet).ToList();
 
         // 1.0 Trivial patterns
-        if (chows.Count == 4) list.Add(new("1.1", "All Sequences", 5));
-        if (hand.Melds.All(m => m.Concealed)) list.Add(new("1.2", "Concealed Hand", 5));
-        if (tiles.All(t => t.IsNumber && t.Rank is >= 2 and <= 8)) list.Add(new("1.3", "No Terminals", 5));
+        if (chows.Count == 4) list.Add(P("1.1"));
+        if (hand.Melds.All(m => m.Concealed)) list.Add(P("1.2"));
+        if (tiles.All(t => t.IsNumber && t.Rank is >= 2 and <= 8)) list.Add(P("1.3"));
 
         // 2.0 One-suit patterns
         AddOneSuit(list, tiles);
-        if (hand.Melds.Count == 0 && IsNineGates(hand)) list.Add(new("2.2", "Nine Gates", 480));
+        if (hand.Melds.Count == 0 && IsNineGates(hand)) list.Add(P("2.2"));
 
         // 3.0 Honor tiles (Zung Jung does not score the prevailing wind)
         var seatWind = Tile.Wind((int)hand.SeatWind + 1);
         var valueHonors = triplets.Count(s => s.First.Suit == Suit.Dragon || s.First == seatWind);
-        if (valueHonors > 0) list.Add(new("3.1", "Value Honor", 10 * valueHonors, valueHonors));
+        if (valueHonors > 0) list.Add(ZungJungPatterns.Get("3.1").Scored(valueHonors));
 
         var dragonSets = triplets.Count(s => s.First.Suit == Suit.Dragon);
-        if (dragonSets == 3) list.Add(new("3.2.2", "Big Three Dragons", 130));
-        else if (dragonSets == 2 && a.Pair.Suit == Suit.Dragon) list.Add(new("3.2.1", "Small Three Dragons", 40));
+        if (dragonSets == 3) list.Add(P("3.2.2"));
+        else if (dragonSets == 2 && a.Pair.Suit == Suit.Dragon) list.Add(P("3.2.1"));
 
         var windSets = triplets.Count(s => s.First.Suit == Suit.Wind);
         var windPair = a.Pair.Suit == Suit.Wind;
-        if (windSets == 4) list.Add(new("3.3.4", "Big Four Winds", 400));
-        else if (windSets == 3 && windPair) list.Add(new("3.3.3", "Small Four Winds", 320));
-        else if (windSets == 3) list.Add(new("3.3.2", "Big Three Winds", 120));
-        else if (windSets == 2 && windPair) list.Add(new("3.3.1", "Small Three Winds", 30));
+        if (windSets == 4) list.Add(P("3.3.4"));
+        else if (windSets == 3 && windPair) list.Add(P("3.3.3"));
+        else if (windSets == 3) list.Add(P("3.3.2"));
+        else if (windSets == 2 && windPair) list.Add(P("3.3.1"));
 
-        if (tiles.All(t => t.IsHonor)) list.Add(new("3.4", "All Honors", 320));
+        if (tiles.All(t => t.IsHonor)) list.Add(P("3.4"));
 
         // 4.0 Triplets and kong
-        if (triplets.Count == 4) list.Add(new("4.1", "All Triplets", 30));
+        if (triplets.Count == 4) list.Add(P("4.1"));
 
         var concealedTriplets = triplets.Count(s => s.Concealed);
-        if (concealedTriplets == 4) list.Add(new("4.2.3", "Four Concealed Triplets", 125));
-        else if (concealedTriplets == 3) list.Add(new("4.2.2", "Three Concealed Triplets", 30));
-        else if (concealedTriplets == 2) list.Add(new("4.2.1", "Two Concealed Triplets", 5));
+        if (concealedTriplets == 4) list.Add(P("4.2.3"));
+        else if (concealedTriplets == 3) list.Add(P("4.2.2"));
+        else if (concealedTriplets == 2) list.Add(P("4.2.1"));
 
         var kongs = sets.Count(s => s.Kind == MeldKind.Kong);
-        if (kongs == 4) list.Add(new("4.3.4", "Four Kong", 480));
-        else if (kongs == 3) list.Add(new("4.3.3", "Three Kong", 120));
-        else if (kongs == 2) list.Add(new("4.3.2", "Two Kong", 20));
-        else if (kongs == 1) list.Add(new("4.3.1", "One Kong", 5));
+        if (kongs == 4) list.Add(P("4.3.4"));
+        else if (kongs == 3) list.Add(P("4.3.3"));
+        else if (kongs == 2) list.Add(P("4.3.2"));
+        else if (kongs == 1) list.Add(P("4.3.1"));
 
         // 5.0 Identical sets
         var identical = chows.GroupBy(c => c.First).Select(g => g.Count()).OrderByDescending(n => n).ToList();
-        if (identical.FirstOrDefault() == 4) list.Add(new("5.1.4", "Four Identical Sequences", 480));
-        else if (identical.FirstOrDefault() == 3) list.Add(new("5.1.3", "Three Identical Sequences", 120));
-        else if (identical.Count(n => n == 2) == 2) list.Add(new("5.1.2", "Two Identical Sequences Twice", 60));
-        else if (identical.FirstOrDefault() == 2) list.Add(new("5.1.1", "Two Identical Sequences", 10));
+        if (identical.FirstOrDefault() == 4) list.Add(P("5.1.4"));
+        else if (identical.FirstOrDefault() == 3) list.Add(P("5.1.3"));
+        else if (identical.Count(n => n == 2) == 2) list.Add(P("5.1.2"));
+        else if (identical.FirstOrDefault() == 2) list.Add(P("5.1.1"));
 
         // 6.0 Similar sets (same numbers in all three suits)
         if (chows.GroupBy(c => c.First.Rank).Any(g => g.Select(c => c.First.Suit).Distinct().Count() == 3))
-            list.Add(new("6.1", "Three Similar Sequences", 35));
+            list.Add(P("6.1"));
 
         var numberTriplets = triplets.Where(s => s.First.IsNumber).ToList();
         if (numberTriplets.GroupBy(s => s.First.Rank).Any(g => g.Select(s => s.First.Suit).Distinct().Count() == 3))
-            list.Add(new("6.2.2", "Three Similar Triplets", 120));
+            list.Add(P("6.2.2"));
         else if (a.Pair.IsNumber && numberTriplets
                      .Where(s => s.First.Rank == a.Pair.Rank && s.First.Suit != a.Pair.Suit)
                      .Select(s => s.First.Suit).Distinct().Count() == 2)
-            list.Add(new("6.2.1", "Small Three Similar Triplets", 30));
+            list.Add(P("6.2.1"));
 
         // 7.0 Consecutive sets
         if (chows.GroupBy(c => c.First.Suit).Any(g => new[] { 1, 4, 7 }.All(r => g.Any(c => c.First.Rank == r))))
-            list.Add(new("7.1", "Nine-Tile Straight", 40));
+            list.Add(P("7.1"));
 
         var longestRun = numberTriplets.GroupBy(s => s.First.Suit)
             .Select(g => LongestRun(g.Select(s => s.First.Rank).Distinct()))
             .DefaultIfEmpty(0).Max();
-        if (longestRun >= 4) list.Add(new("7.2.2", "Four Consecutive Triplets", 200));
-        else if (longestRun == 3) list.Add(new("7.2.1", "Three Consecutive Triplets", 100));
+        if (longestRun >= 4) list.Add(P("7.2.2"));
+        else if (longestRun == 3) list.Add(P("7.2.1"));
 
         // 8.0 Terminals
         var groups = sets.Select(s => s.Tiles.ToList()).Append([a.Pair]).ToList();
-        if (tiles.All(t => t.IsTerminal)) list.Add(new("8.1.4", "Pure Greater Terminals", 400));
-        else if (tiles.All(t => t.IsTerminalOrHonor) && tiles.Any(t => t.IsTerminal)) list.Add(new("8.1.3", "Mixed Greater Terminals", 100));
-        else if (groups.All(g => g.Any(t => t.IsTerminal))) list.Add(new("8.1.2", "Pure Lesser Terminals", 50));
+        if (tiles.All(t => t.IsTerminal)) list.Add(P("8.1.4"));
+        else if (tiles.All(t => t.IsTerminalOrHonor) && tiles.Any(t => t.IsTerminal)) list.Add(P("8.1.3"));
+        else if (groups.All(g => g.Any(t => t.IsTerminal))) list.Add(P("8.1.2"));
         else if (groups.All(g => g.Any(t => t.IsTerminalOrHonor)) && tiles.Any(t => t.IsTerminal) && tiles.Any(t => t.IsHonor))
-            list.Add(new("8.1.1", "Mixed Lesser Terminals", 40));
+            list.Add(P("8.1.1"));
 
         AddBonuses(list, hand);
         return list;
@@ -262,19 +265,19 @@ public static class ZungJungScorer
     {
         // Irregular hands are not Concealed Hand, and can't count patterns needing sets (Zung Jung 10.0).
         var tiles = hand.ConcealedTiles;
-        var list = new List<ScoredPattern> { new("10.2", "Seven Pairs", 30) };
-        if (tiles.All(t => t.IsNumber && t.Rank is >= 2 and <= 8)) list.Add(new("1.3", "No Terminals", 5));
+        var list = new List<ScoredPattern> { P("10.2") };
+        if (tiles.All(t => t.IsNumber && t.Rank is >= 2 and <= 8)) list.Add(P("1.3"));
         AddOneSuit(list, tiles);
-        if (tiles.All(t => t.IsHonor)) list.Add(new("3.4", "All Honors", 320));
-        if (tiles.All(t => t.IsTerminal)) list.Add(new("8.1.4", "Pure Greater Terminals", 400));
-        else if (tiles.All(t => t.IsTerminalOrHonor) && tiles.Any(t => t.IsTerminal)) list.Add(new("8.1.3", "Mixed Greater Terminals", 100));
+        if (tiles.All(t => t.IsHonor)) list.Add(P("3.4"));
+        if (tiles.All(t => t.IsTerminal)) list.Add(P("8.1.4"));
+        else if (tiles.All(t => t.IsTerminalOrHonor) && tiles.Any(t => t.IsTerminal)) list.Add(P("8.1.3"));
         AddBonuses(list, hand);
         return list;
     }
 
     private static List<ScoredPattern> ThirteenTerminalsPatterns(WinningHand hand)
     {
-        var list = new List<ScoredPattern> { new("10.1", "Thirteen Terminals", 160) };
+        var list = new List<ScoredPattern> { P("10.1") };
         AddBonuses(list, hand);
         return list;
     }
@@ -283,8 +286,8 @@ public static class ZungJungScorer
     {
         var suits = tiles.Where(t => t.IsNumber).Select(t => t.Suit).Distinct().Count();
         var honors = tiles.Any(t => t.IsHonor);
-        if (suits == 1 && !honors) list.Add(new("2.1.2", "Pure One-Suit", 80));
-        else if (suits == 1 && honors) list.Add(new("2.1.1", "Mixed One-Suit", 40));
+        if (suits == 1 && !honors) list.Add(P("2.1.2"));
+        else if (suits == 1 && honors) list.Add(P("2.1.1"));
     }
 
     private static bool IsNineGates(WinningHand hand)
@@ -300,12 +303,12 @@ public static class ZungJungScorer
     private static void AddBonuses(List<ScoredPattern> list, WinningHand hand)
     {
         var b = hand.Bonuses;
-        if (b.HasFlag(WinBonus.FinalDraw)) list.Add(new("9.1.1", "Final Draw", 10));
-        if (b.HasFlag(WinBonus.FinalDiscard)) list.Add(new("9.1.2", "Final Discard", 10));
-        if (b.HasFlag(WinBonus.WinOnKong)) list.Add(new("9.2", "Win on Kong", 10));
-        if (b.HasFlag(WinBonus.RobbingKong)) list.Add(new("9.3", "Robbing a Kong", 10));
-        if (b.HasFlag(WinBonus.BlessingOfHeaven)) list.Add(new("9.4.1", "Blessing of Heaven", 155));
-        else if (b.HasFlag(WinBonus.BlessingOfEarth)) list.Add(new("9.4.2", "Blessing of Earth", 155));
+        if (b.HasFlag(WinBonus.FinalDraw)) list.Add(P("9.1.1"));
+        if (b.HasFlag(WinBonus.FinalDiscard)) list.Add(P("9.1.2"));
+        if (b.HasFlag(WinBonus.WinOnKong)) list.Add(P("9.2"));
+        if (b.HasFlag(WinBonus.RobbingKong)) list.Add(P("9.3"));
+        if (b.HasFlag(WinBonus.BlessingOfHeaven)) list.Add(P("9.4.1"));
+        else if (b.HasFlag(WinBonus.BlessingOfEarth)) list.Add(P("9.4.2"));
     }
 
     private static int LongestRun(IEnumerable<int> ranks)

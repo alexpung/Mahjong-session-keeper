@@ -1,0 +1,130 @@
+@* Score a win by ticking its patterns instead of entering the tiles. Picking a pattern drops any picked one
+   that can't go with it (same series, or an irregular hand), so the picks always make one hand. *@
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+
+<div class="pattern-picker">
+    <p class="hint">@L.H("Tick the patterns the hand scored. Picking one replaces any it can't go with.", "選擇這手牌的番種。選擇一個番種時，與它不能並存的番種會被取消。")</p>
+
+    @foreach (var group in Groups)
+    {
+        <section class="pattern-group">
+            <h2>@L.H(group.En, group.Zh)</h2>
+            @foreach (var p in group.Patterns)
+            {
+                var fits = ZungJungPatterns.FitsWin(p, SelfDrawn);
+                var count = picks.GetValueOrDefault(p.Number);
+                @if (p.PerSet)
+                {
+                    <div class="pattern-row per-set @(count > 0 ? "picked" : "")">
+                        <span class="pattern-name">@L.H(p.Name)<small>@L.H($"{p.Value} per set", $"每組 {p.Value} 分")</small></span>
+                        <span class="pattern-count">
+                            <button type="button" aria-label="@L.T($"One fewer {p.Name}", $"減少一組{Lang.Zh(p.Name)}")" disabled="@(count == 0)" @onclick="() => Step(p, -1)">−</button>
+                            <output aria-live="polite">@count</output>
+                            <button type="button" aria-label="@L.T($"One more {p.Name}", $"增加一組{Lang.Zh(p.Name)}")" disabled="@(count == ZungJungPatterns.MaxPerSet)" @onclick="() => Step(p, 1)">+</button>
+                        </span>
+                        <span class="pattern-value">@(count > 0 ? p.Value * count : p.Value)</span>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="pattern-row @(count > 0 ? "picked" : "")" role="checkbox" aria-checked="@(count > 0 ? "true" : "false")"
+                            disabled="@(!fits)" title="@(fits ? null : L.T(SelfDrawn ? "Not on a self-drawn win" : "Not on a win on a discard", SelfDrawn ? "自摸不適用" : "食糊（出銃）不適用"))"
+                            @onclick="() => Toggle(p)">
+                        <span class="pattern-check" aria-hidden="true">@(count > 0 ? "✓" : "")</span>
+                        <span class="pattern-name">@L.H(p.Name)</span>
+                        <span class="pattern-value">@p.Value</span>
+                    </button>
+                }
+            }
+        </section>
+    }
+
+    <div class="pattern-total" role="status">
+        <p>
+            <strong>@L.H(score.Value is { } v ? $"{v} points" : "Not allowed", score.Value is { } z ? $"{z} 分" : "不容許")</strong>
+            @if (score.Note is { } note)
+            {
+                <small>@L.H(note)</small>
+            }
+        </p>
+        <button type="button" class="primary" disabled="@(score.Value is null)" @onclick="Confirm">@L.H("Record win")</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ZungJungSettings Settings { get; set; } = default!;
+    [Parameter] public bool SelfDrawn { get; set; }
+    [Parameter] public EventCallback<HandScore> OnConfirm { get; set; }
+
+    /// <summary>Picked patterns by number, with how many sets for Value Honor.</summary>
+    private readonly Dictionary<string, int> picks = [];
+    private HandScore score = default!;
+
+    private sealed record Group(string En, string Zh, IReadOnlyList<PatternInfo> Patterns);
+
+    private static readonly (string Top, string En, string Zh)[] Headings =
+    [
+        ("1", "Common", "基本"),
+        ("2", "One suit", "一色"),
+        ("3", "Honors", "番子"),
+        ("4", "Triplets and kongs", "刻子及槓"),
+        ("5", "Identical sequences", "相同順子"),
+        ("6", "Similar sets", "三色"),
+        ("7", "Consecutive sets", "連續"),
+        ("8", "Terminals", "幺九"),
+        ("9", "Bonuses", "額外"),
+        ("10", "Irregular hands", "特殊牌型"),
+    ];
+
+    private static readonly IReadOnlyList<Group> Groups =
+    [
+        .. Headings.Select(h => new Group(h.En, h.Zh,
+            [.. ZungJungPatterns.All.Where(p => p.Number.Split('.')[0] == h.Top)]))
+    ];
+
+    protected override void OnParametersSet()
+    {
+        // A bonus that doesn't fit how the hand was won can't stay picked.
+        foreach (var number in picks.Keys.Where(n => !ZungJungPatterns.FitsWin(ZungJungPatterns.Get(n), SelfDrawn)).ToList())
+            picks.Remove(number);
+        Rescore();
+    }
+
+    private void Toggle(PatternInfo p)
+    {
+        if (picks.Remove(p.Number))
+        {
+            Rescore();
+            return;
+        }
+        Pick(p, 1);
+    }
+
+    private void Step(PatternInfo p, int by)
+    {
+        var count = Math.Clamp(picks.GetValueOrDefault(p.Number) + by, 0, ZungJungPatterns.MaxPerSet);
+        if (count == 0)
+        {
+            picks.Remove(p.Number);
+            Rescore();
+        }
+        else
+        {
+            Pick(p, count);
+        }
+    }
+
+    private void Pick(PatternInfo p, int count)
+    {
+        foreach (var other in picks.Keys.Where(n => n != p.Number && !ZungJungPatterns.Compatible(ZungJungPatterns.Get(n), p)).ToList())
+            picks.Remove(other);
+        picks[p.Number] = count;
+        Rescore();
+    }
+
+    private void Rescore() =>
+        score = ZungJungPatterns.Score([.. picks.Select(kv => (ZungJungPatterns.Get(kv.Key), kv.Value))], SelfDrawn, Settings);
+
+    private Task Confirm() => score.Value is null ? Task.CompletedTask : OnConfirm.InvokeAsync(score);
+}

@@ -61,7 +61,8 @@
                 break;
 
             case Step.Capture:
-                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" />
+                <HandCapture OnDetected="OnDetected" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns" />
+                <p class="hint">@L.H("Picking the patterns skips the tiles: the score counts as usual, but the display won't show the hand.", "只選番種便不用輸入牌：分數照計，但大螢幕不會顯示這手牌。")</p>
                 break;
 
             case Step.Confirm:
@@ -71,12 +72,16 @@
                     <button type="button" @onclick="() => step = Step.Capture">@L.H("Retake photo")</button>
                 </div>
                 break;
+
+            case Step.Patterns:
+                <PatternPicker Settings="zj" SelfDrawn="selfDrawn!.Value" OnConfirm="RecordPatterns" />
+                break;
         }
     }
 </main>
 
 @code {
-    private enum Step { Winner, Method, Discarder, Capture, Confirm }
+    private enum Step { Winner, Method, Discarder, Capture, Confirm, Patterns }
 
     private Step step = Step.Winner;
     private int? winner;
@@ -93,6 +98,7 @@
         Step.Method => ($"How did {s.Players[winner!.Value]} win?", $"{s.Players[winner!.Value]} 怎樣食糊？"),
         Step.Discarder => ("Who discarded the winning tile?", "誰出銃？"),
         Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌"),
+        Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種"),
         _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
     };
 
@@ -130,6 +136,7 @@
             case Step.Discarder: step = Step.Method; break;
             case Step.Capture: step = discarder is null ? Step.Method : Step.Discarder; break;
             case Step.Confirm: step = Step.Capture; break;
+            case Step.Patterns: step = Step.Capture; break;
         }
     }
 
@@ -137,8 +144,16 @@
     {
         var score = scored.Score;
         if (score.Value is not { } value) return;
-        var patterns = score.Patterns.Select(p => p.Count > 1 ? $"{p.Name} ×{p.Count}" : p.Name);
+        var patterns = score.Patterns.Select(ZungJungPatterns.RecordedName);
         Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, patterns, WinDetails.From(scored.Hand, score));
+        Nav.NavigateTo("session");
+    }
+
+    /// <summary>A win scored from picked patterns: no tiles, so no details for the display's hand.</summary>
+    private void RecordPatterns(HandScore score)
+    {
+        if (score.Value is not { } value) return;
+        Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, score.Patterns.Select(ZungJungPatterns.RecordedName), details: null);
         Nav.NavigateTo("session");
     }
 }

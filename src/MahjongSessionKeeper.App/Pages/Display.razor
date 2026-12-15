@@ -211,7 +211,7 @@
         if (before is not null && now is not null && now.Hands.Count > before.Hands.Count && now.Hands[^1] is WinRecord)
             StartCelebration(new Celebration(now, now.Hands.Count - 1));
         // The celebrated hand was undone, or the table is gone: stop.
-        else if (celebration is { } c && (now is null || now.Hands.Count <= c.Index || now.Hands[c.Index] != c.Session.Hands[c.Index]))
+        else if (celebration is { } c && (now is null || now.Hands.Count <= c.Index || !SameHand(now.Hands[c.Index], c.Session.Hands[c.Index])))
             EndCelebration();
         if (now is null) showInfo = false;
         StateHasChanged();
@@ -264,6 +264,13 @@
         session = session.RecordWin(winner, selfDrawn, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
         StartCelebration(new Celebration(session, session.Hands.Count - 1));
     }
+
+    /// <summary>
+    /// The same hand in two copies of the table. Each answer from the server is a fresh copy, whose arrays
+    /// aren't equal to the old ones as records compare them, so compare what the hand was.
+    /// </summary>
+    private static bool SameHand(HandRecord a, HandRecord b) =>
+        a.GetType() == b.GetType() && a.FinishedAt == b.FinishedAt && a.Deltas.SequenceEqual(b.Deltas);
 
     private static int? LastWinner(GameSession s) => s.Hands.Count > 0 && s.Hands[^1] is WinRecord w ? w.Winner : null;
 

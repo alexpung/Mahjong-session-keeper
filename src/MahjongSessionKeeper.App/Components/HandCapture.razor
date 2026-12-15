@@ -33,6 +33,10 @@
             <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@busy" />
         </label>
         <button type="button" disabled="@busy" @onclick="OnManual">@L.H("Enter tiles by hand")</button>
+        @if (OnPatterns.HasDelegate)
+        {
+            <button type="button" disabled="@busy" @onclick="OnPatterns">@L.H("Pick the patterns", "只選番種")</button>
+        }
     </div>
 
     @if (modelStatus is not null)
@@ -47,6 +51,9 @@
 
     /// <summary>Raised when the user prefers to type the tiles in.</summary>
     [Parameter] public EventCallback OnManual { get; set; }
+
+    /// <summary>Score by picking the patterns, without the tiles.</summary>
+    [Parameter] public EventCallback OnPatterns { get; set; }
 
     private ElementReference video;
     private ElementReference fileInput;

@@ -1,4 +1,5 @@
 @using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
 
@@ -7,7 +8,10 @@
     var w = (WinRecord)Session.Hands[HandIndex];
     var d = w.Details;
     var tileIndex = 0;
-    var patterns = d?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (int?)p.Value)).ToList()
+    // Without the tiles (patterns picked by hand), the points come from the pattern names.
+    var scored = d is not null ? new HandScore(w.HandValue, d.Patterns, d.Note)
+                 : Session.Settings is ZungJungSettings zj ? ZungJungPatterns.FromNames(w.Patterns, zj) : null;
+    var patterns = scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (int?)p.Value)).ToList()
                    ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (int?)null)).ToList();
     var english = L.Mode == Language.English;
     var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
@@ -96,7 +100,7 @@
                 }
             </p>
         }
-        @if (d?.Note is { } note)
+        @if (scored?.Note is { } note)
         {
             <p class="win-note" style="--p:@patterns.Count">@L.H(note)</p>
         }
