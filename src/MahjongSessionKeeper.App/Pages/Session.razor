@@ -6,6 +6,7 @@
 @inject SessionState Sessions
 @inject NavigationManager Nav
 @inject SessionSync Sync
+@inject PhotoStore Photos
 
 <PageTitle>@L.T("Scores", "分數") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -85,9 +86,16 @@
             }
             @if (s.IsOver)
             {
-                <button class="button primary" @onclick="End">@L.H("New session")</button>
+                <button class="button primary" @onclick="NewSession">@L.H("New session")</button>
             }
         </div>
+
+        @if (s.IsOver)
+        {
+            @* The game is done: its photos to share, and whether to keep it in the cloud. *@
+            <HandPhotos Session="s" />
+            <CloudChoice Id="s.Id" />
+        }
 
         @if (s.Hands.Count > 0)
         {
@@ -115,9 +123,7 @@
     private Timer? timer;
     private bool confirmingEnd;
 
-    private string EndWarning => Sync.Status == SyncStatus.Saved
-        ? "Tap again to end the session (it stays saved)"
-        : "Tap again to end the session and lose these scores";
+    private string EndWarning => "Tap again to end the session (it stays saved on this phone)";
 
     private void ConfirmEnd()
     {
@@ -142,9 +148,21 @@
 
     private void Draw() => Sessions.RecordDraw();
 
-    private void Undo() => Sessions.UndoLastHand();
+    private async Task Undo()
+    {
+        var gameId = Sessions.Current!.Id;
+        var last = Sessions.Current.Hands.Count - 1;
+        Sessions.UndoLastHand();
+        await Photos.RemoveAsync(gameId, last);
+    }
 
+    /// <summary>Stops the game early: the page then shows it as over, with its photos and the cloud choice.</summary>
     private void End()
+    {
+        Sessions.EndNow(); // saved as over, here and in the cloud; the page then offers the photos and the cloud choice
+    }
+
+    private void NewSession()
     {
         Sessions.End();
         Nav.NavigateTo("");

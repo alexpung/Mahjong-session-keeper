@@ -30,6 +30,9 @@ public sealed record GameSession
 
     public ImmutableList<HandRecord> Hands { get; private init; } = [];
 
+    /// <summary>When the scorekeeper ended the session before the rules did, or null.</summary>
+    public DateTimeOffset? EndedEarlyAt { get; private init; }
+
     public RulesetKind Ruleset => Settings.Kind;
 
     /// <summary>
@@ -50,8 +53,8 @@ public sealed record GameSession
 
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
-        IEnumerable<string> players, IEnumerable<HandRecord> hands) =>
-        new(id, settings, startedAt, [.. players]) { Hands = [.. hands] };
+        IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null) =>
+        new(id, settings, startedAt, [.. players]) { Hands = [.. hands], EndedEarlyAt = endedEarlyAt };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
     public static IReadOnlyList<string> ValidateNames(IReadOnlyList<string?>? names)
@@ -113,6 +116,8 @@ public sealed record GameSession
                 return $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played.";
             if (Deadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
                 return "The time limit has passed.";
+            if (EndedEarlyAt is not null)
+                return "The session was ended early.";
             return null;
         }
     }
@@ -149,8 +154,12 @@ public sealed record GameSession
     }
 
     /// <summary>Removes the most recent hand.</summary>
+    /// <summary>Undoes the last hand; a session ended early is open again.</summary>
     public GameSession UndoLastHand() =>
-        Hands.Count == 0 ? this : this with { Hands = Hands.RemoveAt(Hands.Count - 1) };
+        Hands.Count == 0 ? this with { EndedEarlyAt = null } : this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null };
+
+    /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
+    public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };
 
     private void EnsureInProgress()
     {

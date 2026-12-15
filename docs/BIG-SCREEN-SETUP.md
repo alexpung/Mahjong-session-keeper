@@ -1,51 +1,36 @@
-# Big-screen display: setup
+# Score server, big-screen display and cloud copies: setup
 
-The phone keeps score as before. When it is signed in, every change is sent to a small API on
-Azure, which saves the session, winning hands included, in an Azure Cosmos DB database. Each saved
-session gets a **table code** (like `7K9Y-83AB`). With that code, a computer can show the table full
-screen (`https://alexpung.github.io/Mahjong-session-keeper/display`) and guests can follow it on their
-phones (`…/watch`), without signing in. Only the scorekeeper's phone signs in with Google, and only
-the accounts on the API's allow list can keep score.
+The phone keeps score and saves every game on itself. With this setup, every change is also sent to a
+small API on Azure, which keeps the game, winning hands included, in an Azure Cosmos DB database for
+**60 days after its last change**. Each saved game gets a **table code** (like `7K9Y-83AB`). With that
+code, a computer can show the table full screen (`https://alexpung.github.io/Mahjong-session-keeper/display`)
+and guests can follow it on their phones (`…/watch`).
+
+There is no sign-in and nothing personal is stored: no email, no account. Whoever opens the site can
+start a game. The phone makes itself a random **keeper key** the first time, and the games it saves
+belong to that key. Typing the key into another phone shows the same games there.
 
 ```
-iPhone (scores, photos) ──PUT session──▶ API on Azure App Service ◀──table code, read only── computer (/display)
-          └──────── Google sign-in ───────────┘   checks allow list  ◀──table code, read only── guests' phones (/watch)
+phone (scores, photos) ──PUT game + keeper key──▶ API on Azure App Service ◀──table code, read only── computer (/display)
+                                                   rate limits per address  ◀──table code, read only── guests' phones (/watch)
                                                          │
-                                                  Azure Cosmos DB (sessions and winning hands)
+                                                  Azure Cosmos DB (games, deleted 60 days after their last change)
 ```
 
-Without this setup the app works exactly as before, with no sign-in and no display.
+Without this setup the app works on its own: games and photos stay on the phone, with no cloud copy,
+display or watching.
 
-You need a Google account, an Azure subscription and admin rights on this GitHub repository.
-Allow about 30 minutes. Steps 1–4 are once only.
+You need an Azure subscription and admin rights on this GitHub repository. Allow about 20 minutes.
+Steps 1–3 are once only.
 
-**How this relates to MttTracker.** The security model is the same: the API is the real boundary,
-it checks every request against an allow list kept in the app settings, and an empty list fails
-closed (nobody gets in). Data goes to Cosmos DB in both, and this app can share the MttTracker's
-Cosmos DB account (see step 2). The difference is the sign-in. MttTracker uses Static Web Apps' built-in
-GitHub login, but Static Web Apps only has GitHub and Microsoft sign-in built in. Google needs its
-custom authentication, which is only on the Standard plan (about $9 a month). So here the API
-checks the Google sign-in itself, which works on the free App Service plan and keeps the app on
-GitHub Pages.
+**How this relates to MttTracker.** Data goes to Cosmos DB in both, and this app can share the
+MttTracker's Cosmos DB account (see step 1). The MttTracker signs people in; this app doesn't, so the
+API protects itself with limits instead (see "How the API is protected").
 
 > The commands below are written for **bash**. In Windows PowerShell, use `$VAR = "value"` and a
 > backtick `` ` `` for line continuation, or run them in Git Bash or the Azure Cloud Shell.
 
-## 1. Google sign-in client
-
-1. Open the [Google Cloud console](https://console.cloud.google.com/), and create a project (any name).
-2. **APIs & Services → OAuth consent screen**: choose *External*, then fill in the app name and your email.
-   The app only asks for name and email, so no Google review is needed.
-   - While it is in *Testing* mode, only accounts listed under **Test users** can sign in, so add every
-     player who will sign in there. Alternatively, choose **Publish app**; the API's allow list still decides who gets in.
-3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Web application**
-   - Authorized JavaScript origins: `https://alexpung.github.io`
-     (add `http://localhost:5188` too if you want to try it locally)
-   - No redirect URIs are needed.
-4. Copy the **Client ID** (`…apps.googleusercontent.com`). It isn't secret.
-
-## 2. Azure resources
+## 1. Azure resources
 
 With the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli):
 
@@ -55,9 +40,7 @@ az group create -n mahjong-rg -l westeurope            # any region near you
 
 # Pick an app name that is unique across Azure; it becomes https://<name>.azurewebsites.net
 az deployment group create -g mahjong-rg -f infra/main.bicep \
-  -p appName=<your-app-name> \
-     googleClientId=<client-id>.apps.googleusercontent.com \
-     allowedEmails='you@gmail.com,friend@gmail.com'
+  -p appName=<your-app-name>
 ```
 
 > **First time on a subscription?** If you see `MissingSubscriptionRegistration`, register the
@@ -69,7 +52,8 @@ The output `apiBaseUrl` is the API address. This creates:
 - a web app running .NET 10, with WebSockets on, HTTPS only, and FTP and basic publishing credentials off;
 - a **serverless** Cosmos DB account `<your-app-name>-db` with a database `MahjongSessionKeeper` and a
   container `sessions`. Serverless is billed per request: a game night is a few hundred small writes, so
-  expect pennies a month. Account keys are turned off;
+  expect pennies a month. Account keys are turned off. The container has **Time to Live** on, so each
+  game is deleted 60 days after its last change, at no cost;
 - read and write access for the web app's managed identity to that database only. The app signs in to
   the database as itself, so there is no database password to keep.
 
@@ -86,8 +70,6 @@ az cosmosdb list --query "[].{name:name, resourceGroup:resourceGroup, freeTier:e
 
 az deployment group create -g mahjong-rg -f infra/main.bicep \
   -p appName=<your-app-name> \
-     googleClientId=<client-id>.apps.googleusercontent.com \
-     allowedEmails='you@gmail.com,friend@gmail.com' \
      createCosmosAccount=false \
      cosmosAccountName=<mtt-account-name> \
      cosmosResourceGroup=<mtt-resource-group>
@@ -104,7 +86,7 @@ versions App Service offers in your region.
 60 CPU minutes a day, plenty for a game night. For instant responses, deploy with `-p sku=B1`
 (always on, a few pounds or dollars a month).
 
-## 3. Let GitHub deploy to Azure (no passwords)
+## 2. Let GitHub deploy to Azure (no passwords)
 
 GitHub Actions signs in to Azure with OpenID Connect: Azure trusts this repository's `main` branch, so
 no secret password is stored anywhere.
@@ -133,18 +115,17 @@ record found for presented assertion subject '…'*, the error quotes the subjec
 one with `az ad app federated-credential update --id $APP_ID --federated-credential-id github-main
 --parameters '{…}'`, the same fields as above.
 
-## 4. Repository settings
+## 3. Repository settings
 
 In GitHub: **Settings → Secrets and variables → Actions**.
 
 | Kind | Name | Value |
 |---|---|---|
-| Secret | `AZURE_CLIENT_ID` | from step 3 |
-| Secret | `AZURE_TENANT_ID` | from step 3 |
-| Secret | `AZURE_SUBSCRIPTION_ID` | from step 3 |
+| Secret | `AZURE_CLIENT_ID` | from step 2 |
+| Secret | `AZURE_TENANT_ID` | from step 2 |
+| Secret | `AZURE_SUBSCRIPTION_ID` | from step 2 |
 | Variable | `AZURE_WEBAPP_NAME` | your app name |
 | Variable | `API_BASE_URL` | `https://<your-app-name>.azurewebsites.net` |
-| Variable | `GOOGLE_CLIENT_ID` | the client ID from step 1 |
 
 Then deploy both parts:
 1. **Actions → Deploy API to Azure → Run workflow**. It runs the tests, deploys, and checks `/api/health`.
@@ -152,13 +133,44 @@ Then deploy both parts:
 
 After that, both deploy themselves on every push to `main`. The API redeploys only when its code changes.
 
+## Updating from the Google sign-in version
+
+If the API was set up when it still had Google sign-in:
+
+1. **Turn on Time to Live** for the existing container, so old games are deleted: in the portal, the Cosmos
+   DB account → **Data Explorer** → `MahjongSessionKeeper` → `sessions` → **Settings** → **Time to Live:
+   On (no default)** → **Save**. (Running the deployment in step 1 again does the same.) Until then the API
+   logs a warning at start-up, and still hides games older than 60 days.
+2. **The old games** were saved with the scorekeeper's Google name and email. The new API can't open
+   them (they have no keeper key) and they have no expiry date, so they stay until deleted. To remove
+   them, select them in Data Explorer and delete them, or delete the `sessions` container and run the
+   deployment again to recreate it empty.
+3. **Remove the old settings:** the web app → **Settings → Environment variables**: delete
+   `Auth__GoogleClientId`, `Auth__AllowedEmails` and `Auth__TokenLifetimeDays` if present. In GitHub,
+   delete the `GOOGLE_CLIENT_ID` variable. The sign-in keys in `/home/data/keys` aren't used any more.
+4. The **Google OAuth client** (Google Cloud console → APIs & Services → Credentials) isn't needed; you
+   can delete it, or the whole Google Cloud project.
+
 ## Using it
 
-- **Phone (scorekeeper):** open the site, tap **Sign in with Google**, and start a session as usual.
-  Under the title the scoreboard shows "Saved · live on the display" and the table code, with the
-  addresses to type it into.
-  - If the page reloads or the phone runs out of battery, the home page offers to carry on the saved session.
+- **Phone (scorekeeper):** open the site and start a game; nothing to sign in to. Under the title the
+  scoreboard shows "Saved · live on the display" and the table code, with the addresses to type it into.
+  - **Your key** on the home page shows this phone's keeper key. **Copy** it somewhere safe (a note, a
+    password manager): it is the only way to reach the games from another phone, or after the phone's
+    browser data is cleared. **Use a key from another phone** switches this phone to that key.
+  - **Past games** lists the games on this phone and those saved under the key in the last 60 days.
+    Unfinished ones can be carried on; the home page also offers the latest unfinished ones.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
+  - **At the end of a game** (or from Past games) the phone offers:
+    - **Hand photos:** the photo taken of each winning hand, kept on the phone only. **Share** opens the
+      phone's share menu (WhatsApp, Save Image, Files…) with one winner's photos, or all of them; each photo
+      carries a caption band with the hand, the winner and the score, and is named after them. **Download ZIP**
+      saves one file with a folder per winner. Photos are deleted from the phone after 60 days.
+    - **Cloud copy:** where the game is kept. **Don't keep it in the cloud** deletes it from the server
+      now (and its table code stops working); it stays on the phone.
+  - On an **iPhone**, Safari (and Chrome, which uses Safari's engine) may clear a site's saved data
+    after 7 days without a visit. Adding the site to the Home Screen (Share → Add to Home Screen) and
+    opening it from there avoids that.
 - **Computer:** open `/display` (on the home page: *on a TV or monitor*), enter the table code (or open `/display/<code>` directly), and press **Full screen**. A big screen that opens the guest page `/watch` is sent to the display too; add `?view=phone` to keep the phone layout.
   - The top-left corner shows the time, or in a timed session the time left.
   - The centre shows the hand in play (東一局 / East 1) and the last result.
@@ -169,11 +181,28 @@ After that, both deploy themselves on every push to `main`. The API redeploys on
   - The screen is kept awake while the page is open.
 - **Guests:** open `/watch` on a phone (the home page links to it) and enter the code. They see the
   scores, the last hand, the standings, every hand so far and the clock, updated every few seconds.
-- Only the account that started a session can change it. The display and guests can only look.
+  **Patterns** lists the Zung Jung patterns with an example hand for each.
+- Only the key that first saved a game can change it. The display and guests can only look.
+
+## How the API is protected
+
+Anyone can save games, so the API limits what one person, or everyone together, can do. Its cost
+stays within the free plan's CPU quota and a few cents of Cosmos DB however it is used.
+
+- **The keeper key** is 24 characters from 31 letters and digits (about 119 bits), made on the phone
+  with a secure random generator, so it can't be guessed. The server keeps only its SHA-256 hash.
+- **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games an hour.
+- **Per game:** at most 30 saves a minute (a game makes one per hand). A saved game is at most 256 KB.
+- **For everyone together:** at most 120 new games an hour and 600 saves a minute. Past that the API
+  answers "busy" for a minute rather than running up costs. These are far above what a few tables use.
+- **Expiry:** every game is deleted 60 days after its last change.
+
+The limits are app settings: `Keepers__KeepDays`, `Keepers__RequestsPerMinute`, `Keepers__NewGamesPerHour`,
+`Keepers__NewGamesPerHourInAll`, `Keepers__SavesPerMinutePerGame` and `Keepers__SavesPerMinuteInAll`.
 
 ## How the table code is protected
 
-The code is the only thing that opens a table without signing in, so the API guards it:
+The code is the only thing that opens a table without its keeper key, so the API guards it:
 
 - **Hard to guess:** 8 characters from 31 letters and digits (about 850 billion codes), made by the
   server with a secure random generator. The phone can't choose its own.
@@ -181,8 +210,8 @@ The code is the only thing that opens a table without signing in, so the API gua
 - **No flooding:** each address may make 180 requests a minute (a display asks every 2 seconds, a phone
   every 5), and the database is asked at most 600 times a minute for all guests together; a table that
   many people watch is answered from memory for a few seconds.
-- **Read only, and only the table:** guests get the players, scores and hands. Not the scorekeeper's name
-  or email, not the session's id, and nothing else in the API (all other calls need a Google sign-in).
+- **Read only, and only the table:** guests get the players, scores and hands. Not the game's id or
+  anything about its keeper, and nothing else in the API (all other calls need the game's keeper key).
 - **Short-lived:** a code works until 24 hours after the table's last change, or until the scorekeeper
   changes it or deletes the session.
 
@@ -191,28 +220,13 @@ The limits are app settings: `Guests__FailedCodesAllowed`, `Guests__LockoutMinut
 caller's address comes from the `X-Forwarded-For` header, which the deployment turns on with
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
 
-## Managing who can sign in
-
-The allow list is the `Auth__AllowedEmails` app setting: comma-separated, not case-sensitive. It is
-checked on every request, so removing an address locks that account out at once. If it's empty,
-nobody can sign in. Refusals are logged with the email address that was refused, so a typo is easy
-to spot. To see them, turn on the web app → **Monitoring → App Service logs → Application logging:
-File System** once, then open **Monitoring → Log stream**.
-
-```bash
-az webapp config appsettings set -g mahjong-rg -n <your-app-name> \
-  --settings Auth__AllowedEmails='you@gmail.com,friend@gmail.com,new@gmail.com'
-```
-
-Or use the Azure portal: the web app → **Settings → Environment variables**.
-
 ## What is stored, and where
 
-- **Sessions:** player names, settings, scores and every hand result, with the Google name and email of
-  the person keeping score. A won hand also keeps the winning hand: its tiles, melds, winning tile and
-  the scored patterns. Each session is one item in the Cosmos DB container `sessions`, saved after every
-  change, so nothing is lost if the phone's battery dies. Sessions are kept until you delete them;
-  the home page offers to carry on those changed in the last 7 days. Each session also keeps its table code.
+- **Games:** player names (as typed in), settings, scores and every hand result. A won hand also keeps
+  the winning hand: its tiles, melds, winning tile and the scored patterns. Each game is one item in the
+  Cosmos DB container `sessions`, with the hash of its keeper key, its table code and a `ttl` field: Cosmos
+  DB deletes it 60 days after its last save. It is saved after every change, so nothing is lost if the
+  phone's battery dies. About 6 KB for a 16-hand game. No email, account or IP address is stored.
 - **Looking at the data:** account keys are off, so to browse it in the portal's **Data Explorer**, give
   yourself read access once (use `…-000000000002` instead for read and write):
 
@@ -221,14 +235,13 @@ Or use the Azure portal: the web app → **Settings → Environment variables**.
     --role-definition-id 00000000-0000-0000-0000-000000000001 \
     --principal-id $(az ad signed-in-user show --query id -o tsv)
   ```
-- **Sign-in:** the API checks the Google token once, then issues its own token, valid for 30 days
-  (`Auth__TokenLifetimeDays`). The browser keeps it in local storage. The keys that protect these
-  tokens are in `/home/data/keys` on the web app (App Service's persistent storage).
-- Nothing is sent anywhere else. Photos of hands never leave the phone.
+- **On the phone:** the keeper key and the last 60 games in the browser's local storage, and the hand
+  photos in its IndexedDB, deleted after 60 days.
+- Nothing is sent anywhere else. Photos of hands never leave the phone, unless you share them.
 
 ## Running it locally
 
-Run locally, the API keeps sessions as JSON files in `src/MahjongSessionKeeper.Api/data`. To use
+Run locally, the API keeps games as JSON files in `src/MahjongSessionKeeper.Api/data`. To use
 the Cosmos DB emulator instead (needs Docker):
 
 ```bash
@@ -242,16 +255,13 @@ With a connection string the API creates the database and container itself. The 
 
 ```bash
 # API on http://localhost:5080
-export Auth__GoogleClientId=<client-id>.apps.googleusercontent.com
-export Auth__AllowedEmails=you@gmail.com
 dotnet run --project src/MahjongSessionKeeper.Api
 
 # App on http://localhost:5188, pointed at the local API
 cat > src/MahjongSessionKeeper.App/wwwroot/appsettings.Development.json <<'JSON'
-{ "Api": { "BaseUrl": "http://localhost:5080", "GoogleClientId": "<client-id>.apps.googleusercontent.com" } }
+{ "Api": { "BaseUrl": "http://localhost:5080" } }
 JSON
 dotnet run --project src/MahjongSessionKeeper.App
 ```
 
-Add `http://localhost:5188` to the client's authorized JavaScript origins (step 1) for local sign-in.
 `appsettings.Development.json` is ignored by git.

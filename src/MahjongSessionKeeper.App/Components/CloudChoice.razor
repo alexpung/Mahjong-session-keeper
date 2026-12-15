@@ -1,0 +1,86 @@
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@inject Account Account
+@inject GameStore Games
+@inject SessionSync Sync
+
+@* Where a finished game is kept: in the cloud for 60 days (open it with the key on any phone), or, if the
+   keeper prefers, nowhere but this phone. *@
+@if (Account.IsConfigured)
+{
+    <section class="cloud-choice">
+        <h2>@L.H("Cloud copy", "雲端副本")</h2>
+        @if (Until is { } until && until > DateTimeOffset.UtcNow)
+        {
+            <p>
+                @L.H($"Saved in the cloud until {until.ToLocalTime():d MMM yyyy}. Open it with your key on any phone.",
+                     $"已儲存在雲端，直至 {until.ToLocalTime():yyyy年M月d日}。在任何手機輸入你的密鑰便可打開。")
+            </p>
+            @if (confirming)
+            {
+                <p class="cloud-confirm">
+                    @L.H(OnPhone ? "Remove it from the cloud? It stays on this phone only." : "Remove it from the cloud? It isn't on this phone, so it will be gone.",
+                         OnPhone ? "從雲端刪除？牌局只會留在這部手機。" : "從雲端刪除？這部手機沒有副本，牌局將會消失。")
+                    <button type="button" @onclick="Remove" disabled="@busy">@L.H("Remove", "刪除")</button>
+                    <button type="button" class="link" @onclick="() => confirming = false">@L.H("Cancel")</button>
+                </p>
+            }
+            else
+            {
+                <button type="button" @onclick="() => confirming = true">@L.H("Don't keep it in the cloud", "不要保留在雲端")</button>
+            }
+        }
+        else if (removed || Games.Get(Id)?.Cloud == CloudCopy.Removed)
+        {
+            <p>@L.H("Not in the cloud: this game is only on this phone.", "不在雲端：這局只存於這部手機。")</p>
+        }
+        else
+        {
+            <p>@L.H("Not saved in the cloud: this game is only on this phone.", "未儲存到雲端：這局只存於這部手機。")</p>
+        }
+        @if (error is not null)
+        {
+            <p class="errors" role="alert">@L.H(error)</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    /// <summary>The cloud copy's end, from a cloud listing (for a game this phone doesn't have).</summary>
+    [Parameter] public DateTimeOffset? CloudUntil { get; set; }
+
+    [Parameter] public EventCallback OnRemoved { get; set; }
+
+    private bool confirming;
+    private bool busy;
+    private bool removed;
+    private string? error;
+
+    // The last save of a game that just ended may land after this shows.
+    protected override void OnInitialized() => Sync.Changed += OnSynced;
+
+    private void OnSynced() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sync.Changed -= OnSynced;
+
+    private bool OnPhone => Games.Get(Id) is not null;
+
+    private DateTimeOffset? Until => removed ? null
+        : Games.Get(Id) is { } local ? (local.Cloud == CloudCopy.Saved ? local.CloudUntil : null)
+        : CloudUntil;
+
+    private async Task Remove()
+    {
+        busy = true;
+        error = await Sync.RemoveFromCloudAsync(Id);
+        busy = false;
+        confirming = false;
+        if (error is null)
+        {
+            removed = true;
+            await OnRemoved.InvokeAsync();
+        }
+    }
+}

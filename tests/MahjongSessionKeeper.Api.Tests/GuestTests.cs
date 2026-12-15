@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MahjongSessionKeeper.Api.Sessions;
@@ -25,16 +24,6 @@ public sealed class GuestTests : IDisposable
         return f;
     }
 
-    private static async Task<HttpClient> SignedIn(ApiFactory factory, string email, string name)
-    {
-        var client = factory.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/auth/google", new { credential = $"google:{email}:{name}" });
-        response.EnsureSuccessStatusCode();
-        var token = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
-    }
-
     private static SessionSnapshot NewSnapshot()
     {
         var t = DateTimeOffset.UtcNow;
@@ -46,7 +35,7 @@ public sealed class GuestTests : IDisposable
     /// <summary>Saves a new session as Ann and returns its share code.</summary>
     private static async Task<(SessionSnapshot Snapshot, string Code, HttpClient Ann)> Shared(ApiFactory factory)
     {
-        var ann = await SignedIn(factory, "ann@example.com", "Ann");
+        var ann = factory.Keeper();
         var snapshot = NewSnapshot();
         var saved = await ann.PutAsJsonAsync($"/api/sessions/{snapshot.Id}", snapshot, SessionSnapshot.JsonOptions);
         saved.EnsureSuccessStatusCode();
@@ -79,7 +68,7 @@ public sealed class GuestTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var text = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("ann@example.com", text);
+        Assert.DoesNotContain("ownerKeyHash", text);
         Assert.DoesNotContain(snapshot.Id.ToString(), text);
         Assert.DoesNotContain(code, text);
         var table = JsonSerializer.Deserialize<GuestTable>(text, SessionSnapshot.JsonOptions)!;
@@ -168,8 +157,8 @@ public sealed class GuestTests : IDisposable
         var guest = f.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync($"/api/watch/{code}")).StatusCode);
 
-        var ben = await SignedIn(f, "ben@example.com", "Ben");
-        Assert.Equal(HttpStatusCode.Forbidden, (await ben.PostAsync($"/api/sessions/{snapshot.Id}/share-code", null)).StatusCode);
+        var ben = f.Keeper();
+        Assert.Equal(HttpStatusCode.NotFound, (await ben.PostAsync($"/api/sessions/{snapshot.Id}/share-code", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsync($"/api/sessions/{snapshot.Id}/share-code", null)).StatusCode);
 
         var replaced = await ann.PostAsync($"/api/sessions/{snapshot.Id}/share-code", null);

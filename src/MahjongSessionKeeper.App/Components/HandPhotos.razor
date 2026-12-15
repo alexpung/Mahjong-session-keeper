@@ -1,0 +1,141 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Sessions
+@inject PhotoStore Photos
+
+@* The photos taken of winning hands in a game, kept on this phone only: shared a winner at a time or all
+   together through the phone's share sheet (WhatsApp, Save to Photos, Files…), or saved as a ZIP with a
+   folder for each winner. *@
+@if (items.Count > 0)
+{
+    <section class="photos-panel" aria-label="@L.T("Hand photos", "牌相")">
+        <h2>@L.H("Hand photos", "牌相") <small>@items.Count</small></h2>
+        <p class="hint">
+            @L.H("On this phone only, never uploaded. Share opens your phone's share menu: WhatsApp, Save Image, Files and so on.",
+                 "只存於這部手機，不會上載。「分享」會打開手機的分享選單：WhatsApp、儲存影像、檔案等。")
+        </p>
+
+        @if (prepared is null)
+        {
+            <p class="hint" role="status">@L.H("Getting the photos ready…", "正在準備相片…")</p>
+        }
+        else
+        {
+            <ul class="photo-groups">
+                @foreach (var group in items.GroupBy(i => i.Folder))
+                {
+                    var folder = group.Key;
+                    var count = group.Count();
+                    <li>
+                        <span class="photo-winner">@folder</span>
+                        <span class="photo-count">@L.T(count == 1 ? "1 photo" : $"{count} photos", $"{count} 張")</span>
+                        <button type="button" @onclick="() => ShareOrSave(folder)">@(prepared.CanShare ? L.H("Share", "分享") : L.H("Save", "儲存"))</button>
+                    </li>
+                }
+            </ul>
+            <div class="actions photo-actions">
+                <button type="button" class="primary" @onclick="() => ShareOrSave(null)">
+                    @(prepared.CanShare ? L.H("Share all", "分享全部") : L.H("Save all", "全部儲存"))
+                </button>
+                <button type="button" @onclick="Zip">@L.H("Download ZIP (a folder for each winner)", "下載 ZIP（每位食糊者一個資料夾）")</button>
+            </div>
+        }
+
+        @if (message is not null)
+        {
+            <p class="hint" role="status">@message</p>
+        }
+
+        <p class="photo-delete">
+            @if (confirmingDelete)
+            {
+                @L.H("Delete these photos from this phone?", "從這部手機刪除這些相片？")
+                <button type="button" @onclick="DeleteAll">@L.H("Delete", "刪除")</button>
+                <button type="button" class="link" @onclick="() => confirmingDelete = false">@L.H("Cancel")</button>
+            }
+            else
+            {
+                <button type="button" class="link" @onclick="() => confirmingDelete = true">@L.H("Delete the photos from this phone", "從這部手機刪除相片")</button>
+            }
+        </p>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+
+    private List<PhotoItem> items = [];
+    private PhotoStore.Prepared? prepared;
+    private MarkupString? message;
+    private bool confirmingDelete;
+    private Guid? loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == Session.Id) return;
+        loadedFor = Session.Id;
+        items = [];
+        prepared = null;
+        var hands = await Photos.HandsAsync(Session.Id);
+        items = [.. hands.Where(h => h < Session.Hands.Count && Session.Hands[h] is WinRecord).Select(Item)];
+        if (items.Count == 0) return;
+        StateHasChanged();
+        try
+        {
+            prepared = await Photos.PrepareAsync(Session.Id, items);
+        }
+        catch (JSException e)
+        {
+            message = L.H($"The photos couldn't be read: {e.Message.Split('\n')[0]}", "無法讀取相片。");
+        }
+    }
+
+    /// <summary>The photo's folder (the winner), file name and caption, in the language chosen.</summary>
+    private PhotoItem Item(int hand)
+    {
+        var w = (WinRecord)Session.Hands[hand];
+        var winner = Session.Players[w.Winner];
+        var how = w.SelfDrawn
+            ? L.T("Self-drawn", "自摸")
+            : w.Discarder is { } d ? L.T($"On {Session.Players[d]}'s discard", $"{Session.Players[d]} 出銃") : L.T("On a discard", "食出銃");
+        var patterns = string.Join(L.T(", ", "、"), w.Patterns.Select(p => L.T(p)));
+        var title = $"{winner} · {L.T($"{w.HandValue} points", $"{w.HandValue} 分")}";
+        var detail = string.Join(" · ", new[] { L.Round(hand), how, patterns }.Where(t => t.Length > 0));
+        var name = Safe($"{hand + 1:00} {L.Round(hand)} - {winner} - {w.HandValue}") + ".jpg";
+        return new PhotoItem(hand, Safe(winner), name, title, detail);
+    }
+
+    /// <summary>Fit for a file or folder name on any phone or computer.</summary>
+    private static string Safe(string name)
+    {
+        var bad = "/\\:*?\"<>|".ToCharArray();
+        var safe = new string([.. name.Select(c => bad.Contains(c) || char.IsControl(c) ? '_' : c)]).Trim().TrimEnd('.');
+        return safe.Length == 0 ? "_" : safe;
+    }
+
+    private async Task ShareOrSave(string? folder)
+    {
+        message = null;
+        if (prepared is not { CanShare: true })
+        {
+            await Photos.DownloadAsync(folder);
+            return;
+        }
+        // Straight into the share sheet: the browser allows it only right after a tap.
+        var result = await Photos.ShareAsync(folder, L.T("Mahjong hands", "麻雀牌相"));
+        if (result.StartsWith("failed", StringComparison.Ordinal))
+            message = L.H("Sharing didn't work here. Try the ZIP instead.", "這裏無法分享，請改用 ZIP。");
+    }
+
+    private async Task Zip()
+    {
+        message = null;
+        await Photos.DownloadZipAsync(Safe($"Mahjong {Session.StartedAt.ToLocalTime():yyyy-MM-dd HHmm}") + ".zip");
+    }
+
+    private async Task DeleteAll()
+    {
+        await Photos.RemoveGameAsync(Session.Id);
+        items = [];
+        confirmingDelete = false;
+    }
+}

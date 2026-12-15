@@ -5,6 +5,7 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 @inject NavigationManager Nav
+@inject PhotoStore Photos
 
 <PageTitle>@L.T("Declare winner") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -140,12 +141,16 @@
         }
     }
 
-    private void Record(ScoredHand scored)
+    private async Task Record(ScoredHand scored)
     {
         var score = scored.Score;
         if (score.Value is not { } value) return;
         var patterns = score.Patterns.Select(ZungJungPatterns.RecordedName);
+        var game = Sessions.Current!;
+        var hand = game.Hands.Count;
         Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, patterns, WinDetails.From(scored.Hand, score));
+        // The photo stays on this phone, to share at the end of the game.
+        if (photo is { PhotoUrl.Length: > 0 } p) await Photos.SaveAsync(game.Id, hand, p.PhotoUrl);
         Nav.NavigateTo("session");
     }
 

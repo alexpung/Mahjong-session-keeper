@@ -137,4 +137,16 @@ public class SessionSnapshotTests
     [InlineData("{\"settings\":{\"chickenHand\":\"Sometimes\"}}")]
     public void Bad_json_is_a_format_error(string json) =>
         Assert.Throws<FormatException>(() => SessionSnapshot.FromJson(json));
+
+    [Fact]
+    public void Ending_early_round_trips()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0).RecordDraw(T0).EndNow(T0.AddHours(1));
+        var json = SessionSnapshot.From(s).ToJson();
+        Assert.Contains("\"endedEarlyAt\"", json);
+        var restored = SessionSnapshot.FromJson(json).ToSession();
+        Assert.Equal(s.EndedEarlyAt, restored.EndedEarlyAt);
+        Assert.True(restored.IsOver);
+        Assert.DoesNotContain("endedEarlyAt", SessionSnapshot.From(s.UndoLastHand()).ToJson());
+    }
 }

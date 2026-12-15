@@ -23,6 +23,10 @@ public sealed record SessionSnapshot
     public SettingsSnapshot Settings { get; init; } = new();
     public IReadOnlyList<HandSnapshot> Hands { get; init; } = [];
 
+    /// <summary>Set when the scorekeeper ended the session early.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? EndedEarlyAt { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -39,6 +43,7 @@ public sealed record SessionSnapshot
             Players = [.. session.Players],
             Settings = SettingsSnapshot.From(session.Settings),
             Hands = [.. session.Hands.Select(HandSnapshot.From)],
+            EndedEarlyAt = session.EndedEarlyAt,
         };
     }
 
@@ -54,7 +59,7 @@ public sealed record SessionSnapshot
 
         var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
-        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands);
+        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

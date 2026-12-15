@@ -141,4 +141,21 @@ public class GameSessionTests
             .RecordWin(0, false, null, 10, [], T0);
         Assert.Equal([1030, 990, 990, 990], equal.Scores.ToArray());
     }
+
+    [Fact]
+    public void Ending_early_is_over_until_undone()
+    {
+        var played = NewSession().RecordWin(0, true, null, 10, [], T0);
+        var ended = played.EndNow(T0.AddMinutes(30));
+        Assert.True(ended.IsOver);
+        Assert.Equal("The session was ended early.", ended.EndReason);
+        Assert.Equal(T0.AddMinutes(30), ended.EndedEarlyAt);
+        Assert.Throws<InvalidOperationException>(() => ended.RecordDraw(T0));
+        Assert.Same(ended, ended.EndNow(T0.AddHours(1)));
+
+        var reopened = ended.UndoLastHand();
+        Assert.False(reopened.IsOver);
+        Assert.Empty(reopened.Hands);
+        Assert.False(NewSession().EndNow(T0).UndoLastHand().IsOver);
+    }
 }

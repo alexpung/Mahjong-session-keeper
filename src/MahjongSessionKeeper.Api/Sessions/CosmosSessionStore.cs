@@ -31,8 +31,9 @@ public sealed class CosmosOptions
 }
 
 /// <summary>
-/// Keeps each session, with its winning hands, as one item in an Azure Cosmos DB container
-/// partitioned by <c>/id</c>. The item is the <see cref="SessionDocument"/> as the API sends it.
+/// Keeps each game, with its winning hands, as one item in an Azure Cosmos DB container partitioned by
+/// <c>/id</c>. The item is the <see cref="SessionDocument"/>; its <c>ttl</c> has the database remove it
+/// <see cref="KeeperOptions.KeepDays"/> after its last change, once time to live is on for the container.
 /// </summary>
 public sealed class CosmosSessionStore : ISessionStore
 {
@@ -65,11 +66,13 @@ public sealed class CosmosSessionStore : ISessionStore
             : new CosmosClient(options.ConnectionString, clientOptions);
     }
 
-    public async Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SessionDocument>> ListAsync(string ownerKeyHash, DateTimeOffset since, CancellationToken cancellationToken)
     {
         var sessions = await GetContainerAsync(cancellationToken);
         // Dates are stored as ISO 8601 text in UTC, which sorts and compares like the dates themselves.
-        var query = new QueryDefinition($"SELECT TOP {MaxListed} * FROM c WHERE c.updatedAt >= @since ORDER BY c.updatedAt DESC")
+        var query = new QueryDefinition(
+                $"SELECT TOP {MaxListed} * FROM c WHERE c.ownerKeyHash = @owner AND c.updatedAt >= @since ORDER BY c.updatedAt DESC")
+            .WithParameter("@owner", ownerKeyHash)
             .WithParameter("@since", JsonSerializer.SerializeToElement(since.ToUniversalTime(), SessionSnapshot.JsonOptions).GetString());
 
         var found = new List<SessionDocument>();
@@ -126,6 +129,32 @@ public sealed class CosmosSessionStore : ISessionStore
         }
     }
 
+    /// <summary>
+    /// The container as infra/cosmos.bicep makes it: time to live on (each item says when it goes), and the
+    /// game itself left out of the index, since nothing searches inside it (cheaper writes).
+    /// </summary>
+    public static ContainerProperties NewContainer(string name)
+    {
+        var properties = new ContainerProperties(name, "/id") { DefaultTimeToLive = -1 };
+        properties.IndexingPolicy.ExcludedPaths.Add(new ExcludedPath { Path = "/snapshot/*" });
+        return properties;
+    }
+
+    private async Task WarnIfGamesNeverExpireAsync(Container games, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var properties = (await games.ReadContainerAsync(cancellationToken: cancellationToken)).Resource;
+            if (properties.DefaultTimeToLive is null)
+                log.LogWarning("Time to live is off on Cosmos DB container {Container}, so old games are never removed. " +
+                               "Turn it on (\"On (no default)\" or 60 days) in the container's Settings.", options.Container);
+        }
+        catch (CosmosException e)
+        {
+            log.LogInformation("Couldn't check the container's time to live ({Status}).", e.StatusCode);
+        }
+    }
+
     /// <summary>The item id: the session id as System.Text.Json writes it.</summary>
     private static string Key(Guid id) => id.ToString("D");
 
@@ -139,10 +168,12 @@ public sealed class CosmosSessionStore : ISessionStore
             if (options.CanCreateContainer)
             {
                 Database database = await client.CreateDatabaseIfNotExistsAsync(options.Database, cancellationToken: cancellationToken);
-                await database.CreateContainerIfNotExistsAsync(new ContainerProperties(options.Container, "/id"), cancellationToken: cancellationToken);
+                await database.CreateContainerIfNotExistsAsync(NewContainer(options.Container), cancellationToken: cancellationToken);
                 log.LogInformation("Using Cosmos DB container {Database}/{Container}", options.Database, options.Container);
             }
-            return container = client.GetContainer(options.Database, options.Container);
+            container = client.GetContainer(options.Database, options.Container);
+            await WarnIfGamesNeverExpireAsync(container, cancellationToken);
+            return container;
         }
         finally
         {

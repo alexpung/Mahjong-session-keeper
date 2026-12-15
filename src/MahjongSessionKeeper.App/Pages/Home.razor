@@ -8,6 +8,7 @@
 @inject NavigationManager Nav
 @inject Account Account
 @inject ApiClient Api
+@inject GameStore Games
 
 <PageTitle>@L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -18,26 +19,30 @@
         <p>@L.H(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
     </header>
 
-    @if (Sessions.Current is not null)
+    @if (Sessions.Current is { IsOver: false })
     {
         <p class="notice">@L.H("A session is in progress.") <a href="session">@L.H("Return to it")</a></p>
     }
-    else if (saved.Count > 0)
+    else if (Sessions.Current is { } over)
+    {
+        <p class="notice">@L.H("The last session is over.", "上一場牌局已結束。") <a href="games/@over.Id">@L.H("Its photos and cloud copy", "牌相及雲端副本")</a></p>
+    }
+    @if (saved.Count > 0)
     {
         <section class="resume">
             <h2>@L.H("Carry on a saved session")</h2>
-            @foreach (var summary in saved)
+            @foreach (var game in saved)
             {
-                <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(summary.Id)">
-                    @string.Join(", ", summary.Players)
-                    <small>@L.T(summary.HandsPlayed == 1 ? "1 hand" : $"{summary.HandsPlayed} hands", $"{summary.HandsPlayed} 局") · @L.When(summary.UpdatedAt)</small>
+                <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(game.Id)">
+                    @string.Join(", ", game.Players)
+                    <small>@L.T(game.HandsPlayed == 1 ? "1 hand" : $"{game.HandsPlayed} hands", $"{game.HandsPlayed} 局") · @L.When(game.UpdatedAt)</small>
                 </button>
             }
             <ErrorList Errors="resumeErrors" />
         </section>
     }
 
-    <AccountPanel />
+    <p class="past-games-link"><a href="games">@L.H("Past games", "過往牌局") ›</a></p>
 
     @if (Account.IsConfigured)
     {
@@ -100,6 +105,8 @@
             <button type="button" @onclick="() => step = Step.Settings">@L.H("Back to settings")</button>
         </form>
     }
+
+    <KeyPanel />
 </main>
 
 @code {
@@ -110,7 +117,7 @@
     private ZungJungForm zungJung = new();
     private readonly string[] names = new string[GameSession.PlayerCount];
     private bool triedToStart;
-    private List<SessionSummaryDto> saved = [];
+    private List<GameListing.Row> saved = [];
     private List<string> resumeErrors = [];
     private bool resuming;
 
@@ -126,22 +133,18 @@
         StateHasChanged();
     });
 
-    /// <summary>Your unfinished sessions on the server, newest first.</summary>
+    /// <summary>Unfinished games, on this phone or in the cloud under this phone's key, newest first.</summary>
     private async Task LoadSavedAsync()
     {
-        if (!Account.IsSignedIn || Sessions.Current is not null)
+        if (Sessions.Current is { IsOver: false })
         {
             saved = [];
             return;
         }
-        try
-        {
-            saved = [.. (await Api.ListSessionsAsync()).Where(s => s.Mine && !s.IsOver).Take(3)];
-        }
-        catch (ApiException)
-        {
-            saved = []; // offline: just start a new one
-        }
+        saved = [.. GameListing.FromPhone(Games).Where(r => !r.IsOver).Take(3)];
+        StateHasChanged();
+        var all = await GameListing.LoadAsync(Games, Account, Api);
+        saved = [.. all.Where(r => !r.IsOver).Take(3)];
     }
 
     private async Task Resume(Guid id)
@@ -149,8 +152,7 @@
         resuming = true;
         try
         {
-            var document = await Api.GetSessionAsync(id);
-            Sessions.Resume(document.Snapshot.ToSession());
+            Sessions.Resume(await GameListing.OpenAsync(id, Games, Api));
             Nav.NavigateTo("session");
         }
         catch (Exception e) when (e is ApiException or FormatException)

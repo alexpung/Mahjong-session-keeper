@@ -1,101 +1,56 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// The signed-in Google account. The API's token is kept in the browser's local storage so a
-/// reload (or the next game night) doesn't need a new sign-in until it expires.
+/// This phone's keeper key (<see cref="KeeperKey"/>), kept in local storage. There is no sign-in: the key is
+/// made the first time the app runs, and typing it in on another phone shows the same games there.
 /// </summary>
-public sealed class Account(ApiOptions options, IJSRuntime js, IServiceProvider services)
+public sealed class Account(ApiOptions options, IJSRuntime js)
 {
-    private const string StorageKey = "msk.account";
-
-    private sealed record Saved(string Token, DateTimeOffset ExpiresAt, string Email, string Name);
-
-    private Saved? saved;
-    private bool initialized;
+    private const string StorageKey = "msk.key";
+    private const string OldSignIn = "msk.account"; // the Google sign-in this replaced
 
     public bool IsConfigured => options.IsConfigured;
-    public bool IsSignedIn => saved is not null;
-    public string? Token => saved?.Token;
-    public string? Email => saved?.Email;
-    public string? Name => saved?.Name;
 
-    /// <summary>Why the account was last signed out, if it wasn't the user's choice.</summary>
-    public string? Notice { get; private set; }
+    /// <summary>The key, normalized; null until loaded, or when there is no score server.</summary>
+    public string? Key { get; private set; }
+
+    public string? DisplayKey => Key is null ? null : KeeperKey.Display(Key);
 
     public event Action? Changed;
 
-    private ApiClient Api => services.GetRequiredService<ApiClient>();
-
-    /// <summary>Loads the saved sign-in, then checks it with the server in the background.</summary>
     public async Task InitializeAsync()
     {
-        if (initialized || !IsConfigured) return;
-        initialized = true;
+        if (!IsConfigured || Key is not null) return;
         try
         {
-            var json = await js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
-            var loaded = json is null ? null : JsonSerializer.Deserialize<Saved>(json);
-            if (loaded is not null && loaded.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(5)) saved = loaded;
-            else if (loaded is not null) await js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+            await js.InvokeVoidAsync("localStorage.removeItem", OldSignIn);
+            Key = KeeperKey.Normalize(await js.InvokeAsync<string?>("localStorage.getItem", StorageKey));
+            if (Key is null)
+            {
+                Key = KeeperKey.New();
+                await js.InvokeVoidAsync("localStorage.setItem", StorageKey, Key);
+            }
         }
-        catch (JsonException)
+        catch (JSException)
         {
-            await js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+            Key ??= KeeperKey.New(); // storage blocked (private browsing): a key for this visit only
         }
-
-        if (saved is not null)
-        {
-            Changed?.Invoke();
-            _ = CheckAsync();
-        }
+        Changed?.Invoke();
     }
 
-    private async Task CheckAsync()
+    /// <summary>Switches to a key from another phone. Returns an error to show, or null.</summary>
+    public async Task<string?> UseKeyAsync(string typed)
     {
+        if (KeeperKey.Normalize(typed) is not { } key) return "That isn't a key: it has 24 letters and digits.";
+        Key = key;
         try
         {
-            await Api.MeAsync();
+            await js.InvokeVoidAsync("localStorage.setItem", StorageKey, Key);
         }
-        catch (ApiException e) when (e.Status == System.Net.HttpStatusCode.Forbidden)
-        {
-            await SignOutAsync(e.Message);
-        }
-        catch (ApiException)
-        {
-            // Offline or the server is waking up: keep the sign-in, calls will retry.
-        }
-    }
-
-    /// <summary>Signs in with a credential from the Google button. Returns an error to show, or null.</summary>
-    public async Task<string?> SignInAsync(string googleCredential)
-    {
-        try
-        {
-            var (token, expiresAt) = await Api.SignInAsync(googleCredential);
-            saved = new Saved(token, expiresAt, "", "");
-            var (email, name) = await Api.MeAsync();
-            saved = saved with { Email = email, Name = name };
-            Notice = null;
-            await js.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(saved));
-            Changed?.Invoke();
-            return null;
-        }
-        catch (ApiException e)
-        {
-            saved = null;
-            return e.Message;
-        }
-    }
-
-    public async Task SignOutAsync(string? notice = null)
-    {
-        var wasSignedIn = saved is not null;
-        saved = null;
-        Notice = notice;
-        await js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
-        if (wasSignedIn) Changed?.Invoke();
+        catch (JSException) { }
+        Changed?.Invoke();
+        return null;
     }
 }

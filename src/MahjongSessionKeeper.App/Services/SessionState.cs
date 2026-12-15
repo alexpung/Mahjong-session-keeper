@@ -4,7 +4,7 @@ using MahjongSessionKeeper.Domain.Sessions;
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// Holds the session in progress for the lifetime of the page. When signed in,
+/// Holds the session in progress for the lifetime of the page. When a score server is set up,
 /// <see cref="SessionSync"/> saves it to the server after every change.
 /// </summary>
 public sealed class SessionState(TimeProvider clock)
@@ -44,6 +44,10 @@ public sealed class SessionState(TimeProvider clock)
     /// <summary>Continues a session saved earlier.</summary>
     public void Resume(GameSession session) => Current = session;
 
+    /// <summary>Ends the game in progress before the rules do; it stays the current game, shown as over.</summary>
+    public void EndNow() => Current = Require().EndNow(Now);
+
+    /// <summary>Puts the current game away (it stays saved).</summary>
     public void End() => Current = null;
 
     private GameSession Require() => Current ?? throw new InvalidOperationException("No session in progress.");

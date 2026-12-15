@@ -4,7 +4,7 @@ namespace MahjongSessionKeeper.App.Services;
 
 public enum SyncStatus
 {
-    /// <summary>Not signed in (or the API isn't set up): the session lives only on this phone.</summary>
+    /// <summary>No score server for this site: the game lives only on this phone.</summary>
     Off,
     Saving,
     Saved,
@@ -13,8 +13,9 @@ public enum SyncStatus
 }
 
 /// <summary>
-/// Sends the session to the server after every change, so it is saved and any display
-/// following it updates. Saves happen one at a time and always send the latest state.
+/// Sends the game to the server after every change, under this phone's keeper key, so it is kept in the cloud
+/// (for 60 days after the last change) and any display or phone following it updates. Saves happen one at a
+/// time and always send the latest state.
 /// </summary>
 public sealed class SessionSync
 {
@@ -23,15 +24,20 @@ public sealed class SessionSync
     private readonly SessionState sessions;
     private readonly Account account;
     private readonly ApiClient api;
+    private readonly GameStore store;
     private SessionSnapshot? pending;
     private bool running;
+    private Guid? inFlight;
+    /// <summary>Games taken out of the cloud: not saved again until they are played on.</summary>
+    private readonly HashSet<Guid> removed = [];
 
-    public SessionSync(SessionState sessions, Account account, ApiClient api)
+    public SessionSync(SessionState sessions, Account account, ApiClient api, GameStore store)
     {
         this.sessions = sessions;
         this.account = account;
         this.api = api;
-        sessions.Changed += Queue;
+        this.store = store;
+        sessions.Changed += OnPlayed;
         account.Changed += Queue;
     }
 
@@ -48,10 +54,10 @@ public sealed class SessionSync
     /// <summary>Gives the session a new share code, so the old one stops working. Returns an error to show, or null.</summary>
     public async Task<string?> ChangeShareCodeAsync()
     {
-        if (sessions.Current is not { } current || !account.IsSignedIn) return "Sign in first.";
+        if (sessions.Current is not { } current || account.Key is null) return "The score server isn't set up for this site.";
         try
         {
-            shareCode = await api.NewShareCodeAsync(current.Id);
+            shareCode = (await api.NewShareCodeAsync(current.Id)).ShareCode;
             shareCodeFor = current.Id;
             Changed?.Invoke();
             return null;
@@ -64,17 +70,49 @@ public sealed class SessionSync
 
     public event Action? Changed;
 
+    /// <summary>
+    /// Removes a game from the cloud now; it stays on this phone. Saving stops for it until it is played on.
+    /// Returns an error to show, or null.
+    /// </summary>
+    public async Task<string?> RemoveFromCloudAsync(Guid id)
+    {
+        try
+        {
+            removed.Add(id);
+            if (pending?.Id == id) pending = null;
+            // A save already on its way would bring the game back: let it land, then delete.
+            while (inFlight == id) await Task.Delay(100);
+            await api.DeleteSessionAsync(id);
+            await store.SetCloudAsync(id, CloudCopy.Removed, null);
+            if (shareCodeFor == id) shareCode = null;
+            Changed?.Invoke();
+            return null;
+        }
+        catch (ApiException e)
+        {
+            removed.Remove(id);
+            return e.Message;
+        }
+    }
+
     /// <summary>Tries again now after a failure.</summary>
     public void Retry() => Queue();
 
+    private void OnPlayed()
+    {
+        if (sessions.Current is { } current) removed.Remove(current.Id);
+        Queue();
+    }
+
     private void Queue()
     {
-        if (!account.IsSignedIn || sessions.Current is not { } current)
+        if (account.Key is null || sessions.Current is not { } current)
         {
             pending = null;
             Set(SyncStatus.Off, null);
             return;
         }
+        if (removed.Contains(current.Id)) return;
         pending = SessionSnapshot.From(current);
         if (!running) _ = PumpAsync();
     }
@@ -85,18 +123,30 @@ public sealed class SessionSync
         var attempt = 0;
         try
         {
-            while (pending is { } snapshot && account.IsSignedIn)
+            while (pending is { } snapshot && account.Key is not null)
             {
                 pending = null;
+                if (removed.Contains(snapshot.Id)) continue;
                 Set(SyncStatus.Saving, null);
                 try
                 {
-                    var code = await api.SaveSessionAsync(snapshot);
-                    if (code is not null)
+                    SavedDto saved;
+                    inFlight = snapshot.Id;
+                    try
                     {
-                        shareCode = code;
+                        saved = await api.SaveSessionAsync(snapshot);
+                    }
+                    finally
+                    {
+                        inFlight = null;
+                    }
+                    if (removed.Contains(snapshot.Id)) continue;
+                    if (saved.ShareCode is not null)
+                    {
+                        shareCode = saved.ShareCode;
                         shareCodeFor = snapshot.Id;
                     }
+                    await store.SetCloudAsync(snapshot.Id, CloudCopy.Saved, saved.ExpiresAt);
                     attempt = 0;
                     SavedAt = DateTimeOffset.Now;
                     Set(SyncStatus.Saved, null);
@@ -105,7 +155,7 @@ public sealed class SessionSync
                 {
                     Set(SyncStatus.Failed, e.Message);
                     if (!e.IsTransient) break;
-                    pending ??= snapshot;
+                    if (!removed.Contains(snapshot.Id)) pending ??= snapshot;
                     await Task.Delay(RetryDelays[Math.Min(attempt++, RetryDelays.Length - 1)]);
                 }
             }

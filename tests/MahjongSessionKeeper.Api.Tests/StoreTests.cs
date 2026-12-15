@@ -1,8 +1,7 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using MahjongSessionKeeper.Api.Auth;
+using MahjongSessionKeeper.Api.Hosting;
 using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
@@ -11,6 +10,7 @@ using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tiles;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Tests;
@@ -51,10 +51,13 @@ public abstract class StoreContract
         return SessionSnapshot.From(session);
     }
 
-    private static SessionDocument Document(DateTimeOffset updated, string owner = "ann@example.com")
+    private static readonly string Ann = KeeperKeys.Hash(KeeperKeys.New());
+    private static readonly string Ben = KeeperKeys.Hash(KeeperKeys.New());
+
+    private static SessionDocument Document(DateTimeOffset updated, string? owner = null)
     {
         var snapshot = WithWinningHand(updated.AddHours(-1));
-        return new SessionDocument(snapshot.Id, owner, "Ann", updated, snapshot);
+        return new SessionDocument(snapshot.Id, owner ?? Ann, updated, snapshot, Ttl: 60 * 24 * 60 * 60);
     }
 
     private static string Json(object value) => JsonSerializer.Serialize(value, SessionSnapshot.JsonOptions);
@@ -93,11 +96,13 @@ public abstract class StoreContract
         var older = Document(T0.AddHours(-2));
         var newest = Document(T0.AddMilliseconds(-1500));
         var exactlyOnTheLine = Document(T0.AddDays(-7));
-        foreach (var d in new[] { old, older, newest, exactlyOnTheLine }) await Store.SaveAsync(d, None);
+        var someoneElses = Document(T0.AddHours(-1), owner: Ben);
+        foreach (var d in new[] { old, older, newest, exactlyOnTheLine, someoneElses }) await Store.SaveAsync(d, None);
 
-        var listed = await Store.ListAsync(T0.AddDays(-7), None);
+        var listed = await Store.ListAsync(Ann, T0.AddDays(-7), None);
 
         Assert.Equal([newest.Id, older.Id, exactlyOnTheLine.Id], listed.Select(d => d.Id).ToArray());
+        Assert.Equal([someoneElses.Id], (await Store.ListAsync(Ben, T0.AddDays(-7), None)).Select(d => d.Id).ToArray());
     }
 
     protected async Task Finds_a_session_by_its_share_code()
@@ -130,7 +135,7 @@ public sealed class FileStoreTests : StoreContract, IDisposable
     private readonly FileSessionStore store;
 
     public FileStoreTests() =>
-        store = new FileSessionStore(Options.Create(new StorageOptions { Directory = folder }), NullLogger<FileSessionStore>.Instance);
+        store = new FileSessionStore(Options.Create(new StorageOptions { Directory = folder }), TimeProvider.System, NullLogger<FileSessionStore>.Instance);
 
     protected override ISessionStore Store => store;
 
@@ -192,29 +197,21 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
             ["Cosmos:Database"] = options.Database,
         };
 
+        var key = KeeperKeys.New();
         using (var first = new ApiFactory { ExtraSettings = settings })
         {
-            var client = await SignIn(first);
+            var client = first.Keeper(key);
             (await client.PutAsJsonAsync($"/api/sessions/{snapshot.Id}", snapshot, SessionSnapshot.JsonOptions)).EnsureSuccessStatusCode();
         }
 
-        // A fresh app with an empty data folder: the session can only have come from the database.
+        // A fresh app with an empty data folder: the game can only have come from the database.
         using var second = new ApiFactory { ExtraSettings = settings };
-        var again = await SignIn(second);
+        var again = second.Keeper(key);
         var listed = await again.GetFromJsonAsync<JsonElement>("/api/sessions");
         Assert.Contains(listed.EnumerateArray(), s => s.GetProperty("id").GetGuid() == snapshot.Id);
-        var document = await again.GetFromJsonAsync<SessionDocument>($"/api/sessions/{snapshot.Id}", SessionSnapshot.JsonOptions);
-        Assert.Equal("ann@example.com", document!.OwnerEmail);
-        Assert.NotNull(document.Snapshot.Hands![0].Hand);
-    }
-
-    private static async Task<HttpClient> SignIn(ApiFactory factory)
-    {
-        var client = factory.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/auth/google", new { credential = "google:ann@example.com:Ann" });
-        response.EnsureSuccessStatusCode();
-        var token = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
+        var document = await again.GetFromJsonAsync<KeptSession>($"/api/sessions/{snapshot.Id}", SessionSnapshot.JsonOptions);
+        Assert.NotNull(document!.Snapshot.Hands![0].Hand);
+        var stored = await second.Services.GetRequiredService<ISessionStore>().GetAsync(snapshot.Id, CancellationToken.None);
+        Assert.Equal(KeeperKeys.Hash(key), stored!.OwnerKeyHash);
     }
 }

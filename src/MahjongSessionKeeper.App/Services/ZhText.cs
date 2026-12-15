@@ -60,24 +60,13 @@ public static partial class ZhText
         ["End the session"] = "結束牌局",
 
         // Account and saving
-        ["Sign in to save sessions and show the scores on a big screen."] = "登入後可儲存牌局，並在大螢幕顯示分數。",
-        ["Sign in with an allowed Google account to show the scores live."] = "以獲准的 Google 帳戶登入，即時顯示分數。",
-        ["Sessions are saved and shown live on the big-screen display."] = "牌局會自動儲存，並即時顯示在大螢幕上。",
         ["Open the display"] = "打開大螢幕",
-        ["Sign out"] = "登出",
-        ["Signing in…"] = "登入中…",
-        ["Not signed in: scores stay on this phone."] = "未登入：分數只留在這部手機。",
-        ["Sign in to show them on a big screen."] = "登入以在大螢幕顯示。",
         ["Saving…"] = "儲存中…",
         ["Saved"] = "已儲存",
         ["live on the display"] = "大螢幕即時顯示",
         ["Not saved:"] = "未儲存：",
-        ["Sign in first."] = "請先登入。",
         ["Can't reach the score server. Check the connection."] = "無法連接記分伺服器，請檢查網絡。",
         ["The score server took too long to answer."] = "記分伺服器回應太慢。",
-        ["Your sign-in has expired. Sign in again."] = "登入已過期，請重新登入。",
-        ["Google sign-in couldn't be verified. Try again."] = "無法核實 Google 登入，請再試。",
-        ["Missing Google credential."] = "缺少 Google 登入資料。",
         ["The session id doesn't match the address."] = "牌局編號與網址不符。",
 
         // Scoreboard
@@ -93,11 +82,11 @@ public static partial class ZhText
         ["New session"] = "新牌局",
         ["Hands"] = "牌局紀錄",
         ["End session now"] = "現在結束牌局",
-        ["Tap again to end the session (it stays saved)"] = "再按一次結束牌局（紀錄會保留）",
-        ["Tap again to end the session and lose these scores"] = "再按一次結束牌局（分數將會失去）",
+        ["Tap again to end the session (it stays saved on this phone)"] = "再按一次結束牌局（紀錄會留在這部手機）",
 
         // Why a session ended (from the rules)
         ["A player's score went below zero."] = "有玩家的分數跌至負數。",
+        ["The session was ended early."] = "牌局提早結束。",
         ["The time limit has passed."] = "已過時限。",
 
         // Declaring a win
@@ -234,7 +223,6 @@ public static partial class ZhText
         ["The server is busy. Try again shortly."] = "伺服器繁忙，請稍後再試。",
         ["Not connected. Retrying every 30 seconds…"] = "未連線，每 30 秒重試…",
         ["Waiting for a session"] = "等待牌局",
-        ["Start one on the phone while signed in, and the scores appear here."] = "在手機登入並開始牌局，分數便會顯示在這裏。",
         ["Time is up: last hand"] = "時間已到：最後一局",
         ["Last hand"] = "上一局",
         ["Winning hand"] = "食糊的牌",

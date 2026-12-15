@@ -1,19 +1,30 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
-using MahjongSessionKeeper.Api.Auth;
+using MahjongSessionKeeper.Api.Hosting;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Sessions;
 
-/// <summary>A saved session, who keeps its score, and the code guests use to watch it (see <see cref="ShareCodes"/>).</summary>
-public sealed record SessionDocument(Guid Id, string OwnerEmail, string OwnerName, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
-    string? ShareCode = null);
+/// <summary>
+/// A saved game: the hash of the keeper key it was saved with (see <see cref="KeeperKeys"/>), the code guests
+/// use to watch it (see <see cref="ShareCodes"/>), and how many seconds after <see cref="UpdatedAt"/> the
+/// database removes it (<see cref="Ttl"/>, Cosmos DB's time to live). Nothing about who the players are
+/// besides the names typed in for the game.
+/// </summary>
+public sealed record SessionDocument(Guid Id, string? OwnerKeyHash, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
+    string? ShareCode = null, int? Ttl = null)
+{
+    /// <summary>When the database removes it (or would, were time to live off on the container).</summary>
+    public DateTimeOffset ExpiresAt => UpdatedAt.AddSeconds(Ttl ?? 0);
+
+    public bool IsExpired(DateTimeOffset now) => Ttl is null || now >= ExpiresAt;
+}
 
 public interface ISessionStore
 {
-    /// <summary>Sessions changed since <paramref name="since"/>, newest first.</summary>
-    Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken);
+    /// <summary>The games kept with one key and changed since <paramref name="since"/>, newest first.</summary>
+    Task<IReadOnlyList<SessionDocument>> ListAsync(string ownerKeyHash, DateTimeOffset since, CancellationToken cancellationToken);
     Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken);
     Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken cancellationToken);
     Task SaveAsync(SessionDocument document, CancellationToken cancellationToken);
@@ -30,7 +41,7 @@ public sealed class FileSessionStore : ISessionStore
     private readonly SemaphoreSlim writeLock = new(1, 1);
     private readonly string folder;
 
-    public FileSessionStore(IOptions<StorageOptions> options, ILogger<FileSessionStore> log)
+    public FileSessionStore(IOptions<StorageOptions> options, TimeProvider clock, ILogger<FileSessionStore> log)
     {
         folder = Path.Combine(Path.GetFullPath(options.Value.Directory), "sessions");
         Directory.CreateDirectory(folder);
@@ -39,7 +50,9 @@ public sealed class FileSessionStore : ISessionStore
             try
             {
                 var document = JsonSerializer.Deserialize<SessionDocument>(File.ReadAllText(file), SessionSnapshot.JsonOptions);
-                if (document is not null) sessions[document.Id] = document;
+                // Like Cosmos DB's time to live: gone once expired (and anything saved before games expired).
+                if (document is null || document.IsExpired(clock.GetUtcNow())) File.Delete(file);
+                else sessions[document.Id] = document;
             }
             catch (Exception e) when (e is JsonException or IOException)
             {
@@ -48,9 +61,9 @@ public sealed class FileSessionStore : ISessionStore
         }
     }
 
-    public Task<IReadOnlyList<SessionDocument>> ListAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<SessionDocument>> ListAsync(string ownerKeyHash, DateTimeOffset since, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SessionDocument>>(
-            [.. sessions.Values.Where(s => s.UpdatedAt >= since).OrderByDescending(s => s.UpdatedAt)]);
+            [.. sessions.Values.Where(s => s.OwnerKeyHash == ownerKeyHash && s.UpdatedAt >= since).OrderByDescending(s => s.UpdatedAt)]);
 
     public Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Task.FromResult(sessions.GetValueOrDefault(id));

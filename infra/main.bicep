@@ -1,6 +1,6 @@
 // The score-sharing API on Azure App Service (Linux). Deploy once with:
-//   az deployment group create -g <resource-group> -f infra/main.bicep -p appName=<globally-unique-name> \
-//     googleClientId=<id>.apps.googleusercontent.com allowedEmails='you@gmail.com,friend@gmail.com'
+//   az deployment group create -g <resource-group> -f infra/main.bicep -p appName=<globally-unique-name>
+// There is no sign-in: games belong to a keeper key made on the phone, and are kept 60 days.
 // Sessions are kept in Azure Cosmos DB: a new serverless account by default, or a database added to an
 // existing account (e.g. the MttTracker's free-tier one) with createCosmosAccount=false. See docs/BIG-SCREEN-SETUP.md.
 
@@ -11,12 +11,6 @@ param appName string
 
 @description('Region for the app.')
 param location string = resourceGroup().location
-
-@description('OAuth client ID of the web app (Google Cloud console), ending in .apps.googleusercontent.com.')
-param googleClientId string
-
-@description('Google accounts allowed to sign in, separated by commas. Can be changed later in the app settings.')
-param allowedEmails string
 
 @description('Web origins allowed to call the API: the GitHub Pages site.')
 param allowedOrigins string = 'https://alexpung.github.io'
@@ -99,13 +93,11 @@ resource settings 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: site
   name: 'appsettings'
   properties: {
-    Auth__GoogleClientId: googleClientId
-    Auth__AllowedEmails: allowedEmails
     Cors__AllowedOrigins: allowedOrigins
     Cosmos__Endpoint: cosmos.outputs.endpoint
     Cosmos__Database: cosmosDatabase
     Cosmos__Container: cosmosContainer
-    // /home is the app's persistent storage: the sign-in keys live there.
+    // /home is the app's persistent storage, used for games only when Cosmos DB isn't set up.
     Storage__Directory: '/home/data'
     WEBSITES_ENABLE_APP_SERVICE_STORAGE: 'true'
     // The caller's real address comes in X-Forwarded-For; the guest limits count per address.

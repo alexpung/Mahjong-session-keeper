@@ -966,29 +966,199 @@ label.button {
 
 /* ---- Account, saved sessions and sync ---- */
 
-.account-panel {
+.key-panel, .photos-panel, .cloud-choice {
     background: var(--surface);
     border-radius: var(--radius);
     padding: 0.75rem 1rem;
     margin: 0 0 1.25rem;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
 }
 
-    .account-panel p {
+    .key-panel h2, .photos-panel h2, .cloud-choice h2 {
+        font-size: 1rem;
+        margin: 0 0 0.4rem;
+    }
+
+    .key-panel p, .photos-panel p, .cloud-choice p {
+        margin: 0 0 0.5rem;
+    }
+
+    .key-panel {
+        margin-top: 2rem;
+    }
+
+    .photos-panel h2 small {
+        margin-left: 0.3rem;
+        color: var(--muted);
+        font-weight: 400;
+    }
+
+.key-value {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: clamp(0.8rem, 4.1vw, 1.05rem);
+    white-space: nowrap;
+    overflow-x: auto;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    background: var(--surface-2);
+    overflow-wrap: anywhere;
+}
+
+.key-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 0.5rem;
+}
+
+    .key-actions button {
+        min-height: 2.5rem;
+        padding: 0.4rem 1.1rem;
+    }
+
+    .key-actions .hint {
         margin: 0;
     }
 
-.google-signin {
+.key-switch summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
+}
+
+.key-switch form {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    min-height: 44px;
-    width: 100%;
-    max-width: 320px;
+    margin: 0 0 0.5rem;
 }
+
+    .key-switch input {
+        font: inherit;
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        text-transform: uppercase;
+        min-height: 2.75rem;
+        padding: 0.4rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid #3b5f56;
+        background: var(--bg);
+        color: var(--text);
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+.past-games-link {
+    margin: 0 0 1.25rem;
+    font-weight: 600;
+}
+
+    .past-games-link a {
+        text-decoration: none;
+    }
+
+.game-list {
+    list-style: none;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+    .game-list a {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        padding: 0.7rem 1rem;
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+    }
+
+.game-players {
+    font-weight: 600;
+}
+
+.game-when {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.game-where {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+}
+
+    .badge.cloud {
+        background: rgba(232, 184, 74, 0.15);
+        color: var(--accent);
+    }
+
+.photo-groups {
+    list-style: none;
+    margin: 0 0 0.75rem;
+    padding: 0;
+}
+
+    .photo-groups li {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.4rem 0;
+        border-bottom: 1px solid #2c4a43;
+    }
+
+        .photo-groups li:last-child {
+            border-bottom: 0;
+        }
+
+    .photo-groups button {
+        min-height: 2.5rem;
+        padding: 0.4rem 1.1rem;
+        margin-left: auto;
+    }
+
+.photo-winner {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.photo-count {
+    color: var(--muted);
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.photo-actions {
+    margin: 0 0 0.75rem;
+}
+
+.photo-delete, .cloud-confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+}
+
+    .photo-delete button:not(.link), .cloud-confirm button:not(.link) {
+        min-height: 2.5rem;
+        padding: 0.4rem 1.1rem;
+    }
 
 .resume {
     display: flex;
@@ -1056,10 +1226,6 @@ label.button {
     align-items: center;
     gap: 1rem;
 }
-
-    .display-message .account-panel {
-        align-items: center;
-    }
 
 .display-controls {
     position: absolute;

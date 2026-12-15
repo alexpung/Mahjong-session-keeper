@@ -61,15 +61,14 @@ jobs:
           touch .nojekyll
 
       - name: Point the app at the score server
-        if: vars.API_BASE_URL != '' && vars.GOOGLE_CLIENT_ID != ''
+        if: vars.API_BASE_URL != ''
         working-directory: publish/wwwroot
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
         run: |
-          # Without these variables the app runs on its own, with no sign-in or big-screen display.
-          jq -n --arg url "$API_BASE_URL" --arg id "$GOOGLE_CLIENT_ID" \
-            '{Api: {BaseUrl: $url, GoogleClientId: $id}}' > appsettings.json
+          # Without this variable the app runs on its own: games stay on the phone, with no cloud copy,
+          # big-screen display or watching.
+          jq -n --arg url "$API_BASE_URL" '{Api: {BaseUrl: $url}}' > appsettings.json
           rm -f appsettings.json.gz appsettings.json.br
           cat appsettings.json
 

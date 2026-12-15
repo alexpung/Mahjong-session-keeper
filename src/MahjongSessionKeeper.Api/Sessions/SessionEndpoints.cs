@@ -1,82 +1,131 @@
-using System.Security.Claims;
-using MahjongSessionKeeper.Api.Auth;
+using System.Threading.RateLimiting;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Sessions;
 
-/// <summary>What the display lists: enough to pick a table without loading every session.</summary>
+/// <summary>A game in the keeper's list: enough to pick one without loading them all.</summary>
 public sealed record SessionSummary(
-    Guid Id, string OwnerName, bool Mine, DateTimeOffset UpdatedAt, DateTimeOffset StartedAt,
+    Guid Id, DateTimeOffset UpdatedAt, DateTimeOffset ExpiresAt, DateTimeOffset StartedAt,
     IReadOnlyList<string> Players, int HandsPlayed, bool IsOver);
 
+/// <summary>A game as its keeper reads it back: never the key's hash.</summary>
+public sealed record KeptSession(Guid Id, DateTimeOffset UpdatedAt, DateTimeOffset ExpiresAt, SessionSnapshot Snapshot, string? ShareCode);
+
+/// <summary>
+/// The scorekeeper's endpoints. No sign-in: a game belongs to the keeper key it was first saved with
+/// (<see cref="KeeperKeys"/>), sent in the <c>X-Keeper-Key</c> header. Calls are limited per address
+/// (<see cref="RateLimitPolicy"/>), and new games and saves per address, per game and in all (<see cref="KeeperGuard"/>).
+/// </summary>
 public static class SessionEndpoints
 {
     public const int MaxHands = 500;
     public const int MaxPatterns = 40;
     public const int MaxPatternLength = 80;
     public const long MaxBodyBytes = 256 * 1024;
+    public const string RateLimitPolicy = "keepers";
 
-    /// <summary>Sessions older than this drop off the list (they stay saved).</summary>
-    public static readonly TimeSpan ListWindow = TimeSpan.FromDays(7);
+    public static void AddKeeperAccess(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<KeeperOptions>(configuration.GetSection(KeeperOptions.Section));
+        services.AddSingleton<KeeperGuard>();
+        var perMinute = configuration.GetSection(KeeperOptions.Section).Get<KeeperOptions>()?.RequestsPerMinute ?? new KeeperOptions().RequestsPerMinute;
+        services.AddRateLimiter(o => o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetSlidingWindowLimiter(GuestGuard.ClientKey(http),
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Max(1, perMinute),
+                Window = TimeSpan.FromMinutes(1),
+                SegmentsPerWindow = 6,
+                QueueLimit = 0,
+            })));
+    }
 
     public static void MapSessionEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/sessions").RequireAuthorization(AllowedUserRequirement.Policy);
+        var group = app.MapGroup("/api/sessions").RequireRateLimiting(RateLimitPolicy);
 
-        group.MapGet("/", async (ISessionStore store, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+        // Every call needs a key; a game saved with another key is treated as not there.
+        group.MapGet("/", async (HttpContext http, ISessionStore store, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
-            var documents = await store.ListAsync(clock.GetUtcNow() - ListWindow, ct);
-            return documents.Select(d => Summarize(d, user)).ToList();
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            var now = clock.GetUtcNow();
+            var documents = await store.ListAsync(owner, now.AddDays(-options.Value.KeepDays), ct);
+            return Results.Ok(documents.Where(d => !d.IsExpired(now)).Select(Summarize).ToList());
         });
 
-        group.MapGet("/{id:guid}", async (Guid id, ISessionStore store, CancellationToken ct) =>
-            await store.GetAsync(id, ct) is { } document ? Results.Ok(document) : Results.NotFound());
-
-        group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, ISessionStore store,
-            GuestGuard guests, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapGet("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store, TimeProvider clock, CancellationToken ct) =>
         {
-            if (snapshot.Id != id) return Results.Problem("The session id doesn't match the address.", statusCode: 400);
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            return await FindAsync(store, id, owner, clock, ct) is { } d
+                ? Results.Ok(new KeptSession(d.Id, d.UpdatedAt, d.ExpiresAt, d.Snapshot, d.ShareCode))
+                : Results.NotFound();
+        });
+
+        group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, HttpContext http, ISessionStore store,
+            GuestGuard guests, KeeperGuard limits, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (snapshot.Id != id) return Results.Problem("The game's id doesn't match the address.", statusCode: 400);
             if (Problem(snapshot) is { } problem) return Results.Problem(problem, statusCode: 400);
 
+            var now = clock.GetUtcNow();
             var existing = await store.GetAsync(id, ct);
-            if (existing is not null && !string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
-                return Results.Problem($"This session is kept by {existing.OwnerName}; only they can change it.", statusCode: 403);
+            if (existing is not null && existing.IsExpired(now)) existing = null; // gone, as far as anyone can tell
+            if (existing is not null && existing.OwnerKeyHash != owner)
+                return Results.Problem("This game was saved with another key; only that key can change it.", statusCode: 403);
 
-            // The share code is the server's: kept from the saved session, or made for a new one.
+            switch (limits.TrySave(GuestGuard.ClientKey(http), id, isNew: existing is null))
+            {
+                case KeeperGuard.Verdict.TooMany:
+                    http.Response.Headers.RetryAfter = "60";
+                    return Results.Problem(existing is null ? "Too many new games from here. Try again later." : "Saving too often. Try again shortly.",
+                        statusCode: StatusCodes.Status429TooManyRequests);
+                case KeeperGuard.Verdict.Busy:
+                    http.Response.Headers.RetryAfter = "60";
+                    return Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            // The share code is the server's: kept from the saved game, or made for a new one.
             var shareCode = existing?.ShareCode ?? await NewShareCodeAsync(store, ct);
-            var document = new SessionDocument(id, user.Email(), user.DisplayName(), clock.GetUtcNow(), snapshot, shareCode);
+            var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60);
             await store.SaveAsync(document, ct);
             guests.Forget(shareCode);
-            return Results.Ok(new { document.UpdatedAt, document.ShareCode });
+            return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
         }).WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
 
         // A new share code, for when the old one has gone further than it should: the old one stops working at once.
-        group.MapPost("/{id:guid}/share-code", async (Guid id, ISessionStore store,
-            GuestGuard guests, TimeProvider clock, ClaimsPrincipal user, CancellationToken ct) =>
+        group.MapPost("/{id:guid}/share-code", async (Guid id, HttpContext http, ISessionStore store,
+            GuestGuard guests, TimeProvider clock, CancellationToken ct) =>
         {
-            if (await store.GetAsync(id, ct) is not { } existing) return Results.NotFound();
-            if (!string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
-                return Results.Problem($"This session is kept by {existing.OwnerName}; only they can change it.", statusCode: 403);
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
 
             var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow() };
             await store.SaveAsync(document, ct);
             guests.Forget(existing.ShareCode);
-            return Results.Ok(new { document.UpdatedAt, document.ShareCode });
+            return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
         });
 
-        group.MapDelete("/{id:guid}", async (Guid id, ISessionStore store,
-            GuestGuard guests, ClaimsPrincipal user, CancellationToken ct) =>
+        // Removes the game from the server now (the keeper's phone keeps its own copy).
+        group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store,
+            GuestGuard guests, TimeProvider clock, CancellationToken ct) =>
         {
-            if (await store.GetAsync(id, ct) is not { } existing) return Results.NoContent();
-            if (!string.Equals(existing.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase))
-                return Results.Problem($"This session is kept by {existing.OwnerName}; only they can remove it.", statusCode: 403);
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NoContent();
 
             await store.DeleteAsync(id, ct);
             guests.Forget(existing.ShareCode);
             return Results.NoContent();
         });
     }
+
+    private static IResult NoKey() =>
+        Results.Problem("A keeper key is needed (the X-Keeper-Key header).", statusCode: StatusCodes.Status401Unauthorized);
+
+    /// <summary>The game, if it was saved with this key and hasn't expired.</summary>
+    private static async Task<SessionDocument?> FindAsync(ISessionStore store, Guid id, string owner, TimeProvider clock, CancellationToken ct) =>
+        await store.GetAsync(id, ct) is { } d && d.OwnerKeyHash == owner && !d.IsExpired(clock.GetUtcNow()) ? d : null;
 
     /// <summary>A code no other session has. A clash is about one in a trillion, but checking is cheap.</summary>
     private static async Task<string> NewShareCodeAsync(ISessionStore store, CancellationToken ct)
@@ -88,12 +137,10 @@ public static class SessionEndpoints
         }
     }
 
-    private static SessionSummary Summarize(SessionDocument d, ClaimsPrincipal user)
+    private static SessionSummary Summarize(SessionDocument d)
     {
         var session = d.Snapshot.ToSession();
-        return new SessionSummary(d.Id, d.OwnerName,
-            string.Equals(d.OwnerEmail, user.Email(), StringComparison.OrdinalIgnoreCase),
-            d.UpdatedAt, session.StartedAt, session.Players, session.HandNumber, session.IsOver);
+        return new SessionSummary(d.Id, d.UpdatedAt, d.ExpiresAt, session.StartedAt, session.Players, session.HandNumber, session.IsOver);
     }
 
     /// <summary>Why a snapshot can't be saved, or null when it's fine.</summary>
