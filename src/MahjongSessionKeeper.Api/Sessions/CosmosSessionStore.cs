@@ -133,10 +133,12 @@ public sealed class CosmosSessionStore : ISessionStore
     /// The container as infra/cosmos.bicep makes it: time to live on (each item says when it goes), and the
     /// game itself left out of the index, since nothing searches inside it (cheaper writes).
     /// </summary>
-    public static ContainerProperties NewContainer(string name)
+    /// <param name="indexSnapshot">False leaves the game itself (most of the bytes) out of the index, as only the
+    /// top-level fields are queried. Some Cosmos DB emulators don't support that, so it can be left on.</param>
+    public static ContainerProperties NewContainer(string name, bool indexSnapshot = false)
     {
         var properties = new ContainerProperties(name, "/id") { DefaultTimeToLive = -1 };
-        properties.IndexingPolicy.ExcludedPaths.Add(new ExcludedPath { Path = "/snapshot/*" });
+        if (!indexSnapshot) properties.IndexingPolicy.ExcludedPaths.Add(new ExcludedPath { Path = "/snapshot/*" });
         return properties;
     }
 
@@ -168,7 +170,15 @@ public sealed class CosmosSessionStore : ISessionStore
             if (options.CanCreateContainer)
             {
                 Database database = await client.CreateDatabaseIfNotExistsAsync(options.Database, cancellationToken: cancellationToken);
-                await database.CreateContainerIfNotExistsAsync(NewContainer(options.Container), cancellationToken: cancellationToken);
+                try
+                {
+                    await database.CreateContainerIfNotExistsAsync(NewContainer(options.Container), cancellationToken: cancellationToken);
+                }
+                catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                {
+                    log.LogInformation("This Cosmos DB doesn't take the indexing policy ({Message}); indexing everything.", e.Message.Split('\n')[0]);
+                    await database.CreateContainerIfNotExistsAsync(NewContainer(options.Container, indexSnapshot: true), cancellationToken: cancellationToken);
+                }
                 log.LogInformation("Using Cosmos DB container {Database}/{Container}", options.Database, options.Container);
             }
             container = client.GetContainer(options.Database, options.Container);
