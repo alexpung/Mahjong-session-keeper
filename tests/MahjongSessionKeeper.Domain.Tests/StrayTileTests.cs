@@ -220,4 +220,22 @@ public class StrayTileTests
         Assert.Equal(17, strays.Count);
         Assert.All(strays, i => Assert.True(RealTable[i].Y < 800));
     }
+
+    [Fact]
+    public void Thin_slivers_just_above_the_hand_are_not_melds()
+    {
+        // Strips a tile long but a third as tall, read off the edges of tiles behind the hand: as long
+        // as a tile, but nowhere near as big.
+        var detections = Row(Hand);
+        detections.AddRange([
+            new("6s", 0.4, 0, 400 - 20, W, H / 3),
+            new("6s", 0.4, W + 1, 400 - 20, W, H / 3),
+            new("6s", 0.4, 2 * (W + 1), 400 - 20, W, H / 3),
+        ]);
+
+        var (tiles, strays) = Arrange(detections);
+
+        Assert.Equal(14, tiles.Count);
+        Assert.Equal(3, strays.Count);
+    }
 }

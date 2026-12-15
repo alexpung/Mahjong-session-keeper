@@ -339,7 +339,12 @@ public static class HandAssembler
     /// <summary>The long side of a box: an upright tile's height, a sideways tile's width.</summary>
     private static double Long(Detection d) => Math.Max(d.Width, d.Height);
 
-    private static bool SameSize(Detection a, Detection b) => Math.Max(Long(a), Long(b)) <= SizeRatio * Math.Min(Long(a), Long(b));
+    private static bool SameSize(Detection a, Detection b) =>
+        Math.Max(Long(a), Long(b)) <= SizeRatio * Math.Min(Long(a), Long(b)) &&
+        // and about as much of it: a sideways tile covers what an upright one does, a sliver doesn't
+        Math.Max(Area(a), Area(b)) <= SizeRatio * SizeRatio * Math.Min(Area(a), Area(b));
+
+    private static double Area(Detection d) => d.Width * d.Height;
 
     /// <summary>Next to each other in a line: level, of a size, and close enough sideways.</summary>
     private static bool Beside(Detection a, Detection b)

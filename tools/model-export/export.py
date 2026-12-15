@@ -9,9 +9,10 @@ Usage (Python 3.10+):
     .venv/bin/python tools/model-export/export.py
 
 Writes src/MahjongSessionKeeper.App/wwwroot/models/mahjong-yolo11n.onnx and models.json.
-The ONNX output is the raw head, shape [1, 4 + classes, 8400]: box centre x, y, width,
-height in 640-pixel input space, then one score per class. NMS runs in the browser
-(wwwroot/js/detector.js).
+The input size is dynamic (any multiple of 32 each way): the app reads each photo at 640 and
+again at 960 pixels and merges the two, which finds tiles either size alone misses. The ONNX
+output is the raw head, shape [1, 4 + classes, anchors]: box centre x, y, width, height in
+input pixels, then one score per class. NMS runs in the browser (wwwroot/js/detector.js).
 """
 
 import hashlib
@@ -25,6 +26,7 @@ from ultralytics import YOLO
 WEIGHTS_URL = "https://raw.githubusercontent.com/nikmomo/Mahjong-YOLO/main/trained_models_v2/yolo11n_best.pt"
 WEIGHTS_SHA256 = "ea35d50b9568fc67277538038e7c456b3f29ebd65e1de7bd141e5a1d3a9d0ff1"
 IMGSZ = 640
+INPUT_SIZES = [640, 960]  # the passes the app runs, longest photo edge in input pixels
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "src" / "MahjongSessionKeeper.App" / "wwwroot" / "models"
@@ -41,7 +43,7 @@ def main() -> None:
         raise SystemExit(f"Weights changed upstream (sha256 {digest}); review before updating WEIGHTS_SHA256.")
 
     model = YOLO(str(weights))
-    exported = pathlib.Path(model.export(format="onnx", imgsz=IMGSZ, opset=17, simplify=True, nms=False, dynamic=False))
+    exported = pathlib.Path(model.export(format="onnx", imgsz=IMGSZ, opset=17, simplify=True, nms=False, dynamic=True))
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     onnx_path = OUT_DIR / "mahjong-yolo11n.onnx"
@@ -53,7 +55,7 @@ def main() -> None:
         "weightsSha256": WEIGHTS_SHA256,
         "onnxSha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
         "inputName": "images",
-        "inputSize": IMGSZ,
+        "inputSizes": INPUT_SIZES,
         # Class index order as stored in the weights; never hard-code it elsewhere.
         "classes": [model.names[i] for i in range(len(model.names))],
     }

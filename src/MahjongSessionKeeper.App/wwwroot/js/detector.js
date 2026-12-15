@@ -1,6 +1,8 @@
 // Mahjong tile detection in the browser with onnxruntime-web (WebAssembly backend).
 // Model: Mahjong-YOLO (YOLOv11 nano, MIT licence), exported by tools/model-export/export.py.
-// Output tensor: [1, 4 + classes, anchors] = box centre x/y, width, height (640-px input space), then class scores.
+// The input size is dynamic: each photo is read at 640 and at 960 pixels (longest edge) and the two
+// readings merged, since each size finds tiles the other misses.
+// Output tensor: [1, 4 + classes, anchors] = box centre x/y, width, height (input pixels), then class scores.
 //
 // Called from Blazor (see Components/HandCapture.razor). Images stay in JS; only the small
 // detection list and an object URL of the captured photo cross to .NET.
@@ -13,7 +15,11 @@ const ORT_DIR = new URL("../lib/onnxruntime-web/", import.meta.url);
 // lie sideways next to a confident tile (the model is less sure of rotated tiles).
 const CONF_THRESHOLD = 0.15;
 const IOU_THRESHOLD = 0.5;
-const MAX_DETECTIONS = 64;
+const MAX_DETECTIONS = 96;
+const STRIDE = 32; // the model's input sides are multiples of this
+// A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
+const FRAGMENT_AREA = 1.5;
+const FRAGMENT_INSIDE = 0.6;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 // A photo whose tiles mostly look this much wider than tall may be turned a quarter...
 const SIDEWAYS_ASPECT = 1.2;
@@ -95,7 +101,8 @@ function drawScaled(source, width, height) {
 }
 
 async function detectCanvas(canvas) {
-    let best = { canvas, ...(await detectRaw(canvas)) };
+    const [first, ...more] = (await loading_()).manifest.inputSizes;
+    let best = { canvas, ...(await detectRaw(canvas, first)) };
     let elapsedMs = best.elapsedMs;
 
     // Most tiles lying sideways means the phone was held sideways while the screen stayed upright
@@ -104,10 +111,17 @@ async function detectCanvas(canvas) {
     if (lyingSideways(best.detections) || runsDown(best.detections, canvas)) {
         for (const turn of [1, -1]) {
             const turned = rotate(canvas, turn);
-            const tried = { canvas: turned, ...(await detectRaw(turned)) };
+            const tried = { canvas: turned, ...(await detectRaw(turned, first)) };
             elapsedMs += tried.elapsedMs;
             if (score(tried.detections) > SIDEWAYS_MARGIN * score(best.detections)) best = tried;
         }
+    }
+
+    // Read again bigger: small or faint tiles one size misses, the other often finds.
+    for (const size of more) {
+        const again = await detectRaw(best.canvas, size);
+        elapsedMs += again.elapsedMs;
+        best.detections = suppress([...best.detections, ...again.detections]);
     }
 
     releasePhoto();
@@ -150,10 +164,9 @@ function rotate(canvas, turn) {
     return out;
 }
 
-/** Runs the model on a canvas: the boxes in canvas pixels. */
-async function detectRaw(canvas) {
+/** Runs the model on a canvas with its longest edge at `size` input pixels: the boxes in canvas pixels. */
+async function detectRaw(canvas, size) {
     const { manifest, session } = await loading_();
-    const size = manifest.inputSize;
     const { tensor, scale, padX, padY } = letterbox(canvas, size);
 
     const started = performance.now();
@@ -177,30 +190,36 @@ function loading_() {
     return init().then(() => loading);
 }
 
-/** Resizes into a size×size square keeping the aspect ratio, padded with grey (as Ultralytics does). */
+/**
+ * Resizes so the longest edge is `size`, keeping the aspect ratio, and pads with grey up to the next
+ * multiple of 32 each way (as Ultralytics does when it predicts): a 4:3 photo is read at 640×480.
+ */
 function letterbox(canvas, size) {
-    const scale = Math.min(size / canvas.width, size / canvas.height);
+    const scale = size / Math.max(canvas.width, canvas.height);
     const w = Math.round(canvas.width * scale);
     const h = Math.round(canvas.height * scale);
-    const padX = Math.floor((size - w) / 2);
-    const padY = Math.floor((size - h) / 2);
+    const inW = Math.ceil(w / STRIDE) * STRIDE;
+    const inH = Math.ceil(h / STRIDE) * STRIDE;
+    const padX = Math.floor((inW - w) / 2);
+    const padY = Math.floor((inH - h) / 2);
 
-    const square = document.createElement("canvas");
-    square.width = square.height = size;
-    const ctx = square.getContext("2d", { willReadFrequently: true });
+    const input = document.createElement("canvas");
+    input.width = inW;
+    input.height = inH;
+    const ctx = input.getContext("2d", { willReadFrequently: true });
     ctx.fillStyle = "rgb(114,114,114)";
-    ctx.fillRect(0, 0, size, size);
+    ctx.fillRect(0, 0, inW, inH);
     ctx.drawImage(canvas, padX, padY, w, h);
 
-    const rgba = ctx.getImageData(0, 0, size, size).data;
-    const plane = size * size;
+    const rgba = ctx.getImageData(0, 0, inW, inH).data;
+    const plane = inW * inH;
     const data = new Float32Array(3 * plane);
     for (let i = 0; i < plane; i++) {
         data[i] = rgba[i * 4] / 255;
         data[plane + i] = rgba[i * 4 + 1] / 255;
         data[2 * plane + i] = rgba[i * 4 + 2] / 255;
     }
-    return { tensor: new ort.Tensor("float32", data, [1, 3, size, size]), scale, padX, padY };
+    return { tensor: new ort.Tensor("float32", data, [1, 3, inH, inW]), scale, padX, padY };
 }
 
 /** Turns the raw head into boxes: best class per anchor, confidence filter, then NMS across classes. */
@@ -219,14 +238,30 @@ function decode(output, classes) {
         candidates.push({ label: classes[bestClass], confidence: best, x: cx - w / 2, y: cy - h / 2, width: w, height: h });
     }
 
-    // One detection per tile: class-agnostic NMS.
+    return suppress(candidates);
+}
+
+/** One detection per tile: class-agnostic NMS, surest first, then fragments inside whole tiles go. */
+function suppress(candidates) {
     candidates.sort((p, q) => q.confidence - p.confidence);
     const kept = [];
     for (const c of candidates) {
         if (kept.length >= MAX_DETECTIONS) break;
         if (kept.every(k => iou(k, c) < IOU_THRESHOLD)) kept.push(c);
     }
-    return kept;
+    // A box lying mostly inside one much bigger is part of that tile read as another, however sure.
+    return kept.filter(f => !kept.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
+}
+
+function area(b) {
+    return b.width * b.height;
+}
+
+/** How much of box a lies inside box b. */
+function inside(a, b) {
+    const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x + a.width, b.x + b.width), y2 = Math.min(a.y + a.height, b.y + b.height);
+    return Math.max(0, x2 - x1) * Math.max(0, y2 - y1) / area(a);
 }
 
 function iou(a, b) {
