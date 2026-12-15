@@ -1,0 +1,8 @@
+Tile artwork: riichi-mahjong-tiles by FluffyStuff
+https://github.com/FluffyStuff/riichi-mahjong-tiles
+Public domain (CC0 1.0): https://creativecommons.org/publicdomain/zero/1.0/
+
+Files were renamed to this app's notation (1m-9m characters, 1p-9p dots, 1s-9s bamboo,
+1z-7z East South West North White Green Red) and optimised with svgo.
+5z.svg (White Dragon) is drawn for this app as a blue frame, as on Chinese sets,
+instead of the blank riichi tile. front.svg is the tile body drawn behind every face.

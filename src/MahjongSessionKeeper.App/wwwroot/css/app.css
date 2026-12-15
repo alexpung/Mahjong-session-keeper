@@ -533,52 +533,74 @@ label.button {
         background: rgba(232, 184, 74, 0.25);
     }
 
+/* Seven columns: a 14-tile hand is two even rows on a phone. */
 .tile-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.5rem 0.25rem;
+    max-width: 26rem;
 }
 
+    .tile-strip > .tile-button {
+        padding: 1px;
+    }
+
+    .tile-strip > .tile-button .tile {
+        width: 100%;
+    }
+
+    .tile-strip > .tile-button.add {
+        width: 100%;
+        aspect-ratio: 3 / 4;
+    }
+
     .tile-strip.compact {
+        display: flex;
         gap: 0.15rem;
-        flex-wrap: nowrap;
     }
 
 .tile {
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 2.3rem;
-    height: 3.1rem;
-    border-radius: 6px;
-    background: #f6f1e3;
-    color: #222;
-    box-shadow: inset 0 -4px 0 #d9cfb3;
-    font-weight: 700;
-    line-height: 1.05;
+    position: relative;
+    display: inline-block;
+    width: 2.6rem;
+    aspect-ratio: 3 / 4;
+    border-radius: 0.3rem;
+    background: url(../tiles/front.svg) center / 100% 100% no-repeat;
+    box-shadow: 0 0.18rem 0 #b9ad8c, 0 0.25rem 0.35rem rgba(0, 0, 0, 0.35);
     user-select: none;
+    vertical-align: top;
 }
 
-    .tile.small {
-        width: 1.9rem;
-        height: 2.5rem;
+    .tile img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
     }
 
-.tile-rank { font-size: 1.15rem; }
-.tile-suit { font-size: 0.75rem; }
-.tile-honor { font-size: 1.35rem; }
-.tile.small .tile-rank { font-size: 1rem; }
-.tile.small .tile-honor { font-size: 1.1rem; }
+    .tile.small {
+        width: 2rem;
+    }
 
-.tile-m { color: #b3261e; }
-.tile-p { color: #1f4fa3; }
-.tile-s { color: #1d7a3a; }
-.tile-wind { color: #222; }
-.tile-red { color: #c62828; }
-.tile-green { color: #1d7a3a; }
-.tile-white .tile-honor { color: #6b7b8c; }
-.tile-unknown { color: #c62828; background: #fde3e0; }
+    .tile.unknown {
+        background-color: #fde3e0;
+    }
+
+.tile-unknown-mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #c62828;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+    .tile.small .tile-unknown-mark {
+        font-size: 1.2rem;
+    }
 
 .tile-button {
     position: relative;
@@ -602,12 +624,12 @@ label.button {
     }
 
     .tile-button.winning .tile {
-        box-shadow: inset 0 -4px 0 var(--accent), 0 0 0 2px var(--accent);
+        box-shadow: 0 0.18rem 0 #b9ad8c, 0 0 0 3px var(--accent);
     }
 
     .tile-button.add {
-        width: 2.7rem;
-        height: 3.5rem;
+        width: 2.85rem;
+        aspect-ratio: 3 / 4.1;
         border: 2px dashed #3b5f56;
         color: var(--muted);
         font-size: 1.5rem;
@@ -657,12 +679,21 @@ label.button {
     margin-bottom: 0.5rem;
 }
 
+/* Nine columns so a whole suit fits one row on a phone. */
 .palette-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.2rem;
-    margin-bottom: 0.4rem;
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
 }
+
+    .palette-row .tile-button {
+        padding: 1px;
+    }
+
+    .palette-row .tile.small {
+        width: 100%;
+    }
 
 .melds {
     list-style: none;
