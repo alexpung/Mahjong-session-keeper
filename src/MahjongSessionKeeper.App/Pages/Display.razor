@@ -18,10 +18,10 @@
 <div class="display" @ref="root">
     @if (celebration is { } c)
     {
-        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" OnClose="EndCelebration" />
+        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" Layout="WinLayout" OnClose="EndCelebration" />
     }
 
-    @if (Demo == "win")
+    @if (IsDemo)
     {
         <div class="display-message">
             <h1>Win screen preview</h1>
@@ -171,8 +171,15 @@
     private Celebration? celebration;
     private Timer? celebrationTimer;
 
-    /// <summary>"win" shows a sample win screen without signing in, to preview the look.</summary>
+    /// <summary>"win" (on a discard) or "selfdrawn" shows a sample win screen without signing in, to preview the look.</summary>
     [SupplyParameterFromQuery] public string? Demo { get; set; }
+
+    /// <summary>The look of the win screen: classic, banner, versus or neon.</summary>
+    [SupplyParameterFromQuery(Name = "layout")] public string? LayoutName { get; set; }
+
+    private bool IsDemo => Demo is "win" or "selfdrawn";
+
+    private WinLayout WinLayout => Enum.TryParse<WinLayout>(LayoutName, ignoreCase: true, out var l) && Enum.IsDefined(l) ? l : WinLayout.Classic;
 
     private string ConnectionText => connection switch
     {
@@ -186,7 +193,7 @@
         Account.Changed += OnAccountChanged;
         await Account.InitializeAsync();
         clockTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
-        if (Demo == "win") ShowDemo();
+        if (IsDemo) ShowDemo();
         else if (Account.IsSignedIn) await ConnectAsync();
     }
 
@@ -199,7 +206,7 @@
 
     private void OnAccountChanged() => InvokeAsync(async () =>
     {
-        if (Demo == "win") return;
+        if (IsDemo) return;
         if (Account.IsSignedIn && hub is null) await ConnectAsync();
         else if (!Account.IsSignedIn) await DisconnectAsync();
         StateHasChanged();
@@ -330,18 +337,19 @@
         StateHasChanged();
     }
 
-    /// <summary>A sample hand: Ben wins on Cai's discard with a 1–9 Dots straight and a Red Dragon pung.</summary>
+    /// <summary>A sample hand: Ben wins on Cai's discard (or draws it himself) with a 1–9 Dots straight and a Red Dragon pung.</summary>
     private void ShowDemo()
     {
+        var selfDrawn = Demo == "selfdrawn";
         var t0 = DateTimeOffset.UtcNow;
         var settings = ZungJungSettings.Default;
         var session = GameSession.Start(settings, ["Ann", "Ben", "Cai", "Dee"], new Random(2), t0).RecordDraw(t0);
         var winner = session.Players.IndexOf("Ben");
-        var discarder = session.Players.IndexOf("Cai");
+        int? discarder = selfDrawn ? null : session.Players.IndexOf("Cai");
         var hand = new WinningHand(Tile.ParseMany("123p456p55p"), [Meld.Pung(Tile.Parse("7z")), Meld.Chow(Tile.Parse("7p"))],
-            Tile.Parse("5p"), SelfDrawn: false, session.SeatWind(winner));
+            Tile.Parse("5p"), selfDrawn, session.SeatWind(winner));
         var score = ZungJungScorer.Score(hand, settings);
-        session = session.RecordWin(winner, false, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
+        session = session.RecordWin(winner, selfDrawn, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
         StartCelebration(new Celebration(session, session.Hands.Count - 1));
     }
 

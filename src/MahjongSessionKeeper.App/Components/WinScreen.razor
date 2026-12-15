@@ -13,7 +13,7 @@
     var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
 }
 
-<div class="win-screen @(w.SelfDrawn ? "self-drawn" : "on-discard")" role="dialog" aria-modal="true"
+<div class="win-screen layout-@Layout.ToString().ToLowerInvariant() @(w.SelfDrawn ? "self-drawn" : "on-discard")" role="dialog" aria-modal="true"
      aria-label="@SessionText.Outcome(Session, w)" tabindex="-1" @ref="root"
      @onclick="Close" @onkeydown="Close" style="--seconds:@(Seconds)s">
     <div class="win-rays" aria-hidden="true"></div>
@@ -103,6 +103,7 @@
     [Parameter, EditorRequired] public int HandIndex { get; set; }
     [Parameter] public int Seconds { get; set; } = 20;
     [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public WinLayout Layout { get; set; } = WinLayout.Classic;
 
     private ElementReference root;
 
