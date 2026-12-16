@@ -3,7 +3,7 @@
 // The input size is dynamic: each photo is read at 640 and at 960 pixels (longest edge) and the two
 // readings merged, since each size finds tiles the other misses. More sizes (800, 1120, 1280, 1600)
 // were tried on the sample photos: they found no more hands right, and 1280 made one wrong. Plain
-// White Dragons the model misses are found by their blank faces instead (see fillBlanks).
+// White Dragons the model misses are found by their blank faces instead (see findBlankFaces).
 // Output tensor: [1, 4 + classes, anchors] = box centre x/y, width, height (input pixels), then class scores.
 //
 // Called from Blazor (see Components/HandCapture.razor). Images stay in JS; only the small
@@ -32,13 +32,20 @@ const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 const SIDEWAYS_ASPECT = 1.2;
 // ...and is turned when the model is this much surer of the turned photo.
 const SIDEWAYS_MARGIN = 1.2;
-// A White Dragon with a plain face is the tile the model most often misses, and reading the photo
-// at more sizes doesn't find it. Where a row of tiles carries on over a blank ivory face, that face
-// is taken as one: little colour, almost no spread of brightness, no ink, and as bright as the faces
-// beside it. (Glyph faces spread 30 to 90 levels of brightness; plain faces stay under 9.)
-const BLANK = { saturation: 0.3, spread: 10, ink: 0.01, brightness: 0.85 };
+// A White Dragon with a plain face is the tile the model most often misses: where it misses one, its
+// score for that tile is about nil, and reading the photo at more sizes or with bigger models doesn't
+// find it. So White Dragons are also looked for without the model: patches of the photo the size of a
+// tile face that are ivory (little colour, as bright as the tiles' faces), flat (brightness nearly
+// even) and free of ink. Glyph faces spread 30 to 90 levels of brightness; plain faces stay under 9.
+const BLANK = {
+    saturation: 0.3,   // the most colour a face may have
+    brightness: 0.85,  // as bright as this share of the tile faces' usual brightness
+    flatness: 4,       // the most spread of brightness around each pixel
+    minHeight: 0.5, maxHeight: 1.5, // a patch is this many tile heights high...
+    minWidth: 0.5, maxWidth: 4.5,   // ...and this many tile widths wide (a few faces side by side)
+    filled: 0.6,       // and covers this much of its bounding box
+};
 const BLANK_CONFIDENCE = 0.45; // under DetectedTile.LowConfidence: shown for a check
-const MAX_BLANK_FILLS = 6;
 
 let loading = null;
 let photoUrl = null;
@@ -139,7 +146,7 @@ async function detectCanvas(canvas) {
     }
 
     markFaceDown(best.canvas, best.detections);
-    best.detections = fillBlanks(best.canvas, best.detections);
+    best.detections = findBlankFaces(best.canvas, best.detections);
 
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
@@ -169,73 +176,128 @@ function markFaceDown(canvas, detections) {
 }
 
 /**
- * Adds a White Dragon where a row of tiles carries on over a blank ivory face. A row is two tiles
- * side by side (level, the same size, about a tile apart); the next place along, at the same
- * spacing, is looked at, and a White Dragon found there carries the row on to the next one.
+ * Adds a White Dragon on each blank ivory face the model didn't find (see BLANK). The tiles the model
+ * is sure of give the size of a face and how bright an ivory face is in this photo.
  */
-function fillBlanks(canvas, detections) {
-    const sure = detections.filter(d => d.confidence >= 0.3);
-    const pixels = canvas.getContext("2d", { willReadFrequently: true });
-    const faces = sure.filter(d => d.label !== FACE_DOWN).map(d => faceStats(pixels, d)).filter(f => f).map(f => f.bright90);
-    const usual = faces.length ? median(faces) : 0;
-    const added = [];
-    const queue = [];
-    for (const a of sure) for (const b of sure) if (a !== b && inLine(a, b)) queue.push([a, b]);
-    while (queue.length && added.length < MAX_BLANK_FILLS) {
-        const [a, b] = queue.shift();
-        const step = centreX(a) - centreX(b);
-        const slot = { label: "5z", confidence: BLANK_CONFIDENCE, x: a.x + step, y: a.y, width: a.width, height: a.height };
-        if ([...sure, ...added].some(d => iou(slot, d) > 0.3)) continue;
-        const own = a.label === FACE_DOWN || a.label === "5z" ? null : faceStats(pixels, a);
-        const s = faceStats(pixels, slot);
-        if (!s || s.saturation >= BLANK.saturation || s.spread >= BLANK.spread || s.ink >= BLANK.ink
-            || s.mean <= BLANK.brightness * (own?.bright90 ?? usual)) continue;
-        added.push(slot);
-        queue.push([slot, a]);
+function findBlankFaces(canvas, detections) {
+    const sure = detections.filter(d => d.confidence >= 0.3 && d.label !== FACE_DOWN);
+    if (sure.length < 3) return detections;
+    const { width: W, height: H } = canvas;
+    const rgba = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+
+    const grey = new Float32Array(W * H);
+    const coloured = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+        const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        grey[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        coloured[i] = max > 0 && (max - min) / max >= BLANK.saturation ? 1 : 0;
     }
-    if (!added.length) return detections;
-    // A weak candidate where a White Dragon was found is that tile, read as something else.
-    return [...detections.filter(d => d.confidence >= 0.3 || added.every(f => iou(d, f) <= 0.3)), ...added];
+    const peaks = sure.map(d => facePeak(grey, W, H, d)).filter(v => v !== null);
+    if (!peaks.length) return detections;
+    const ivory = BLANK.brightness * median(peaks);
+    const tileW = median(sure.map(d => d.width)), tileH = median(sure.map(d => d.height));
+
+    // Flat ivory pixels: the spread of brightness in a small window around each, from running sums.
+    const k = Math.max(3, Math.floor(tileW / 10) | 1), half = k >> 1;
+    const sum = new Float64Array((W + 1) * (H + 1)), squares = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) {
+        let row = 0, rowSq = 0;
+        for (let x = 0; x < W; x++) {
+            const v = grey[y * W + x];
+            row += v; rowSq += v * v;
+            sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+            squares[(y + 1) * (W + 1) + x + 1] = squares[y * (W + 1) + x + 1] + rowSq;
+        }
+    }
+    let mask = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+        const y0 = Math.max(0, y - half), y1 = Math.min(H, y + half + 1);
+        for (let x = 0; x < W; x++) {
+            const i = y * W + x;
+            if (coloured[i] || grey[i] <= ivory) continue;
+            const x0 = Math.max(0, x - half), x1 = Math.min(W, x + half + 1);
+            const n = (x1 - x0) * (y1 - y0);
+            const at = (yy, xx, t) => t[yy * (W + 1) + xx];
+            const s = at(y1, x1, sum) - at(y0, x1, sum) - at(y1, x0, sum) + at(y0, x0, sum);
+            const q = at(y1, x1, squares) - at(y0, x1, squares) - at(y1, x0, squares) + at(y0, x0, squares);
+            const mean = s / n;
+            if (q / n - mean * mean < BLANK.flatness * BLANK.flatness) mask[i] = 1;
+        }
+    }
+    mask = dilate(erode(mask, W, H), W, H); // drop specks
+
+    const found = [];
+    for (const p of patches(mask, W, H)) {
+        const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
+        if (h <= BLANK.minHeight * tileH || h >= BLANK.maxHeight * tileH || w <= BLANK.minWidth * tileW
+            || w >= BLANK.maxWidth * tileW || p.area <= BLANK.filled * w * h) continue;
+        // A wide patch is faces side by side: split it into as many as fit.
+        const faces = Math.max(1, Math.round(w / (0.95 * tileW)));
+        for (let j = 0; j < faces; j++) {
+            const box = {
+                label: "5z", confidence: BLANK_CONFIDENCE,
+                x: p.x0 + j * w / faces - 0.15 * tileW, y: p.y0 - 0.15 * tileH,
+                width: Math.min(w / faces + 0.3 * tileW, 1.3 * tileW), height: h + 0.3 * tileH,
+            };
+            if (![...sure, ...found].some(d => iou(box, d) > 0.3)) found.push(box);
+        }
+    }
+    if (!found.length) return detections;
+    // A weak candidate on a blank face is that face read as something else.
+    return [...detections.filter(d => d.confidence >= 0.3 || found.every(f => iou(d, f) <= 0.3)), ...found];
 }
 
-function centreX(d) { return d.x + d.width / 2; }
-function centreY(d) { return d.y + d.height / 2; }
-
-/** b is the tile beside a in the same row: level with it, about its size, about one tile along. */
-function inLine(a, b) {
-    const dx = Math.abs(centreX(a) - centreX(b));
-    return Math.abs(centreY(a) - centreY(b)) < 0.3 * a.height && b.height / a.height > 0.75 && b.height / a.height < 1.33
-        && dx > 0.6 * a.width && dx < 1.6 * a.width;
-}
-
-/**
- * The middle half of a box, as plain numbers: mean colour saturation, mean and spread of brightness,
- * the share of ink (pixels well darker than the face's usual) and the bright end of the face.
- * Null when the box isn't wholly in the photo.
- */
-function faceStats(ctx, d) {
+/** The bright end (90th percentile) of the middle half of a tile's face: its ivory. Null if not wholly in the photo. */
+function facePeak(grey, W, H, d) {
     const x = Math.floor(d.x + d.width / 4), y = Math.floor(d.y + d.height / 4);
     const w = Math.max(2, Math.floor(d.width / 2)), h = Math.max(2, Math.floor(d.height / 2));
-    if (x < 0 || y < 0 || x + w > ctx.canvas.width || y + h > ctx.canvas.height) return null;
-    const px = ctx.getImageData(x, y, w, h).data;
-    const n = px.length / 4;
-    const grey = new Float32Array(n);
-    let saturation = 0, sum = 0;
-    for (let i = 0; i < n; i++) {
-        const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
-        const max = Math.max(r, g, b), min = Math.min(r, g, b);
-        saturation += max === 0 ? 0 : (max - min) / max;
-        grey[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-        sum += grey[i];
+    if (x < 0 || y < 0 || x + w > W || y + h > H) return null;
+    const values = new Float32Array(w * h);
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) values[yy * w + xx] = grey[(y + yy) * W + x + xx];
+    values.sort();
+    return values[Math.floor(values.length * 0.9)];
+}
+
+/** 3×3 erosion and dilation of a 0/1 mask. */
+function erode(m, W, H) { return morph(m, W, H, true); }
+function dilate(m, W, H) { return morph(m, W, H, false); }
+function morph(m, W, H, all) {
+    const out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        let hit = all ? 1 : 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const yy = y + dy, xx = x + dx;
+            const v = yy >= 0 && yy < H && xx >= 0 && xx < W ? m[yy * W + xx] : 0;
+            if (all && !v) hit = 0;
+            if (!all && v) hit = 1;
+        }
+        out[y * W + x] = hit;
     }
-    const mean = sum / n;
-    let squares = 0;
-    for (const v of grey) squares += (v - mean) ** 2;
-    const sorted = grey.slice().sort();
-    const middle = sorted[Math.floor(n / 2)];
-    let ink = 0;
-    for (const v of grey) if (v < 0.7 * middle) ink++;
-    return { saturation: saturation / n, mean, spread: Math.sqrt(squares / n), ink: ink / n, bright90: sorted[Math.floor(n * 0.9)] };
+    return out;
+}
+
+/** Connected patches of a 0/1 mask (8-way): bounding box and pixel count of each. */
+function patches(m, W, H) {
+    const seen = new Uint8Array(W * H), stack = new Int32Array(W * H), out = [];
+    for (let start = 0; start < W * H; start++) {
+        if (!m[start] || seen[start]) continue;
+        let top = 0, area = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+        stack[top++] = start; seen[start] = 1;
+        while (top) {
+            const i = stack[--top], x = i % W, y = (i - x) / W;
+            area++;
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const yy = y + dy, xx = x + dx;
+                if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+                const j = yy * W + xx;
+                if (m[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+            }
+        }
+        out.push({ x0, y0, x1, y1, area });
+    }
+    return out;
 }
 
 function median(values) {
