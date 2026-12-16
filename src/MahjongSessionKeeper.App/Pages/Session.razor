@@ -21,11 +21,22 @@
     else
     {
         <header class="page-header">
-            <h1 class="round-title">@SessionText.Round(L, s)</h1>
+            <div class="session-title">
+                <h1 class="round-title">@SessionText.Round(L, s)</h1>
+                @if (!s.IsOver)
+                {
+                    <button type="button" class="adjust-button" aria-haspopup="dialog" @onclick="() => adjusting = true">@L.H("Adjust session", "調整牌局")</button>
+                }
+            </div>
             <p>@L.T(Rulesets.Get(s.Ruleset).Name) · @SessionText.Progress(L, s, Sessions.Now)</p>
         </header>
 
         <SyncIndicator />
+
+        @if (adjusting && !s.IsOver)
+        {
+            <AdjustSession Session="s" Changed="() => confirmingEnd = false" OnClose="() => adjusting = false" />
+        }
 
         @if (s.IsOver)
         {
@@ -112,8 +123,6 @@
 
         @if (!s.IsOver)
         {
-            <AdjustSession Session="s" Changed="() => confirmingEnd = false" />
-
             <p class="end-link">
                 <button class="link" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>
             </p>
@@ -124,6 +133,7 @@
 @code {
     private Timer? timer;
     private bool confirmingEnd;
+    private bool adjusting;
 
     private string EndWarning => "Tap again to end the session (it stays saved on this phone)";
 

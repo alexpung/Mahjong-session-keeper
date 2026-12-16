@@ -1,64 +1,76 @@
-@* The scorekeeper's menu for changing how long the session in play lasts: fewer (or more) rounds, or a
-   timed session's end moved by a few minutes or set to a clock time. *@
+@* The scorekeeper's Adjust session menu, opened from the scoreboard's header: how long the session in play
+   lasts, as fewer (or more) rounds, or a timed session's end moved by a few minutes or set to a clock time. *@
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 
-<details class="adjust-session">
-    <summary>@L.H("Adjust session", "調整牌局")</summary>
+<div class="info-overlay" @onclick="Close">
+    <div class="info-panel adjust-session" role="dialog" aria-modal="true" aria-labelledby="adjust-session-title"
+         @onclick:stopPropagation="true" @onkeydown="OnKey">
+        <header>
+            <h2 id="adjust-session-title">@L.H("Adjust session", "調整牌局")</h2>
+            <button type="button" @onclick="Close">@L.H("Close")</button>
+        </header>
 
-    @if (Session.Settings.Length is RoundLimit r)
-    {
-        <label class="field">
-            <span>@L.H("Rounds", "圈數")</span>
-            <select value="@r.Rounds" @onchange="e => ChangeRounds((string?)e.Value)">
-                @for (var n = Session.FewestRounds; n <= RoundLimit.MaxRounds; n++)
-                {
-                    <option value="@n">@L.T(RoundLimit.Describe(n))</option>
-                }
-            </select>
-        </label>
-        <p class="hint">
-            @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
-            @if (Session.FewestRounds > RoundLimit.MinRounds)
+        <section class="settings-group">
+            @if (Session.Settings.Length is RoundLimit r)
             {
-                var wind = (Wind)(Session.RoundNumber % GameSession.PlayerCount);
-                @L.H($" It can't be cut below {Session.FewestRounds} rounds: the {wind} round is in play.",
-                     $"最少要打 {Session.FewestRounds} 圈：現正打{Lang.WindChar(wind)}圈。")
+                <h3>@L.H("Session length", "牌局長度")</h3>
+                <label class="field">
+                    <span>@L.H("Rounds", "圈數")</span>
+                    <select value="@r.Rounds" @onchange="e => ChangeRounds((string?)e.Value)">
+                        @for (var n = Session.FewestRounds; n <= RoundLimit.MaxRounds; n++)
+                        {
+                            <option value="@n">@L.T(RoundLimit.Describe(n))</option>
+                        }
+                    </select>
+                </label>
+                <p class="hint">
+                    @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
+                    @if (Session.FewestRounds > RoundLimit.MinRounds)
+                    {
+                        var wind = (Wind)(Session.RoundNumber % GameSession.PlayerCount);
+                        @L.H($" It can't be cut below {Session.FewestRounds} rounds: the {wind} round is in play.",
+                             $"最少要打 {Session.FewestRounds} 圈：現正打{Lang.WindChar(wind)}圈。")
+                    }
+                </p>
             }
-        </p>
-    }
-    else if (Session.Deadline is { } end)
-    {
-        <p class="adjust-end">
-            @L.H($"Ends at {Local(end):HH:mm}", $"{Local(end):HH:mm} 結束")
-            <span class="sub-label">· @SessionText.Progress(L, Session, Sessions.Now)</span>
-        </p>
-
-        <div class="adjust-steps" role="group" aria-label="@L.T("Move the end", "調整結束時間")">
-            @foreach (var step in Steps)
+            else if (Session.Deadline is { } end)
             {
-                <button type="button" disabled="@(Moved(end, step) is null)" @onclick="() => Move(end, step)">
-                    @(step < 0 ? "−" : "+")@Math.Abs(step) @L.T("min", "分鐘")
-                </button>
+                <h3>@L.H("End time", "結束時間")</h3>
+                <p class="adjust-end">
+                    @L.H($"Ends at {Local(end):HH:mm}", $"{Local(end):HH:mm} 結束")
+                    <span class="sub-label">· @SessionText.Progress(L, Session, Sessions.Now)</span>
+                </p>
+
+                <span class="sub-label" id="adjust-steps-label">@L.H("Move the end, in minutes", "調整結束時間（分鐘）")</span>
+                <div class="adjust-steps" role="group" aria-labelledby="adjust-steps-label">
+                    @foreach (var step in Steps)
+                    {
+                        <button type="button" disabled="@(Moved(end, step) is null)" @onclick="() => Move(end, step)"
+                                aria-label="@L.T(step < 0 ? $"{-step} minutes earlier" : $"{step} minutes later", step < 0 ? $"提早 {-step} 分鐘" : $"延後 {step} 分鐘")">
+                            @(step < 0 ? "−" : "+")@Math.Abs(step)
+                        </button>
+                    }
+                </div>
+
+                <form class="adjust-at" @onsubmit="SetEnd">
+                    <label class="field">
+                        <span>@L.H("End at", "結束時間")</span>
+                        <input type="time" required @bind="typedTime" />
+                    </label>
+                    <button type="submit">@L.H("Set", "設定")</button>
+                </form>
+                <p class="hint">@L.H("A time already passed today means tomorrow. Ending now makes this the last hand.", "如果今天已過了這個時間，即是明天。設為現在，這局便是最後一局。")</p>
             }
-        </div>
 
-        <form class="adjust-at" @onsubmit="SetEnd">
-            <label class="field">
-                <span>@L.H("End at", "結束時間")</span>
-                <input type="time" required @bind="typedTime" />
-            </label>
-            <button type="submit">@L.H("Set", "設定")</button>
-        </form>
-        <p class="hint">@L.H("A time already passed today means tomorrow. Ending now makes this the last hand.", "如果今天已過了這個時間，即是明天。設為現在，這局便是最後一局。")</p>
-    }
-
-    @if (error is not null)
-    {
-        <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh)</p>
-    }
-</details>
+            @if (error is not null)
+            {
+                <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh)</p>
+            }
+        </section>
+    </div>
+</div>
 
 @code {
     /// <summary>The fixed moves, in minutes.</summary>
@@ -71,6 +83,13 @@
 
     /// <summary>Raised after the session's length changes, so the page shows the new progress.</summary>
     [Parameter] public EventCallback Changed { get; set; }
+
+    /// <summary>Raised when the scorekeeper closes the menu.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? Close() : Task.CompletedTask;
 
     protected override void OnParametersSet()
     {
