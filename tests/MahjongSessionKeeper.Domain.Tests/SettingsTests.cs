@@ -73,7 +73,7 @@ public class SettingsTests
         Assert.Equal("4 rounds (16 hands)", new RoundLimit(4).ToString());
         Assert.Equal(16, new RoundLimit(4).TotalHands);
         Assert.Equal("16 rounds (64 hands)", new RoundLimit(16).ToString());
-        Assert.Equal([1, 2, 3, 4, 8, 16], RoundLimit.SetupChoices);
+        Assert.Equal([1, 2, 3, 4, 8, 12, 16], RoundLimit.SetupChoices);
     }
 
     [Theory]
