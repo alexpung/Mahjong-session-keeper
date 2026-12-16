@@ -32,7 +32,7 @@ WORDS = {
     "east": "1z", "south": "2z", "west": "3z", "north": "4z", "white": "5z", "green": "6z", "red": "7z",
     "ew": "1z", "sw": "2z", "ww": "3z", "nw": "4z", "wd": "5z", "gd": "6z", "rd": "7z",
     "haku": "5z", "hatsu": "6z", "chun": "7z", "ton": "1z", "nan": "2z", "sha": "3z", "pei": "4z",
-    "back": "back", "facedown": "back", "face_down": "back", "ura": "back", "cover": "back", "flipped": "back",
+    "back": "back", "facedown": "back", "face_down": "back", "ura": "back", "cover": "back", "flipped": "back", "0z": "back",
 }
 SUITS = {"m": "m", "man": "m", "c": "m", "character": "m", "characters": "m", "crak": "m",
          "p": "p", "pin": "p", "d": "p", "dot": "p", "dots": "p", "circle": "p", "circles": "p",
