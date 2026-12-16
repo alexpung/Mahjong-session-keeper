@@ -2747,6 +2747,14 @@ button.guest-last {
         font-size: 0.9rem;
     }
 
+.guide-number {
+    margin-right: 0.2rem;
+    color: var(--muted);
+    font-size: 0.85em;
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+
 .guide-points {
     flex: none;
     color: var(--accent);

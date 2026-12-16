@@ -20,7 +20,8 @@
         </nav>
 
         <ul class="guide-rules">
-            <li>@L.H("Patterns add up, even several from one group: All Sequences, Concealed Hand and No Terminals can all count. Only steps of one pattern don't add up: of Small and Big Three Dragons, or One Kong to Four Kong, only the highest counts.", "番種可以相加，同一類別的也可以：平和、門前清、斷么九可以同時計。只有同一系列的番種不相加：小三元與大三元、一槓至四槓等，只計最高的一個。", "役は加算します。同じ分類の役も加算でき、平和・門前清・斷么九は全部数えられます。加算しないのは同じ系列の段階だけで、小三元と大三元、一槓から四槓などは一番高い役だけを数えます。")</li>
+            <li>@L.H("Patterns of different series add up, even in one group and even when one implies another: Four Concealed Triplets is always a Concealed Hand and All Triplets too, so it scores at least 125 + 5 + 30 = 160.", "不同系列的番種可以相加，即使在同一類別，或一個番種必然包含另一個：四暗刻必然也是門前清及對對和，最少計 125 + 5 + 30 = 160 分。", "違う系列の役は加算します。同じ分類の役でも、ある役が別の役を必ず含む場合でも同じです。四暗刻は必ず門前清と對對和でもあるので、最低 125 + 5 + 30 = 160点です。")</li>
+            <li>@L.H("Patterns of one series (the same first two numbers, such as 3.2.1 Small and 3.2.2 Big Three Dragons) don't add up: only the highest counts.", "同一系列（編號頭兩個數字相同，例如 3.2.1 小三元與 3.2.2 大三元）的番種不相加，只計最高的一個。", "同じ系列の役（番号の最初の2つの数字が同じもの。例：3.2.1 小三元と 3.2.2 大三元）は加算せず、一番高い役だけを数えます。")</li>
             <li>@L.H($"Without a limit pattern, the patterns add up to at most {ZungJungScorer.Limit}.", $"沒有滿貫番種時，各番種相加最多計 {ZungJungScorer.Limit} 分。", $"役満がなければ、役の合計は最大{ZungJungScorer.Limit}点です。")</li>
             <li>@L.H($"With a limit pattern (worth {ZungJungScorer.Limit} or more), only the highest limit pattern counts.", $"有滿貫番種（{ZungJungScorer.Limit} 分或以上）時，只計最高的一個滿貫番種。", $"役満（{ZungJungScorer.Limit}点以上）があれば、一番高い役満だけを数えます。")</li>
             <li>@ChickenRule</li>
@@ -37,7 +38,7 @@
                     var example = ZungJungPatternExamples.For(p.Number);
                     <article class="guide-pattern @(p.Value >= ZungJungScorer.Limit ? "limit" : "")">
                         <h4>
-                            <span class="guide-name">@L.H(p.Name)</span>
+                            <span class="guide-name"><span class="guide-number">@p.Number</span> @L.H(p.Name)</span>
                             <span class="guide-points">@Points(p)</span>
                         </h4>
                         <p>@L.H(describeEn, describeZh, describeJa)</p>
