@@ -1,7 +1,9 @@
 // Mahjong tile detection in the browser with onnxruntime-web (WebAssembly backend).
 // Model: Mahjong-YOLO (YOLOv11 nano, MIT licence), exported by tools/model-export/export.py.
 // The input size is dynamic: each photo is read at 640 and at 960 pixels (longest edge) and the two
-// readings merged, since each size finds tiles the other misses.
+// readings merged, since each size finds tiles the other misses. More sizes (800, 1120, 1280, 1600)
+// were tried on the sample photos: they found no more hands right, and 1280 made one wrong. Plain
+// White Dragons the model misses are found by their blank faces instead (see fillBlanks).
 // Output tensor: [1, 4 + classes, anchors] = box centre x/y, width, height (input pixels), then class scores.
 //
 // Called from Blazor (see Components/HandCapture.razor). Images stay in JS; only the small
@@ -30,6 +32,13 @@ const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 const SIDEWAYS_ASPECT = 1.2;
 // ...and is turned when the model is this much surer of the turned photo.
 const SIDEWAYS_MARGIN = 1.2;
+// A White Dragon with a plain face is the tile the model most often misses, and reading the photo
+// at more sizes doesn't find it. Where a row of tiles carries on over a blank ivory face, that face
+// is taken as one: little colour, almost no spread of brightness, no ink, and as bright as the faces
+// beside it. (Glyph faces spread 30 to 90 levels of brightness; plain faces stay under 9.)
+const BLANK = { saturation: 0.3, spread: 10, ink: 0.01, brightness: 0.85 };
+const BLANK_CONFIDENCE = 0.45; // under DetectedTile.LowConfidence: shown for a check
+const MAX_BLANK_FILLS = 6;
 
 let loading = null;
 let photoUrl = null;
@@ -130,6 +139,7 @@ async function detectCanvas(canvas) {
     }
 
     markFaceDown(best.canvas, best.detections);
+    best.detections = fillBlanks(best.canvas, best.detections);
 
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
@@ -156,6 +166,81 @@ function markFaceDown(canvas, detections) {
         }
         if (saturation / (px.length / 4) > FACE_DOWN_SATURATION) d.label = FACE_DOWN;
     }
+}
+
+/**
+ * Adds a White Dragon where a row of tiles carries on over a blank ivory face. A row is two tiles
+ * side by side (level, the same size, about a tile apart); the next place along, at the same
+ * spacing, is looked at, and a White Dragon found there carries the row on to the next one.
+ */
+function fillBlanks(canvas, detections) {
+    const sure = detections.filter(d => d.confidence >= 0.3);
+    const pixels = canvas.getContext("2d", { willReadFrequently: true });
+    const faces = sure.filter(d => d.label !== FACE_DOWN).map(d => faceStats(pixels, d)).filter(f => f).map(f => f.bright90);
+    const usual = faces.length ? median(faces) : 0;
+    const added = [];
+    const queue = [];
+    for (const a of sure) for (const b of sure) if (a !== b && inLine(a, b)) queue.push([a, b]);
+    while (queue.length && added.length < MAX_BLANK_FILLS) {
+        const [a, b] = queue.shift();
+        const step = centreX(a) - centreX(b);
+        const slot = { label: "5z", confidence: BLANK_CONFIDENCE, x: a.x + step, y: a.y, width: a.width, height: a.height };
+        if ([...sure, ...added].some(d => iou(slot, d) > 0.3)) continue;
+        const own = a.label === FACE_DOWN || a.label === "5z" ? null : faceStats(pixels, a);
+        const s = faceStats(pixels, slot);
+        if (!s || s.saturation >= BLANK.saturation || s.spread >= BLANK.spread || s.ink >= BLANK.ink
+            || s.mean <= BLANK.brightness * (own?.bright90 ?? usual)) continue;
+        added.push(slot);
+        queue.push([slot, a]);
+    }
+    if (!added.length) return detections;
+    // A weak candidate where a White Dragon was found is that tile, read as something else.
+    return [...detections.filter(d => d.confidence >= 0.3 || added.every(f => iou(d, f) <= 0.3)), ...added];
+}
+
+function centreX(d) { return d.x + d.width / 2; }
+function centreY(d) { return d.y + d.height / 2; }
+
+/** b is the tile beside a in the same row: level with it, about its size, about one tile along. */
+function inLine(a, b) {
+    const dx = Math.abs(centreX(a) - centreX(b));
+    return Math.abs(centreY(a) - centreY(b)) < 0.3 * a.height && b.height / a.height > 0.75 && b.height / a.height < 1.33
+        && dx > 0.6 * a.width && dx < 1.6 * a.width;
+}
+
+/**
+ * The middle half of a box, as plain numbers: mean colour saturation, mean and spread of brightness,
+ * the share of ink (pixels well darker than the face's usual) and the bright end of the face.
+ * Null when the box isn't wholly in the photo.
+ */
+function faceStats(ctx, d) {
+    const x = Math.floor(d.x + d.width / 4), y = Math.floor(d.y + d.height / 4);
+    const w = Math.max(2, Math.floor(d.width / 2)), h = Math.max(2, Math.floor(d.height / 2));
+    if (x < 0 || y < 0 || x + w > ctx.canvas.width || y + h > ctx.canvas.height) return null;
+    const px = ctx.getImageData(x, y, w, h).data;
+    const n = px.length / 4;
+    const grey = new Float32Array(n);
+    let saturation = 0, sum = 0;
+    for (let i = 0; i < n; i++) {
+        const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        saturation += max === 0 ? 0 : (max - min) / max;
+        grey[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+        sum += grey[i];
+    }
+    const mean = sum / n;
+    let squares = 0;
+    for (const v of grey) squares += (v - mean) ** 2;
+    const sorted = grey.slice().sort();
+    const middle = sorted[Math.floor(n / 2)];
+    let ink = 0;
+    for (const v of grey) if (v < 0.7 * middle) ink++;
+    return { saturation: saturation / n, mean, spread: Math.sqrt(squares / n), ink: ink / n, bright90: sorted[Math.floor(n * 0.9)] };
+}
+
+function median(values) {
+    const sorted = [...values].sort((p, q) => p - q);
+    return sorted[Math.floor(sorted.length / 2)];
 }
 
 /** Wider than tall, for most of the tiles the model is sure of. An angled photo flattens upright tiles a little too. */
