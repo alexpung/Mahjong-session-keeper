@@ -69,7 +69,7 @@ public sealed record ZungJungSettings : RulesetSettings
     /// </summary>
     public static ZungJungSettings Default { get; } = new()
     {
-        Length = new RoundLimit(RoundLimit.MaxRounds),
+        Length = new RoundLimit(RoundLimit.DefaultRounds),
         StartingScore = DefaultStartingScore,
     };
 }

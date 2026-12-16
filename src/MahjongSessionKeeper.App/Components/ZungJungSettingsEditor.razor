@@ -61,7 +61,7 @@
             <span>@L.H("Rounds")</span>
             <select value="@Form.Rounds"
                     @onchange="e => Set(() => Form.Rounds = int.Parse((string)e.Value!))">
-                @for (var n = RoundLimit.MinRounds; n <= RoundLimit.MaxRounds; n++)
+                @foreach (var n in RoundLimit.SetupChoices)
                 {
                     <option value="@n">@L.T(RoundLimit.Describe(n))</option>
                 }

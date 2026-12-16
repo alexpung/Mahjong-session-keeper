@@ -113,7 +113,7 @@ public class SessionSnapshotTests
         { "same names", s => s with { Players = ["A", "a", "C", "D"] } },
         { "no length", s => s with { Settings = s.Settings with { Rounds = null, TimeLimitMinutes = null } } },
         { "both lengths", s => s with { Settings = s.Settings with { Rounds = 2, TimeLimitMinutes = 60 } } },
-        { "rounds out of range", s => s with { Settings = s.Settings with { Rounds = 9 } } },
+        { "rounds out of range", s => s with { Settings = s.Settings with { Rounds = 17 } } },
         { "cap out of range", s => s with { Settings = s.Settings with { DiscardCap = 0 } } },
         { "unknown ruleset", s => s with { Settings = s.Settings with { Ruleset = RulesetKind.Japanese } } },
         { "winner not a seat", s => s with { Hands = [s.Hands[0] with { Winner = 4 }] } },

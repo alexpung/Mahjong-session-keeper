@@ -36,7 +36,7 @@ public class SettingsTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(5)]
+    [InlineData(17)]
     public void Round_limit_out_of_range_is_rejected(int rounds)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RoundLimit(rounds));
@@ -72,6 +72,8 @@ public class SettingsTests
         Assert.Equal("1 round (4 hands)", RoundLimit.Describe(1));
         Assert.Equal("4 rounds (16 hands)", new RoundLimit(4).ToString());
         Assert.Equal(16, new RoundLimit(4).TotalHands);
+        Assert.Equal("16 rounds (64 hands)", new RoundLimit(16).ToString());
+        Assert.Equal([1, 2, 3, 4, 8, 16], RoundLimit.SetupChoices);
     }
 
     [Theory]

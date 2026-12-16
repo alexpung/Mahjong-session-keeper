@@ -29,9 +29,8 @@
                     @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
                     @if (Session.FewestRounds > RoundLimit.MinRounds)
                     {
-                        var wind = (Wind)(Session.RoundNumber % GameSession.PlayerCount);
-                        @L.H($" It can't be cut below {Session.FewestRounds} rounds: the {wind} round is in play.",
-                             $"最少要打 {Session.FewestRounds} 圈：現正打{Lang.WindChar(wind)}圈。")
+                        @L.H($" It can't be cut below {Session.FewestRounds} rounds: round {Session.FewestRounds} is in play.",
+                             $"最少要打 {Session.FewestRounds} 圈：現正打第 {Session.FewestRounds} 圈。")
                     }
                 </p>
             }

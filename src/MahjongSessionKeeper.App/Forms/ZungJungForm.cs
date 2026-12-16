@@ -18,7 +18,7 @@ public sealed class ZungJungForm
     public int? DiscardCap { get; set; } = ZungJungSettings.Default.DiscardCap;
     public ChickenHandRule ChickenHand { get; set; } = ZungJungSettings.Default.ChickenHand;
     public SessionLengthChoice LengthChoice { get; set; } = SessionLengthChoice.Rounds;
-    public int Rounds { get; set; } = RoundLimit.MaxRounds;
+    public int Rounds { get; set; } = RoundLimit.DefaultRounds;
     public int? TimeLimitMinutes { get; set; } = DefaultTimeLimitMinutes;
     public int? StartingScore { get; set; } = ZungJungSettings.DefaultStartingScore;
     public bool AllowNegativeScores { get; set; } = ZungJungSettings.Default.AllowNegativeScores;

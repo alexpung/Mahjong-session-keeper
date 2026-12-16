@@ -180,8 +180,22 @@ public class GameSessionTests
 
         // Longer again, and the start of a round counts as that round being in play.
         Assert.Equal(new RoundLimit(3), cut.ChangeRounds(3).Settings.Length);
+        Assert.Equal(new RoundLimit(16), cut.ChangeRounds(16).Settings.Length);
         Assert.Equal(3, Draws(s, 3).FewestRounds);
         Assert.Equal(1, NewSession().FewestRounds);
+    }
+
+    [Fact]
+    public void A_long_session_runs_past_the_fourth_round()
+    {
+        var s = Draws(NewSession(ZungJungSettings.Default with { Length = new RoundLimit(4) }), 15).ChangeRounds(8);
+        s = Draws(s, 1); // hand 16 done: round 5 begins, and seat 0 deals again
+        Assert.False(s.IsOver);
+        Assert.Equal(4, s.RoundNumber);
+        Assert.Equal(0, s.DealerSeat);
+        Assert.Equal(5, s.FewestRounds);
+        Assert.False(Draws(s, 15).IsOver);
+        Assert.Equal("All 8 rounds have been played.", Draws(s, 16).EndReason);
     }
 
     [Fact]
