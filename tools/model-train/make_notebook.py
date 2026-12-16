@@ -53,9 +53,16 @@ EPOCHS = 100          # about an hour for ~2,000 photos on a T4
 BATCH = 32
 
 import os
-from google.colab import drive
-drive.mount("/content/drive")
-OUTPUT_DIR = "/content/drive/MyDrive/mahjong-yolox"   # checkpoints, kept across disconnects
+# Checkpoints go to Google Drive, so a disconnect loses nothing. If Drive can't be connected (for instance
+# "credential propagation was unsuccessful"), they stay in this session only: download them before it ends.
+try:
+    from google.colab import drive
+    drive.mount("/content/drive")
+    OUTPUT_DIR = "/content/drive/MyDrive/mahjong-yolox"
+except Exception as error:
+    print("Google Drive not connected:", error)
+    print("Checkpoints are kept in /content/outputs; a disconnect loses them.")
+    OUTPUT_DIR = "/content/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs("/content/work", exist_ok=True)
 os.environ.update(DATA_DIR="/content/data", OUTPUT_DIR=OUTPUT_DIR, EPOCHS=str(EPOCHS), MODEL_SIZE=MODEL_SIZE)
