@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -145 400 250"><defs><linearGradient id="bodyg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3cf6a"/><stop offset=".55" stop-color="#c8901e"/><stop offset="1" stop-color="#8a5a12"/></linearGradient></defs>
+ <!-- mane -->
+ <path d="M-10,-30 C-40,-70 -70,-60 -95,-80 C-70,-50 -60,-40 -50,-30 C-80,-40 -100,-20 -120,-30 C-95,-10 -70,-10 -50,-8 C-80,0 -95,20 -115,22 C-85,28 -60,18 -40,14 C-60,30 -70,50 -85,60 C-55,55 -35,40 -15,30 Z" fill="#b8361e" stroke="#4a2a04" stroke-width="2.5" stroke-linejoin="round"/>
+ <!-- antlers -->
+ <path d="M30,-42 C10,-80 -30,-100 -75,-118 C-35,-108 -5,-95 12,-80 C0,-100 0,-118 8,-135 C14,-112 20,-96 32,-80 C38,-70 44,-58 46,-46 Z" fill="#c8901e" stroke="#4a2a04" stroke-width="2.5" stroke-linejoin="round"/>
+ <path d="M48,-44 C40,-70 22,-88 -10,-104 C24,-96 44,-82 60,-62 C64,-80 70,-92 82,-100 C76,-84 72,-68 66,-46 Z" fill="#e3b450" stroke="#4a2a04" stroke-width="2.5" stroke-linejoin="round"/>
+ <!-- lower jaw -->
+ <path d="M10,26 C40,30 70,22 100,30 C120,34 140,34 152,44 C150,54 136,56 122,50 C96,46 60,50 30,46 Z" fill="url(#bodyg)" stroke="#4a2a04" stroke-width="2.5" stroke-linejoin="round"/>
+ <path d="M104,30 l6,-9 l4,10 l6,-8 l4,10 l6,-8 l3,9" fill="#fff8e0" stroke="#4a2a04" stroke-width="1.5" stroke-linejoin="round"/>
+ <!-- tongue -->
+ <path d="M70,20 C100,16 130,24 150,18 C168,12 176,22 170,30 C178,22 166,32 160,24 C140,30 110,30 72,28 Z" fill="#c22a2a" stroke="#4a2a04" stroke-width="1.8"/>
+ <!-- skull / upper jaw -->
+ <path d="M-12,-30 C10,-48 40,-56 66,-48 C86,-44 100,-34 128,-30 C142,-28 152,-34 162,-30 C176,-24 176,-6 164,0 C158,10 146,10 140,4 C120,8 100,12 80,14 C66,22 40,30 10,30 C0,30 -10,24 -14,18 Z" fill="url(#bodyg)" stroke="#4a2a04" stroke-width="2.8" stroke-linejoin="round"/>
+ <!-- upper teeth -->
+ <path d="M96,11 l4,9 l5,-10 l4,9 l5,-10 l4,9 l5,-11 l4,9 l5,-11" fill="#fff8e0" stroke="#4a2a04" stroke-width="1.5" stroke-linejoin="round"/>
+ <!-- nose -->
+ <path d="M150,-30 C164,-40 180,-30 176,-16 C172,-6 160,-8 158,-16" fill="#e3b450" stroke="#4a2a04" stroke-width="2.4"/>
+ <circle cx="166" cy="-18" r="3" fill="#4a2a04"/>
+ <!-- cheek swirl -->
+ <path d="M30,10 C20,-4 34,-16 46,-8 C54,-2 48,10 40,6" fill="none" stroke="#4a2a04" stroke-width="2.4" stroke-linecap="round"/>
+ <path d="M-4,0 C10,4 18,14 14,26" fill="none" stroke="#4a2a04" stroke-width="2"/>
+ <!-- brow flame -->
+ <path d="M54,-40 C70,-64 94,-60 108,-44 C96,-50 88,-46 92,-38 C80,-46 70,-44 62,-34 Z" fill="#b8361e" stroke="#4a2a04" stroke-width="2" stroke-linejoin="round"/>
+ <!-- eye -->
+ <ellipse cx="84" cy="-28" rx="13" ry="9.5" fill="#fff6d6" stroke="#4a2a04" stroke-width="2.4"/>
+ <circle cx="88" cy="-28" r="5.5" fill="#1d1200"/>
+ <circle cx="90" cy="-30" r="1.8" fill="#fff"/>
+ <!-- highlight -->
+ <path d="M20,-40 C50,-52 80,-46 100,-38" fill="none" stroke="#ffe7a0" stroke-width="2.4" stroke-linecap="round" opacity=".85"/>
+ <!-- whiskers -->
+ <path d="M160,-28 C190,-60 230,-60 250,-40 C268,-22 258,0 240,-4 C228,-8 232,-22 244,-20" fill="none" stroke="#4a2a04" stroke-width="4.5" stroke-linecap="round"/>
+ <path d="M160,-28 C190,-60 230,-60 250,-40 C268,-22 258,0 240,-4 C228,-8 232,-22 244,-20" fill="none" stroke="#e3b450" stroke-width="2" stroke-linecap="round"/>
+ <path d="M150,4 C176,30 168,70 196,92 C214,106 236,96 230,80 C226,70 214,74 216,82" fill="none" stroke="#4a2a04" stroke-width="4.5" stroke-linecap="round"/>
+ <path d="M150,4 C176,30 168,70 196,92 C214,106 236,96 230,80 C226,70 214,74 216,82" fill="none" stroke="#e3b450" stroke-width="2" stroke-linecap="round"/>
+ <!-- beard -->
+ <path d="M40,46 C44,66 30,80 20,96 C40,84 54,74 60,52 C64,70 60,84 58,96 C72,80 76,64 76,48 Z" fill="#b8361e" stroke="#4a2a04" stroke-width="2" stroke-linejoin="round"/></svg>

@@ -187,7 +187,7 @@
 
     private GameSession? game => watcher.Session;
 
-    private bool IsDemo => Demo is "win" or "selfdrawn";
+    private bool IsDemo => DemoTable.Asked(Demo);
 
     protected override void OnInitialized()
     {
@@ -293,19 +293,9 @@
         StateHasChanged();
     }
 
-    /// <summary>A sample hand: Ben wins on Cai's discard (or draws it himself) with a 1–9 Dots straight and a Red Dragon pung.</summary>
     private void ShowDemo()
     {
-        var selfDrawn = Demo == "selfdrawn";
-        var t0 = DateTimeOffset.UtcNow;
-        var settings = ZungJungSettings.Default;
-        var session = GameSession.Start(settings, ["Ann", "Ben", "Cai", "Dee"], new Random(2), t0).RecordDraw(t0);
-        var winner = session.Players.IndexOf("Ben");
-        int? discarder = selfDrawn ? null : session.Players.IndexOf("Cai");
-        var hand = new WinningHand(Tile.ParseMany("123p456p55p"), [Meld.Pung(Tile.Parse("7z")), Meld.Chow(Tile.Parse("7p"))],
-            Tile.Parse("5p"), selfDrawn, session.SeatWind(winner));
-        var score = ZungJungScorer.Score(hand, settings);
-        session = session.RecordWin(winner, selfDrawn, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
+        var session = DemoTable.Win(selfDrawn: Demo == "selfdrawn");
         StartCelebration(new Celebration(session, session.Hands.Count - 1));
     }
 
