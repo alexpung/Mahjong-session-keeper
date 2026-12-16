@@ -29,7 +29,7 @@ Hand photos never leave the phone unless you share them; they are deleted after 
 Requires the .NET 10 SDK and Node.js.
 
 ```sh
-npm ci --prefix src/MahjongSessionKeeper.App   # copies onnxruntime-web into wwwroot/lib
+npm ci --prefix src/MahjongSessionKeeper.App   # copies onnxruntime-web and the Japanese font into wwwroot/lib
 dotnet run --project src/MahjongSessionKeeper.App
 ```
 
@@ -46,4 +46,5 @@ One-time setup: **Settings → Pages → Build and deployment → Source: GitHub
 - Tile detection model: [Mahjong-YOLO](https://github.com/nikmomo/Mahjong-YOLO) by Shin Zhang, MIT licence (see `wwwroot/models/LICENSE-Mahjong-YOLO.txt`).
 - Tile artwork: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) by FluffyStuff, public domain (CC0); the White Dragon frame is drawn for this app (see `wwwroot/tiles/LICENSE.txt`).
 - [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web), MIT licence.
+- Japanese text: [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) through [Fontsource](https://fontsource.org/fonts/noto-sans-jp), SIL Open Font License 1.1; served with the app, in slices that load only when Japanese is shown.
 - Zung Jung rules by Alan Kwan: [zj-mahjong.info](http://www.zj-mahjong.info/). Its text is licensed CC BY-NC-SA 3.0 HK, so none of it is copied here: the pattern reference on the guest page describes each pattern in the app's own words, with sample hands checked against the scorer.

@@ -282,16 +282,8 @@ public static partial class Translations
     /// <summary>The Chinese for an English text, or null when there is none.</summary>
     public static string? Chinese(string english) => Cache.GetOrAdd((english, false), Lookup);
 
-    /// <summary>
-    /// The Japanese for an English text, or null when there is none. A pattern name comes back in
-    /// Chinese (see <see cref="IsPatternName"/>).
-    /// </summary>
+    /// <summary>The Japanese for an English text, or null when there is none. A pattern name comes back in Chinese.</summary>
     public static string? Japanese(string english) => Cache.GetOrAdd((english, true), Lookup);
-
-    /// <summary>True for a Zung Jung pattern name, alone or counted ("Value Honor ×2"): Chinese in every language but English.</summary>
-    public static bool IsPatternName(string english) =>
-        PatternNames.ContainsKey(english) ||
-        Repeated().Match(english) is { Success: true } m && PatternNames.ContainsKey(m.Groups[1].Value);
 
     private static string? Lookup((string English, bool Japanese) key)
     {

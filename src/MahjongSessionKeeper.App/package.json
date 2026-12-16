@@ -1,11 +1,12 @@
 {
   "name": "mahjong-session-keeper-app",
   "private": true,
-  "description": "Front-end runtime files for the Blazor app. `npm ci` copies onnxruntime-web into wwwroot/lib.",
+  "description": "Front-end runtime files for the Blazor app. `npm ci` copies onnxruntime-web and the Noto Sans JP font into wwwroot/lib.",
   "scripts": {
     "postinstall": "node copy-vendor.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-jp": "5.3.2",
     "onnxruntime-web": "1.31.1"
   }
 }

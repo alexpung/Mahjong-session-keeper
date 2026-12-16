@@ -109,12 +109,9 @@ public sealed class Lang(IJSRuntime js)
 
     /// <summary>
     /// Markup in the current language. With both languages the English follows the Chinese in a
-    /// quieter style. A pattern name in Japanese is the Chinese one, marked as Chinese.
+    /// quieter style. In Japanese a pattern name is the Chinese one, in the Japanese font like the rest.
     /// </summary>
-    public MarkupString H(string english) =>
-        Mode == Language.Japanese && Translations.IsPatternName(english)
-            ? Span("zh-Hant", Zh(english))
-            : H(english, Zh(english), Ja(english));
+    public MarkupString H(string english) => H(english, Zh(english), Ja(english));
 
     public MarkupString H(string english, string chinese, string japanese) => Mode switch
     {
