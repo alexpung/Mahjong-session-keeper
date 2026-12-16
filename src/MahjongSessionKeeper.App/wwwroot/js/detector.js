@@ -66,6 +66,18 @@ const BACK = {
     match: 0.08,       // the two backs of a kong are one colour: their shares this close
 };
 const BACK_CONFIDENCE = 0.6;
+// A second look at what the model was unsure of or missed. Its scores for each tile there are kept from
+// every reading of the photo and added up: a tile it scores weakly in each reading can still stand out.
+const SECOND_LOOK = {
+    doubtful: 0.5,   // a sideways tile under this confidence (DetectedTile.LowConfidence) is read again
+    switchBy: 1.5,   // and takes another label when that adds up to this many times its own
+    near: 0.3,       // scores are taken within this share of a tile of its centre
+    least: 0.05,     // a gap's tile takes the model's label when that adds up to this much...
+    clearBy: 2,      // ...and this many times the next best; else it is left for the scorer to name
+};
+// A tile found in a gap is kept only in line with the hand (HandAssembler keeps tiles from 0.15 to 0.3
+// beside the hand) and marked for review.
+const GAP_CONFIDENCE = 0.25;
 
 let loading = null;
 let photoUrl = null;
@@ -145,6 +157,7 @@ async function detectCanvas(canvas) {
     const [first, ...more] = (await loading_()).manifest.inputSizes;
     let best = { canvas, ...(await detectRaw(canvas, first)) };
     let elapsedMs = best.elapsedMs;
+    const readings = () => [{ ...best.raw, turn: 0 }];
 
     // Most tiles lying sideways means the phone was held sideways while the screen stayed upright
     // (orientation lock), so the photo came out turned. Try it turned both ways and keep the
@@ -159,15 +172,18 @@ async function detectCanvas(canvas) {
     }
 
     // Read again bigger: small or faint tiles one size misses, the other often finds.
+    const read = readings();
     for (const size of more) {
         const again = await detectRaw(best.canvas, size);
         elapsedMs += again.elapsedMs;
+        read.push({ ...again.raw, turn: 0 });
         best.detections = suppress([...best.detections, ...again.detections]);
     }
 
     markFaceDown(best.canvas, best.detections);
     best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
+    elapsedMs += await secondLook(best.canvas, best.detections, read, first);
 
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
@@ -425,6 +441,111 @@ function patchAt(m, W, H, start) {
 }
 
 /**
+ * Looks again where the model was unsure or missed a tile, adding up its scores from every reading:
+ * - a sideways tile it is unsure of (the claimed tile of a meld) is also read with the photo turned a
+ *   quarter each way, upright as the model learnt tiles, and relabelled when another tile adds up to
+ *   clearly more;
+ * - a gap a tile wide in a line of touching tiles, showing an ivory face, is a tile it missed: it gets
+ *   the model's label where one adds up clearly ahead, else UNKNOWN, and is marked for review.
+ * Changes `detections` in place; returns the time the extra readings took.
+ */
+async function secondLook(canvas, detections, readings, size) {
+    let elapsedMs = 0;
+    const doubtful = detections.filter(d => d.width > 1.2 * d.height && d.confidence < SECOND_LOOK.doubtful
+        && d.label !== FACE_DOWN);
+    if (doubtful.length) {
+        for (const turn of [1, -1]) {
+            const turned = await detectRaw(rotate(canvas, turn), size);
+            elapsedMs += turned.elapsedMs;
+            readings.push({ ...turned.raw, turn });
+        }
+        for (const d of doubtful) {
+            const scores = scoresAt(readings, d);
+            const [label, total] = [...scores].sort((p, q) => q[1] - p[1])[0] ?? [];
+            if (label && label !== d.label && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
+        }
+    }
+
+    const upright = readings.filter(r => r.turn === 0);
+    for (const gap of findGaps(canvas, detections)) {
+        const [[label, total] = [], [, next] = [null, 0]] = [...scoresAt(upright, gap)].sort((p, q) => q[1] - p[1]);
+        const sure = label && total >= SECOND_LOOK.least && total >= SECOND_LOOK.clearBy * next;
+        detections.push({ ...gap, label: sure ? label : "UNKNOWN", confidence: GAP_CONFIDENCE });
+    }
+    return elapsedMs;
+}
+
+/**
+ * The model's score for each tile at a box, added up over readings: in each, the best of the anchors
+ * whose centre lies near the box's centre. A reading of the photo turned a quarter (turn 1 clockwise,
+ * -1 anticlockwise) has the centre moved to match.
+ */
+function scoresAt(readings, box) {
+    const totals = new Map();
+    const reach = SECOND_LOOK.near * Math.min(box.width, box.height);
+    for (const { output, classes, scale, padX, padY, turn, width, height } of readings) {
+        let [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
+        // The reading's photo is the original turned: width and height are the turned photo's.
+        if (turn === 1) [px, py] = [width - py, px];
+        else if (turn === -1) [px, py] = [py, height - px];
+        const [, channels, anchors] = output.dims;
+        const out = output.data;
+        const best = new Float32Array(channels - 4);
+        for (let a = 0; a < anchors; a++) {
+            const cx = (out[a] - padX) / scale, cy = (out[anchors + a] - padY) / scale;
+            if (Math.abs(cx - px) > reach || Math.abs(cy - py) > reach) continue;
+            for (let c = 4; c < channels; c++) best[c - 4] = Math.max(best[c - 4], out[c * anchors + a]);
+        }
+        best.forEach((v, c) => { if (v > 0) totals.set(classes[c], (totals.get(classes[c]) ?? 0) + v); });
+    }
+    return totals;
+}
+
+/**
+ * Places a tile is missing from a line: between two upright tiles in line, a space of one or two tiles
+ * that nothing was found in and that shows tile faces (ivory, as bright as the faces beside it), not the
+ * table. Boxes the size of the tiles either side.
+ */
+function findGaps(canvas, detections) {
+    const upright = detections.filter(d => d.confidence >= 0.3 && d.label !== FACE_DOWN && d.width < 1.2 * d.height);
+    if (upright.length < 2) return [];
+    const { width: W, height: H } = canvas;
+    const image = { rgba: canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data, W, H };
+    const gaps = [];
+    for (const a of upright) for (const b of upright) {
+        if (b.x <= a.x || !level(a, b)) continue;
+        const w = Math.min(a.width, b.width), h = (a.height + b.height) / 2;
+        if (Math.max(a.width, b.width) > 1.3 * w || Math.max(a.height, b.height) > 1.3 * Math.min(a.height, b.height)) continue;
+        // Touching tiles stand a little closer than their boxes are wide: count the missing ones by that.
+        const pitch = 0.9 * w, apart = (b.x + b.width / 2 - (a.x + a.width / 2)) / pitch;
+        const missing = Math.round(apart) - 1;
+        if (missing < 1 || missing > 2 || Math.abs(apart - Math.round(apart)) > 0.35) continue;
+        const between = { x: a.x + a.width, width: b.x - (a.x + a.width) };
+        if (detections.some(d => d !== a && d !== b && overlapX(d, between) > 0.3 * w && level(d, a))) continue;
+        const ivory = Math.min(faceIvory(image, a), faceIvory(image, b));
+        const step = (b.x + b.width / 2 - (a.x + a.width / 2)) / (missing + 1);
+        for (let k = 1; k <= missing; k++) {
+            const cx = a.x + a.width / 2 + k * step, cy = (a.y + a.height / 2 + b.y + b.height / 2) / 2;
+            const box = { x: cx - w / 2, y: cy - h / 2, width: w, height: h };
+            if (showsFace(image, box, ivory) && !gaps.some(g => iou(g, box) > 0.3)) gaps.push(box);
+        }
+    }
+    return gaps;
+}
+
+/** The middle of a box is mostly ivory, as bright as the faces beside it: a tile's face, not the table. */
+function showsFace({ rgba, W, H }, box, ivory) {
+    let face = 0, all = 0;
+    for (let y = Math.max(0, Math.round(box.y + box.height / 4)); y < Math.min(H, box.y + 3 * box.height / 4); y++)
+        for (let x = Math.max(0, Math.round(box.x + box.width / 4)); x < Math.min(W, box.x + 3 * box.width / 4); x++) {
+            const i = (y * W + x) * 4, max = Math.max(rgba[i], rgba[i + 1], rgba[i + 2]), min = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
+            all++;
+            if (max && (max - min) / max < BLANK.saturation && grey(rgba, y * W + x) > 0.75 * ivory) face++;
+        }
+    return all > 0 && face >= 0.5 * all;
+}
+
+/**
  * Adds a White Dragon on each blank ivory face the model didn't find (see BLANK). The tiles the model
  * is sure of give the size of a face and how bright an ivory face is in this photo.
  */
@@ -609,7 +730,7 @@ async function detectRaw(canvas, size) {
             width: d.width / scale,
             height: d.height / scale,
         }));
-    return { detections, elapsedMs };
+    return { detections, elapsedMs, raw: { output, classes: manifest.classes, scale, padX, padY, width: canvas.width, height: canvas.height } };
 }
 
 function loading_() {
