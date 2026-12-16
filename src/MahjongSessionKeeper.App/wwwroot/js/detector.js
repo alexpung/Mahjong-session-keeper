@@ -70,7 +70,9 @@ const BACK_CONFIDENCE = 0.6;
 // every reading of the photo and added up: a tile it scores weakly in each reading can still stand out.
 const SECOND_LOOK = {
     doubtful: 0.5,   // a sideways tile under this confidence (DetectedTile.LowConfidence) is read again
-    switchBy: 1.5,   // and takes another label when that adds up to this many times its own
+    switchBy: 1.5,   // and takes another label when that adds up to this many times its own, and to
+                     // `least` at the very least: where the model scores its own label about nil, its
+                     // leftovers for other tiles are noise
     near: 0.3,       // scores are taken within this share of a tile of its centre
     least: 0.05,     // a gap's tile takes the model's label when that adds up to this much...
     clearBy: 2,      // ...and this many times the next best; else it is left for the scorer to name
@@ -451,8 +453,10 @@ function patchAt(m, W, H, start) {
  */
 async function secondLook(canvas, detections, readings, size) {
     let elapsedMs = 0;
+    // A plain face isn't doubted: the model scores a blank White Dragon about nil, so whatever else it
+    // scores there would win, and findBlankFaces found it free of ink, which no other tile is.
     const doubtful = detections.filter(d => d.width > 1.2 * d.height && d.confidence < SECOND_LOOK.doubtful
-        && d.label !== FACE_DOWN);
+        && d.label !== FACE_DOWN && !PLAIN_LABELS.has(d.label));
     if (doubtful.length) {
         for (const turn of [1, -1]) {
             const turned = await detectRaw(rotate(canvas, turn), size);
@@ -462,7 +466,8 @@ async function secondLook(canvas, detections, readings, size) {
         for (const d of doubtful) {
             const scores = scoresAt(readings, d);
             const [label, total] = [...scores].sort((p, q) => q[1] - p[1])[0] ?? [];
-            if (label && label !== d.label && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
+            if (label && label !== d.label && total >= SECOND_LOOK.least
+                && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
         }
     }
 
