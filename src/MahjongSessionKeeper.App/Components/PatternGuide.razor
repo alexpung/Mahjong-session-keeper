@@ -20,7 +20,7 @@
         </nav>
 
         <ul class="guide-rules">
-            <li>@L.H("Patterns from different groups add up. Within one group only the highest counts.", "不同類別的番種可以相加；同一類別只計最高的一個。", "違う分類の役は加算します。同じ分類では一番高い役だけを数えます。")</li>
+            <li>@L.H("Patterns add up, even several from one group: All Sequences, Concealed Hand and No Terminals can all count. Only steps of one pattern don't add up: of Small and Big Three Dragons, or One Kong to Four Kong, only the highest counts.", "番種可以相加，同一類別的也可以：平和、門前清、斷么九可以同時計。只有同一系列的番種不相加：小三元與大三元、一槓至四槓等，只計最高的一個。", "役は加算します。同じ分類の役も加算でき、平和・門前清・斷么九は全部数えられます。加算しないのは同じ系列の段階だけで、小三元と大三元、一槓から四槓などは一番高い役だけを数えます。")</li>
             <li>@L.H($"Without a limit pattern, the patterns add up to at most {ZungJungScorer.Limit}.", $"沒有滿貫番種時，各番種相加最多計 {ZungJungScorer.Limit} 分。", $"役満がなければ、役の合計は最大{ZungJungScorer.Limit}点です。")</li>
             <li>@L.H($"With a limit pattern (worth {ZungJungScorer.Limit} or more), only the highest limit pattern counts.", $"有滿貫番種（{ZungJungScorer.Limit} 分或以上）時，只計最高的一個滿貫番種。", $"役満（{ZungJungScorer.Limit}点以上）があれば、一番高い役満だけを数えます。")</li>
             <li>@ChickenRule</li>
