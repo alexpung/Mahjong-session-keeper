@@ -130,11 +130,22 @@
                 {
                     <li>
                         <span class="meld-tiles">
-                            @foreach (var source in meld.Source)
+                            @if (meld.Meld.Concealed)
                             {
-                                <span class="meld-tile @(source.Sideways ? "sideways" : "")">
-                                    <TileFace Tile="source.Tile" FaceDown="source.FaceDown" Small="true" />
-                                </span>
+                                @* As laid on the table, whichever tiles the photo showed or were picked. *@
+                                @foreach (var (tile, faceDown) in MeldFaces.Of(meld.Meld))
+                                {
+                                    <span class="meld-tile"><TileFace Tile="tile" FaceDown="faceDown" Small="true" /></span>
+                                }
+                            }
+                            else
+                            {
+                                @foreach (var source in meld.Source)
+                                {
+                                    <span class="meld-tile @(source.Sideways ? "sideways" : "")">
+                                        <TileFace Tile="source.Tile" FaceDown="source.FaceDown" Small="true" />
+                                    </span>
+                                }
                             }
                         </span>
                         <span class="meld-label">

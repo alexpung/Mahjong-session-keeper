@@ -47,9 +47,9 @@
                                 @foreach (var group in Layout(example))
                                 {
                                     <span class="guide-set @(group.Meld is { } m ? m.Concealed ? "meld concealed" : "meld" : "")">
-                                        @foreach (var t in group.Tiles)
+                                        @foreach (var (t, faceDown) in group.Meld is { } meld ? MeldFaces.Of(meld) : group.Tiles.Select(t => (t, false)))
                                         {
-                                            <TileFace Tile="t" />
+                                            <TileFace Tile="t" FaceDown="faceDown" />
                                         }
                                     </span>
                                 }

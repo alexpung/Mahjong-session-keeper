@@ -99,9 +99,9 @@
             @foreach (var meld in d.Melds)
             {
                 <span class="win-group win-meld @(meld.Concealed ? "concealed" : "exposed")" title="@MeldLabel(meld)">
-                    @foreach (var t in meld.Tiles)
+                    @foreach (var (t, faceDown) in MeldFaces.Of(meld))
                     {
-                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" FaceDown="faceDown" /></span>
                     }
                 </span>
             }
