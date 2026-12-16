@@ -7,19 +7,19 @@
    so nobody has to walk over to it. Positions as on the display: bottom, right, top, left. *@
 @if (Sessions.Current is { } s)
 {
-    <section class="screen-seats" aria-label="@L.T("Big-screen seats", "大螢幕座位")">
+    <section class="screen-seats" aria-label="@L.T("Big-screen seats", "大螢幕座位", "大画面の席")">
         <div class="screen-map" aria-hidden="true">
             @for (var position = 0; position < GameSession.PlayerCount; position++)
             {
                 <span class="screen-name at-@position">@s.Players[(position + s.ScreenTurn) % GameSession.PlayerCount]</span>
             }
-            <span class="screen-box">@L.H("Screen", "螢幕")</span>
+            <span class="screen-box">@L.H("Screen", "螢幕", "画面")</span>
         </div>
         <div class="screen-turn">
-            <p class="hint">@L.H("Turn the big screen until each name faces its player.", "轉動大螢幕，直至每個名字對着該玩家。")</p>
+            <p class="hint">@L.H("Turn the big screen until each name faces its player.", "轉動大螢幕，直至每個名字對着該玩家。", "それぞれの名前がその人の方を向くまで大画面を回してください。")</p>
             <div class="screen-buttons">
-                <button type="button" aria-label="@L.T("Turn the big screen anticlockwise", "大螢幕逆時針轉")" @onclick="() => Sessions.TurnScreen(-1)">↺</button>
-                <button type="button" aria-label="@L.T("Turn the big screen clockwise", "大螢幕順時針轉")" @onclick="() => Sessions.TurnScreen(1)">↻</button>
+                <button type="button" aria-label="@L.T("Turn the big screen anticlockwise", "大螢幕逆時針轉", "大画面を反時計回りに回す")" @onclick="() => Sessions.TurnScreen(-1)">↺</button>
+                <button type="button" aria-label="@L.T("Turn the big screen clockwise", "大螢幕順時針轉", "大画面を時計回りに回す")" @onclick="() => Sessions.TurnScreen(1)">↻</button>
             </div>
         </div>
     </section>

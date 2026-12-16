@@ -7,16 +7,16 @@
    folder for each winner. *@
 @if (items.Count > 0)
 {
-    <section class="photos-panel" aria-label="@L.T("Hand photos", "牌相")">
-        <h2>@L.H("Hand photos", "牌相") <small>@items.Count</small></h2>
+    <section class="photos-panel" aria-label="@L.T("Hand photos", "牌相", "手牌の写真")">
+        <h2>@L.H("Hand photos", "牌相", "手牌の写真") <small>@items.Count</small></h2>
         <p class="hint">
             @L.H("On this phone only, never uploaded. Share opens your phone's share menu: WhatsApp, Save Image, Files and so on.",
-                 "只存於這部手機，不會上載。「分享」會打開手機的分享選單：WhatsApp、儲存影像、檔案等。")
+                 "只存於這部手機，不會上載。「分享」會打開手機的分享選單：WhatsApp、儲存影像、檔案等。", "このスマホにだけ保存され、アップロードはされません。「共有」でスマホの共有メニュー（LINE、写真に保存、ファイルなど）が開きます。")
         </p>
 
         @if (prepared is null)
         {
-            <p class="hint" role="status">@L.H("Getting the photos ready…", "正在準備相片…")</p>
+            <p class="hint" role="status">@L.H("Getting the photos ready…", "正在準備相片…", "写真を準備中…")</p>
         }
         else
         {
@@ -27,16 +27,16 @@
                     var count = group.Count();
                     <li>
                         <span class="photo-winner">@folder</span>
-                        <span class="photo-count">@L.T(count == 1 ? "1 photo" : $"{count} photos", $"{count} 張")</span>
-                        <button type="button" @onclick="() => ShareOrSave(folder)">@(prepared.CanShare ? L.H("Share", "分享") : L.H("Save", "儲存"))</button>
+                        <span class="photo-count">@L.T(count == 1 ? "1 photo" : $"{count} photos", $"{count} 張", $"{count}枚")</span>
+                        <button type="button" @onclick="() => ShareOrSave(folder)">@(prepared.CanShare ? L.H("Share", "分享", "共有") : L.H("Save", "儲存", "保存"))</button>
                     </li>
                 }
             </ul>
             <div class="actions photo-actions">
                 <button type="button" class="primary" @onclick="() => ShareOrSave(null)">
-                    @(prepared.CanShare ? L.H("Share all", "分享全部") : L.H("Save all", "全部儲存"))
+                    @(prepared.CanShare ? L.H("Share all", "分享全部", "すべて共有") : L.H("Save all", "全部儲存", "すべて保存"))
                 </button>
-                <button type="button" @onclick="Zip">@L.H("Download ZIP (a folder for each winner)", "下載 ZIP（每位食糊者一個資料夾）")</button>
+                <button type="button" @onclick="Zip">@L.H("Download ZIP (a folder for each winner)", "下載 ZIP（每位食糊者一個資料夾）", "ZIPをダウンロード（和了者ごとにフォルダ）")</button>
             </div>
         }
 
@@ -48,13 +48,13 @@
         <p class="photo-delete">
             @if (confirmingDelete)
             {
-                @L.H("Delete these photos from this phone?", "從這部手機刪除這些相片？")
-                <button type="button" @onclick="DeleteAll">@L.H("Delete", "刪除")</button>
+                @L.H("Delete these photos from this phone?", "從這部手機刪除這些相片？", "これらの写真をこのスマホから削除しますか？")
+                <button type="button" @onclick="DeleteAll">@L.H("Delete", "刪除", "削除")</button>
                 <button type="button" class="link" @onclick="() => confirmingDelete = false">@L.H("Cancel")</button>
             }
             else
             {
-                <button type="button" class="link" @onclick="() => confirmingDelete = true">@L.H("Delete the photos from this phone", "從這部手機刪除相片")</button>
+                <button type="button" class="link" @onclick="() => confirmingDelete = true">@L.H("Delete the photos from this phone", "從這部手機刪除相片", "写真をこのスマホから削除")</button>
             }
         </p>
     </section>
@@ -85,7 +85,7 @@
         }
         catch (JSException e)
         {
-            message = L.H($"The photos couldn't be read: {e.Message.Split('\n')[0]}", "無法讀取相片。");
+            message = L.H($"The photos couldn't be read: {e.Message.Split('\n')[0]}", "無法讀取相片。", "写真を読み込めませんでした。");
         }
     }
 
@@ -95,10 +95,10 @@
         var w = (WinRecord)Session.Hands[hand];
         var winner = Session.Players[w.Winner];
         var how = w.SelfDrawn
-            ? L.T("Self-drawn", "自摸")
-            : w.Discarder is { } d ? L.T($"On {Session.Players[d]}'s discard", $"{Session.Players[d]} 出銃") : L.T("On a discard", "食出銃");
-        var patterns = string.Join(L.T(", ", "、"), w.Patterns.Select(p => L.T(p)));
-        var title = $"{winner} · {L.T($"{w.HandValue} points", $"{w.HandValue} 分")}";
+            ? L.T("Self-drawn", "自摸", "ツモ")
+            : w.Discarder is { } d ? L.T($"On {Session.Players[d]}'s discard", $"{Session.Players[d]} 出銃", $"ロン（{Session.Players[d]} 放銃）") : L.T("On a discard", "食出銃", "ロン");
+        var patterns = string.Join(L.T(", ", "、", "、"), w.Patterns.Select(p => L.T(p)));
+        var title = $"{winner} · {L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")}";
         var detail = string.Join(" · ", new[] { L.Round(hand), how, patterns }.Where(t => t.Length > 0));
         var name = Safe($"{hand + 1:00} {L.Round(hand)} - {winner} - {w.HandValue}") + ".jpg";
         return new PhotoItem(hand, Safe(winner), name, title, detail);
@@ -121,9 +121,9 @@
             return;
         }
         // Straight into the share sheet: the browser allows it only right after a tap.
-        var result = await Photos.ShareAsync(folder, L.T("Mahjong hands", "麻雀牌相"));
+        var result = await Photos.ShareAsync(folder, L.T("Mahjong hands", "麻雀牌相", "麻雀の手牌"));
         if (result.StartsWith("failed", StringComparison.Ordinal))
-            message = L.H("Sharing didn't work here. Try the ZIP instead.", "這裏無法分享，請改用 ZIP。");
+            message = L.H("Sharing didn't work here. Try the ZIP instead.", "這裏無法分享，請改用 ZIP。", "ここでは共有できませんでした。ZIPをお使いください。");
     }
 
     private async Task Zip()

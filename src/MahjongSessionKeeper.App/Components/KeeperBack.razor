@@ -6,9 +6,9 @@
    reload the game is no longer open, so go home, which offers to carry on the unfinished games. *@
 @if (Sessions.Current is not null)
 {
-    <a class="button keeper-back" href="session">‹ @L.H("Back to scorekeeping", "返回記分")</a>
+    <a class="button keeper-back" href="session">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
 }
 else if (GameListing.FromPhone(Store).Any(g => !g.IsOver))
 {
-    <a class="button keeper-back" href="">‹ @L.H("Back to scorekeeping", "返回記分")</a>
+    <a class="button keeper-back" href="">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
 }

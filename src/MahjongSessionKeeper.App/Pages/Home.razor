@@ -25,7 +25,7 @@
     }
     else if (Sessions.Current is { } over)
     {
-        <p class="notice">@L.H("The last session is over.", "上一場牌局已結束。") <a href="games/@over.Id">@L.H("Its photos and cloud copy", "牌相及雲端副本")</a></p>
+        <p class="notice">@L.H("The last session is over.", "上一場牌局已結束。", "前回の対局は終了しました。") <a href="games/@over.Id">@L.H("Its photos and cloud copy", "牌相及雲端副本", "写真とクラウドのコピー")</a></p>
     }
     @if (saved.Count > 0)
     {
@@ -35,21 +35,21 @@
             {
                 <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(game.Id)">
                     @string.Join(", ", game.Players)
-                    <small>@L.T(game.HandsPlayed == 1 ? "1 hand" : $"{game.HandsPlayed} hands", $"{game.HandsPlayed} 局") · @L.When(game.UpdatedAt)</small>
+                    <small>@L.T(game.HandsPlayed == 1 ? "1 hand" : $"{game.HandsPlayed} hands", $"{game.HandsPlayed} 局", $"{game.HandsPlayed}局") · @L.When(game.UpdatedAt)</small>
                 </button>
             }
             <ErrorList Errors="resumeErrors" />
         </section>
     }
 
-    <p class="past-games-link"><a href="games">@L.H("Past games", "過往牌局") ›</a></p>
+    <p class="past-games-link"><a href="games">@L.H("Past games", "過往牌局", "過去の対局") ›</a></p>
 
     @if (Account.IsConfigured)
     {
         <p class="hint watch-link">
-            @L.H("Watching a table? Enter its code", "觀看牌局？輸入牌桌代碼")
-            <a href="watch?view=phone">@L.H("on your phone", "用手機觀看")</a> ·
-            <a href="display">@L.H("on a TV or monitor", "在電視或螢幕顯示")</a>
+            @L.H("Watching a table? Enter its code", "觀看牌局？輸入牌桌代碼", "観戦しますか？卓コードを入力：")
+            <a href="watch?view=phone">@L.H("on your phone", "用手機觀看", "スマホで")</a> ·
+            <a href="display">@L.H("on a TV or monitor", "在電視或螢幕顯示", "テレビやモニターで")</a>
         </p>
     }
 
@@ -63,7 +63,7 @@
                     @foreach (var r in Rulesets.All)
                     {
                         <option value="@r.Kind" disabled="@(!r.IsAvailable)">
-                            @L.T(r.Name)@(r.IsAvailable ? "" : L.T(" – coming soon", "（即將推出）"))
+                            @L.T(r.Name)@(r.IsAvailable ? "" : L.T(" – coming soon", "（即將推出）", "（近日公開）"))
                         </option>
                     }
                 </select>
@@ -88,7 +88,7 @@
                 {
                     var index = i;
                     <label class="field">
-                        <span class="sub-label">@L.H($"Player {index + 1}", $"玩家 {index + 1}")</span>
+                        <span class="sub-label">@L.H($"Player {index + 1}", $"玩家 {index + 1}", $"プレイヤー{index + 1}")</span>
                         <input type="text" autocomplete="off" autocapitalize="words" enterkeyhint="next"
                                maxlength="@GameSession.MaxNameLength" value="@names[index]"
                                @oninput="e => names[index] = (string?)e.Value ?? string.Empty" />

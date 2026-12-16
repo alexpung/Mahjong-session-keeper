@@ -65,13 +65,13 @@
                 {
                     <option value="@n">@L.T(RoundLimit.Describe(n))</option>
                 }
-                <option value="@CustomValue">@L.T("Custom…", "自訂…")</option>
+                <option value="@CustomValue">@L.T("Custom…", "自訂…", "指定…")</option>
             </select>
         </label>
         @if (Form.CustomRounds)
         {
             <label class="field nested">
-                <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）")</span>
+                <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）", $"場数（最大{RoundLimit.MaxRounds}場）")</span>
                 <input type="number" inputmode="numeric"
                        min="@RoundLimit.MinRounds" max="@RoundLimit.MaxRounds"
                        value="@Form.Rounds"
@@ -79,7 +79,7 @@
             </label>
             @if (Form.Rounds is >= RoundLimit.MinRounds and <= RoundLimit.MaxRounds)
             {
-                <p class="hint nested-hint">@L.H($"{Form.Rounds * RoundLimit.HandsPerRound} hands.", $"共 {Form.Rounds * RoundLimit.HandsPerRound} 局。")</p>
+                <p class="hint nested-hint">@L.H($"{Form.Rounds * RoundLimit.HandsPerRound} hands.", $"共 {Form.Rounds * RoundLimit.HandsPerRound} 局。", $"全{Form.Rounds * RoundLimit.HandsPerRound}局。")</p>
             }
         }
     }

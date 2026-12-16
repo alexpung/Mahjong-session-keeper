@@ -26,7 +26,7 @@
     {
         <header class="page-header with-back">
             <button type="button" class="link back" @onclick="Back">‹ @L.H(step == Step.Winner ? "Scores" : "Back")</button>
-            <h1>@L.H(Title(s).En, Title(s).Zh)</h1>
+            <h1>@L.H(Title(s).En, Title(s).Zh, Title(s).Ja)</h1>
             <p class="round-tag">@L.RoundMarkup(s.HandNumber)</p>
         </header>
 
@@ -51,7 +51,7 @@
                 break;
 
             case Step.Discarder:
-                <p class="hint">@L.H($"The discarder pays more on hands over {zj.DiscardCap} points.", $"牌值超過 {zj.DiscardCap} 分時，出銃者多付。")</p>
+                <p class="hint">@L.H($"The discarder pays more on hands over {zj.DiscardCap} points.", $"牌值超過 {zj.DiscardCap} 分時，出銃者多付。", $"{zj.DiscardCap}点を超える手では、放銃者が多く支払います。")</p>
                 <div class="choices">
                     @foreach (var seat in TurnOrder(s).Where(seat => seat != winner))
                     {
@@ -66,21 +66,21 @@
                 @* The camera opens only when asked for, so nobody is asked for camera access who doesn't want it. *@
                 <div class="choices entry-choices">
                     <button type="button" class="choice-button" @onclick="() => step = Step.Capture">
-                        <span>@L.H("Take a photo of the winning hand", "拍攝食糊的牌")</span>
-                        <small>@L.H("The tiles are read from the photo; you check them.", "從相片辨認牌，再由你核對。")</small>
+                        <span>@L.H("Take a photo of the winning hand", "拍攝食糊的牌", "和了形の写真を撮る")</span>
+                        <small>@L.H("The tiles are read from the photo; you check them.", "從相片辨認牌，再由你核對。", "写真から牌を読み取り、あなたが確認します。")</small>
                     </button>
                     <label class="button choice-button @(reading ? "disabled" : "")">
-                        <span>@L.H("Choose a photo", "選擇相片")</span>
-                        <small>@L.H("One already taken, from the phone's photos or files.", "從手機的相片或檔案中選擇已拍的相片。")</small>
+                        <span>@L.H("Choose a photo", "選擇相片", "写真を選ぶ")</span>
+                        <small>@L.H("One already taken, from the phone's photos or files.", "從手機的相片或檔案中選擇已拍的相片。", "スマホの写真やファイルから、撮影済みの写真を選びます。")</small>
                         <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@reading" />
                     </label>
                     <button type="button" class="choice-button" @onclick="() => { photo = null; step = Step.Confirm; }">
                         <span>@L.H("Enter tiles by hand")</span>
-                        <small>@L.H("Tap the tiles in from a list.", "從牌表逐隻點選。")</small>
+                        <small>@L.H("Tap the tiles in from a list.", "從牌表逐隻點選。", "一覧から牌を1枚ずつタップします。")</small>
                     </button>
                     <button type="button" class="choice-button" @onclick="() => step = Step.Patterns">
-                        <span>@L.H("Pick the patterns", "只選番種")</span>
-                        <small>@L.H("No tiles: choose the patterns and the points add up.", "不用輸入牌：選番種，自動計分。")</small>
+                        <span>@L.H("Pick the patterns", "只選番種", "役だけ選ぶ")</span>
+                        <small>@L.H("No tiles: choose the patterns and the points add up.", "不用輸入牌：選番種，自動計分。", "牌の入力なし：役を選ぶと点数が計算されます。")</small>
                     </button>
                 </div>
                 @if (reading)
@@ -95,7 +95,7 @@
 
             case Step.Capture:
                 <HandCapture OnDetected="r => { OnDetected(r); photoFromCamera = true; }" OnManual="() => { photo = null; step = Step.Confirm; }" OnPatterns="() => step = Step.Patterns"
-                             OnBack="Back" Title="@L.H(Title(s).En, Title(s).Zh)" />
+                             OnBack="Back" Title="@L.H(Title(s).En, Title(s).Zh, Title(s).Ja)" />
                 break;
 
             case Step.Confirm:
@@ -104,11 +104,11 @@
                 <div class="actions">
                     @if (photo is not null && !photoFromCamera)
                     {
-                        <button type="button" @onclick="() => step = Step.Entry">@L.H("Use another photo", "改用其他相片")</button>
+                        <button type="button" @onclick="() => step = Step.Entry">@L.H("Use another photo", "改用其他相片", "別の写真を使う")</button>
                     }
                     else
                     {
-                        <button type="button" @onclick="() => step = Step.Capture">@(photo is null ? L.H("Take a photo instead", "改為拍照") : L.H("Retake photo"))</button>
+                        <button type="button" @onclick="() => step = Step.Capture">@(photo is null ? L.H("Take a photo instead", "改為拍照", "代わりに写真を撮る") : L.H("Retake photo"))</button>
                     }
                 </div>
                 break;
@@ -137,15 +137,15 @@
     private static IEnumerable<int> TurnOrder(GameSession s) =>
         Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
 
-    private (string En, string Zh) Title(GameSession s) => step switch
+    private (string En, string Zh, string Ja) Title(GameSession s) => step switch
     {
-        Step.Winner => ("Who won?", "誰食糊？"),
-        Step.Method => ($"How did {s.Players[winner!.Value]} win?", $"{s.Players[winner!.Value]} 怎樣食糊？"),
-        Step.Discarder => ("Who discarded the winning tile?", "誰出銃？"),
-        Step.Entry => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
-        Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌"),
-        Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種"),
-        _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌"),
+        Step.Winner => ("Who won?", "誰食糊？", "誰が和了りましたか？"),
+        Step.Method => ($"How did {s.Players[winner!.Value]} win?", $"{s.Players[winner!.Value]} 怎樣食糊？", $"{s.Players[winner!.Value]}の和了り方は？"),
+        Step.Discarder => ("Who discarded the winning tile?", "誰出銃？", "誰が放銃しましたか？"),
+        Step.Entry => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
+        Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌を撮影"),
+        Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種", $"{s.Players[winner!.Value]}の役"),
+        _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
     };
 
     private void PickWinner(int seat)

@@ -9,34 +9,34 @@
 @if (Account.IsConfigured)
 {
     <section class="cloud-choice">
-        <h2>@L.H("Cloud copy", "雲端副本")</h2>
+        <h2>@L.H("Cloud copy", "雲端副本", "クラウドのコピー")</h2>
         @if (Until is { } until && until > DateTimeOffset.UtcNow)
         {
             <p>
                 @L.H($"Saved in the cloud until {until.ToLocalTime():d MMM yyyy}. Open it with your key on any phone.",
-                     $"已儲存在雲端，直至 {until.ToLocalTime():yyyy年M月d日}。在任何手機輸入你的密鑰便可打開。")
+                     $"已儲存在雲端，直至 {until.ToLocalTime():yyyy年M月d日}。在任何手機輸入你的密鑰便可打開。", $"{until.ToLocalTime():yyyy年M月d日}までクラウドに保存されています。どのスマホでもキーを入力すれば開けます。")
             </p>
             @if (confirming)
             {
                 <p class="cloud-confirm">
                     @L.H(OnPhone ? "Remove it from the cloud? It stays on this phone only." : "Remove it from the cloud? It isn't on this phone, so it will be gone.",
-                         OnPhone ? "從雲端刪除？牌局只會留在這部手機。" : "從雲端刪除？這部手機沒有副本，牌局將會消失。")
-                    <button type="button" @onclick="Remove" disabled="@busy">@L.H("Remove", "刪除")</button>
+                         OnPhone ? "從雲端刪除？牌局只會留在這部手機。" : "從雲端刪除？這部手機沒有副本，牌局將會消失。", OnPhone ? "クラウドから削除しますか？対局はこのスマホにだけ残ります。" : "クラウドから削除しますか？このスマホにはコピーがないので、対局は消えます。")
+                    <button type="button" @onclick="Remove" disabled="@busy">@L.H("Remove", "刪除", "削除")</button>
                     <button type="button" class="link" @onclick="() => confirming = false">@L.H("Cancel")</button>
                 </p>
             }
             else
             {
-                <button type="button" @onclick="() => confirming = true">@L.H("Don't keep it in the cloud", "不要保留在雲端")</button>
+                <button type="button" @onclick="() => confirming = true">@L.H("Don't keep it in the cloud", "不要保留在雲端", "クラウドに残さない")</button>
             }
         }
         else if (removed || Games.Get(Id)?.Cloud == CloudCopy.Removed)
         {
-            <p>@L.H("Not in the cloud: this game is only on this phone.", "不在雲端：這局只存於這部手機。")</p>
+            <p>@L.H("Not in the cloud: this game is only on this phone.", "不在雲端：這局只存於這部手機。", "クラウドにはありません：この対局はこのスマホにだけあります。")</p>
         }
         else
         {
-            <p>@L.H("Not saved in the cloud: this game is only on this phone.", "未儲存到雲端：這局只存於這部手機。")</p>
+            <p>@L.H("Not saved in the cloud: this game is only on this phone.", "未儲存到雲端：這局只存於這部手機。", "クラウドに保存されていません：この対局はこのスマホにだけあります。")</p>
         }
         @if (error is not null)
         {

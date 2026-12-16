@@ -5,26 +5,26 @@
 
 <div class="table-info-grid">
     <section class="info-card">
-        <h2>@L.H("Session", "牌局")</h2>
+        <h2>@L.H("Session", "牌局", "対局")</h2>
         <dl class="info-facts">
-            <dt>@L.H("Rules", "規則")</dt>
+            <dt>@L.H("Rules", "規則", "ルール")</dt>
             <dd>@L.H(Rulesets.Get(Session.Ruleset).Name)</dd>
             @if (KeptBy is not null)
             {
-                <dt>@L.H("Scorekeeper", "記分")</dt>
+                <dt>@L.H("Scorekeeper", "記分", "記録係")</dt>
                 <dd>@KeptBy</dd>
             }
-            <dt>@L.H("Started", "開局")</dt>
+            <dt>@L.H("Started", "開局", "開始")</dt>
             <dd>@Session.StartedAt.ToLocalTime().ToString("HH:mm") · @Elapsed</dd>
-            <dt>@L.H("Progress", "進度")</dt>
+            <dt>@L.H("Progress", "進度", "進行")</dt>
             <dd>@(Session.IsOver ? L.H(Session.EndReason!) : new MarkupString(System.Net.WebUtility.HtmlEncode(SessionText.Progress(L, Session, Now))))</dd>
-            <dt>@L.H("Hands", "局數")</dt>
+            <dt>@L.H("Hands", "局數", "局数")</dt>
             <dd>@HandsSummary</dd>
         </dl>
     </section>
 
     <section class="info-card">
-        <h2>@L.H("Standings", "排名")</h2>
+        <h2>@L.H("Standings", "排名", "順位")</h2>
         <ol class="info-standings">
             @foreach (var seat in Standings)
             {
@@ -40,10 +40,10 @@
     </section>
 
     <section class="info-card">
-        <h2>@(Recent >= Session.Hands.Count ? L.H("Hands", "牌局紀錄") : L.H("Recent hands", "近局"))</h2>
+        <h2>@(Recent >= Session.Hands.Count ? L.H("Hands", "牌局紀錄", "局の記録") : L.H("Recent hands", "近局", "最近の局"))</h2>
         @if (Session.Hands.Count == 0)
         {
-            <p class="info-empty">@L.H("No hands yet", "尚未有結果")</p>
+            <p class="info-empty">@L.H("No hands yet", "尚未有結果", "まだ局がありません")</p>
         }
         else
         {
@@ -61,7 +61,7 @@
                         }
                         else
                         {
-                            <span class="who draw">@L.H("Draw", "流局")</span>
+                            <span class="who draw">@L.H("Draw", "流局", "流局")</span>
                         }
                     </li>
                 }
@@ -70,14 +70,14 @@
     </section>
 
     <section class="info-card">
-        <h2>@L.H("So far", "戰績")</h2>
+        <h2>@L.H("So far", "戰績", "ここまでの成績")</h2>
         <table class="info-stats">
             <thead>
                 <tr>
-                    <th scope="col"><span class="visually-hidden">@L.T("Player", "玩家")</span></th>
-                    <th scope="col">@L.H("Wins", "食糊")</th>
-                    <th scope="col">@L.H("Self-drawn", "自摸")</th>
-                    <th scope="col">@L.H("Dealt in", "出銃")</th>
+                    <th scope="col"><span class="visually-hidden">@L.T("Player", "玩家", "プレイヤー")</span></th>
+                    <th scope="col">@L.H("Wins", "食糊", "和了")</th>
+                    <th scope="col">@L.H("Self-drawn", "自摸", "ツモ")</th>
+                    <th scope="col">@L.H("Dealt in", "出銃", "放銃")</th>
                 </tr>
             </thead>
             <tbody>
@@ -96,7 +96,7 @@
         @if (Biggest is { } big)
         {
             <p class="info-biggest">
-                @L.H("Biggest hand", "最大一局") ·
+                @L.H("Biggest hand", "最大一局", "最高の手") ·
                 <strong>@Session.Players[big.Hand.Winner] @big.Hand.HandValue</strong> ·
                 <span class="round">@L.RoundMarkup(big.Index)</span>
             </p>
@@ -133,7 +133,7 @@
         {
             var wins = Wins.Count;
             var draws = Session.Hands.Count - wins;
-            return L.H($"{Session.Hands.Count} played, {wins} won, {draws} drawn", $"{Session.Hands.Count} 局：食糊 {wins}、流局 {draws}");
+            return L.H($"{Session.Hands.Count} played, {wins} won, {draws} drawn", $"{Session.Hands.Count} 局：食糊 {wins}、流局 {draws}", $"{Session.Hands.Count}局：和了{wins}、流局{draws}");
         }
     }
 
@@ -147,15 +147,15 @@
             if (t < TimeSpan.Zero) t = TimeSpan.Zero;
             var hours = (int)t.TotalHours;
             return hours > 0
-                ? L.H($"{hours} h {t.Minutes:00} min", $"已玩 {hours} 小時 {t.Minutes:00} 分")
-                : L.H($"{t.Minutes} min", $"已玩 {t.Minutes} 分鐘");
+                ? L.H($"{hours} h {t.Minutes:00} min", $"已玩 {hours} 小時 {t.Minutes:00} 分", $"経過 {hours}時間{t.Minutes:00}分")
+                : L.H($"{t.Minutes} min", $"已玩 {t.Minutes} 分鐘", $"経過 {t.Minutes}分");
         }
     }
 
     private MarkupString How(WinRecord w) => w switch
     {
-        { SelfDrawn: true } => L.H("self-drawn", "自摸"),
-        { Discarder: { } d } => L.H($"off {Session.Players[d]}", $"{Session.Players[d]} 出銃"),
-        _ => L.H("on a discard", "食糊"),
+        { SelfDrawn: true } => L.H("self-drawn", "自摸", "ツモ"),
+        { Discarder: { } d } => L.H($"off {Session.Players[d]}", $"{Session.Players[d]} 出銃", $"{Session.Players[d]} 放銃"),
+        _ => L.H("on a discard", "食糊", "ロン"),
     };
 }

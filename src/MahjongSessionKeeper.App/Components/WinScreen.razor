@@ -38,7 +38,7 @@
             }
             else
             {
-                <span class="win-call-big">@(w.SelfDrawn ? "自摸" : "食糊")</span>
+                <span class="win-call-big" lang="@L.Tag">@(L.Mode == Language.Japanese ? w.SelfDrawn ? "ツモ" : "ロン" : w.SelfDrawn ? "自摸" : "食糊")</span>
                 @if (L.Mode == Language.Both)
                 {
                     <span class="win-call-small">@(w.SelfDrawn ? "SELF-DRAWN!" : "WIN!")</span>
@@ -55,9 +55,9 @@
                 <p class="win-discarder">
                     @if (!english)
                     {
-                        <span class="win-discarder-mark">出銃</span>
+                        <span class="win-discarder-mark" lang="@L.Tag">@(L.Mode == Language.Japanese ? "放銃" : "出銃")</span>
                     }
-                    @if (L.Mode != Language.Chinese)
+                    @if (english || L.Mode == Language.Both)
                     {
                         @("Dealt in by ")
                     }
@@ -66,7 +66,7 @@
             }
             else if (w.SelfDrawn)
             {
-                <p class="win-discarder win-everyone">@L.H("Everyone pays", "三家同付")</p>
+                <p class="win-discarder win-everyone">@L.H("Everyone pays", "三家同付", "全員が支払う")</p>
             }
         </div>
     </header>
@@ -121,7 +121,7 @@
         </div>
     }
 
-    <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種")">
+    <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
         @for (var i = 0; i < patterns.Count; i++)
         {
             <p class="win-pattern" style="--p:@i">
@@ -147,9 +147,9 @@
     </section>
 
     <div class="win-score" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
-        <span class="win-score-label">@L.H("Points", "分數")</span>
+        <span class="win-score-label">@L.H("Points", "分數", "点")</span>
         <span class="win-score-number" aria-hidden="true"></span>
-        <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分")</span>
+        <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")</span>
     </div>
 
     @if (Seconds > 0)
@@ -158,7 +158,7 @@
     }
     else
     {
-        <p class="win-dismiss" style="--start:@(Inv(scoreStart + 1.4))s">@L.H("Tap anywhere to close", "按任何地方關閉")</p>
+        <p class="win-dismiss" style="--start:@(Inv(scoreStart + 1.4))s">@L.H("Tap anywhere to close", "按任何地方關閉", "どこかをタップして閉じる")</p>
     }
 </div>
 
@@ -184,8 +184,8 @@
     private Task Close() => OnClose.InvokeAsync();
 
     private string MeldLabel(Meld m) => m.Concealed
-        ? L.T("Concealed kong", "暗槓")
-        : L.T($"Exposed {m.Kind.ToString().ToLowerInvariant()}", m.Kind switch { MeldKind.Chow => "吃牌", MeldKind.Pung => "碰牌", _ => "明槓" });
+        ? L.T("Concealed kong", "暗槓", "暗槓")
+        : L.T($"Exposed {m.Kind.ToString().ToLowerInvariant()}", m.Kind switch { MeldKind.Chow => "吃牌", MeldKind.Pung => "碰牌", _ => "明槓" }, m.Kind switch { MeldKind.Chow => "チー", MeldKind.Pung => "ポン", _ => "明槓" });
 
     private static string Inv(double seconds) => seconds.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

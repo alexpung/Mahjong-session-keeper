@@ -9,7 +9,7 @@
 @inject TimeProvider Clock
 @inject IJSRuntime JS
 
-<PageTitle>@L.T("Watch a table", "觀看牌局") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@L.T("Watch a table", "觀看牌局", "卓を観戦") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
     @if (shown is { } w)
@@ -23,7 +23,7 @@
     <header class="page-header">
         <KeeperBack />
         <div class="guest-tools">
-            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@L.H("Patterns", "番種表")</button>
+            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@L.H("Patterns", "番種表", "役一覧")</button>
             <LanguagePicker />
         </div>
         @if (game is { } current)
@@ -38,8 +38,8 @@
         }
         else
         {
-            <h1>@L.H("Watch a table", "觀看牌局")</h1>
-            <p>@L.H("Enter the code shown on the table's display or the scorekeeper's phone.", "輸入大螢幕或記分手機上顯示的代碼。")</p>
+            <h1>@L.H("Watch a table", "觀看牌局", "卓を観戦")</h1>
+            <p>@L.H("Enter the code shown on the table's display or the scorekeeper's phone.", "輸入大螢幕或記分手機上顯示的代碼。", "大画面か記録係のスマホに表示されているコードを入力してください。")</p>
         }
     </header>
 
@@ -102,7 +102,7 @@
                     {
                         <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
                     }
-                    <p class="guest-open">@L.H(win.Details is null ? "Tap for the win screen" : "Tap to see the hand", win.Details is null ? "按此查看食糊畫面" : "按此查看牌")</p>
+                    <p class="guest-open">@L.H(win.Details is null ? "Tap for the win screen" : "Tap to see the hand", win.Details is null ? "按此查看食糊畫面" : "按此查看牌", win.Details is null ? "タップで和了画面を表示" : "タップで手牌を表示")</p>
                 </button>
             }
             else
@@ -125,16 +125,16 @@
             }
             else if (watcher.UpdatedAt is { } at)
             {
-                @L.H($"Live · last change {at.ToLocalTime():HH:mm}", $"即時更新 · 最後更新 {at.ToLocalTime():HH:mm}")
+                @L.H($"Live · last change {at.ToLocalTime():HH:mm}", $"即時更新 · 最後更新 {at.ToLocalTime():HH:mm}", $"ライブ · 最終更新 {at.ToLocalTime():HH:mm}")
             }
-            · <a href="watch" @onclick="Leave" @onclick:preventDefault="true">@L.H("Watch another table", "觀看其他牌局")</a>
+            · <a href="watch" @onclick="Leave" @onclick:preventDefault="true">@L.H("Watch another table", "觀看其他牌局", "別の卓を観戦")</a>
         </p>
     }
     else
     {
         <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
-        <p class="hint">@L.H("Guests can only look: nothing here changes the scores.", "觀眾只可觀看，不能更改分數。")</p>
-        <p><a href="">@L.H("Back", "返回")</a></p>
+        <p class="hint">@L.H("Guests can only look: nothing here changes the scores.", "觀眾只可觀看，不能更改分數。", "観戦者は見るだけで、点数は変更できません。")</p>
+        <p><a href="">@L.H("Back", "返回", "戻る")</a></p>
     }
 </main>
 

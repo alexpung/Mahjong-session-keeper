@@ -25,10 +25,10 @@
                 <div class="photo-box stray" style="@BoxStyle(photo.Detections[i], photo)"></div>
             }
         </div>
-        <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。")</p>
+        <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。", $"{photo.ElapsedMs}ミリ秒で{foundCount}枚の牌を見つけました。写真と見比べて確認してください。")</p>
         @if (strays.Count > 0)
         {
-            <p class="hint small">@L.H(strays.Count == 1 ? "Left out 1 tile away from the hand (dashed on the photo). If it belongs to the hand, add it with +." : $"Left out {strays.Count} tiles away from the hand (dashed on the photo). If one belongs to the hand, add it with +.", $"略去了 {strays.Count} 隻不在手牌行列的牌（相片上以虛線標示）。如屬手牌，請用 + 加入。")</p>
+            <p class="hint small">@L.H(strays.Count == 1 ? "Left out 1 tile away from the hand (dashed on the photo). If it belongs to the hand, add it with +." : $"Left out {strays.Count} tiles away from the hand (dashed on the photo). If one belongs to the hand, add it with +.", $"略去了 {strays.Count} 隻不在手牌行列的牌（相片上以虛線標示）。如屬手牌，請用 + 加入。", $"手牌から離れた{strays.Count}枚の牌を除外しました（写真では破線）。手牌の牌なら + で追加してください。")</p>
         }
     }
 
@@ -45,7 +45,7 @@
                     <TileFace Tile="t.Tile" />
                     @if (t.Id == winningId)
                     {
-                        <span class="tile-tag">@(L.Mode == Language.English ? "Win" : "糊")</span>
+                        <span class="tile-tag">@L.T("Win", "糊", "和")</span>
                     }
                 </button>
             }
@@ -61,17 +61,17 @@
         {
             @* A discard they won on is seldom in the photo: the tiles that would complete the hand, one tap each. *@
             <div class="wait-picker">
-                <h3>@(SelfDrawn ? L.H("One tile short. Add the tile they drew:", "差一隻牌。加入摸到的牌：") : L.H("Which tile did they win on?", "食邊隻牌？"))</h3>
+                <h3>@(SelfDrawn ? L.H("One tile short. Add the tile they drew:", "差一隻牌。加入摸到的牌：", "1枚足りません。ツモった牌を追加：") : L.H("Which tile did they win on?", "食邊隻牌？", "どの牌で和了りましたか？"))</h3>
                 <div class="wait-tiles">
                     @foreach (var (tile, points) in waits)
                     {
-                        <button type="button" class="wait-tile" aria-label="@(L.TileName(tile) + (points is { } v ? L.T($", {v} points", $"，{v} 分") : ""))"
+                        <button type="button" class="wait-tile" aria-label="@(L.TileName(tile) + (points is { } v ? L.T($", {v} points", $"，{v} 分", $"、{v}点") : ""))"
                                 @onclick="() => AddWinning(tile)">
                             <TileFace Tile="tile" Small="true" />
-                            <small>@(points is { } p ? L.T($"{p} pt", $"{p} 分") : "–")</small>
+                            <small>@(points is { } p ? L.T($"{p} pt", $"{p} 分", $"{p}点") : "–")</small>
                         </button>
                     }
-                    <button type="button" class="link" @onclick="() => OpenPalette(PaletteMode.Winning)">@L.H("Other tile", "其他牌")</button>
+                    <button type="button" class="link" @onclick="() => OpenPalette(PaletteMode.Winning)">@L.H("Other tile", "其他牌", "他の牌")</button>
                 </div>
             </div>
         }
@@ -92,10 +92,10 @@
                 }
                 @if (MeldFromSelection() is { } meld)
                 {
-                    <button type="button" @onclick="() => AddMeld(meld)">@L.H($"Make exposed {MeldName(meld.Kind)}", $"設為{MeldChinese(meld)}")</button>
+                    <button type="button" @onclick="() => AddMeld(meld)">@L.H($"Make exposed {MeldName(meld.Kind)}", $"設為{MeldChinese(meld)}", $"{MeldJapanese(meld)}にする")</button>
                     @if (meld.Kind == MeldKind.Kong)
                     {
-                        <button type="button" @onclick="() => AddMeld(meld with { Concealed = true })">@L.H("Make concealed kong", "設為暗槓")</button>
+                        <button type="button" @onclick="() => AddMeld(meld with { Concealed = true })">@L.H("Make concealed kong", "設為暗槓", "暗槓にする")</button>
                     }
                 }
                 else if (selected.Count >= 2)
@@ -117,7 +117,7 @@
         </p>
         @if (winningId is { } guessed && guessed == setApartId)
         {
-            <p class="hint small">@L.H("The tile set apart in the photo is marked as the winning tile. If that's wrong, select the right one and tap “Winning tile”.", "相片中分開擺放的牌已標為食糊的牌。如不正確，請選取正確的牌再按「食糊的牌」。")</p>
+            <p class="hint small">@L.H("The tile set apart in the photo is marked as the winning tile. If that's wrong, select the right one and tap “Winning tile”.", "相片中分開擺放的牌已標為食糊的牌。如不正確，請選取正確的牌再按「食糊的牌」。", "写真で離して置かれた牌を和了牌にしました。違う場合は正しい牌を選んで「和了牌」を押してください。")</p>
         }
     </section>
 
@@ -138,7 +138,7 @@
                             }
                         </span>
                         <span class="meld-label">
-                            @L.H(meld.Meld.Concealed ? "Concealed kong" : $"Exposed {MeldName(meld.Meld.Kind)}", MeldChinese(meld.Meld))
+                            @L.H(meld.Meld.Concealed ? "Concealed kong" : $"Exposed {MeldName(meld.Meld.Kind)}", MeldChinese(meld.Meld), MeldJapanese(meld.Meld))
                             @if (meld.FromPhoto)
                             {
                                 <small>@L.H("found in photo")</small>
@@ -174,7 +174,7 @@
         }
         else if (score is not null)
         {
-            <h2>@(score.Value is { } v ? L.H($"{v} point{(v == 1 ? "" : "s")}", $"{v} 分") : L.H("Not a valid win"))</h2>
+            <h2>@(score.Value is { } v ? L.H($"{v} point{(v == 1 ? "" : "s")}", $"{v} 分", $"{v}点") : L.H("Not a valid win"))</h2>
             <ul class="patterns">
                 @foreach (var p in score.Patterns)
                 {
@@ -302,6 +302,13 @@
     {
         MeldKind.Chow => "吃牌",
         MeldKind.Pung => "碰牌",
+        _ => meld.Concealed ? "暗槓" : "明槓",
+    };
+
+    private static string MeldJapanese(Meld meld) => meld.Kind switch
+    {
+        MeldKind.Chow => "チー",
+        MeldKind.Pung => "ポン",
         _ => meld.Concealed ? "暗槓" : "明槓",
     };
 
@@ -464,7 +471,7 @@
     }
 
     private string TileLabel(HandTile t) =>
-        L.TileName(t.Tile) + (t.Id == winningId ? L.T(" (winning tile)", "（食糊的牌）") : "");
+        L.TileName(t.Tile) + (t.Id == winningId ? L.T(" (winning tile)", "（食糊的牌）", "（和了牌）") : "");
 
     private static string BoxStyle(DetectionBox b, DetectionResult photo) =>
         FormattableString.Invariant(

@@ -2,25 +2,25 @@
 @inject NavigationManager Nav
 
 <div class="share-code">
-    <p class="share-code-how">@L.H("Table code", "牌桌代碼")</p>
+    <p class="share-code-how">@L.H("Table code", "牌桌代碼", "卓コード")</p>
     <p class="share-code-value" translate="no">@ShareCode.Display(Code)</p>
     <p class="share-code-where">
-        @L.H("Phones:", "手機：") <a href="watch/@Code" target="@Target">@Address("watch")</a><br />
-        @L.H("Big screen:", "大螢幕：") <a href="display/@Code" target="@Target">@Address("display")</a>
+        @L.H("Phones:", "手機：", "スマホ：") <a href="watch/@Code" target="@Target">@Address("watch")</a><br />
+        @L.H("Big screen:", "大螢幕：", "大画面：") <a href="display/@Code" target="@Target">@Address("display")</a>
     </p>
     @if (OnChange.HasDelegate)
     {
         @if (confirming)
         {
             <p class="share-code-confirm">
-                @L.H("The old code will stop working.", "舊代碼將會失效。")
-                <button type="button" @onclick="Change" disabled="@busy">@L.H("Change it", "確定更換")</button>
+                @L.H("The old code will stop working.", "舊代碼將會失效。", "古いコードは使えなくなります。")
+                <button type="button" @onclick="Change" disabled="@busy">@L.H("Change it", "確定更換", "変更する")</button>
                 <button type="button" class="link" @onclick="() => confirming = false">@L.H("Cancel")</button>
             </p>
         }
         else
         {
-            <button type="button" class="link" @onclick="() => confirming = true">@L.H("Change the code", "更換代碼")</button>
+            <button type="button" class="link" @onclick="() => confirming = true">@L.H("Change the code", "更換代碼", "コードを変更")</button>
         }
         @if (error is not null)
         {

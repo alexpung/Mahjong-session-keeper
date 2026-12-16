@@ -4,11 +4,11 @@
 
 @* Every hand as a row of payouts under the players' names, like a score sheet on paper, with the totals at
    the foot and, on a win, a button to see its win screen. *@
-<section class="info-card score-sheet" aria-label="@L.T("Score sheet", "計分表")">
-    <h2>@L.H("Score sheet", "計分表")</h2>
+<section class="info-card score-sheet" aria-label="@L.T("Score sheet", "計分表", "点数表")">
+    <h2>@L.H("Score sheet", "計分表", "点数表")</h2>
     @if (Session.Hands.Count == 0)
     {
-        <p class="info-empty">@L.H("No hands yet.", "尚未有牌局。")</p>
+        <p class="info-empty">@L.H("No hands yet.", "尚未有牌局。", "まだ局がありません。")</p>
     }
     else
     {
@@ -16,12 +16,12 @@
             <table>
                 <thead>
                     <tr>
-                        <th scope="col" class="sheet-hand">@L.H("Hand", "局")</th>
+                        <th scope="col" class="sheet-hand">@L.H("Hand", "局", "局")</th>
                         @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                         {
                             <th scope="col" class="sheet-player">@Session.Players[seat]</th>
                         }
-                        <th scope="col" class="sheet-show"><span class="visually-hidden">@L.H("Win screen", "食糊畫面")</span></th>
+                        <th scope="col" class="sheet-show"><span class="visually-hidden">@L.H("Win screen", "食糊畫面", "和了画面")</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -43,7 +43,7 @@
                             <td class="sheet-show">
                                 @if (win is not null && OnShowHand.HasDelegate)
                                 {
-                                    <button type="button" aria-label="@L.T($"Win screen for {L.Round(index)}", $"{L.Round(index)} 的食糊畫面")"
+                                    <button type="button" aria-label="@L.T($"Win screen for {L.Round(index)}", $"{L.Round(index)} 的食糊畫面", $"{L.Round(index)}の和了画面")"
                                             @onclick="() => OnShowHand.InvokeAsync(index)">▶</button>
                                 }
                                 else if (win is null)
@@ -56,7 +56,7 @@
                         {
                             var first = index + 1 - SubtotalHands;
                             <tr class="sheet-subtotal">
-                                <th scope="row" class="sheet-hand">@SubtotalLabel(first, index)<small>@L.H("Subtotal", "小計")</small></th>
+                                <th scope="row" class="sheet-hand">@SubtotalLabel(first, index)<small>@L.H("Subtotal", "小計", "小計")</small></th>
                                 @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                                 {
                                     var sum = BlockSum(first, index, seat);
@@ -69,7 +69,7 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <th scope="row" class="sheet-hand">@L.H("Total", "合計")</th>
+                        <th scope="row" class="sheet-hand">@L.H("Total", "合計", "合計")</th>
                         @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                         {
                             var total = Session.Scores[seat] - Session.Settings.StartingScore;
@@ -78,7 +78,7 @@
                         <td></td>
                     </tr>
                     <tr class="sheet-scores">
-                        <th scope="row" class="sheet-hand">@L.H("Score", "分數")</th>
+                        <th scope="row" class="sheet-hand">@L.H("Score", "分數", "点数")</th>
                         @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                         {
                             <td class="@(Session.Scores[seat] < 0 ? "down" : "")">@Session.Scores[seat].ToString("N0")</td>
@@ -88,7 +88,7 @@
                 </tfoot>
             </table>
         </div>
-        <p class="hint small">@L.H("Bold: the winner. Underlined: who dealt in.", "粗體：食糊者。底線：出銃者。")</p>
+        <p class="hint small">@L.H("Bold: the winner. Underlined: who dealt in.", "粗體：食糊者。底線：出銃者。", "太字：和了者。下線：放銃者。")</p>
     }
 </section>
 
@@ -112,7 +112,7 @@
     {
         var from = RoundWind(first);
         var to = RoundWind(last);
-        return L.H($"{from}–\u200B{to}", $"{Lang.WindChar(from)}{Lang.WindChar(to)}圈");
+        return L.H($"{from}–\u200B{to}", $"{Lang.WindChar(from)}{Lang.WindChar(to)}圈", $"{Lang.WindChar(from)}{Lang.WindChar(to)}場");
     }
 
     private static Wind RoundWind(int index) =>

@@ -10,27 +10,27 @@
 @inject NavigationManager Nav
 @inject TimeProvider Clock
 
-<PageTitle>@L.T("Past games", "過往牌局") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@L.T("Past games", "過往牌局", "過去の対局") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
     @if (Id is null)
     {
         <header class="page-header with-back">
-            <a class="back" href="">‹ @L.H("Home", "主頁")</a>
-            <h1>@L.H("Past games", "過往牌局")</h1>
+            <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+            <h1>@L.H("Past games", "過往牌局", "過去の対局")</h1>
             <p>
                 @L.H("Games on this phone, and those saved in the cloud under your key in the last 60 days.",
-                     "這部手機上的牌局，以及過去 60 天以你的密鑰儲存在雲端的牌局。")
+                     "這部手機上的牌局，以及過去 60 天以你的密鑰儲存在雲端的牌局。", "このスマホにある対局と、この60日間にあなたのキーでクラウドに保存された対局です。")
             </p>
         </header>
 
         @if (rows is null)
         {
-            <p class="hint" role="status">@L.H("Loading…", "載入中…")</p>
+            <p class="hint" role="status">@L.H("Loading…", "載入中…", "読み込み中…")</p>
         }
         else if (rows.Count == 0)
         {
-            <p class="info-empty">@L.H("No games yet.", "尚未有牌局。")</p>
+            <p class="info-empty">@L.H("No games yet.", "尚未有牌局。", "まだ対局がありません。")</p>
         }
         else
         {
@@ -40,15 +40,15 @@
                     <li>
                         <a href="games/@row.Id">
                             <span class="game-players">@string.Join(", ", row.Players)</span>
-                            <span class="game-when">@row.StartedAt.ToLocalTime().ToString("d MMM yyyy HH:mm") · @L.T(row.HandsPlayed == 1 ? "1 hand" : $"{row.HandsPlayed} hands", $"{row.HandsPlayed} 局")@(row.IsOver ? "" : L.T(" · unfinished", " · 未完"))</span>
+                            <span class="game-when">@row.StartedAt.ToLocalTime().ToString("d MMM yyyy HH:mm") · @L.T(row.HandsPlayed == 1 ? "1 hand" : $"{row.HandsPlayed} hands", $"{row.HandsPlayed} 局", $"{row.HandsPlayed}局")@(row.IsOver ? "" : L.T(" · unfinished", " · 未完", " · 未完了"))</span>
                             <span class="game-where">
                                 @if (row.OnPhone)
                                 {
-                                    <span class="badge">@L.H("This phone", "本機")</span>
+                                    <span class="badge">@L.H("This phone", "本機", "このスマホ")</span>
                                 }
                                 @if (row.CloudUntil is { } until)
                                 {
-                                    <span class="badge cloud">@L.H($"Cloud until {until.ToLocalTime():d MMM}", $"雲端至 {until.ToLocalTime():M月d日}")</span>
+                                    <span class="badge cloud">@L.H($"Cloud until {until.ToLocalTime():d MMM}", $"雲端至 {until.ToLocalTime():M月d日}", $"クラウド {until.ToLocalTime():M月d日}まで")</span>
                                 }
                             </span>
                         </a>
@@ -59,21 +59,21 @@
 
         <p class="hint">
             @L.H("Tip: on an iPhone, add this site to your Home Screen (Share → Add to Home Screen) so the phone keeps your games and photos.",
-                 "提示：在 iPhone 上把本網站加到主畫面（分享 → 加至主畫面），手機便會保留你的牌局和相片。")
+                 "提示：在 iPhone 上把本網站加到主畫面（分享 → 加至主畫面），手機便會保留你的牌局和相片。", "ヒント：iPhone ではこのサイトをホーム画面に追加すると（共有 → ホーム画面に追加）、対局や写真がスマホに残ります。")
         </p>
     }
     else
     {
         <header class="page-header with-back">
-            <a class="back" href="games">‹ @L.H("Past games", "過往牌局")</a>
+            <a class="back" href="games">‹ @L.H("Past games", "過往牌局", "過去の対局")</a>
             @if (game is { } g)
             {
                 <h1>@string.Join(", ", g.Players)</h1>
-                <p>@g.StartedAt.ToLocalTime().ToString("d MMM yyyy HH:mm") · @(g.IsOver ? L.H(g.EndReason!) : L.H("Unfinished", "未完"))</p>
+                <p>@g.StartedAt.ToLocalTime().ToString("d MMM yyyy HH:mm") · @(g.IsOver ? L.H(g.EndReason!) : L.H("Unfinished", "未完", "未完了"))</p>
             }
             else
             {
-                <h1>@L.H("Game", "牌局")</h1>
+                <h1>@L.H("Game", "牌局", "対局")</h1>
             }
         </header>
 
@@ -83,14 +83,14 @@
         }
         else if (game is not { } s)
         {
-            <p class="hint" role="status">@L.H("Loading…", "載入中…")</p>
+            <p class="hint" role="status">@L.H("Loading…", "載入中…", "読み込み中…")</p>
         }
         else
         {
             @if (!s.IsOver && Sessions.Current?.Id != s.Id)
             {
                 <div class="actions">
-                    <button type="button" class="primary" @onclick="CarryOn">@L.H("Carry on this game", "繼續這局")</button>
+                    <button type="button" class="primary" @onclick="CarryOn">@L.H("Carry on this game", "繼續這局", "この対局を続ける")</button>
                 </div>
             }
 
@@ -104,13 +104,13 @@
                 <p class="photo-delete">
                     @if (confirmingDelete)
                     {
-                        @L.H("Delete this game and its photos from this phone?", "從這部手機刪除這局及其相片？")
-                        <button type="button" @onclick="DeleteFromPhone">@L.H("Delete", "刪除")</button>
+                        @L.H("Delete this game and its photos from this phone?", "從這部手機刪除這局及其相片？", "この対局と写真をこのスマホから削除しますか？")
+                        <button type="button" @onclick="DeleteFromPhone">@L.H("Delete", "刪除", "削除")</button>
                         <button type="button" class="link" @onclick="() => confirmingDelete = false">@L.H("Cancel")</button>
                     }
                     else
                     {
-                        <button type="button" class="link" @onclick="() => confirmingDelete = true">@L.H("Delete from this phone", "從這部手機刪除")</button>
+                        <button type="button" class="link" @onclick="() => confirmingDelete = true">@L.H("Delete from this phone", "從這部手機刪除", "このスマホから削除")</button>
                     }
                 </p>
             }

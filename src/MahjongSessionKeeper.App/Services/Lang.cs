@@ -15,11 +15,15 @@ public enum Language
 
     /// <summary>Traditional Chinese with the English beside it.</summary>
     Both,
+
+    /// <summary>Japanese. Zung Jung pattern names stay in Chinese.</summary>
+    Japanese,
 }
 
 /// <summary>
-/// The display language, kept per device. Text is written in English in the code and looked up in
-/// <see cref="ZhText"/>; anything without a translation (player names, say) shows as it is.
+/// The display language, kept per device. Text is written in English in the code: either with its
+/// Chinese and Japanese beside it (<c>L.H(english, chinese, japanese)</c>), or looked up in
+/// <see cref="Translations"/>. Anything without a translation (player names, say) shows as it is.
 /// </summary>
 public sealed class Lang(IJSRuntime js)
 {
@@ -29,7 +33,16 @@ public sealed class Lang(IJSRuntime js)
 
     public event Action? Changed;
 
-    public bool ShowsChinese => Mode != Language.English;
+    /// <summary>True when the text is Chinese or Japanese: full-width punctuation, kanji for winds.</summary>
+    public bool IsCjk => Mode != Language.English;
+
+    /// <summary>The value for the page's lang attribute and CSS class: en, zh-Hant or ja.</summary>
+    public string Tag => Mode switch
+    {
+        Language.English => "en",
+        Language.Japanese => "ja",
+        _ => "zh-Hant",
+    };
 
     public async Task InitializeAsync()
     {
@@ -44,7 +57,9 @@ public sealed class Lang(IJSRuntime js)
             {
                 // First visit: follow the browser.
                 var browser = await js.InvokeAsync<string?>("eval", "navigator.language") ?? "";
-                Mode = browser.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? Language.Chinese : Language.English;
+                Mode = browser.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? Language.Chinese
+                    : browser.StartsWith("ja", StringComparison.OrdinalIgnoreCase) ? Language.Japanese
+                    : Language.English;
             }
             await ApplyToPageAsync();
         }
@@ -67,60 +82,78 @@ public sealed class Lang(IJSRuntime js)
         catch (JSException) { }
     }
 
-    private ValueTask ApplyToPageAsync() =>
-        js.InvokeVoidAsync("document.documentElement.setAttribute", "lang", Mode == Language.English ? "en" : "zh-Hant");
+    private ValueTask ApplyToPageAsync() => js.InvokeVoidAsync("document.documentElement.setAttribute", "lang", Tag);
 
     /// <summary>The Chinese for an English text, or the text itself when there's none.</summary>
-    public static string Zh(string english) => ZhText.Translate(english) ?? english;
+    public static string Zh(string english) => Translations.Chinese(english) ?? english;
+
+    /// <summary>The Japanese for an English text, or the text itself when there's none.</summary>
+    public static string Ja(string english) => Translations.Japanese(english) ?? english;
 
     /// <summary>Plain text in the current language: for attributes, options and titles.</summary>
-    public string T(string english) => Pick(Zh(english), english);
-
-    /// <summary>Plain text from separate English and Chinese wordings.</summary>
-    public string T(string english, string chinese) => Pick(chinese, english);
-
-    /// <summary>
-    /// Markup in the current language. With both languages the English follows the Chinese in a
-    /// quieter style.
-    /// </summary>
-    public MarkupString H(string english) => H(english, Zh(english));
-
-    public MarkupString H(string english, string chinese) => Mode switch
+    public string T(string english) => Mode switch
     {
-        Language.English => new(WebUtility.HtmlEncode(english)),
-        Language.Chinese => new($"<span lang=\"zh-Hant\">{WebUtility.HtmlEncode(chinese)}</span>"),
-        _ when chinese == english => new(WebUtility.HtmlEncode(english)),
-        _ => new($"<span lang=\"zh-Hant\">{WebUtility.HtmlEncode(chinese)}</span> <span class=\"en2\" lang=\"en\">{WebUtility.HtmlEncode(english)}</span>"),
+        Language.English => english,
+        Language.Japanese => Ja(english),
+        _ => T(english, Zh(english), ""),
     };
 
-    private string Pick(string chinese, string english) => Mode switch
+    /// <summary>Plain text from separate English, Chinese and Japanese wordings.</summary>
+    public string T(string english, string chinese, string japanese) => Mode switch
     {
         Language.English => english,
         Language.Chinese => chinese,
+        Language.Japanese => japanese,
         _ => chinese == english ? english : $"{chinese} {english}",
     };
+
+    /// <summary>
+    /// Markup in the current language. With both languages the English follows the Chinese in a
+    /// quieter style. A pattern name in Japanese is the Chinese one, marked as Chinese.
+    /// </summary>
+    public MarkupString H(string english) =>
+        Mode == Language.Japanese && Translations.IsPatternName(english)
+            ? Span("zh-Hant", Zh(english))
+            : H(english, Zh(english), Ja(english));
+
+    public MarkupString H(string english, string chinese, string japanese) => Mode switch
+    {
+        Language.English => new(WebUtility.HtmlEncode(english)),
+        Language.Chinese => Span("zh-Hant", chinese),
+        Language.Japanese => Span("ja", japanese),
+        _ when chinese == english => new(WebUtility.HtmlEncode(english)),
+        _ => new($"{Span("zh-Hant", chinese).Value} <span class=\"en2\" lang=\"en\">{WebUtility.HtmlEncode(english)}</span>"),
+    };
+
+    private static MarkupString Span(string lang, string text) => new($"<span lang=\"{lang}\">{WebUtility.HtmlEncode(text)}</span>");
 
     // ---- Wording shared by several pages ----
 
     public static string WindChar(Wind wind) => "東南西北"[(int)wind].ToString();
 
-    public string WindName(Wind wind) => T(wind.ToString(), WindChar(wind));
+    public string WindName(Wind wind) => T(wind.ToString(), WindChar(wind), WindChar(wind));
 
-    /// <summary>A seat's wind in a badge: 東 in Chinese, E in English.</summary>
-    public string WindMark(Wind wind) => Mode == Language.English ? wind.ToString()[..1] : WindChar(wind);
+    /// <summary>A seat's wind in a badge: 東 in Chinese and Japanese, E in English.</summary>
+    public string WindMark(Wind wind) => IsCjk ? WindChar(wind) : wind.ToString()[..1];
 
-    /// <summary>"East 1" / 東一局: the round's wind and the hand within it, for hand <paramref name="index"/> (0-based).</summary>
-    public string Round(int index) => T(RoundEnglish(index), RoundChinese(index));
+    /// <summary>A seat's wind as a word: "East seat", 東家, 東家.</summary>
+    public string Seat(Wind wind) => T($"{wind} seat", $"{WindChar(wind)}家", $"{WindChar(wind)}家");
 
-    public MarkupString RoundMarkup(int index) => H(RoundEnglish(index), RoundChinese(index));
+    /// <summary>"East 1" / 東一局 / 東1局: the round's wind and the hand within it, for hand <paramref name="index"/> (0-based).</summary>
+    public string Round(int index) => T(RoundEnglish(index), RoundChinese(index), RoundJapanese(index));
 
-    private static string RoundEnglish(int index) =>
-        $"{(Wind)(index / GameSession.PlayerCount % GameSession.PlayerCount)} {index % GameSession.PlayerCount + 1}";
+    public MarkupString RoundMarkup(int index) => H(RoundEnglish(index), RoundChinese(index), RoundJapanese(index));
 
-    private static string RoundChinese(int index) =>
-        $"{WindChar((Wind)(index / GameSession.PlayerCount % GameSession.PlayerCount))}{"一二三四"[index % GameSession.PlayerCount]}局";
+    private static Wind RoundWind(int index) => (Wind)(index / GameSession.PlayerCount % GameSession.PlayerCount);
 
-    public string TileName(Tile? tile) => tile is not { } t ? T("Unknown tile") : T(t.Name, TileChinese(t));
+    private static string RoundEnglish(int index) => $"{RoundWind(index)} {index % GameSession.PlayerCount + 1}";
+
+    private static string RoundChinese(int index) => $"{WindChar(RoundWind(index))}{"一二三四"[index % GameSession.PlayerCount]}局";
+
+    private static string RoundJapanese(int index) => $"{WindChar(RoundWind(index))}{index % GameSession.PlayerCount + 1}局";
+
+    public string TileName(Tile? tile) =>
+        tile is not { } t ? T("Unknown tile", "未知的牌", "不明な牌") : T(t.Name, TileChinese(t), TileJapanese(t));
 
     public static string TileChinese(Tile t) => t.Suit switch
     {
@@ -131,14 +164,25 @@ public sealed class Lang(IJSRuntime js)
         _ => t.Rank switch { 1 => "白板", 2 => "發財", _ => "紅中" },
     };
 
+    /// <summary>A tile as Japanese players write it: 一萬, 五筒, 九索, 東, 白, 發, 中.</summary>
+    public static string TileJapanese(Tile t) => t.Suit switch
+    {
+        Suit.Characters => $"{Numeral(t.Rank)}萬",
+        Suit.Dots => $"{Numeral(t.Rank)}筒",
+        Suit.Bamboo => $"{Numeral(t.Rank)}索",
+        Suit.Wind => WindChar((Wind)(t.Rank - 1)),
+        _ => t.Rank switch { 1 => "白", 2 => "發", _ => "中" },
+    };
+
     private static char Numeral(int n) => "一二三四五六七八九"[n - 1];
 
-    /// <summary>A date and time such as "Tue 15 Dec, 19:30" or 12月15日（二）19:30.</summary>
+    /// <summary>A date and time such as "Tue 15 Dec, 19:30", 12月15日（二）19:30 or 12月15日（火）19:30.</summary>
     public string When(DateTimeOffset at)
     {
         var local = at.ToLocalTime();
+        var weekdays = Mode == Language.Japanese ? "日月火水木金土" : "日一二三四五六";
         return Mode == Language.English
             ? local.ToString("ddd d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture)
-            : $"{local.Month}月{local.Day}日（{"日一二三四五六"[(int)local.DayOfWeek]}）{local:HH:mm}";
+            : $"{local.Month}月{local.Day}日（{weekdays[(int)local.DayOfWeek]}）{local:HH:mm}";
     }
 }

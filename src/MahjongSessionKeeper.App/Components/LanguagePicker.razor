@@ -1,5 +1,5 @@
-@* English, Traditional Chinese, or both. Saved on this device. *@
-<div class="language-picker" role="group" aria-label="Language 語言">
+@* English, Traditional Chinese, both, or Japanese. Saved on this device. *@
+<div class="language-picker" role="group" aria-label="Language 語言 言語">
     @foreach (var (mode, label) in Choices)
     {
         <button type="button" class="@(L.Mode == mode ? "selected" : "")" aria-pressed="@(L.Mode == mode)"
@@ -13,5 +13,6 @@
         (Language.English, "English"),
         (Language.Chinese, "中文"),
         (Language.Both, "中文 + English"),
+        (Language.Japanese, "日本語"),
     ];
 }

@@ -6,7 +6,7 @@
 <div class="clock @(Countdown <= TimeSpan.Zero ? "time-up" : "") @Class" role="timer" aria-live="off">
     @if (Countdown is { } left)
     {
-        <span class="clock-label">@(left > TimeSpan.Zero ? L.H("Time left", "尚餘時間") : L.H("Time is up", "時間已到"))</span>
+        <span class="clock-label">@(left > TimeSpan.Zero ? L.H("Time left", "尚餘時間", "残り時間") : L.H("Time is up", "時間已到", "時間切れ"))</span>
         <span class="clock-time">@Format(left)</span>
     }
     else

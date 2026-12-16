@@ -2,11 +2,11 @@
 
 <form class="share-code-form" @onsubmit="Submit">
     <label class="field">
-        <span>@L.H("Table code", "牌桌代碼")</span>
+        <span>@L.H("Table code", "牌桌代碼", "卓コード")</span>
         <input @bind="typed" @bind:event="oninput" maxlength="16" autocomplete="off" autocapitalize="characters"
                spellcheck="false" placeholder="ABCD-2345" translate="no" aria-describedby="share-code-error" />
     </label>
-    <button type="submit" class="primary" disabled="@(Busy || CoolingDown)">@(Busy ? L.H("Looking…", "搜尋中…") : L.H(ButtonText, ButtonChinese))</button>
+    <button type="submit" class="primary" disabled="@(Busy || CoolingDown)">@(Busy ? L.H("Looking…", "搜尋中…", "検索中…") : L.H(ButtonText, ButtonChinese, ButtonJapanese))</button>
     @if (Problem is not null)
     {
         <p class="errors" id="share-code-error" role="alert">@L.H(Problem)</p>
@@ -25,6 +25,7 @@
     [Parameter] public bool CoolingDown { get; set; }
     [Parameter] public string ButtonText { get; set; } = "Watch";
     [Parameter] public string ButtonChinese { get; set; } = "觀看";
+    [Parameter] public string ButtonJapanese { get; set; } = "観戦する";
 
     /// <summary>Gets the code as typed; the watcher checks it.</summary>
     [Parameter] public EventCallback<string> OnSubmit { get; set; }

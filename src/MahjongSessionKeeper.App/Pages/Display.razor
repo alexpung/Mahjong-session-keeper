@@ -16,7 +16,7 @@
 @* The big-screen display: the guest view of a table, laid out for a monitor. Like a guest it only needs
    the table's share code (no sign-in), and it can't change anything. *@
 
-<PageTitle>@L.T("Display", "大螢幕") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@L.T("Display", "大螢幕", "大画面") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <div class="display lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
     @if (celebration is { } c)
@@ -29,7 +29,7 @@
         <div class="display-message">
             <LanguagePicker />
             <h1>@L.H("Win screen preview")</h1>
-            <p>@L.H($"This is what the display shows for {CelebrationSeconds} seconds after a win. Tap to replay.", $"食糊後，大螢幕會顯示這個畫面 {CelebrationSeconds} 秒。按一下重播。")</p>
+            <p>@L.H($"This is what the display shows for {CelebrationSeconds} seconds after a win. Tap to replay.", $"食糊後，大螢幕會顯示這個畫面 {CelebrationSeconds} 秒。按一下重播。", $"和了の後、大画面にこの画面が{CelebrationSeconds}秒間表示されます。タップでもう一度再生します。")</p>
             <button type="button" class="primary" @onclick="ShowDemo">@L.H("Replay")</button>
         </div>
     }
@@ -48,9 +48,9 @@
             <LanguagePicker />
             <KeeperBack />
             <h1>@L.H("Big-screen display")</h1>
-            <p>@L.H("Enter the code shown on the scorekeeper's phone to show that table here.", "輸入記分手機上顯示的代碼，在這裏顯示該牌桌。")</p>
+            <p>@L.H("Enter the code shown on the scorekeeper's phone to show that table here.", "輸入記分手機上顯示的代碼，在這裏顯示該牌桌。", "記録係のスマホに表示されているコードを入力すると、その卓をここに表示します。")</p>
             <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown"
-                           ButtonText="Show the table" ButtonChinese="顯示牌桌" OnSubmit="Submit" />
+                           ButtonText="Show the table" ButtonChinese="顯示牌桌" ButtonJapanese="卓を表示" OnSubmit="Submit" />
         </div>
     }
     else
@@ -58,10 +58,10 @@
         <div class="display-controls">
             <KeeperBack />
             <LanguagePicker />
-            <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料")</button>
+            <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料", "卓の情報")</button>
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
             <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
-            <button type="button" class="link" @onclick="Leave">@L.H("Another table", "其他牌桌")</button>
+            <button type="button" class="link" @onclick="Leave">@L.H("Another table", "其他牌桌", "別の卓")</button>
         </div>
 
         <DisplayClock Session="s" Class="display-clock" />
@@ -74,9 +74,9 @@
         @if (showInfo)
         {
             <div class="info-overlay" @onclick="() => showInfo = false">
-                <div class="info-panel" role="dialog" aria-label="@L.T("Table info", "牌桌資料")" @onclick:stopPropagation="true">
+                <div class="info-panel" role="dialog" aria-label="@L.T("Table info", "牌桌資料", "卓の情報")" @onclick:stopPropagation="true">
                     <header>
-                        <h2>@L.H("Table info", "牌桌資料")</h2>
+                        <h2>@L.H("Table info", "牌桌資料", "卓の情報")</h2>
                         <button type="button" @onclick="() => showInfo = false">@L.H("Close")</button>
                     </header>
                     @if (watcher.Code is { } shareCode)
@@ -147,7 +147,7 @@
                     }
                     else
                     {
-                        <p class="centre-detail">@L.H($"Seats drawn. {s.Players[s.DealerSeat]} deals first.", $"已抽座位，{s.Players[s.DealerSeat]} 先做莊。")</p>
+                        <p class="centre-detail">@L.H($"Seats drawn. {s.Players[s.DealerSeat]} deals first.", $"已抽座位，{s.Players[s.DealerSeat]} 先做莊。", $"席が決まりました。最初の親は{s.Players[s.DealerSeat]}です。")</p>
                     }
                 </section>
             </div>

@@ -4,12 +4,12 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 
 <div class="pattern-picker">
-    <p class="hint">@L.H("Tick the patterns the hand scored. Picking one replaces any it can't go with. The score counts as usual, but the display won't show the tiles.", "選擇這手牌的番種。選擇一個番種時，與它不能並存的番種會被取消。分數照計，但大螢幕不會顯示這手牌。")</p>
+    <p class="hint">@L.H("Tick the patterns the hand scored. Picking one replaces any it can't go with. The score counts as usual, but the display won't show the tiles.", "選擇這手牌的番種。選擇一個番種時，與它不能並存的番種會被取消。分數照計，但大螢幕不會顯示這手牌。", "この手の役を選んでください。役を選ぶと、両立しない役は外れます。点数は通常どおり計算されますが、大画面には牌は表示されません。")</p>
 
     @foreach (var group in Groups)
     {
         <section class="pattern-group">
-            <h2>@L.H(group.En, group.Zh)</h2>
+            <h2>@L.H(group.En, group.Zh, group.Ja)</h2>
             @foreach (var p in group.Patterns)
             {
                 var fits = ZungJungPatterns.FitsWin(p, SelfDrawn);
@@ -17,11 +17,11 @@
                 @if (p.PerSet)
                 {
                     <div class="pattern-row per-set @(count > 0 ? "picked" : "")">
-                        <span class="pattern-name">@L.H(p.Name)<small>@L.H($"{p.Value} per set", $"每組 {p.Value} 分")</small></span>
+                        <span class="pattern-name">@L.H(p.Name)<small>@L.H($"{p.Value} per set", $"每組 {p.Value} 分", $"1組{p.Value}点")</small></span>
                         <span class="pattern-count">
-                            <button type="button" aria-label="@L.T($"One fewer {p.Name}", $"減少一組{Lang.Zh(p.Name)}")" disabled="@(count == 0)" @onclick="() => Step(p, -1)">−</button>
+                            <button type="button" aria-label="@L.T($"One fewer {p.Name}", $"減少一組{Lang.Zh(p.Name)}", $"{Lang.Zh(p.Name)}を1組減らす")" disabled="@(count == 0)" @onclick="() => Step(p, -1)">−</button>
                             <output aria-live="polite">@count</output>
-                            <button type="button" aria-label="@L.T($"One more {p.Name}", $"增加一組{Lang.Zh(p.Name)}")" disabled="@(count == ZungJungPatterns.MaxPerSet)" @onclick="() => Step(p, 1)">+</button>
+                            <button type="button" aria-label="@L.T($"One more {p.Name}", $"增加一組{Lang.Zh(p.Name)}", $"{Lang.Zh(p.Name)}を1組増やす")" disabled="@(count == ZungJungPatterns.MaxPerSet)" @onclick="() => Step(p, 1)">+</button>
                         </span>
                         <span class="pattern-value">@(count > 0 ? p.Value * count : p.Value)</span>
                     </div>
@@ -29,7 +29,7 @@
                 else
                 {
                     <button type="button" class="pattern-row @(count > 0 ? "picked" : "")" role="checkbox" aria-checked="@(count > 0 ? "true" : "false")"
-                            disabled="@(!fits)" title="@(fits ? null : L.T(SelfDrawn ? "Not on a self-drawn win" : "Not on a win on a discard", SelfDrawn ? "自摸不適用" : "食糊（出銃）不適用"))"
+                            disabled="@(!fits)" title="@(fits ? null : L.T(SelfDrawn ? "Not on a self-drawn win" : "Not on a win on a discard", SelfDrawn ? "自摸不適用" : "食糊（出銃）不適用", SelfDrawn ? "ツモ和了には付きません" : "ロン和了には付きません"))"
                             @onclick="() => Toggle(p)">
                         <span class="pattern-check" aria-hidden="true">@(count > 0 ? "✓" : "")</span>
                         <span class="pattern-name">@L.H(p.Name)</span>
@@ -42,7 +42,7 @@
 
     <div class="pattern-total" role="status">
         <p>
-            <strong>@L.H(score.Value is { } v ? $"{v} points" : "Not allowed", score.Value is { } z ? $"{z} 分" : "不容許")</strong>
+            <strong>@L.H(score.Value is { } v ? $"{v} points" : "Not allowed", score.Value is { } z ? $"{z} 分" : "不容許", score.Value is { } j ? $"{j}点" : "認められません")</strong>
             @if (score.Note is { } note)
             {
                 <small>@L.H(note)</small>
@@ -61,25 +61,25 @@
     private readonly Dictionary<string, int> picks = [];
     private HandScore score = default!;
 
-    private sealed record Group(string En, string Zh, IReadOnlyList<PatternInfo> Patterns);
+    private sealed record Group(string En, string Zh, string Ja, IReadOnlyList<PatternInfo> Patterns);
 
-    private static readonly (string Top, string En, string Zh)[] Headings =
+    private static readonly (string Top, string En, string Zh, string Ja)[] Headings =
     [
-        ("1", "Common", "基本"),
-        ("2", "One suit", "一色"),
-        ("3", "Honors", "番子"),
-        ("4", "Triplets and kongs", "刻子及槓"),
-        ("5", "Identical sequences", "相同順子"),
-        ("6", "Similar sets", "三色"),
-        ("7", "Consecutive sets", "連續"),
-        ("8", "Terminals", "幺九"),
-        ("9", "Bonuses", "額外"),
-        ("10", "Irregular hands", "特殊牌型"),
+        ("1", "Common", "基本", "基本"),
+        ("2", "One suit", "一色", "一色"),
+        ("3", "Honors", "番子", "字牌"),
+        ("4", "Triplets and kongs", "刻子及槓", "刻子と槓子"),
+        ("5", "Identical sequences", "相同順子", "同じ順子"),
+        ("6", "Similar sets", "三色", "三色"),
+        ("7", "Consecutive sets", "連續", "連続"),
+        ("8", "Terminals", "幺九", "么九牌"),
+        ("9", "Bonuses", "額外", "偶然役"),
+        ("10", "Irregular hands", "特殊牌型", "特殊な形"),
     ];
 
     private static readonly IReadOnlyList<Group> Groups =
     [
-        .. Headings.Select(h => new Group(h.En, h.Zh,
+        .. Headings.Select(h => new Group(h.En, h.Zh, h.Ja,
             [.. ZungJungPatterns.All.Where(p => p.Number.Split('.')[0] == h.Top)]))
     ];
 

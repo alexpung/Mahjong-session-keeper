@@ -8,24 +8,24 @@
     <div class="info-panel adjust-session" role="dialog" aria-modal="true" aria-labelledby="adjust-session-title"
          @onclick:stopPropagation="true" @onkeydown="OnKey">
         <header>
-            <h2 id="adjust-session-title">@L.H("Adjust session", "調整牌局")</h2>
+            <h2 id="adjust-session-title">@L.H("Adjust session", "調整牌局", "対局の調整")</h2>
             <button type="button" @onclick="Close">@L.H("Close")</button>
         </header>
 
         <section class="settings-group">
             @if (Session.Settings.Length is RoundLimit r)
             {
-                <h3>@L.H("Session length", "牌局長度")</h3>
+                <h3>@L.H("Session length", "牌局長度", "対局の長さ")</h3>
                 @if (Session.FewestRounds <= RoundLimit.ListedRounds)
                 {
                     <label class="field">
-                        <span>@L.H("Rounds", "圈數")</span>
+                        <span>@L.H("Rounds", "圈數", "場数")</span>
                         <select value="@(ShowCustom(r) ? CustomValue : r.Rounds.ToString())" @onchange="e => ChooseRounds((string?)e.Value)">
                             @for (var n = Session.FewestRounds; n <= RoundLimit.ListedRounds; n++)
                             {
                                 <option value="@n">@L.T(RoundLimit.Describe(n))</option>
                             }
-                            <option value="@CustomValue">@L.T("Custom…", "自訂…")</option>
+                            <option value="@CustomValue">@L.T("Custom…", "自訂…", "指定…")</option>
                         </select>
                     </label>
                 }
@@ -33,36 +33,36 @@
                 {
                     <form class="adjust-at" @onsubmit="SetCustomRounds">
                         <label class="field">
-                            <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）")</span>
+                            <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）", $"場数（最大{RoundLimit.MaxRounds}場）")</span>
                             <input type="number" inputmode="numeric" required
                                    min="@Session.FewestRounds" max="@RoundLimit.MaxRounds" @bind="typedRounds" />
                         </label>
-                        <button type="submit">@L.H("Set", "設定")</button>
+                        <button type="submit">@L.H("Set", "設定", "設定")</button>
                     </form>
                 }
                 <p class="hint">
-                    @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
+                    @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。", $"第{r.TotalHands}局で対局が終わります。")
                     @if (Session.FewestRounds > RoundLimit.MinRounds)
                     {
                         @L.H($" It can't be cut below {Session.FewestRounds} rounds: round {Session.FewestRounds} is in play.",
-                             $"最少要打 {Session.FewestRounds} 圈：現正打第 {Session.FewestRounds} 圈。")
+                             $"最少要打 {Session.FewestRounds} 圈：現正打第 {Session.FewestRounds} 圈。", $"今は第{Session.FewestRounds}場なので、{Session.FewestRounds}場より短くはできません。")
                     }
                 </p>
             }
             else if (Session.Deadline is { } end)
             {
-                <h3>@L.H("End time", "結束時間")</h3>
+                <h3>@L.H("End time", "結束時間", "終了時刻")</h3>
                 <p class="adjust-end">
-                    @L.H($"Ends at {Local(end):HH:mm}", $"{Local(end):HH:mm} 結束")
+                    @L.H($"Ends at {Local(end):HH:mm}", $"{Local(end):HH:mm} 結束", $"{Local(end):HH:mm}終了")
                     <span class="sub-label">· @SessionText.Progress(L, Session, Sessions.Now)</span>
                 </p>
 
-                <span class="sub-label" id="adjust-steps-label">@L.H("Move the end, in minutes", "調整結束時間（分鐘）")</span>
+                <span class="sub-label" id="adjust-steps-label">@L.H("Move the end, in minutes", "調整結束時間（分鐘）", "終了時刻をずらす（分）")</span>
                 <div class="adjust-steps" role="group" aria-labelledby="adjust-steps-label">
                     @foreach (var step in Steps)
                     {
                         <button type="button" disabled="@(Moved(end, step) is null)" @onclick="() => Move(end, step)"
-                                aria-label="@L.T(step < 0 ? $"{-step} minutes earlier" : $"{step} minutes later", step < 0 ? $"提早 {-step} 分鐘" : $"延後 {step} 分鐘")">
+                                aria-label="@L.T(step < 0 ? $"{-step} minutes earlier" : $"{step} minutes later", step < 0 ? $"提早 {-step} 分鐘" : $"延後 {step} 分鐘", step < 0 ? $"{-step}分早める" : $"{step}分遅らせる")">
                             @(step < 0 ? "−" : "+")@Math.Abs(step)
                         </button>
                     }
@@ -70,17 +70,17 @@
 
                 <form class="adjust-at" @onsubmit="SetEnd">
                     <label class="field">
-                        <span>@L.H("End at", "結束時間")</span>
+                        <span>@L.H("End at", "結束時間", "終了時刻")</span>
                         <input type="time" required @bind="typedTime" />
                     </label>
-                    <button type="submit">@L.H("Set", "設定")</button>
+                    <button type="submit">@L.H("Set", "設定", "設定")</button>
                 </form>
-                <p class="hint">@L.H("A time already passed today means tomorrow. Ending now makes this the last hand.", "如果今天已過了這個時間，即是明天。設為現在，這局便是最後一局。")</p>
+                <p class="hint">@L.H("A time already passed today means tomorrow. Ending now makes this the last hand.", "如果今天已過了這個時間，即是明天。設為現在，這局便是最後一局。", "今日すでに過ぎた時刻は明日になります。今の時刻にすると、この局が最後になります。")</p>
             }
 
             @if (error is not null)
             {
-                <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh)</p>
+                <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh, error.Value.Ja)</p>
             }
         </section>
     </div>
@@ -95,7 +95,7 @@
     private TimeOnly? typedTime;
     private bool customRounds;
     private int? typedRounds;
-    private (string En, string Zh)? error;
+    private (string En, string Zh, string Ja)? error;
 
     [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
 
@@ -149,7 +149,7 @@
     {
         if (typedRounds is not { } rounds || rounds < Session.FewestRounds || rounds > RoundLimit.MaxRounds)
         {
-            error = ($"Enter {Session.FewestRounds} to {RoundLimit.MaxRounds} rounds.", $"請輸入 {Session.FewestRounds} 至 {RoundLimit.MaxRounds} 圈。");
+            error = ($"Enter {Session.FewestRounds} to {RoundLimit.MaxRounds} rounds.", $"請輸入 {Session.FewestRounds} 至 {RoundLimit.MaxRounds} 圈。", $"場数は{Session.FewestRounds}〜{RoundLimit.MaxRounds}で入力してください。");
             return;
         }
         error = null;
@@ -180,7 +180,7 @@
     {
         if (typedTime is not { } time)
         {
-            error = ("Enter a time such as 22:30.", "請輸入時間，例如 22:30。");
+            error = ("Enter a time such as 22:30.", "請輸入時間，例如 22:30。", "22:30 のように時刻を入力してください。");
             return Task.CompletedTask;
         }
 
@@ -197,7 +197,8 @@
         {
             var hours = TimeLimit.MaxMinutes / 60;
             error = ($"A session can last at most {hours} hours: end it by {Local(Session.LatestDeadline):HH:mm}.",
-                     $"牌局最長 {hours} 小時：請在 {Local(Session.LatestDeadline):HH:mm} 前結束。");
+                     $"牌局最長 {hours} 小時：請在 {Local(Session.LatestDeadline):HH:mm} 前結束。",
+                     $"対局は最長{hours}時間です：{Local(Session.LatestDeadline):HH:mm}までに終わるようにしてください。");
             return Task.CompletedTask;
         }
         return SetDeadline(deadline);
@@ -212,7 +213,7 @@
         }
         catch (ArgumentOutOfRangeException)
         {
-            error = ("That end time doesn't fit the session.", "這個結束時間不適用於這場牌局。");
+            error = ("That end time doesn't fit the session.", "這個結束時間不適用於這場牌局。", "この終了時刻はこの対局には設定できません。");
             return;
         }
         typedTime = ToMinute(deadline);

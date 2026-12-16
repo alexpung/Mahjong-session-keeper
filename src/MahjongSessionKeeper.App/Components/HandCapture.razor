@@ -13,7 +13,7 @@
         }
         <div class="camera-title">
             <strong>@Title</strong>
-            <span>@L.H("Lay the hand out in a row, melds included. Hold the phone sideways and fill the frame.", "將整副牌（包括上牌）排成一行，打橫手機拍攝，讓牌填滿畫面。")</span>
+            <span>@L.H("Lay the hand out in a row, melds included. Hold the phone sideways and fill the frame.", "將整副牌（包括上牌）排成一行，打橫手機拍攝，讓牌填滿畫面。", "副露も含めて手牌を一列に並べ、スマホを横向きにして画面いっぱいに写してください。")</span>
         </div>
     </div>
 
@@ -56,7 +56,7 @@
             <button type="button" disabled="@busy" @onclick="OnManual">@L.H("Enter tiles by hand")</button>
             @if (OnPatterns.HasDelegate)
             {
-                <button type="button" disabled="@busy" @onclick="OnPatterns">@L.H("Pick the patterns", "只選番種")</button>
+                <button type="button" disabled="@busy" @onclick="OnPatterns">@L.H("Pick the patterns", "只選番種", "役だけ選ぶ")</button>
             }
         </div>
     </div>
