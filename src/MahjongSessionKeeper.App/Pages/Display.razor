@@ -51,6 +51,10 @@
             <p>@L.H("Enter the code shown on the scorekeeper's phone to show that table here.", "輸入記分手機上顯示的代碼，在這裏顯示該牌桌。", "記録係のスマホに表示されているコードを入力すると、その卓をここに表示します。")</p>
             <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown"
                            ButtonText="Show the table" ButtonChinese="顯示牌桌" ButtonJapanese="卓を表示" OnSubmit="Submit" />
+            <nav class="display-nav">
+                <a class="button" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+                <a class="button" href="@PhoneLink">@L.H("Phone view", "手機版", "スマホ表示")</a>
+            </nav>
         </div>
     }
     else
@@ -62,6 +66,8 @@
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
             <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
             <button type="button" class="link" @onclick="Leave">@L.H("Another table", "其他牌桌", "別の卓")</button>
+            <a class="button" href="@PhoneLink" title="@L.T("Show this table in the phone layout", "以手機版顯示這張牌桌", "この卓をスマホ表示で見る")">@L.H("Phone view", "手機版", "スマホ表示")</a>
+            <a class="button" href="">@L.H("Home", "主頁", "ホーム")</a>
         </div>
 
         <DisplayClock Session="s" Class="display-clock" />
@@ -219,6 +225,9 @@
 
     /// <summary>Keeps the big-screen layout asked for in the address when moving to another table.</summary>
     private string Kept => View == "big" ? "?view=big" : "";
+
+    /// <summary>The same table on the guest page, kept in its phone layout even on a big screen.</summary>
+    private string PhoneLink => (watcher.Code ?? ShareCode.Normalize(Code)) is { } code ? $"watch/{code}?view=phone" : "watch?view=phone";
 
     private async Task<bool> IsSmallScreenAsync()
     {

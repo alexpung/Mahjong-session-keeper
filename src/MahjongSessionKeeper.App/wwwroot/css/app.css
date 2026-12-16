@@ -1277,7 +1277,7 @@ label.button {
     transition: opacity 0.3s;
 }
 
-    .display-controls button, .display-controls select {
+    .display-controls button, .display-controls select, .display-controls a.button {
         min-height: 2.25rem;
         padding: 0.3rem 0.9rem;
         font-size: 0.85rem;
@@ -1291,6 +1291,27 @@ label.button {
         color: var(--text);
         border: 1px solid #3b5f56;
         max-width: 22rem;
+    }
+
+    .display-controls a.button {
+        display: inline-flex;
+        align-items: center;
+    }
+
+/* Home and phone view, under the code form. */
+.display-nav {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+    .display-nav .button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.25rem;
+        padding: 0.3rem 0.9rem;
+        font-size: 0.9rem;
     }
 
 /* Controls fade away in full screen until the pointer moves over them. */
