@@ -1,0 +1,20 @@
+{
+  "_about": "What each of Alex's sample photos shows (IMG_xxxx.JPG, kept in the project's sample-photos folder, not in the repo). hand: the concealed tiles, the winning tile included; melds: the declared sets.",
+  "8682": { "hand": "888p23334s678m", "melds": ["pung 7z"] },
+  "8683": { "hand": "23334s678m", "melds": ["pung 8p", "pung 7p"] },
+  "8684": { "hand": "23334s123p", "melds": ["kong 1z concealed", "pung 2z"] },
+  "8685": { "hand": "223344s66p", "melds": ["kong 9p", "kong 2p"] },
+  "8686": { "hand": "678m22233s", "melds": ["chow 5p", "chow 6m"] },
+  "8687": { "hand": "33999p678s", "melds": ["kong 2p", "kong 2m"] },
+  "8688": { "hand": "55p", "melds": ["pung 2p", "chow 7m", "chow 4m", "chow 1m"] },
+  "8689": { "hand": "55p", "melds": ["pung 2p", "chow 7m", "chow 4m", "chow 1m"] },
+  "8690": { "hand": "11122244z", "melds": ["chow 1p", "chow 2s"] },
+  "8691": { "hand": "345m234999s55z", "melds": ["kong 9m"] },
+  "8692": { "hand": "123m111z33p", "melds": ["chow 6s", "pung 5z"] },
+  "8693": { "hand": "123m111z33p", "melds": ["chow 6s", "pung 5z"] },
+  "8694": { "hand": "333555z22p", "melds": ["kong 2z", "kong 1z"] },
+  "8695": { "hand": "333555z22p", "melds": ["kong 2z", "kong 1z"] },
+  "8697": { "hand": "11m999p", "melds": ["kong 1z concealed", "kong 9m concealed", "pung 5z"] },
+  "8701": { "hand": "999m456s77z", "melds": ["chow 7p", "pung 5z"] },
+  "8702": { "hand": "999776655m55577z", "melds": [] }
+}
