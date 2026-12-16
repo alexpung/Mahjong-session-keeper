@@ -83,7 +83,17 @@ const SECOND_LOOK = {
     near: 0.3,       // scores are taken within this share of a tile of its centre
     least: 0.05,     // a gap's tile takes the model's label when that adds up to this much...
     clearBy: 2,      // ...and this many times the next best; else it is left for the scorer to name
+    // A tile laid upside down (players don't always turn them round) is one the model never learnt: an
+    // upright tile under this confidence is also read with the photo turned half round, and switches by
+    // `switchBy` as a sideways one does. An upside-down 5m reads as a 6m (0.6) the right way up, and as a
+    // 5m (0.8) turned.
+    unsureUpright: 0.7,
 };
+// The model is never sure of a 7m: right, it scores it about 0.2, and an upside-down or worn one goes to
+// 6m or 9m, with a trace of 7m left. A 6m or 9m it is unsure of (under `weak` added up over the upright
+// readings) with at least `trace` of 7m is taken for a 7m, marked for review. A clear 6m or 9m leaves
+// 7m nil.
+const SEVEN = { from: new Set(["6m", "9m"]), weak: 1.0, trace: 0.03, confidence: 0.45 };
 // A tile found in a gap is kept only in line with the hand (HandAssembler keeps tiles from 0.15 to 0.3
 // beside the hand) and marked for review.
 const GAP_CONFIDENCE = 0.25;
@@ -192,7 +202,7 @@ async function detectCanvas(canvas) {
     markFaceDown(best.canvas, best.detections);
     best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
-    elapsedMs += await secondLook(best.canvas, best.detections, read, first);
+    elapsedMs += await secondLook(best.canvas, best.detections, read, first, (await loading_()).manifest.inputSizes);
 
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
@@ -458,8 +468,32 @@ function patchAt(m, W, H, start) {
  *   the model's label where one adds up clearly ahead, else UNKNOWN, and is marked for review.
  * Changes `detections` in place; returns the time the extra readings took.
  */
-async function secondLook(canvas, detections, readings, size) {
+async function secondLook(canvas, detections, readings, size, sizes) {
     let elapsedMs = 0;
+    const upright = readings.filter(r => r.turn === 0);
+    const unsure = detections.filter(d => d.width <= 1.2 * d.height && d.confidence < SECOND_LOOK.unsureUpright
+        && d.label !== FACE_DOWN && !PLAIN_LABELS.has(d.label));
+    if (unsure.length) {
+        const flipped = rotate(rotate(canvas, 1), 1);
+        const halfRound = [];
+        for (const s of sizes) {
+            const turned = await detectRaw(flipped, s);
+            elapsedMs += turned.elapsedMs;
+            halfRound.push({ ...turned.raw, turn: 2 });
+        }
+        for (const d of unsure) {
+            const scores = scoresAt([...upright, ...halfRound], d);
+            const [label, total] = [...scores].sort((p, q) => q[1] - p[1])[0] ?? [];
+            if (label && label !== d.label && total >= SECOND_LOOK.least
+                && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
+            if (SEVEN.from.has(d.label) && (scoresAt(upright, d).get(d.label) ?? 0) < SEVEN.weak
+                && (scores.get("7m") ?? 0) >= SEVEN.trace) {
+                d.label = "7m";
+                d.confidence = Math.min(d.confidence, SEVEN.confidence);
+            }
+        }
+    }
+
     // A plain face isn't doubted: the model scores a blank White Dragon about nil, so whatever else it
     // scores there would win, and findBlankFaces found it free of ink, which no other tile is.
     const doubtful = detections.filter(d => d.width > 1.2 * d.height && d.confidence < SECOND_LOOK.doubtful
@@ -478,7 +512,6 @@ async function secondLook(canvas, detections, readings, size) {
         }
     }
 
-    const upright = readings.filter(r => r.turn === 0);
     for (const gap of findGaps(canvas, detections)) {
         const [[label, total] = [], [, next] = [null, 0]] = [...scoresAt(upright, gap)].sort((p, q) => q[1] - p[1]);
         const sure = label && total >= SECOND_LOOK.least && total >= SECOND_LOOK.clearBy * next;
@@ -490,7 +523,7 @@ async function secondLook(canvas, detections, readings, size) {
 /**
  * The model's score for each tile at a box, added up over readings: in each, the best of the anchors
  * whose centre lies near the box's centre. A reading of the photo turned a quarter (turn 1 clockwise,
- * -1 anticlockwise) has the centre moved to match.
+ * -1 anticlockwise) or half round (turn 2) has the centre moved to match.
  */
 function scoresAt(readings, box) {
     const totals = new Map();
@@ -498,7 +531,8 @@ function scoresAt(readings, box) {
     for (const { output, classes, scale, padX, padY, turn, width, height } of readings) {
         let [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
         // The reading's photo is the original turned: width and height are the turned photo's.
-        if (turn === 1) [px, py] = [width - py, px];
+        if (turn === 2) [px, py] = [width - px, height - py];
+        else if (turn === 1) [px, py] = [width - py, px];
         else if (turn === -1) [px, py] = [py, height - px];
         const [, channels, anchors] = output.dims;
         const out = output.data;
