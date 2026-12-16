@@ -3037,3 +3037,78 @@ button.guest-last {
         font-size: 0.75rem;
         color: var(--muted);
     }
+
+/* ---- Adjust session (scoreboard) ---- */
+
+.adjust-session {
+    margin-top: 2rem;
+    padding: 0.4rem 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+    .adjust-session summary {
+        cursor: pointer;
+        color: var(--accent);
+        font-weight: 600;
+        min-height: 2.5rem;
+        display: flex;
+        align-items: center;
+    }
+
+    .adjust-session[open] {
+        padding-bottom: 1rem;
+    }
+
+    .adjust-session .field {
+        margin: 0.25rem 0 0.5rem;
+    }
+
+    .adjust-session .hint {
+        margin: 0.25rem 0 0;
+    }
+
+    .adjust-session .errors {
+        margin-top: 0.6rem;
+    }
+
+.adjust-end {
+    margin: 0.25rem 0 0.75rem;
+    font-weight: 600;
+}
+
+.adjust-steps {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+}
+
+    .adjust-steps button {
+        padding: 0.5rem 0.25rem;
+        white-space: nowrap;
+    }
+
+.adjust-at {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+}
+
+    .adjust-at .field {
+        flex: 1;
+        margin: 0;
+    }
+
+input[type=time] {
+    font: inherit;
+    font-weight: 400;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid #3b5f56;
+    border-radius: 10px;
+    padding: 0.6rem 0.8rem;
+    min-height: 3rem;
+    box-sizing: border-box;
+    width: 100%;
+}

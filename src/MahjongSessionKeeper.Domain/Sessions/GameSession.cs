@@ -22,13 +22,20 @@ public sealed record GameSession
     }
 
     public Guid Id { get; }
-    public RulesetSettings Settings { get; }
+    /// <summary>The rules. The scorekeeper may change the number of rounds while the session runs.</summary>
+    public RulesetSettings Settings { get; private init; }
     public DateTimeOffset StartedAt { get; }
 
     /// <summary>Player names by seat. Seat 0 deals the first hand (East); turn order is seat 0, 1, 2, 3.</summary>
     public ImmutableArray<string> Players { get; }
 
     public ImmutableList<HandRecord> Hands { get; private init; } = [];
+
+    /// <summary>
+    /// When the scorekeeper moved the end of a timed session: the new end. Null keeps the end set by the
+    /// time limit, counted from the start.
+    /// </summary>
+    public DateTimeOffset? EndsAt { get; private init; }
 
     /// <summary>When the scorekeeper ended the session before the rules did, or null.</summary>
     public DateTimeOffset? EndedEarlyAt { get; private init; }
@@ -59,8 +66,12 @@ public sealed record GameSession
 
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
-        IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0) =>
-        new(id, settings, startedAt, [.. players]) { Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn };
+        IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
+        DateTimeOffset? endsAt = null) =>
+        new(id, settings, startedAt, [.. players])
+        {
+            Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
+        };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
     public static IReadOnlyList<string> ValidateNames(IReadOnlyList<string?>? names)
@@ -109,7 +120,17 @@ public sealed record GameSession
     /// <summary>Seat wind of a seat in the current hand (the dealer is East).</summary>
     public Wind SeatWind(int seat) => (Wind)((seat - DealerSeat + PlayerCount) % PlayerCount);
 
-    public DateTimeOffset? Deadline => Settings.Length is TimeLimit t ? StartedAt + t.Duration : null;
+    /// <summary>When a timed session ends: the time limit after the start, or the end the scorekeeper set.</summary>
+    public DateTimeOffset? Deadline => Settings.Length is TimeLimit t ? EndsAt ?? StartedAt + t.Duration : null;
+
+    /// <summary>The latest end a timed session can be given: the longest time limit after the start.</summary>
+    public DateTimeOffset LatestDeadline => StartedAt + TimeSpan.FromMinutes(TimeLimit.MaxMinutes);
+
+    /// <summary>
+    /// The fewest rounds a round-limited session can be cut to: the round being played, so the hands
+    /// already started still count and every player deals the same number of times.
+    /// </summary>
+    public int FewestRounds => Math.Max(RoundLimit.MinRounds, RoundNumber + 1);
 
     /// <summary>Why the session is over, or null while play continues.</summary>
     public string? EndReason
@@ -170,6 +191,35 @@ public sealed record GameSession
 
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
     public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };
+
+    // ---- Adjusting the length ----
+
+    /// <summary>
+    /// Changes how many rounds a round-limited session lasts, from <see cref="FewestRounds"/> up to
+    /// <see cref="RoundLimit.MaxRounds"/>.
+    /// </summary>
+    public GameSession ChangeRounds(int rounds)
+    {
+        EnsureInProgress();
+        if (Settings.Length is not RoundLimit) throw new InvalidOperationException("The session isn't limited by rounds.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(rounds, FewestRounds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rounds, RoundLimit.MaxRounds);
+        return this with { Settings = Settings with { Length = new RoundLimit(rounds) } };
+    }
+
+    /// <summary>
+    /// Sets when a timed session ends. The end can't be before <paramref name="now"/> (an end of now
+    /// makes the hand in play the last one) or after <see cref="LatestDeadline"/>.
+    /// </summary>
+    public GameSession SetDeadline(DateTimeOffset deadline, DateTimeOffset now)
+    {
+        EnsureInProgress();
+        if (Settings.Length is not TimeLimit) throw new InvalidOperationException("The session isn't limited by time.");
+        if (deadline < now) throw new ArgumentOutOfRangeException(nameof(deadline), "The session can't end before now.");
+        if (deadline > LatestDeadline)
+            throw new ArgumentOutOfRangeException(nameof(deadline), $"A session can last at most {TimeLimit.MaxMinutes} minutes.");
+        return this with { EndsAt = deadline };
+    }
 
     private void EnsureInProgress()
     {

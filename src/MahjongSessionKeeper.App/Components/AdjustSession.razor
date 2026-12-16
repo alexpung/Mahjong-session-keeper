@@ -1,0 +1,154 @@
+@* The scorekeeper's menu for changing how long the session in play lasts: fewer (or more) rounds, or a
+   timed session's end moved by a few minutes or set to a clock time. *@
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+@inject SessionState Sessions
+
+<details class="adjust-session">
+    <summary>@L.H("Adjust session", "調整牌局")</summary>
+
+    @if (Session.Settings.Length is RoundLimit r)
+    {
+        <label class="field">
+            <span>@L.H("Rounds", "圈數")</span>
+            <select value="@r.Rounds" @onchange="e => ChangeRounds((string?)e.Value)">
+                @for (var n = Session.FewestRounds; n <= RoundLimit.MaxRounds; n++)
+                {
+                    <option value="@n">@L.T(RoundLimit.Describe(n))</option>
+                }
+            </select>
+        </label>
+        <p class="hint">
+            @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
+            @if (Session.FewestRounds > RoundLimit.MinRounds)
+            {
+                var wind = (Wind)(Session.RoundNumber % GameSession.PlayerCount);
+                @L.H($" It can't be cut below {Session.FewestRounds} rounds: the {wind} round is in play.",
+                     $"最少要打 {Session.FewestRounds} 圈：現正打{Lang.WindChar(wind)}圈。")
+            }
+        </p>
+    }
+    else if (Session.Deadline is { } end)
+    {
+        <p class="adjust-end">
+            @L.H($"Ends at {Local(end):HH:mm}", $"{Local(end):HH:mm} 結束")
+            <span class="sub-label">· @SessionText.Progress(L, Session, Sessions.Now)</span>
+        </p>
+
+        <div class="adjust-steps" role="group" aria-label="@L.T("Move the end", "調整結束時間")">
+            @foreach (var step in Steps)
+            {
+                <button type="button" disabled="@(Moved(end, step) is null)" @onclick="() => Move(end, step)">
+                    @(step < 0 ? "−" : "+")@Math.Abs(step) @L.T("min", "分鐘")
+                </button>
+            }
+        </div>
+
+        <form class="adjust-at" @onsubmit="SetEnd">
+            <label class="field">
+                <span>@L.H("End at", "結束時間")</span>
+                <input type="time" required @bind="typedTime" />
+            </label>
+            <button type="submit">@L.H("Set", "設定")</button>
+        </form>
+        <p class="hint">@L.H("A time already passed today means tomorrow. Ending now makes this the last hand.", "如果今天已過了這個時間，即是明天。設為現在，這局便是最後一局。")</p>
+    }
+
+    @if (error is not null)
+    {
+        <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh)</p>
+    }
+</details>
+
+@code {
+    /// <summary>The fixed moves, in minutes.</summary>
+    private static readonly int[] Steps = [-15, -5, 5, 15];
+
+    private TimeOnly? typedTime;
+    private (string En, string Zh)? error;
+
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+
+    /// <summary>Raised after the session's length changes, so the page shows the new progress.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Offer the current end in the time field until the scorekeeper types their own.
+        if (typedTime is null && Session.Deadline is { } end) typedTime = ToMinute(end);
+    }
+
+    private DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Sessions.LocalTimeZone);
+
+    /// <summary>The local clock time of a moment, to the minute, for the time field.</summary>
+    private TimeOnly ToMinute(DateTimeOffset at)
+    {
+        var local = Local(at);
+        return new TimeOnly(local.Hour, local.Minute);
+    }
+
+    private async Task ChangeRounds(string? value)
+    {
+        if (!int.TryParse(value, out var rounds)) return;
+        error = null;
+        Sessions.ChangeRounds(rounds);
+        await Changed.InvokeAsync();
+    }
+
+    /// <summary>
+    /// The end moved by a step, or null when it can't be. A later end counts from now once time is up,
+    /// so "+5" then gives five more minutes.
+    /// </summary>
+    private DateTimeOffset? Moved(DateTimeOffset end, int minutes)
+    {
+        var now = Sessions.Now;
+        var moved = (minutes > 0 && end < now ? now : end).AddMinutes(minutes);
+        return moved < now || moved > Session.LatestDeadline ? null : moved;
+    }
+
+    private Task Move(DateTimeOffset end, int minutes) =>
+        Moved(end, minutes) is { } moved ? SetDeadline(moved) : Task.CompletedTask;
+
+    private Task SetEnd()
+    {
+        if (typedTime is not { } time)
+        {
+            error = ("Enter a time such as 22:30.", "請輸入時間，例如 22:30。");
+            return Task.CompletedTask;
+        }
+
+        var now = Sessions.Now;
+        var zone = Sessions.LocalTimeZone;
+        var today = TimeZoneInfo.ConvertTime(now, zone);
+        var at = today.Date + time.ToTimeSpan();
+        // The next time the clock shows it: a time earlier today (to the minute) is tomorrow's.
+        if (at < today.DateTime.AddTicks(-(today.Ticks % TimeSpan.TicksPerMinute))) at = at.AddDays(1);
+        var deadline = new DateTimeOffset(at, zone.GetUtcOffset(at));
+        if (deadline < now) deadline = now;
+
+        if (deadline > Session.LatestDeadline)
+        {
+            var hours = TimeLimit.MaxMinutes / 60;
+            error = ($"A session can last at most {hours} hours: end it by {Local(Session.LatestDeadline):HH:mm}.",
+                     $"牌局最長 {hours} 小時：請在 {Local(Session.LatestDeadline):HH:mm} 前結束。");
+            return Task.CompletedTask;
+        }
+        return SetDeadline(deadline);
+    }
+
+    private async Task SetDeadline(DateTimeOffset deadline)
+    {
+        error = null;
+        try
+        {
+            Sessions.SetDeadline(deadline);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            error = ("That end time doesn't fit the session.", "這個結束時間不適用於這場牌局。");
+            return;
+        }
+        typedTime = ToMinute(deadline);
+        await Changed.InvokeAsync();
+    }
+}

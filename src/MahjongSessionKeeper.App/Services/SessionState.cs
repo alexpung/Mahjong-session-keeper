@@ -26,6 +26,9 @@ public sealed class SessionState(TimeProvider clock)
 
     public DateTimeOffset Now => clock.GetUtcNow();
 
+    /// <summary>The time zone of this device, for times the scorekeeper types in.</summary>
+    public TimeZoneInfo LocalTimeZone => clock.LocalTimeZone;
+
     /// <summary>Starts a session; players are seated at random.</summary>
     public GameSession Start(RulesetSettings settings, IReadOnlyList<string> names)
     {
@@ -43,6 +46,12 @@ public sealed class SessionState(TimeProvider clock)
 
     /// <summary>Turns the big-screen layout a quarter (negative: the other way).</summary>
     public void TurnScreen(int steps) => Current = Require().TurnScreen(steps);
+
+    /// <summary>Changes how many rounds the session lasts.</summary>
+    public void ChangeRounds(int rounds) => Current = Require().ChangeRounds(rounds);
+
+    /// <summary>Sets when the timed session ends.</summary>
+    public void SetDeadline(DateTimeOffset deadline) => Current = Require().SetDeadline(deadline, Now);
 
     /// <summary>Continues a session saved earlier.</summary>
     public void Resume(GameSession session) => Current = session;

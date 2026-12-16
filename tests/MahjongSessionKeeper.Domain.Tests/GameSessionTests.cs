@@ -158,4 +158,65 @@ public class GameSessionTests
         Assert.Empty(reopened.Hands);
         Assert.False(NewSession().EndNow(T0).UndoLastHand().IsOver);
     }
+
+    private static GameSession Draws(GameSession s, int count)
+    {
+        for (var i = 0; i < count; i++) s = s.RecordDraw(T0.AddMinutes(i + 1));
+        return s;
+    }
+
+    [Fact]
+    public void Rounds_can_be_cut_to_the_round_in_play_and_no_further()
+    {
+        var s = Draws(NewSession(ZungJungSettings.Default with { Length = new RoundLimit(4) }), 5); // South 2
+        Assert.Equal(2, s.FewestRounds);
+
+        var cut = s.ChangeRounds(2);
+        Assert.Equal(new RoundLimit(2), cut.Settings.Length);
+        Assert.False(cut.IsOver);
+        Assert.Equal("All 2 rounds have been played.", Draws(cut, 3).EndReason);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.ChangeRounds(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.ChangeRounds(RoundLimit.MaxRounds + 1));
+
+        // Longer again, and the start of a round counts as that round being in play.
+        Assert.Equal(new RoundLimit(3), cut.ChangeRounds(3).Settings.Length);
+        Assert.Equal(3, Draws(s, 3).FewestRounds);
+        Assert.Equal(1, NewSession().FewestRounds);
+    }
+
+    [Fact]
+    public void Rounds_cant_change_in_a_timed_or_finished_session()
+    {
+        Assert.Throws<InvalidOperationException>(() => NewSession(ZungJungSettings.Default with { Length = new TimeLimit(60) }).ChangeRounds(2));
+        Assert.Throws<InvalidOperationException>(() => NewSession().EndNow(T0).ChangeRounds(4));
+    }
+
+    [Fact]
+    public void A_timed_session_can_be_given_a_new_end()
+    {
+        var s = NewSession(ZungJungSettings.Default with { Length = new TimeLimit(60) }).RecordDraw(T0.AddMinutes(20));
+        Assert.Equal(T0.AddMinutes(60), s.Deadline);
+        var now = T0.AddMinutes(30);
+
+        var later = s.SetDeadline(T0.AddMinutes(75), now);
+        Assert.Equal(T0.AddMinutes(75), later.Deadline);
+        Assert.False(later.IsLastHand(T0.AddMinutes(70)));
+        Assert.True(later.IsLastHand(T0.AddMinutes(75)));
+
+        // Ending now makes the hand in play the last one; the end can't go back before now.
+        var lastHand = s.SetDeadline(now, now);
+        Assert.True(lastHand.IsLastHand(now));
+        Assert.False(lastHand.IsOver);
+        Assert.True(lastHand.RecordDraw(now.AddMinutes(5)).IsOver);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.SetDeadline(now.AddMinutes(-1), now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.SetDeadline(s.LatestDeadline.AddMinutes(1), now));
+        Assert.Equal(s.LatestDeadline, s.SetDeadline(s.LatestDeadline, now).Deadline);
+
+        // Undoing a hand keeps the new end.
+        Assert.Equal(T0.AddMinutes(75), later.UndoLastHand().Deadline);
+    }
+
+    [Fact]
+    public void A_round_limited_session_has_no_end_time_to_set() =>
+        Assert.Throws<InvalidOperationException>(() => NewSession().SetDeadline(T0.AddMinutes(30), T0));
 }

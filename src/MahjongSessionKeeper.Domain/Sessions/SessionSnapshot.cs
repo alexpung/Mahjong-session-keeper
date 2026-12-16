@@ -27,6 +27,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? EndedEarlyAt { get; init; }
 
+    /// <summary>When the scorekeeper moved the end of a timed session; left out otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? EndsAt { get; init; }
+
     /// <summary>How the big-screen display is turned (0–3); left out when 0.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ScreenTurn { get; init; }
@@ -48,6 +52,7 @@ public sealed record SessionSnapshot
             Settings = SettingsSnapshot.From(session.Settings),
             Hands = [.. session.Hands.Select(HandSnapshot.From)],
             EndedEarlyAt = session.EndedEarlyAt,
+            EndsAt = session.EndsAt,
             ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
         };
     }
@@ -64,8 +69,10 @@ public sealed record SessionSnapshot
         if (ScreenTurn is < 0 or >= GameSession.PlayerCount) throw new FormatException("The screen turn must be 0 to 3.");
 
         var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
+        if (EndsAt is { } end && (settings.Length is not TimeLimit || end < StartedAt || end > StartedAt.AddMinutes(TimeLimit.MaxMinutes)))
+            throw new FormatException("The session's end time doesn't fit its time limit.");
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
-        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0);
+        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);

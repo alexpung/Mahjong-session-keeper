@@ -112,6 +112,8 @@
 
         @if (!s.IsOver)
         {
+            <AdjustSession Session="s" Changed="() => confirmingEnd = false" />
+
             <p class="end-link">
                 <button class="link" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>
             </p>

@@ -161,4 +161,27 @@ public class SessionSnapshotTests
         Assert.Equal(2, SessionSnapshot.FromJson(SessionSnapshot.From(turned).ToJson()).ToSession().ScreenTurn);
         Assert.Throws<FormatException>(() => (SessionSnapshot.From(s) with { ScreenTurn = 4 }).ToSession());
     }
+
+    [Fact]
+    public void A_new_end_time_round_trips_and_is_checked()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default with { Length = new TimeLimit(60) }, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);
+        Assert.DoesNotContain("endsAt", SessionSnapshot.From(s).ToJson());
+
+        var moved = s.SetDeadline(T0.AddMinutes(95), T0.AddMinutes(10));
+        var restored = SessionSnapshot.FromJson(SessionSnapshot.From(moved).ToJson()).ToSession();
+        Assert.Equal(T0.AddMinutes(95), restored.Deadline);
+
+        Assert.Throws<FormatException>(() => (SessionSnapshot.From(s) with { EndsAt = T0.AddMinutes(-1) }).ToSession());
+        Assert.Throws<FormatException>(() => (SessionSnapshot.From(s) with { EndsAt = s.LatestDeadline.AddMinutes(1) }).ToSession());
+        var rounds = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);
+        Assert.Throws<FormatException>(() => (SessionSnapshot.From(rounds) with { EndsAt = T0.AddMinutes(30) }).ToSession());
+    }
+
+    [Fact]
+    public void Changed_rounds_round_trip()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0).ChangeRounds(2);
+        Assert.Equal(new RoundLimit(2), SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession().Settings.Length);
+    }
 }
