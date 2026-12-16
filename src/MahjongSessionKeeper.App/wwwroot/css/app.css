@@ -3001,3 +3001,39 @@ button.guest-last {
         margin-left: 0;
         font-size: 0.75rem;
     }
+
+/* ---- Hand editor: the tile a discard win was on, picked from what would complete the hand ---- */
+
+.wait-picker {
+    margin: 0.8rem 0;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.8rem;
+    background: rgba(240, 192, 64, 0.07);
+}
+
+    .wait-picker h3 {
+        margin: 0 0 0.5rem;
+        font-size: 1rem;
+    }
+
+.wait-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.wait-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    min-width: 3.2rem;
+    padding: 0.35rem 0.4rem;
+}
+
+    .wait-tile small {
+        font-size: 0.75rem;
+        color: var(--muted);
+    }

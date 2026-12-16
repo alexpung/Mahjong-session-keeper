@@ -46,4 +46,38 @@ public class HandAssemblerTests
     {
         Assert.Empty(HandAssembler.Arrange([]));
     }
+
+    [Fact]
+    public void A_tile_laid_apart_from_the_hand_is_found()
+    {
+        // 1m 2m 3m 4p 5p 6p touching, then 7s a third of a tile away, at the end of the row.
+        var detections = Enumerable.Range(0, 6).Select(k => D(new[] { "1m", "2m", "3m", "4p", "5p", "6p" }[k], k * 40, 100))
+            .Append(D("7s", 6 * 40 + 14, 100)).ToArray();
+        var tiles = HandAssembler.Arrange(detections);
+
+        var apart = HandAssembler.SetApartTile(detections, tiles, HandAssembler.FindMelds(detections, tiles));
+
+        Assert.Equal("7s", tiles[Assert.NotNull(apart)].Tile.ToString());
+    }
+
+    [Fact]
+    public void No_tile_is_taken_when_the_hand_is_laid_touching()
+    {
+        var detections = Enumerable.Range(0, 7).Select(k => D(new[] { "1m", "2m", "3m", "4p", "5p", "6p", "7s" }[k], k * 40 + 1, 100)).ToArray();
+        var tiles = HandAssembler.Arrange(detections);
+
+        Assert.Null(HandAssembler.SetApartTile(detections, tiles, HandAssembler.FindMelds(detections, tiles)));
+    }
+
+    [Fact]
+    public void Two_different_tiles_alone_leave_the_winning_tile_open()
+    {
+        // 1m alone at the start and 7s alone at the end: which one they won on can't be told.
+        var detections = new[] { D("1m", 0, 100) }
+            .Concat(Enumerable.Range(0, 5).Select(k => D(new[] { "2m", "3m", "4p", "5p", "6p" }[k], 54 + k * 40, 100)))
+            .Append(D("7s", 54 + 5 * 40 + 14, 100)).ToArray();
+        var tiles = HandAssembler.Arrange(detections);
+
+        Assert.Null(HandAssembler.SetApartTile(detections, tiles, HandAssembler.FindMelds(detections, tiles)));
+    }
 }

@@ -89,6 +89,22 @@ public static class ZungJungScorer
     }
 
     /// <summary>True when the tiles form four sets and a pair, Seven Pairs or Thirteen Terminals.</summary>
+    /// <summary>
+    /// The tiles that complete a hand one tile short (13 tiles, less 3 for each declared meld): the tiles it
+    /// waits on. A tile already held four times (melds included) can't be the one.
+    /// </summary>
+    public static IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, bool selfDrawn, Wind seatWind)
+    {
+        ArgumentNullException.ThrowIfNull(concealed);
+        ArgumentNullException.ThrowIfNull(melds);
+        if (concealed.Count != 13 - 3 * melds.Count) return [];
+        var held = concealed.Concat(melds.SelectMany(m => m.Tiles)).ToList();
+        return Tile.All
+            .Where(t => held.Count(h => h == t) < 4)
+            .Where(t => IsComplete(new WinningHand([.. concealed, t], melds, t, selfDrawn, seatWind)))
+            .ToList();
+    }
+
     public static bool IsComplete(WinningHand hand) =>
         hand.Validate().Count == 0 &&
         (Arrangements(hand).Any() ||

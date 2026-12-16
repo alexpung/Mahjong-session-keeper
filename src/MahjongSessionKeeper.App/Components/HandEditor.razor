@@ -57,9 +57,28 @@
             }
         </div>
 
+        @if (Waits() is { Count: > 0 } waits)
+        {
+            @* A discard they won on is seldom in the photo: the tiles that would complete the hand, one tap each. *@
+            <div class="wait-picker">
+                <h3>@(SelfDrawn ? L.H("One tile short. Add the tile they drew:", "差一隻牌。加入摸到的牌：") : L.H("Which tile did they win on?", "食邊隻牌？"))</h3>
+                <div class="wait-tiles">
+                    @foreach (var (tile, points) in waits)
+                    {
+                        <button type="button" class="wait-tile" aria-label="@(L.TileName(tile) + (points is { } v ? L.T($", {v} points", $"，{v} 分") : ""))"
+                                @onclick="() => AddWinning(tile)">
+                            <TileFace Tile="tile" Small="true" />
+                            <small>@(points is { } p ? L.T($"{p} pt", $"{p} 分") : "–")</small>
+                        </button>
+                    }
+                    <button type="button" class="link" @onclick="() => OpenPalette(PaletteMode.Winning)">@L.H("Other tile", "其他牌")</button>
+                </div>
+            </div>
+        }
+
         @if (palette is not null)
         {
-            <TilePalette Title="@(palette == PaletteMode.Add ? "Add a tile" : "Change to")" OnPick="PickTile" OnClose="() => palette = null" />
+            <TilePalette Title="@(palette switch { PaletteMode.Add => "Add a tile", PaletteMode.Winning => "Tile they won on", _ => "Change to" })" OnPick="PickTile" OnClose="() => palette = null" />
         }
 
         @if (selected.Count > 0)
@@ -96,6 +115,10 @@
             }
             @L.H("Tiles outlined in red are unclear, so check them.")
         </p>
+        @if (winningId is { } guessed && guessed == setApartId)
+        {
+            <p class="hint small">@L.H("The tile set apart in the photo is marked as the winning tile. If that's wrong, select the right one and tap “Winning tile”.", "相片中分開擺放的牌已標為食糊的牌。如不正確，請選取正確的牌再按「食糊的牌」。")</p>
+        }
     </section>
 
     @if (melds.Count > 0)
@@ -190,7 +213,7 @@
 
     [Parameter] public EventCallback<ScoredHand> OnConfirm { get; set; }
 
-    private enum PaletteMode { Add, Change }
+    private enum PaletteMode { Add, Change, Winning }
 
     private sealed class HandTile
     {
@@ -214,6 +237,9 @@
     private readonly List<PlacedMeld> melds = [];
     private readonly HashSet<int> selected = [];
     private int? winningId;
+
+    /// <summary>The tile laid apart from the rest in the photo, taken as the winning tile when the hand was loaded.</summary>
+    private int? setApartId;
     private WinBonus bonuses;
     private PaletteMode? palette;
 
@@ -236,6 +262,7 @@
         melds.Clear();
         selected.Clear();
         winningId = null;
+        setApartId = null;
         strays = [];
         if (Photo is null) return;
 
@@ -253,6 +280,14 @@
             var source = group.Tiles.Select(i => loaded[i]).ToList();
             tiles.RemoveAll(source.Contains);
             melds.Add(new PlacedMeld(group.Meld, source, FromPhoto: true));
+        }
+
+        // A tile laid apart from the rest is the one they won on, when the hand has its full count
+        // (a gap left by a tile the model missed would leave it a tile short).
+        if (HandAssembler.SetApartTile(detections, arranged, HandAssembler.FindMelds(detections, arranged)) is { } apart
+            && tiles.Contains(loaded[apart]) && tiles.Count == 14 - 3 * melds.Count)
+        {
+            winningId = setApartId = loaded[apart].Id;
         }
     }
 
@@ -280,7 +315,11 @@
 
     private void PickTile(Tile tile)
     {
-        if (palette == PaletteMode.Change && selected.Count == 1)
+        if (palette == PaletteMode.Winning)
+        {
+            AddWinning(tile);
+        }
+        else if (palette == PaletteMode.Change && selected.Count == 1)
         {
             var t = tiles.First(t => t.Id == selected.First());
             t.Tile = tile;
@@ -292,6 +331,32 @@
         {
             tiles.Add(new HandTile { Id = nextId++, Tile = tile }); // palette stays open for adding more
         }
+    }
+
+    /// <summary>Adds the tile they won on (not in the photo) and marks it.</summary>
+    private void AddWinning(Tile tile)
+    {
+        var added = new HandTile { Id = nextId++, Tile = tile };
+        tiles.Add(added);
+        winningId = added.Id;
+        selected.Clear();
+        palette = null;
+    }
+
+    /// <summary>
+    /// When the hand is one tile short (as after a win on a discard, which stays on the table), the
+    /// tiles that would complete it, each with the points it would score. Empty otherwise.
+    /// </summary>
+    private IReadOnlyList<(Tile Tile, int? Points)> Waits()
+    {
+        if (tiles.Count != 13 - 3 * melds.Count || tiles.Any(t => t.Tile is null)) return [];
+        var concealed = tiles.Select(t => t.Tile!.Value).ToList();
+        var declared = melds.Select(m => m.Meld).ToList();
+        var seat = Session.SeatWind(Winner);
+        var bonus = bonuses & AvailableBonuses().Aggregate(WinBonus.None, (acc, b) => acc | b.Item1);
+        return ZungJungScorer.WinningTiles(concealed, declared, SelfDrawn, seat)
+            .Select(t => (t, ZungJungScorer.Score(new WinningHand([.. concealed, t], declared, t, SelfDrawn, seat, bonus), Settings).Value))
+            .ToList();
     }
 
     private void MarkWinning()
@@ -372,6 +437,8 @@
         var shape = new WinningHand(concealed, declared, concealed.FirstOrDefault(), SelfDrawn, seat, bonus);
         var countErrors = shape.Validate().Where(e => !e.Contains("winning tile")).ToList();
         if (concealed.Count == 0) return (["Add the tiles in the hand, or capture a photo."], null);
+        if (countErrors.Count > 0 && Waits().Count > 0)
+            return ([SelfDrawn ? "One tile short: add the tile they drew, above." : "Tap the tile they won on, above."], null);
         if (countErrors.Count > 0) return (countErrors, null);
 
         IEnumerable<Tile> candidates;

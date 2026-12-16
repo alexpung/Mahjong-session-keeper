@@ -195,4 +195,25 @@ public class ZungJungScorerTests
         Assert.False(ZungJungScorer.IsComplete(Hand("1357m2468p1357s77z", "1m")));
         Assert.True(ZungJungScorer.IsComplete(Hand("234m345p567s678s55p", "5p")));
     }
+
+    [Theory]
+    [InlineData("123m456p789s1122z", "1z 2z")]          // two pairs: either makes a pung
+    [InlineData("1112345678999m", "1m 2m 3m 4m 5m 6m 7m 8m 9m")] // Nine Gates waits on every tile of the suit
+    [InlineData("123m456p789s111z5z", "5z")]           // a single wait
+    [InlineData("123m456p789s1z3z5z7z", "")]           // not one tile from a win
+    public void The_tiles_a_hand_one_short_waits_on(string concealed, string waits)
+    {
+        var found = ZungJungScorer.WinningTiles(Tile.ParseMany(concealed), [], selfDrawn: false, Wind.East);
+
+        Assert.Equal(waits, string.Join(' ', found));
+    }
+
+    [Fact]
+    public void A_tile_held_four_times_is_not_waited_on()
+    {
+        // 1111m 23m + three sets: the 1m-4m wait is down to 4m, all four 1m being in the hand.
+        var found = ZungJungScorer.WinningTiles(Tile.ParseMany("123m"), [Meld.Kong(Tile.Parse("1m")) with { Concealed = true }, Meld.Pung(Tile.Parse("5z")), Meld.Pung(Tile.Parse("6z")), Meld.Pung(Tile.Parse("7z"))], selfDrawn: true, Wind.East);
+
+        Assert.DoesNotContain(Tile.Parse("1m"), found);
+    }
 }

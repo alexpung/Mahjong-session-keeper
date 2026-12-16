@@ -45,6 +45,12 @@ public static class HandAssembler
     /// <summary>A horizontal gap larger than this fraction of a tile's width separates groups.</summary>
     public const double GroupGap = 0.35;
 
+    /// <summary>
+    /// Tiles of a hand touch (gaps under 0.1 of a tile's width): one this far from its neighbours each
+    /// side is laid apart, as players lay the tile they won on.
+    /// </summary>
+    public const double ApartGap = 0.12;
+
     /// <summary>Detections below this confidence are dropped...</summary>
     public const double MinConfidence = 0.3;
 
@@ -215,15 +221,7 @@ public static class HandAssembler
         if (arranged.Count == 0) return [];
 
         var unit = TileUnit(arranged.Select(t => detections[t.DetectionIndex]));
-        var groups = new List<List<int>> { new() { 0 } };
-        for (var i = 1; i < arranged.Count; i++)
-        {
-            var prev = detections[arranged[i - 1].DetectionIndex];
-            var cur = detections[arranged[i].DetectionIndex];
-            var gap = cur.X - (prev.X + prev.Width);
-            if (arranged[i].Row != arranged[i - 1].Row || gap > GroupGap * unit) groups.Add([]);
-            groups[^1].Add(i);
-        }
+        var groups = Groups(detections, arranged, unit);
 
         var melds = new List<MeldGroup>();
         var used = new bool[arranged.Count];
@@ -286,6 +284,59 @@ public static class HandAssembler
         }
 
         return melds;
+    }
+
+    /// <summary>
+    /// The tile laid on its own, apart from the rest of the hand: where players put the tile they won on.
+    /// Null unless exactly one kind of tile outside the declared melds stands alone (a gap of
+    /// <see cref="ApartGap"/> of a tile's width or more each side of it, or the row's end).
+    /// The caller should still check the hand is complete with it, since a tile the model missed
+    /// also leaves a gap.
+    /// </summary>
+    /// <returns>An index into <paramref name="arranged"/>.</returns>
+    public static int? SetApartTile(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged, IReadOnlyList<MeldGroup> melds)
+    {
+        ArgumentNullException.ThrowIfNull(detections);
+        ArgumentNullException.ThrowIfNull(arranged);
+        ArgumentNullException.ThrowIfNull(melds);
+        var inMeld = melds.SelectMany(m => m.Tiles).ToHashSet();
+        var rest = Enumerable.Range(0, arranged.Count).Where(i => !inMeld.Contains(i)).ToList();
+        if (rest.Count < 2) return null;
+
+        var unit = TileUnit(arranged.Select(t => detections[t.DetectionIndex]));
+        var alone = Groups(detections, arranged, unit, ApartGap)
+            .Select(g => g.Where(i => !inMeld.Contains(i)).ToList())
+            .Where(g => g.Count == 1 && g.Count != rest.Count)
+            .Select(g => g[0])
+            .Where(i => arranged[i].Tile is not null && !IsFaceDown(detections[arranged[i].DetectionIndex]))
+            .ToList();
+        // A tile that only looks alone because a meld beside it was taken out isn't set apart: it must
+        // stand clear of every tile in its row, melds included.
+        alone = alone.Where(i => Clear(i, i - 1) && Clear(i, i + 1)).ToList();
+        // Two alone are fine when they are the same tile (the pair waited on, laid apart): either will do.
+        return alone.Count > 0 && alone.All(i => arranged[i].Tile == arranged[alone[0]].Tile) ? alone[^1] : null;
+
+        bool Clear(int i, int j)
+        {
+            if (j < 0 || j >= arranged.Count || arranged[j].Row != arranged[i].Row) return true;
+            var a = detections[arranged[i].DetectionIndex];
+            var b = detections[arranged[j].DetectionIndex];
+            return Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width) > ApartGap * unit;
+        }
+    }
+
+    /// <summary>Runs of tiles in a row with no gap wider than <paramref name="gap"/> of a tile: indexes into <paramref name="arranged"/>.</summary>
+    private static List<List<int>> Groups(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged, double unit, double gap = GroupGap)
+    {
+        var groups = new List<List<int>> { new() { 0 } };
+        for (var i = 1; i < arranged.Count; i++)
+        {
+            var prev = detections[arranged[i - 1].DetectionIndex];
+            var cur = detections[arranged[i].DetectionIndex];
+            if (arranged[i].Row != arranged[i - 1].Row || cur.X - (prev.X + prev.Width) > gap * unit) groups.Add([]);
+            groups[^1].Add(i);
+        }
+        return groups;
     }
 
     /// <summary>Room for a tile (a face-down one the model can't see) on each side of a group, or the row's end.</summary>

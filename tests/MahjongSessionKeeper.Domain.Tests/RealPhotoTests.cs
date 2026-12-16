@@ -76,6 +76,35 @@ public class RealPhotoTests
         Assert.All(melds, m => Assert.Equal(MeldKind.Pung, m.Meld.Kind));
     }
 
+    [Theory]
+    [InlineData(1, null)] // the 7m the model missed leaves 6m and 8m both alone: no telling which
+    [InlineData(2, "8m")]
+    [InlineData(3, "3p")]
+    [InlineData(5, "5p")] // the pair, both laid apart: either is the 5p
+    [InlineData(6, "5p")]
+    [InlineData(7, "7s")]
+    [InlineData(8, "4z")]
+    [InlineData(10, "1m")]
+    [InlineData(11, "1m")]
+    [InlineData(12, "2p")]
+    [InlineData(13, "2p")]
+    [InlineData(14, "1m")]
+    [InlineData(4, null)] // nothing laid apart
+    [InlineData(9, null)]
+    public void The_tile_laid_apart_is_taken_as_the_winning_tile(int sample, string? winning)
+    {
+        var photo = sample switch
+        {
+            1 => Sample1, 2 => Sample2, 3 => Sample3, 4 => Sample4, 5 => Sample5, 6 => Sample6, 7 => Sample7,
+            8 => Sample8, 9 => Sample9, 10 => Sample10, 11 => Sample11, 12 => Sample12, 13 => Sample13, _ => Sample14,
+        };
+        var (tiles, _, melds) = Read(photo);
+
+        var apart = HandAssembler.SetApartTile(photo, tiles, melds);
+
+        Assert.Equal(winning, apart is { } i ? tiles[i].Tile.ToString() : null);
+    }
+
     private static readonly Detection[] Sample1 =
     [
         new("6m", 0.886, 895.6, 627.3, 91.1, 94.6),
