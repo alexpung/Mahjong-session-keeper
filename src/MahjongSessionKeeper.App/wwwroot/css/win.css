@@ -69,7 +69,7 @@
     pointer-events: none;
 }
 
-/* The two dragons, embossed in the gold, heads towards the middle. */
+/* The two sculpted gold dragons, heads towards the middle. */
 .win-scenery {
     position: absolute;
     inset: 0;
@@ -78,20 +78,19 @@
 
 .win-dragon {
     position: absolute;
-    top: -1vmin;
+    top: 0;
     width: 62vmin;
-    filter: drop-shadow(0 0.8vmin 0.6vmin rgba(70, 35, 0, 0.45));
-    opacity: 0.92;
+    filter: drop-shadow(0 1vmin 1.2vmin rgba(60, 25, 0, 0.6));
     animation: win-dragon-in 1.4s cubic-bezier(0.2, 0.9, 0.3, 1) 0.15s both, win-float 6s ease-in-out 1.6s infinite alternate;
 }
 
     .win-dragon.left {
-        left: -12vmin;
+        left: -10vmin;
         --from: -40vmin;
     }
 
     .win-dragon.right {
-        right: -12vmin;
+        right: -10vmin;
         --from: 40vmin;
         scale: -1 1;
     }
@@ -640,12 +639,12 @@
 
     /* The dragons' heads either side of the seal. */
     .win-dragon {
-        top: 4vw;
-        width: 78vw;
+        top: 3vw;
+        width: 80vw;
     }
 
-        .win-dragon.left { left: -40vw; }
-        .win-dragon.right { right: -40vw; }
+        .win-dragon.left { left: -42vw; }
+        .win-dragon.right { right: -42vw; }
 
     .win-frame {
         position: fixed;
