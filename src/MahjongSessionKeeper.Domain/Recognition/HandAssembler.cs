@@ -212,7 +212,8 @@ public static class HandAssembler
     /// <summary>
     /// Finds declared melds in an arranged hand: around each sideways tile, an exposed kong
     /// (4 identical), pung (3 identical) or chow (3 in sequence); and a separate group of exactly
-    /// 4 identical upright tiles as a concealed kong.
+    /// 4 identical upright tiles as a concealed kong. Three identical tiles in a row of their own, off the
+    /// hand's row, are a declared pung whose turned tile wasn't seen.
     /// </summary>
     public static IReadOnlyList<MeldGroup> FindMelds(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged)
     {
@@ -251,6 +252,19 @@ public static class HandAssembler
                 melds.Add(found);
                 foreach (var i in found.Tiles) used[i] = true;
             }
+        }
+
+        // Three identical tiles making up a row of their own, off the hand's row: a pung set out above or
+        // below the hand is a declared one, its turned tile not seen (blank White Dragons at a slant lose
+        // their shape). Concealed tiles stay in the hand's row.
+        var mainRow = arranged.GroupBy(t => t.Row).MaxBy(r => r.Count())!.Key;
+        foreach (var row in Enumerable.Range(0, arranged.Count).GroupBy(i => arranged[i].Row))
+        {
+            var own = row.ToList();
+            if (row.Key == mainRow || own.Count != 3 || own.Any(i => used[i] || IsFaceDown(detections[arranged[i].DetectionIndex]))) continue;
+            if (TryMeld(own.Select(i => arranged[i].Tile).ToList()) is not { Kind: MeldKind.Pung } pung) continue;
+            melds.Add(new MeldGroup(pung, own));
+            foreach (var i in own) used[i] = true;
         }
 
         // A separate group of exactly four identical upright tiles: a kong laid out face up.

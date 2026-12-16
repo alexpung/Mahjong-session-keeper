@@ -232,13 +232,14 @@ function findBlankFaces(canvas, detections) {
         const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
         if (h <= BLANK.minHeight * tileH || h >= BLANK.maxHeight * tileH || w <= BLANK.minWidth * tileW
             || w >= BLANK.maxWidth * tileW || p.area <= BLANK.filled * w * h) continue;
-        // A wide patch is faces side by side: split it into as many as fit.
+        // A wide patch is faces side by side: split it into as many as fit. A face keeps its own shape,
+        // so a White Dragon lying sideways (the claimed tile of a pung) reads as sideways.
         const faces = Math.max(1, Math.round(w / (0.95 * tileW)));
         for (let j = 0; j < faces; j++) {
             const box = {
                 label: "5z", confidence: BLANK_CONFIDENCE,
                 x: p.x0 + j * w / faces - 0.15 * tileW, y: p.y0 - 0.15 * tileH,
-                width: Math.min(w / faces + 0.3 * tileW, 1.3 * tileW), height: h + 0.3 * tileH,
+                width: w / faces + 0.3 * tileW, height: h + 0.3 * tileH,
             };
             if (![...sure, ...found].some(d => iou(box, d) > 0.3)) found.push(box);
         }
