@@ -59,14 +59,29 @@
     {
         <label class="field nested">
             <span>@L.H("Rounds")</span>
-            <select value="@Form.Rounds"
-                    @onchange="e => Set(() => Form.Rounds = int.Parse((string)e.Value!))">
-                @foreach (var n in RoundLimit.SetupChoices)
+            <select value="@(Form.CustomRounds ? CustomValue : Form.Rounds?.ToString())"
+                    @onchange="e => Set(() => ChooseRounds((string?)e.Value))">
+                @for (var n = RoundLimit.MinRounds; n <= RoundLimit.ListedRounds; n++)
                 {
                     <option value="@n">@L.T(RoundLimit.Describe(n))</option>
                 }
+                <option value="@CustomValue">@L.T("Custom…", "自訂…")</option>
             </select>
         </label>
+        @if (Form.CustomRounds)
+        {
+            <label class="field nested">
+                <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）")</span>
+                <input type="number" inputmode="numeric"
+                       min="@RoundLimit.MinRounds" max="@RoundLimit.MaxRounds"
+                       value="@Form.Rounds"
+                       @oninput="e => Set(() => Form.Rounds = ParseInt(e.Value))" />
+            </label>
+            @if (Form.Rounds is >= RoundLimit.MinRounds and <= RoundLimit.MaxRounds)
+            {
+                <p class="hint nested-hint">@L.H($"{Form.Rounds * RoundLimit.HandsPerRound} hands.", $"共 {Form.Rounds * RoundLimit.HandsPerRound} 局。")</p>
+            }
+        }
     }
 
     <label class="choice">
@@ -118,6 +133,15 @@
 
     /// <summary>Raised after any value changes, so the parent can re-validate.</summary>
     [Parameter] public EventCallback Changed { get; set; }
+
+    private const string CustomValue = "custom";
+
+    /// <summary>A pick from the rounds list: a number from 1 to 4, or a custom number to type in.</summary>
+    private void ChooseRounds(string? value)
+    {
+        Form.CustomRounds = value == CustomValue;
+        if (int.TryParse(value, out var rounds)) Form.Rounds = rounds;
+    }
 
     private Task Set(Action change)
     {

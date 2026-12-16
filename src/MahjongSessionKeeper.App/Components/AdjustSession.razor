@@ -16,15 +16,30 @@
             @if (Session.Settings.Length is RoundLimit r)
             {
                 <h3>@L.H("Session length", "牌局長度")</h3>
-                <label class="field">
-                    <span>@L.H("Rounds", "圈數")</span>
-                    <select value="@r.Rounds" @onchange="e => ChangeRounds((string?)e.Value)">
-                        @for (var n = Session.FewestRounds; n <= RoundLimit.MaxRounds; n++)
-                        {
-                            <option value="@n">@L.T(RoundLimit.Describe(n))</option>
-                        }
-                    </select>
-                </label>
+                @if (Session.FewestRounds <= RoundLimit.ListedRounds)
+                {
+                    <label class="field">
+                        <span>@L.H("Rounds", "圈數")</span>
+                        <select value="@(ShowCustom(r) ? CustomValue : r.Rounds.ToString())" @onchange="e => ChooseRounds((string?)e.Value)">
+                            @for (var n = Session.FewestRounds; n <= RoundLimit.ListedRounds; n++)
+                            {
+                                <option value="@n">@L.T(RoundLimit.Describe(n))</option>
+                            }
+                            <option value="@CustomValue">@L.T("Custom…", "自訂…")</option>
+                        </select>
+                    </label>
+                }
+                @if (ShowCustom(r))
+                {
+                    <form class="adjust-at" @onsubmit="SetCustomRounds">
+                        <label class="field">
+                            <span>@L.H($"Number of rounds, up to {RoundLimit.MaxRounds}", $"圈數（最多 {RoundLimit.MaxRounds} 圈）")</span>
+                            <input type="number" inputmode="numeric" required
+                                   min="@Session.FewestRounds" max="@RoundLimit.MaxRounds" @bind="typedRounds" />
+                        </label>
+                        <button type="submit">@L.H("Set", "設定")</button>
+                    </form>
+                }
                 <p class="hint">
                     @L.H($"The session ends after hand {r.TotalHands}.", $"牌局在第 {r.TotalHands} 局後結束。")
                     @if (Session.FewestRounds > RoundLimit.MinRounds)
@@ -75,7 +90,11 @@
     /// <summary>The fixed moves, in minutes.</summary>
     private static readonly int[] Steps = [-15, -5, 5, 15];
 
+    private const string CustomValue = "custom";
+
     private TimeOnly? typedTime;
+    private bool customRounds;
+    private int? typedRounds;
     private (string En, string Zh)? error;
 
     [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
@@ -94,6 +113,7 @@
     {
         // Offer the current end in the time field until the scorekeeper types their own.
         if (typedTime is null && Session.Deadline is { } end) typedTime = ToMinute(end);
+        if (typedRounds is null && Session.Settings.Length is RoundLimit r) typedRounds = r.Rounds;
     }
 
     private DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Sessions.LocalTimeZone);
@@ -105,10 +125,39 @@
         return new TimeOnly(local.Hour, local.Minute);
     }
 
-    private async Task ChangeRounds(string? value)
+    /// <summary>
+    /// True when the rounds are typed in: chosen as custom, already past the listed 1 to 4, or with
+    /// the fifth round or later in play, when none of the listed lengths fits.
+    /// </summary>
+    private bool ShowCustom(RoundLimit r) =>
+        customRounds || r.Rounds > RoundLimit.ListedRounds || Session.FewestRounds > RoundLimit.ListedRounds;
+
+    private async Task ChooseRounds(string? value)
     {
-        if (!int.TryParse(value, out var rounds)) return;
         error = null;
+        customRounds = value == CustomValue;
+        if (customRounds)
+        {
+            // Nothing changes until a number is set.
+            typedRounds = (Session.Settings.Length as RoundLimit)?.Rounds;
+            return;
+        }
+        if (int.TryParse(value, out var rounds)) await ChangeRounds(rounds);
+    }
+
+    private async Task SetCustomRounds()
+    {
+        if (typedRounds is not { } rounds || rounds < Session.FewestRounds || rounds > RoundLimit.MaxRounds)
+        {
+            error = ($"Enter {Session.FewestRounds} to {RoundLimit.MaxRounds} rounds.", $"請輸入 {Session.FewestRounds} 至 {RoundLimit.MaxRounds} 圈。");
+            return;
+        }
+        error = null;
+        await ChangeRounds(rounds);
+    }
+
+    private async Task ChangeRounds(int rounds)
+    {
         Sessions.ChangeRounds(rounds);
         await Changed.InvokeAsync();
     }

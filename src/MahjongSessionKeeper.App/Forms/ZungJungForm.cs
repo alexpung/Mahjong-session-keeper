@@ -18,7 +18,10 @@ public sealed class ZungJungForm
     public int? DiscardCap { get; set; } = ZungJungSettings.Default.DiscardCap;
     public ChickenHandRule ChickenHand { get; set; } = ZungJungSettings.Default.ChickenHand;
     public SessionLengthChoice LengthChoice { get; set; } = SessionLengthChoice.Rounds;
-    public int Rounds { get; set; } = RoundLimit.DefaultRounds;
+    public int? Rounds { get; set; } = RoundLimit.DefaultRounds;
+
+    /// <summary>True when the rounds are typed in rather than picked from 1 to 4.</summary>
+    public bool CustomRounds { get; set; }
     public int? TimeLimitMinutes { get; set; } = DefaultTimeLimitMinutes;
     public int? StartingScore { get; set; } = ZungJungSettings.DefaultStartingScore;
     public bool AllowNegativeScores { get; set; } = ZungJungSettings.Default.AllowNegativeScores;
@@ -30,6 +33,11 @@ public sealed class ZungJungForm
             DiscardCap is not (>= ZungJungSettings.MinDiscardCap and <= ZungJungSettings.MaxDiscardCap))
         {
             errors.Add($"Enter a payment cap from {ZungJungSettings.MinDiscardCap} to {ZungJungSettings.MaxDiscardCap} points.");
+        }
+        if (LengthChoice == SessionLengthChoice.Rounds &&
+            Rounds is not (>= RoundLimit.MinRounds and <= RoundLimit.MaxRounds))
+        {
+            errors.Add($"Enter {RoundLimit.MinRounds} to {RoundLimit.MaxRounds} rounds.");
         }
         if (LengthChoice == SessionLengthChoice.Time &&
             TimeLimitMinutes is not (>= TimeLimit.MinMinutes and <= TimeLimit.MaxMinutes))
@@ -53,7 +61,7 @@ public sealed class ZungJungForm
             : ZungJungSettings.DefaultDiscardCap,
         ChickenHand = ChickenHand,
         Length = LengthChoice == SessionLengthChoice.Rounds
-            ? new RoundLimit(Rounds)
+            ? new RoundLimit(Rounds!.Value)
             : new TimeLimit(TimeLimitMinutes!.Value),
         StartingScore = StartingScore!.Value,
         AllowNegativeScores = AllowNegativeScores,

@@ -20,10 +20,10 @@ public sealed record RoundLimit : SessionLength
     public const int DefaultRounds = 4;
 
     /// <summary>
-    /// The lengths offered when a session is set up: 1 to 4 rounds, or 8, 12 or 16 rounds for a long session.
-    /// A running session can be changed to any number from 1 to <see cref="MaxRounds"/>.
+    /// The most rounds offered in the list of lengths (1 to 4); a longer session, up to
+    /// <see cref="MaxRounds"/>, is entered as a custom number.
     /// </summary>
-    public static IReadOnlyList<int> SetupChoices { get; } = [1, 2, 3, 4, 8, 12, 16];
+    public const int ListedRounds = 4;
 
     public RoundLimit(int rounds)
     {

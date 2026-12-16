@@ -244,6 +244,7 @@ public static partial class ZhText
         ("Names can be at most {0} characters.", "名字最多 {0} 個字。"),
         ("Enter a payment cap from {0} to {1} points.", "請輸入 {0} 至 {1} 分的賠付上限。"),
         ("Enter a time limit from {0} to {1} minutes.", "請輸入 {0} 至 {1} 分鐘的時限。"),
+        ("Enter {0} to {1} rounds.", "請輸入 {0} 至 {1} 圈。"),
         ("Enter starting chips from {0} to {1}.", "請輸入 {0} 至 {1} 的起始籌碼。"),
         ("A winning hand has 14 tiles (plus one for each kong); this one has {0}.", "和牌有 14 隻牌（每個槓多一隻），現在有 {0} 隻。"),
         ("With {0} declared meld there should be {1} other tiles, not {2}.", "有 {0} 組上碰槓時，其餘應有 {1} 隻牌，而不是 {2} 隻。"),
