@@ -153,6 +153,21 @@ public class RealPhotoTests
         Assert.Equal("1m", HandAssembler.SetApartTile(Sample16, tiles, melds) is { } i ? tiles[i].Tile.ToString() : null);
     }
 
+    [Fact]
+    public void A_white_dragon_pung_near_the_camera_is_three_tiles_not_a_kong()
+    {
+        // 999m 456s 77z, with an exposed chow 789p (7p sideways) and an exposed White Dragon pung at the end of
+        // the row (its last tile sideways), shot at a slant with a heap of smaller, further-off tiles behind.
+        // The blank-face finder used to size faces by all the tiles, most of them the small ones in the heap:
+        // the two upright White Dragons looked too tall to be faces and the sideways one wide enough for two.
+        // Measured against the tiles nearest them, they are three White Dragons, one sideways.
+        var (tiles, _, melds) = Read(Sample17);
+
+        Assert.Equal([Meld.Chow(Tile.Parse("7p")), Meld.Pung(Tile.Parse("5z"))], melds.Select(m => m.Meld).OrderBy(m => m.First));
+        Assert.Contains(melds, m => m.Meld == Meld.Pung(Tile.Parse("5z")) && m.Tiles.Count(i => tiles[i].Sideways) == 1);
+        Assert.Equal(Tile.ParseMany("999m456s77z").Order(), Concealed(tiles, melds));
+    }
+
     private static readonly Detection[] Sample1 =
     [
         new("6m", 0.886, 895.6, 627.3, 91.1, 94.6),
@@ -1662,5 +1677,64 @@ public class RealPhotoTests
         new("7p", 0.205, 136.5, 102.9, 91.3, 53.6),
         new("4s", 0.189, 546.2, 16.2, 70.0, 48.3),
         new("9s", 0.16, 1262.0, 196.5, 79.7, 56.1),
+    ];
+
+    private static readonly Detection[] Sample17 =
+    [
+        new("4s", 0.902, 614.2, 885.6, 87.9, 94.5),
+        new("7p", 0.897, 992.5, 755.0, 110.6, 63.6),
+        new("9m", 0.891, 525.6, 886.6, 90.8, 96.8),
+        new("5s", 0.885, 701.2, 877.4, 86.5, 95.6),
+        new("6s", 0.875, 784.2, 875.3, 88.6, 95.3),
+        new("9m", 0.873, 347.6, 890.1, 95.3, 95.9),
+        new("7z", 0.869, 951.7, 878.5, 91.4, 89.5),
+        new("9m", 0.858, 436.7, 890.0, 93.5, 96.8),
+        new("8m", 0.856, 904.3, 502.5, 63.2, 49.7),
+        new("8s", 0.855, 794.9, 561.1, 65.9, 56.5),
+        new("4s", 0.854, 731.0, 563.3, 63.5, 57.6),
+        new("9p", 0.851, 1168.1, 744.8, 92.9, 83.5),
+        new("5z", 0.851, 847.6, 505.9, 59.1, 47.8),
+        new("8p", 0.844, 1094.2, 747.6, 92.3, 83.6),
+        new("4s", 0.824, 786.0, 508.3, 62.6, 50.0),
+        new("7z", 0.782, 868.4, 872.9, 87.6, 93.7),
+        new("3s", 0.779, 665.2, 563.6, 68.1, 59.7),
+        new("1p", 0.775, 532.2, 360.3, 58.3, 39.1),
+        new("5p", 0.759, 965.3, 503.9, 66.1, 51.6),
+        new("2s", 0.751, 347.9, 422.9, 77.4, 35.4),
+        new("4p", 0.75, 664.5, 509.5, 62.6, 53.5),
+        new("2p", 0.743, 281.7, 418.8, 62.7, 48.6),
+        new("5p", 0.732, 859.7, 559.4, 64.4, 57.0),
+        new("7s", 0.697, 665.2, 373.7, 57.4, 44.4),
+        new("4z", 0.695, 995.4, 397.7, 74.1, 40.7),
+        new("8m", 0.678, 433.0, 389.5, 85.1, 35.6),
+        new("8p", 0.612, 743.1, 316.6, 68.4, 31.2),
+        new("3m", 0.601, 720.4, 372.4, 53.7, 45.9),
+        new("9s", 0.576, 810.9, 277.1, 58.0, 43.0),
+        new("9s", 0.529, 137.2, 408.9, 85.1, 35.1),
+        new("3z", 0.498, 44.6, 468.1, 67.7, 49.1),
+        new("2p", 0.488, 1277.9, 308.4, 57.2, 39.8),
+        new("5s", 0.479, 348.6, 387.6, 75.6, 35.7),
+        new("5z", 0.45, 48.1, -5.3, 123.7, 30.5),
+        new("5z", 0.45, 1532.5, 11.5, 77.0, 49.9),
+        new("5z", 0.45, 959.2, 163.9, 90.6, 36.2),
+        new("5z", 0.45, 448.7, 235.6, 63.7, 57.7),
+        new("5z", 0.45, 1080.2, 866.5, 112.7, 112.1),
+        new("5z", 0.45, 1158.2, 867.5, 118.7, 113.1),
+        new("5z", 0.45, 1248.2, 892.5, 143.7, 89.1),
+        new("8s", 0.443, 774.2, 364.6, 58.7, 44.3),
+        new("6z", 0.426, 593.5, 373.0, 70.7, 40.7),
+        new("8p", 0.418, 663.0, 349.1, 63.4, 25.5),
+        new("3p", 0.388, 754.6, 284.2, 54.3, 37.7),
+        new("5s", 0.382, 93.5, 257.8, 85.7, 31.7),
+        new("8m", 0.333, 172.5, 281.7, 79.1, 27.8),
+        new("8m", 0.293, 1.0, 291.5, 85.2, 26.3),
+        new("1m", 0.252, 725.3, 510.4, 61.3, 51.6),
+        new("3z", 0.245, 103.2, 492.1, 77.4, 55.2),
+        new("6m", 0.242, 0.4, 174.5, 57.5, 25.0),
+        new("3m", 0.226, 141.9, 441.5, 75.2, 51.0),
+        new("7p", 0.205, 7.3, 264.6, 86.6, 28.1),
+        new("7s", 0.202, 690.4, 420.0, 68.8, 52.8),
+        new("5s", 0.173, 93.1, 286.2, 83.2, 21.7),
+        new("4p", 0.155, 0.0, 237.4, 31.0, 35.6),
     ];
 }

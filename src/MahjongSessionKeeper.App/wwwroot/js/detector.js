@@ -44,6 +44,13 @@ const BLANK = {
     minHeight: 0.5, maxHeight: 1.5, // a patch is this many tile heights high...
     minWidth: 0.5, maxWidth: 4.5,   // ...and this many tile widths wide (a few faces side by side)
     filled: 0.6,       // and covers this much of its bounding box
+    // Tiles near the camera look bigger than those further off (a heap behind the hand can look half
+    // the size): a patch is measured against this many sure tiles nearest it, not all of them.
+    neighbours: 5,
+    // A single face lying sideways (the claimed tile of a pung) is lower than an upright face and
+    // about as wide as one is tall: a patch under this many tile heights high and this many tile
+    // widths wide is one tile, not two upright faces side by side.
+    sidewaysHeight: 0.8, sidewaysWidth: 1.6,
 };
 const BLANK_CONFIDENCE = 0.45; // under DetectedTile.LowConfidence: shown for a check
 // A concealed kong is laid back, tile, tile, back, and the model mostly misses the backs: a plain
@@ -571,7 +578,13 @@ function findBlankFaces(canvas, detections) {
     const peaks = sure.map(d => facePeak(grey, W, H, d)).filter(v => v !== null);
     if (!peaks.length) return detections;
     const ivory = BLANK.brightness * median(peaks);
-    const tileW = median(sure.map(d => d.width)), tileH = median(sure.map(d => d.height));
+    const tileW = median(sure.map(d => d.width));
+    // The size of a tile round a point: the median of the sure tiles nearest it.
+    const tileAt = (x, y) => {
+        const centre = d => Math.hypot(d.x + d.width / 2 - x, d.y + d.height / 2 - y);
+        const nearest = [...sure].sort((p, q) => centre(p) - centre(q)).slice(0, BLANK.neighbours);
+        return [median(nearest.map(d => d.width)), median(nearest.map(d => d.height))];
+    };
 
     // Flat ivory pixels: the spread of brightness in a small window around each, from running sums.
     const k = Math.max(3, Math.floor(tileW / 10) | 1), half = k >> 1;
@@ -605,11 +618,14 @@ function findBlankFaces(canvas, detections) {
     const found = [];
     for (const p of patches(mask, W, H)) {
         const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
+        if (p.area < 16) continue; // a speck
+        const [tileW, tileH] = tileAt((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2);
         if (h <= BLANK.minHeight * tileH || h >= BLANK.maxHeight * tileH || w <= BLANK.minWidth * tileW
             || w >= BLANK.maxWidth * tileW || p.area <= BLANK.filled * w * h) continue;
         // A wide patch is faces side by side: split it into as many as fit. A face keeps its own shape,
         // so a White Dragon lying sideways (the claimed tile of a pung) reads as sideways.
-        const faces = Math.max(1, Math.round(w / (0.95 * tileW)));
+        const sideways = h < BLANK.sidewaysHeight * tileH && w < BLANK.sidewaysWidth * tileW;
+        const faces = sideways ? 1 : Math.max(1, Math.round(w / (0.95 * tileW)));
         for (let j = 0; j < faces; j++) {
             const box = {
                 label: "5z", confidence: BLANK_CONFIDENCE,
