@@ -67,6 +67,25 @@ public class RealPhotoTests
     }
 
     [Fact]
+    public void Kong_backs_found_beside_the_pair_close_the_kong()
+    {
+        // Sample 3 with the boxes the app's own back finder puts on the two face-down tiles of the East kong.
+        Detection[] photo =
+        [
+            .. Sample3,
+            new(HandAssembler.FaceDown, 0.6, 875, 517, 78, 75),
+            new(HandAssembler.FaceDown, 0.6, 1092, 515, 78, 75),
+        ];
+        var (tiles, _, melds) = Read(photo);
+
+        var kong = Assert.Single(melds, m => m.Meld.Kind == MeldKind.Kong);
+        Assert.Equal(Meld.Kong(Tile.Parse("1z")) with { Concealed = true }, kong.Meld);
+        Assert.Equal(4, kong.Tiles.Count);
+        Assert.Equal(2, kong.Tiles.Count(i => tiles[i].Tile is null));
+        Assert.Equal(Tile.ParseMany("23334s123p").Order(), Concealed(tiles, melds));
+    }
+
+    [Fact]
     public void Shot_in_portrait_the_same_hand_still_has_its_pungs()
     {
         // Sample 2 again, shrunk into a portrait frame as a phone held upright sees it: tiles about half the size.

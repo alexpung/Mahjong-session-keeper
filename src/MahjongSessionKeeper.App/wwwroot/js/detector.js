@@ -46,6 +46,26 @@ const BLANK = {
     filled: 0.6,       // and covers this much of its bounding box
 };
 const BLANK_CONFIDENCE = 0.45; // under DetectedTile.LowConfidence: shown for a check
+// A concealed kong is laid back, tile, tile, back, and the model mostly misses the backs: a plain
+// coloured face it never learnt. So beside two identical tiles side by side, the spot either side is
+// looked at for a back: a patch of one colour the size and shape of the tiles next to it. Sets differ
+// (yellow, green, blue, red, black backs; small and large tiles), so nothing is fixed but the shape:
+// the colour is read from the spot itself and the size from the two tiles.
+const BACK = {
+    seed: 0.3,         // the colour is read from the middle of the spot, this share of a tile across
+    evenness: 0.3,     // the most spread of brightness in that middle, as a share of its brightness
+    saturation: 0.3,   // a back has this much colour at least (ivory faces stay under it)...
+    dark: 0.55,        // ...or is darker than this share of the tile faces' ivory
+    chroma: 0.05,      // a pixel is the back's colour when its share of red, green and blue is this close
+    darkDistance: 40,  // (a dark back's colour is read by plain distance: its shares are noise)
+    light: [0.55, 1.8], // and its brightness within these shares of the back's (gloss and shade)
+    window: [1.8, 1.5], // the patch is looked for this many tile widths, heights each way from the spot
+    width: [0.6, 1.45], height: [0.65, 1.6], // a back is this many tile widths wide, heights high
+    filled: 0.6,       // and covers this much of its box
+    gap: 0.45,         // and lies within this share of a tile of the tile beside it
+    match: 0.08,       // the two backs of a kong are one colour: their shares this close
+};
+const BACK_CONFIDENCE = 0.6;
 
 let loading = null;
 let photoUrl = null;
@@ -117,7 +137,7 @@ function drawScaled(source, width, height) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
-    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+    canvas.getContext("2d", { willReadFrequently: true }).drawImage(source, 0, 0, canvas.width, canvas.height);
     return canvas;
 }
 
@@ -146,6 +166,7 @@ async function detectCanvas(canvas) {
     }
 
     markFaceDown(best.canvas, best.detections);
+    best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
 
     releasePhoto();
@@ -173,6 +194,234 @@ function markFaceDown(canvas, detections) {
         }
         if (saturation / (px.length / 4) > FACE_DOWN_SATURATION) d.label = FACE_DOWN;
     }
+}
+
+/**
+ * Adds the face-down ends of each concealed kong the model found only the middle of (see BACK): beside
+ * two identical upright tiles side by side, a back each side of them. Both backs must be there (one may
+ * be the model's own), and of one colour, or neither is added.
+ */
+function findBacks(canvas, detections) {
+    const isBack = d => d.label === FACE_DOWN;
+    const upright = detections.filter(d => d.confidence >= 0.3 && !isBack(d) && !PLAIN_LABELS.has(d.label)
+        && d.width < 1.2 * d.height);
+    if (upright.length < 2) return detections;
+    const { width: W, height: H } = canvas;
+    const rgba = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    const image = { rgba, W, H };
+
+    const found = [];
+    for (const a of upright) for (const b of upright) {
+        if (a === b || a.label !== b.label || !sideBySide(a, b)) continue;
+        const ivory = Math.max(faceIvory(image, a), faceIvory(image, b));
+        const ends = [[a, -1], [b, 1]].map(([tile, side]) => {
+            const spot = besideSpot(tile, side);
+            // (A weak guess there is often the back itself, read as some tile: it doesn't count.)
+            const there = [...detections, ...found].filter(d => (d.confidence >= 0.3 || isBack(d))
+                && overlapX(d, spot) > 0.3 * tile.width && level(d, tile));
+            if (there.length) return there.length === 1 && isBack(there[0]) ? { box: there[0], known: true } : null;
+            const back = readBack(image, tile, side, ivory);
+            return back && { box: back, known: false };
+        });
+        if (!ends[0] || !ends[1] || ends.every(e => e.known)) continue;
+        if (ends.every(e => !e.known) && shareDistance(ends[0].box.colour, ends[1].box.colour) > BACK.match) continue;
+        for (const e of ends) if (!e.known) found.push(e.box);
+    }
+    if (!found.length) return detections;
+    // A weak guess on a back found is that back read as a tile.
+    const kept = detections.filter(d => d.confidence >= 0.3 || found.every(f => inside(d, f) <= 0.5));
+    return [...kept, ...found.map(({ colour, ...box }) => box)];
+}
+
+/** Two tiles of a size, the second just right of the first, level with it. */
+function sideBySide(a, b) {
+    const w = Math.min(a.width, b.width), gap = b.x - (a.x + a.width);
+    return gap > -0.2 * w && gap < 0.35 * w && level(a, b)
+        && Math.max(a.width, b.width) < 1.3 * w && Math.max(a.height, b.height) < 1.3 * Math.min(a.height, b.height);
+}
+
+function level(a, b) {
+    return Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) < 0.4 * Math.min(a.height, b.height);
+}
+
+/** The place a tile's neighbour on that side (-1 left, 1 right) would lie. */
+function besideSpot(tile, side) {
+    return { x: tile.x + side * tile.width * 1.05, y: tile.y, width: tile.width, height: tile.height };
+}
+
+function overlapX(a, b) {
+    return Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+}
+
+/** A tile's ivory: the bright end of its face (as facePeak), straight from the photo. */
+function faceIvory({ rgba, W, H }, d) {
+    const values = [];
+    for (let y = Math.max(0, Math.floor(d.y + d.height / 4)); y < Math.min(H, d.y + 3 * d.height / 4); y++)
+        for (let x = Math.max(0, Math.floor(d.x + d.width / 4)); x < Math.min(W, d.x + 3 * d.width / 4); x++)
+            values.push(grey(rgba, y * W + x));
+    values.sort((p, q) => p - q);
+    return values.length ? values[Math.floor(values.length * 0.9)] : 255;
+}
+
+/**
+ * The face-down tile lying beside `tile` on that side, or null: the patch of the spot's colour, grown out
+ * from it, must be a tile's size and shape. The table round a back is one colour too, but much bigger.
+ */
+function readBack(image, tile, side, ivory) {
+    const { rgba, W, H } = image;
+    const tw = tile.width, th = tile.height;
+    // The neighbour may lie close or a little apart: try a few spots out from the tile.
+    for (const out of [0.55, 0.7, 0.85]) {
+        const cx = side < 0 ? tile.x - out * tw : tile.x + tw + out * tw, cy = tile.y + th / 2;
+        const seed = colourAt(image, cx, cy, BACK.seed * tw, BACK.seed * th);
+        if (!seed || seed.spread > BACK.evenness * seed.grey) continue;
+        const max = Math.max(...seed.rgb), min = Math.min(...seed.rgb);
+        const saturation = max ? (max - min) / max : 0;
+        if (saturation < BACK.saturation && seed.grey > BACK.dark * ivory) continue; // ivory: a face
+
+        // Pixels of the back's colour round the spot.
+        const x0 = Math.max(0, Math.floor(cx - BACK.window[0] * tw)), x1 = Math.min(W, Math.ceil(cx + BACK.window[0] * tw));
+        const y0 = Math.max(0, Math.floor(cy - BACK.window[1] * th)), y1 = Math.min(H, Math.ceil(cy + BACK.window[1] * th));
+        const w = x1 - x0, h = y1 - y0;
+        const dark = seed.grey < 60;
+        const share = shares(seed.rgb);
+        let mask = new Uint8Array(w * h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            const i = ((y0 + y) * W + x0 + x) * 4;
+            const rgb = [rgba[i], rgba[i + 1], rgba[i + 2]];
+            const g = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+            mask[y * w + x] = dark
+                ? Math.hypot(rgb[0] - seed.rgb[0], rgb[1] - seed.rgb[1], rgb[2] - seed.rgb[2]) < BACK.darkDistance ? 1 : 0
+                : g > BACK.light[0] * seed.grey && g < BACK.light[1] * seed.grey && shareDistance(shares(rgb), share) < BACK.chroma ? 1 : 0;
+        }
+        // A glossy back shines nearly white in places: fill such holes and bites. Then thin lines of the
+        // colour (the backing layer showing along a face-up tile's edge) mustn't join the back to its
+        // neighbours: wear them away, and grow what's left back.
+        const close = Math.max(1, Math.round(tw / 8)), r = Math.max(1, Math.round(tw / 20));
+        mask = wear(grow(mask, w, h, close), w, h, close);
+        mask = grow(wear(mask, w, h, r), w, h, r);
+
+        const start = nearestSet(mask, w, h, Math.round(cx - x0), Math.round(cy - y0), Math.round(BACK.seed * tw / 2));
+        if (start < 0) continue;
+        const p = patchAt(mask, w, h, start);
+        if (p.x0 === 0 || p.y0 === 0 || p.x1 === w - 1 || p.y1 === h - 1) continue; // runs on: the table
+        // The solid body of the patch, leaving out thin parts joined to it (a shadow or seam as dark as a
+        // black back, a strip of a neighbour's edge): the columns, then the rows, at least a third as full
+        // as its fullest (a shine can bite deep into a back), running on from the spot.
+        const columns = solidRun(p.pixels, i => i % w, Math.round(cx - x0));
+        const inColumns = p.pixels.filter(i => i % w >= columns[0] && i % w <= columns[1]);
+        const rows = solidRun(inColumns, i => Math.floor(i / w), Math.round(cy - y0));
+        const area = inColumns.filter(i => Math.floor(i / w) >= rows[0] && Math.floor(i / w) <= rows[1]).length;
+        const bw = columns[1] - columns[0] + 1, bh = rows[1] - rows[0] + 1;
+        if (bw < BACK.width[0] * tw || bw > BACK.width[1] * tw || bh < BACK.height[0] * th || bh > BACK.height[1] * th
+            || area < BACK.filled * bw * bh) continue;
+        const box = { x: x0 + columns[0], y: y0 + rows[0], width: bw, height: bh };
+        const gap = side < 0 ? tile.x - (box.x + box.width) : box.x - (tile.x + tw);
+        if (gap > BACK.gap * tw || gap < -0.25 * tw) continue;
+        // In the tile's line and size, so the hand assembler lines it up with the tile beside it.
+        return {
+            label: FACE_DOWN, confidence: BACK_CONFIDENCE,
+            x: box.x, y: tile.y, width: Math.min(box.width, 1.2 * tw), height: th,
+            colour: share,
+        };
+    }
+    return null;
+}
+
+/** The median colour of a w×h patch centred at (cx, cy), with its brightness and the spread of that. */
+function colourAt({ rgba, W, H }, cx, cy, w, h) {
+    const rs = [], gs = [], bs = [], greys = [];
+    for (let y = Math.max(0, Math.round(cy - h / 2)); y < Math.min(H, cy + h / 2); y++)
+        for (let x = Math.max(0, Math.round(cx - w / 2)); x < Math.min(W, cx + w / 2); x++) {
+            const i = (y * W + x) * 4;
+            rs.push(rgba[i]); gs.push(rgba[i + 1]); bs.push(rgba[i + 2]); greys.push(grey(rgba, y * W + x));
+        }
+    if (greys.length < 4) return null;
+    const at = (v, q) => [...v].sort((p, s) => p - s)[Math.floor(v.length * q)];
+    return { rgb: [at(rs, 0.5), at(gs, 0.5), at(bs, 0.5)], grey: at(greys, 0.5), spread: at(greys, 0.85) - at(greys, 0.15) };
+}
+
+function grey(rgba, i) {
+    return 0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2];
+}
+
+/** Shares of red and green in a colour: its hue and colourfulness without its brightness. */
+function shares([r, g, b]) {
+    const sum = r + g + b || 1;
+    return [r / sum, g / sum];
+}
+
+function shareDistance(p, q) {
+    return Math.hypot(p[0] - q[0], p[1] - q[1]);
+}
+
+/** Erosion and dilation of a 0/1 mask by a square of radius r, from running sums. */
+function wear(m, W, H, r) { return square(m, W, H, r, true); }
+function grow(m, W, H, r) { return square(m, W, H, r, false); }
+function square(m, W, H, r, all) {
+    const sum = new Int32Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) {
+        let row = 0;
+        for (let x = 0; x < W; x++) {
+            row += m[y * W + x];
+            sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+        }
+    }
+    const out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const xa = Math.max(0, x - r), xb = Math.min(W, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(H, y + r + 1);
+        const n = sum[yb * (W + 1) + xb] - sum[ya * (W + 1) + xb] - sum[yb * (W + 1) + xa] + sum[ya * (W + 1) + xa];
+        out[y * W + x] = all ? (n === (xb - xa) * (yb - ya) ? 1 : 0) : (n > 0 ? 1 : 0);
+    }
+    return out;
+}
+
+/** The set pixel of the mask nearest (x, y), within `reach`; -1 if none. */
+function nearestSet(m, W, H, x, y, reach) {
+    let best = -1, bestDistance = Infinity;
+    for (let yy = Math.max(0, y - reach); yy <= Math.min(H - 1, y + reach); yy++)
+        for (let xx = Math.max(0, x - reach); xx <= Math.min(W - 1, x + reach); xx++) {
+            const distance = (xx - x) ** 2 + (yy - y) ** 2;
+            if (m[yy * W + xx] && distance < bestDistance) { best = yy * W + xx; bestDistance = distance; }
+        }
+    return best;
+}
+
+/**
+ * The run of lines (columns or rows, by `line`) across some pixels that are at least a third as full as
+ * the fullest, holding line `at` or else the run nearest it: [first, last].
+ */
+function solidRun(pixels, line, at) {
+    const counts = new Map();
+    for (const i of pixels) counts.set(line(i), (counts.get(line(i)) ?? 0) + 1);
+    const most = Math.max(...counts.values());
+    const lines = [...counts.keys()].filter(k => counts.get(k) >= most / 3).sort((p, q) => p - q);
+    const runs = [];
+    for (const k of lines) {
+        if (runs.length && k === runs.at(-1)[1] + 1) runs.at(-1)[1] = k;
+        else runs.push([k, k]);
+    }
+    const distance = ([a, b]) => at < a ? a - at : at > b ? at - b : 0;
+    return runs.reduce((best, run) => distance(run) < distance(best) ? run : best);
+}
+
+/** The connected patch (8-way) of the mask holding pixel `start`: its bounding box and pixels. */
+function patchAt(m, W, H, start) {
+    const seen = new Uint8Array(W * H), stack = new Int32Array(W * H), pixels = [];
+    let top = 0, x0 = W, y0 = H, x1 = 0, y1 = 0;
+    stack[top++] = start; seen[start] = 1;
+    while (top) {
+        const i = stack[--top], x = i % W, y = (i - x) / W;
+        pixels.push(i);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const yy = y + dy, xx = x + dx;
+            if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+            const j = yy * W + xx;
+            if (m[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+        }
+    }
+    return { x0, y0, x1, y1, pixels };
 }
 
 /**
@@ -334,7 +583,7 @@ function rotate(canvas, turn) {
     const out = document.createElement("canvas");
     out.width = canvas.height;
     out.height = canvas.width;
-    const ctx = out.getContext("2d");
+    const ctx = out.getContext("2d", { willReadFrequently: true }); // its pixels are read after
     ctx.translate(out.width / 2, out.height / 2);
     ctx.rotate(turn * Math.PI / 2);
     ctx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
