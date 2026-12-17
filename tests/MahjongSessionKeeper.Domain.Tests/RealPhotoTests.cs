@@ -214,6 +214,27 @@ public class RealPhotoTests
             melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}{(m.Meld.Concealed ? " concealed" : "")}").Order());
     }
 
+    [Fact]
+    public void Chow_whose_claimed_seven_lies_sideways_upside_down()
+    {
+        // IMG_8736: 678m 4z, with chows 123m, 567m and 567s, each with its claimed tile sideways. The 7m of
+        // 567m lies sideways and upside down, and the model reads it as a 1z: the run's missing 7m.
+        var (_, _, melds) = Read(Sample23);
+
+        Assert.Equal(["Chow 1m", "Chow 5m", "Chow 5s"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
+    [Fact]
+    public void Pung_set_a_tile_apart_above_the_melds()
+    {
+        // IMG_8738: 1233m, with chows 567m (its 7m sideways and upside down, read as a weak 1z) and 567s, and a
+        // White Dragon pung set about a tile's length above them.
+        var (tiles, _, melds) = Read(Sample24);
+
+        Assert.Equal(Tile.ParseMany("1233m").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
     private static readonly Detection[] Sample1 =
     [
         new("6m", 0.886, 895.6, 627.3, 91.1, 94.6),
@@ -1973,5 +1994,42 @@ public class RealPhotoTests
         new("7m", 0.985, 518.2, 482.3, 104.7, 146.9),
         new("7m", 0.968, 615.8, 487.3, 100.2, 141.7),
         new("back", 0.9, 416.8, 497.2, 111.1, 145.0),
+    ];
+
+    private static readonly Detection[] Sample23 =
+    [
+        new("8m", 0.89, 258.4, 509.6, 93.8, 94.3),
+        new("4z", 0.876, 344.6, 503.2, 96.3, 93.7),
+        new("7s", 0.855, 776.8, 489.2, 83.9, 91.5),
+        new("3m", 0.839, 1370.9, 459.4, 93.6, 85.5),
+        new("1m", 0.831, 1269.9, 488.4, 117.2, 63.5),
+        new("6s", 0.822, 692.1, 490.1, 88.8, 91.5),
+        new("6m", 0.812, 1117.0, 470.5, 91.2, 92.2),
+        new("5s", 0.78, 580.3, 518.7, 114.7, 71.4),
+        new("2m", 0.677, 1445.6, 455.5, 93.5, 90.1),
+        new("6m", 0.674, 79.5, 517.6, 96.3, 96.0),
+        new("5m", 0.536, 1037.4, 474.5, 89.0, 90.6),
+        new("1z", 0.365, 937.2, 503.4, 108.9, 62.4),
+        new("3m", 0.289, 116.6, 0.0, 88.9, 63.5),
+        new("1m", 0.152, 62.1, 0.2, 82.3, 24.9),
+        new("UNKNOWN", 0.25, 169.6, 513.6, 93.8, 95.1),
+        new("back", 0.913, 205.9, 6.0, 95.9, 107.2),
+    ];
+
+    private static readonly Detection[] Sample24 =
+    [
+        new("3m", 0.871, 412.7, 691.8, 134.7, 143.6),
+        new("3m", 0.863, 540.8, 691.1, 131.3, 146.5),
+        new("1m", 0.859, 153.1, 701.3, 140.8, 148.2),
+        new("7s", 0.842, 1219.0, 681.8, 132.8, 156.0),
+        new("6s", 0.818, 1095.4, 680.4, 138.7, 153.5),
+        new("2m", 0.783, 278.7, 702.0, 137.3, 144.3),
+        new("6m", 0.733, 1158.9, 510.4, 125.6, 135.8),
+        new("5m", 0.574, 1037.0, 499.2, 127.4, 131.3),
+        new("5s", 0.432, 930.9, 728.9, 174.2, 109.7),
+        new("1z", 0.157, 879.6, 547.9, 161.8, 96.0),
+        new("5z", 0.45, 1086.1, 231.6, 139.8, 134.7),
+        new("5z", 0.45, 985.1, 232.6, 135.8, 133.7),
+        new("5z", 0.45, 844.3, 271.6, 164.4, 109.7),
     ];
 }

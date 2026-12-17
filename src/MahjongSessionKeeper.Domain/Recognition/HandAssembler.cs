@@ -64,7 +64,7 @@ public static class HandAssembler
     public const double LineGap = 2.5;
 
     /// <summary>A second row belongs to the hand when it is laid this close (in tile heights) above or below it.</summary>
-    public const double StackedRowGap = 0.8;
+    public const double StackedRowGap = 1.2;
 
     /// <summary>Melds may be set this many tile widths apart from the rest of the hand.</summary>
     public const double MeldGap = 3.0;
@@ -262,6 +262,30 @@ public static class HandAssembler
             }
         }
 
+        // A claimed tile the model was unsure of, misread, beside two tiles of a run: the chow's missing tile.
+        // Only a 7m is filled in, the tile the model is weakest on (a sideways or upside-down one reads as
+        // anything); another gap could be either end of the run, so it is left for the scorer.
+        foreach (var group in groups)
+        {
+            for (var p = 0; p < group.Count; p++)
+            {
+                var claimed = arranged[group[p]];
+                if (!claimed.Sideways || used[group[p]] || claimed.Confidence >= DetectedTile.LowConfidence) continue;
+                for (var start = Math.Max(0, p - 2); start <= p && start + 3 <= group.Count; start++)
+                {
+                    var window = group.GetRange(start, 3);
+                    if (window.Any(i => used[i]) || window.Count(i => arranged[i].Sideways) > 1) continue;
+                    var others = window.Where(i => i != group[p]).Select(i => arranged[i].Tile).ToList();
+                    if (others.Any(t => t is null)) continue;
+                    var missing = MissingSeven(others[0]!.Value, others[1]!.Value);
+                    if (missing is null) continue;
+                    melds.Add(new MeldGroup(Meld.Chow(new[] { others[0]!.Value, others[1]!.Value, missing.Value }.Min()), window));
+                    foreach (var i in window) used[i] = true;
+                    break;
+                }
+            }
+        }
+
         // Three identical tiles making up a row of their own, off the hand's row: a pung set out above or
         // below the hand is a declared one, its turned tile not seen (blank White Dragons at a slant lose
         // their shape). Concealed tiles stay in the hand's row.
@@ -394,6 +418,17 @@ public static class HandAssembler
             }
         }
         return null;
+    }
+
+    /// <summary>7m, when it is what two characters tiles need to make a run (5m 6m, 6m 8m or 8m 9m).</summary>
+    private static Tile? MissingSeven(Tile a, Tile b)
+    {
+        if (!Tile.TryParse("7m", out var seven) || a.Suit != seven.Suit || b.Suit != seven.Suit || a == b) return null;
+        var (low, high) = a.Index < b.Index ? (a, b) : (b, a);
+        var run = high.Index - low.Index == 1
+            ? new[] { low.Index - 1, high.Index + 1 }
+            : high.Index - low.Index == 2 ? new[] { low.Index + 1 } : [];
+        return run.Contains(seven.Index) ? seven : null;
     }
 
     private static Meld? TryMeld(IReadOnlyList<Tile?> tiles)

@@ -19,5 +19,8 @@
   "8702": { "hand": "999776655m55577z", "melds": [], "skip": "taken from across the table" },
   "8733": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] },
   "8734": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] },
-  "8735": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] }
+  "8735": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] },
+  "8736": { "hand": "678m4z", "melds": ["chow 1m", "chow 5m", "chow 5s"] },
+  "8737": { "hand": "678m4z", "melds": ["chow 1m", "chow 5m", "chow 5s"] },
+  "8738": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"] }
 }
