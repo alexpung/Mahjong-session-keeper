@@ -27,6 +27,8 @@ const FACE_DOWN_SATURATION = 0.35;
 // A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
 const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
+// A helper model's tile is added only where it overlaps no tile of the main model's by this much.
+const HELPER_OVERLAP = 0.3;
 // ...unless two such boxes fill this much of the bigger one: then the bigger box is the two tiles as one.
 const PAIR_FILL = 0.7;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
@@ -101,6 +103,7 @@ const SEVEN = { from: new Set(["6m", "9m"]), weak: 1.0, trace: 0.03, confidence:
 const GAP_CONFIDENCE = 0.25;
 
 let loading = null;
+let active = null; // the model readWith is reading with: the main one or a helper
 let photoUrl = null;
 
 /** Loads the model once. Returns { classes, backend, threads }. */
@@ -111,11 +114,16 @@ export function init() {
         ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
         const manifest = await (await fetch(new URL("models.json", MODEL_DIR))).json();
-        const session = await ort.InferenceSession.create(new URL(manifest.model, MODEL_DIR).href, {
-            executionProviders: ["wasm"],
-            graphOptimizationLevel: "all",
+        const open = async m => ({
+            manifest: m,
+            session: await ort.InferenceSession.create(new URL(m.model, MODEL_DIR).href, {
+                executionProviders: ["wasm"],
+                graphOptimizationLevel: "all",
+            }),
         });
-        return { manifest, session };
+        // manifest.helpers: further models whose readings fill places the main model found nothing.
+        const helpers = await Promise.all((manifest.helpers ?? []).map(open));
+        return { ...(await open(manifest)), helpers };
     })().catch(err => {
         loading = null; // allow a retry
         throw err;
@@ -174,8 +182,33 @@ function drawScaled(source, width, height) {
     return canvas;
 }
 
+/**
+ * Reads the photo with the main model, then with each helper model, which only adds tiles where the
+ * main model found none (by HELPER_OVERLAP): the main model is surer of what it does find (a helper
+ * trained on fewer of these tiles misreads some with confidence), but a helper finds tiles it misses,
+ * such as Red Dragons at the ends of an upside-down row. A helper whose reading turned the photo
+ * another way than the main model's is left out.
+ */
 async function detectCanvas(canvas) {
-    const [first, ...more] = (await loading_()).manifest.inputSizes;
+    const loaded = await loading_();
+    const best = await readWith(loaded, canvas);
+    for (const helper of loaded.helpers) {
+        const extra = await readWith(helper, canvas);
+        best.elapsedMs += extra.elapsedMs;
+        if (extra.canvas.width !== best.canvas.width || extra.canvas.height !== best.canvas.height) continue;
+        best.detections.push(...extra.detections.filter(h => best.detections.every(d => iou(d, h) < HELPER_OVERLAP)));
+    }
+    active = loaded;
+
+    releasePhoto();
+    photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
+    return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs: best.elapsedMs, detections: best.detections };
+}
+
+/** One model's reading of the photo, with every step after it; the model stays active meanwhile. */
+async function readWith(model, canvas) {
+    active = model;
+    const [first, ...more] = model.manifest.inputSizes;
     let best = { canvas, ...(await detectRaw(canvas, first)) };
     let elapsedMs = best.elapsedMs;
     const readings = () => [{ ...best.raw, turn: 0 }];
@@ -204,11 +237,8 @@ async function detectCanvas(canvas) {
     markFaceDown(best.canvas, best.detections);
     best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
-    elapsedMs += await secondLook(best.canvas, best.detections, read, first, (await loading_()).manifest.inputSizes);
-
-    releasePhoto();
-    photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
-    return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs, detections: best.detections };
+    elapsedMs += await secondLook(best.canvas, best.detections, read, first, model.manifest.inputSizes);
+    return { canvas: best.canvas, detections: best.detections, elapsedMs };
 }
 
 /**
@@ -473,7 +503,7 @@ function patchAt(m, W, H, start) {
 async function secondLook(canvas, detections, readings, size, sizes) {
     let elapsedMs = 0;
     // The 7m rule fits the Mahjong-YOLO model's weak 6m/9m; another model may say "sevenRule": false.
-    const sevenRule = (await loading_()).manifest.sevenRule ?? true;
+    const sevenRule = active.manifest.sevenRule ?? true;
     const upright = readings.filter(r => r.turn === 0);
     const unsure = detections.filter(d => d.width <= 1.2 * d.height && d.confidence < SECOND_LOOK.unsureUpright
         && d.label !== FACE_DOWN && !PLAIN_LABELS.has(d.label));
@@ -772,7 +802,7 @@ function rotate(canvas, turn) {
 
 /** Runs the model on a canvas with its longest edge at `size` input pixels: the boxes in canvas pixels. */
 async function detectRaw(canvas, size) {
-    const { manifest, session } = await loading_();
+    const { manifest, session } = active;
     const { tensor, scale, padX, padY } = letterbox(canvas, size, manifest);
 
     const started = performance.now();

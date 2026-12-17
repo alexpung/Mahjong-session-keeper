@@ -1,0 +1,14 @@
+alex-riichi-yolo11n.onnx
+
+A YOLOv11 Nano tile detector trained on Roboflow by the owner of this repository, on:
+- Riichi Mahjong Detection (Roboflow Universe), CC BY 4.0
+- Mahjong by Jon Chan, https://universe.roboflow.com/jon-chan-gnsoa/mahjong-baq4s, CC BY 4.0
+- the owner's own labelled photos.
+
+The model architecture and training code are Ultralytics YOLO, licensed AGPL-3.0
+(https://github.com/ultralytics/ultralytics/blob/main/LICENSE); Ultralytics treats trained models as
+covered by it. This model file is therefore offered under AGPL-3.0. The rest of this repository stays
+under its own licence (see LICENSE).
+
+The app uses it as a helper: it only adds tiles where the main model (mahjong-yolo11n.onnx) found none.
+Exported to ONNX (opset 17, dynamic input) with ultralytics 8.4.239, as tools/model-export/export.py does.

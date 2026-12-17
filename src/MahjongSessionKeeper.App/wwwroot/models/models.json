@@ -47,5 +47,63 @@
     "0m",
     "0p",
     "0s"
+  ],
+  "helpers": [
+    {
+      "model": "alex-riichi-yolo11n.onnx",
+      "source": "YOLOv11 Nano trained on Roboflow (2026-12-17) on Roboflow Universe riichi and mahjong datasets (CC BY 4.0) and the owner's own photos; Ultralytics YOLO, AGPL-3.0",
+      "weightsSha256": "250580ec1cf96143e8d3f099449761410c2f5536f1ddc9dd562dbf5a408abe34",
+      "onnxSha256": "263beb625898741692b64e7a707cdd347f76bcce632f69ece8879316b97810a5",
+      "inputName": "images",
+      "inputSizes": [
+        640,
+        960
+      ],
+      "sevenRule": false,
+      "classes": [
+        "0m",
+        "0p",
+        "0s",
+        "UNKNOWN",
+        "1m",
+        "1p",
+        "1s",
+        "1z",
+        "UNKNOWN",
+        "2m",
+        "2p",
+        "2s",
+        "2z",
+        "UNKNOWN",
+        "3m",
+        "3p",
+        "3s",
+        "3z",
+        "UNKNOWN",
+        "4m",
+        "4p",
+        "4s",
+        "4z",
+        "5m",
+        "5p",
+        "5s",
+        "5z",
+        "6m",
+        "6p",
+        "6s",
+        "6z",
+        "7m",
+        "7p",
+        "7s",
+        "7z",
+        "8m",
+        "8p",
+        "8s",
+        "9m",
+        "9p",
+        "9s",
+        "back"
+      ]
+    }
   ]
 }

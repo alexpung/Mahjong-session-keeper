@@ -44,6 +44,11 @@ for the new models (`"sevenRule": false`; it was tuned on Mahjong-YOLO's weak 6m
 | Alex's YOLOv11 Nano | 11/17 | 96.8% | 5 |
 | RF-DETR second training, full precision (7m rule still on) | 9/17 | 94.4% | — |
 | RF-DETR third training, int8 (8685 turned the wrong way: 0/16) | 8/17 | 90.0% | 9 |
+| **Mahjong-YOLO, with Alex's YOLOv11 Nano filling gaps (shipped)** | **17/17** | **100%** | 28 |
+
+Close-ups of 14 of the photos (Alex's crops, in the project files): Mahjong-YOLO 10/14, 98.6%; Alex's
+YOLOv11 Nano 11/14, 98.6%; the two together 10/14, 98.6%. Together they take about 4.1 s a photo in desktop
+Chromium against 2.4 s for Mahjong-YOLO alone.
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
