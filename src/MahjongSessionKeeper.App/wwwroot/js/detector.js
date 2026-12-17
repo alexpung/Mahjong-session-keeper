@@ -769,7 +769,7 @@ function rotate(canvas, turn) {
 /** Runs the model on a canvas with its longest edge at `size` input pixels: the boxes in canvas pixels. */
 async function detectRaw(canvas, size) {
     const { manifest, session } = await loading_();
-    const { tensor, scale, padX, padY } = letterbox(canvas, size);
+    const { tensor, scale, padX, padY } = letterbox(canvas, size, manifest);
 
     const started = performance.now();
     const output = (await session.run({ [manifest.inputName]: tensor }))[session.outputNames[0]];
@@ -795,13 +795,17 @@ function loading_() {
 /**
  * Resizes so the longest edge is `size`, keeping the aspect ratio, and pads with grey up to the next
  * multiple of 32 each way (as Ultralytics does when it predicts): a 4:3 photo is read at 640×480.
+ * A model with a fixed square input (manifest.square, such as RF-DETR) is padded to size × size, in
+ * the colour it was trained with (manifest.padColour: grey level 0-255). manifest.smoothing "high"
+ * shrinks the photo smoothly, as training tools do; the browser's default ("low") leaves fine strokes
+ * jagged, which RF-DETR misreads (a sure 1z read as an unsure 6z) though the YOLO model doesn't mind.
  */
-function letterbox(canvas, size) {
+function letterbox(canvas, size, { square = false, padColour = 114, smoothing = "low" } = {}) {
     const scale = size / Math.max(canvas.width, canvas.height);
     const w = Math.round(canvas.width * scale);
     const h = Math.round(canvas.height * scale);
-    const inW = Math.ceil(w / STRIDE) * STRIDE;
-    const inH = Math.ceil(h / STRIDE) * STRIDE;
+    const inW = square ? size : Math.ceil(w / STRIDE) * STRIDE;
+    const inH = square ? size : Math.ceil(h / STRIDE) * STRIDE;
     const padX = Math.floor((inW - w) / 2);
     const padY = Math.floor((inH - h) / 2);
 
@@ -809,8 +813,9 @@ function letterbox(canvas, size) {
     input.width = inW;
     input.height = inH;
     const ctx = input.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "rgb(114,114,114)";
+    ctx.fillStyle = `rgb(${padColour},${padColour},${padColour})`;
     ctx.fillRect(0, 0, inW, inH);
+    ctx.imageSmoothingQuality = smoothing;
     ctx.drawImage(canvas, padX, padY, w, h);
 
     const rgba = ctx.getImageData(0, 0, inW, inH).data;

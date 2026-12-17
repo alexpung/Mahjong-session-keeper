@@ -26,14 +26,22 @@ Scores on 2026-12-16 (17 photos):
 | Mahjong-YOLO v11n, before the White Dragon and 7m fixes | 15/17 | 97.6% | 25 |
 | Mahjong-YOLO v11n, with them | 16/17 | 99.2% | 28 |
 | YOLOX-Tiny, first training (2026-12-17) | 9/17 | 81.2% | 22 |
-| RF-DETR Small, Roboflow training (2026-12-17), raw at 640, no app post-processing | 6/17 | 82.4% | 6 |
+| RF-DETR Small, first Roboflow training (2026-12-17), raw at 640, no app post-processing | 6/17 | 87.6% | 6 |
+| RF-DETR Small, second training on the riichi set + the Chinese set, raw at 640 | 10/17 | 91.6% | 7 |
+| Same model in the app (export_rfdetr.py, int8, 32 MB), all the detector's steps | 7/17 | 89.2% | 12 |
+| Same, full precision (115 MB) | 9/17 | 89.6% | — |
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
 A test ruled out Roboflow's square stretch as the cause; the likeliest cause is too little, too narrow
 training data.
 
-The RF-DETR Small model was read by `rfdetr_detect.py` (512 and 768 scored lower: 73% and 79%). It mixes up
+The RF-DETR rows marked raw were read by `rfdetr_detect.py`, with each photo turned as the app read it
+(an earlier run read two photos sideways and gave the first model 82%). 512 and 768 scored lower than 640.
+In the app, RF-DETR needs the photo shrunk smoothly (`"smoothing": "high"` in models.json): the
+browser's default shrink cost it 13 points. It takes about 11 s a photo in desktop Chromium against
+2.4 s for the YOLO model, and the detector's steps tuned for YOLO (the 7m rule, kong backs) don't help it.
+The first model's notes: It mixes up
 neighbouring sou numbers (3s read as 4s, 2s as 3s), drops whole melds in some photos (8689: 0/14), and
 is 114 MB as ONNX against 11 MB for the app's model. It did find both upside-down Red Dragons in 8702,
 which the app's model misses.
