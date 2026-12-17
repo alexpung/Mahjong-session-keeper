@@ -25,8 +25,15 @@ Scores on 2026-12-16 (17 photos):
 | --- | --- | --- | --- |
 | Mahjong-YOLO v11n, before the White Dragon and 7m fixes | 15/17 | 97.6% | 25 |
 | Mahjong-YOLO v11n, with them | 16/17 | 99.2% | 28 |
-| YOLOX-Tiny, first training (2026-12-17), on a Roboflow version stretched to 640×640 | 9/17 | 81.2% | 22 |
+| YOLOX-Tiny, first training (2026-12-17) | 9/17 | 81.2% | 22 |
+| RF-DETR Small, Roboflow training (2026-12-17, 10 epochs), raw at 640, no app post-processing | 6/17 | 82.4% | 6 |
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
-plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels:
-its training photos had been stretched square by Roboflow, so the tiles it learnt are a different shape.
+plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
+A test ruled out Roboflow's square stretch as the cause; the likeliest cause is too little, too narrow
+training data.
+
+The RF-DETR Small model was read by `rfdetr_detect.py` (512 and 768 scored lower: 73% and 79%). It mixes up
+neighbouring sou numbers (3s read as 4s, 2s as 3s), drops whole melds in some photos (8689: 0/14), and
+is 114 MB as ONNX against 11 MB for the app's model. It did find both upside-down Red Dragons in 8702,
+which the app's model misses.
