@@ -466,6 +466,8 @@ public static class HandAssembler
             added = false;
             foreach (var line in lines.Where(l => !hand.Contains(l[0])))
             {
+                // Tiles all face down are the wall behind the hand, not a meld: a concealed kong shows two faces.
+                if (line.All(i => IsFaceDown(detections[i]))) continue;
                 // A meld stacked against the hand is a kong at most, and a longer row of melds has a sideways
                 // tile in each: discards are laid in longer rows, upright.
                 var stacks = line.Count <= 4 ||

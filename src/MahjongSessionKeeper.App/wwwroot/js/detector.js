@@ -27,6 +27,10 @@ const FACE_DOWN_SATURATION = 0.35;
 // A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
 const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
+// A helper model's tile is added only where it overlaps no tile of the main model's by this much.
+const HELPER_OVERLAP = 0.3;
+// ...unless two such boxes fill this much of the bigger one: then the bigger box is the two tiles as one.
+const PAIR_FILL = 0.7;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 // A photo whose tiles mostly look this much wider than tall may be turned a quarter...
 const SIDEWAYS_ASPECT = 1.2;
@@ -44,6 +48,13 @@ const BLANK = {
     minHeight: 0.5, maxHeight: 1.5, // a patch is this many tile heights high...
     minWidth: 0.5, maxWidth: 4.5,   // ...and this many tile widths wide (a few faces side by side)
     filled: 0.6,       // and covers this much of its bounding box
+    // Tiles near the camera look bigger than those further off (a heap behind the hand can look half
+    // the size): a patch is measured against this many sure tiles nearest it, not all of them.
+    neighbours: 5,
+    // A single face lying sideways (the claimed tile of a pung) is lower than an upright face and
+    // about as wide as one is tall: a patch under this many tile heights high and this many tile
+    // widths wide is one tile, not two upright faces side by side.
+    sidewaysHeight: 0.8, sidewaysWidth: 1.6,
 };
 const BLANK_CONFIDENCE = 0.45; // under DetectedTile.LowConfidence: shown for a check
 // A concealed kong is laid back, tile, tile, back, and the model mostly misses the backs: a plain
@@ -76,12 +87,23 @@ const SECOND_LOOK = {
     near: 0.3,       // scores are taken within this share of a tile of its centre
     least: 0.05,     // a gap's tile takes the model's label when that adds up to this much...
     clearBy: 2,      // ...and this many times the next best; else it is left for the scorer to name
+    // A tile laid upside down (players don't always turn them round) is one the model never learnt: an
+    // upright tile under this confidence is also read with the photo turned half round, and switches by
+    // `switchBy` as a sideways one does. An upside-down 5m reads as a 6m (0.6) the right way up, and as a
+    // 5m (0.8) turned.
+    unsureUpright: 0.7,
 };
+// The model is never sure of a 7m: right, it scores it about 0.2, and an upside-down or worn one goes to
+// 6m or 9m, with a trace of 7m left. A 6m or 9m it is unsure of (under `weak` added up over the upright
+// readings) with at least `trace` of 7m is taken for a 7m, marked for review. A clear 6m or 9m leaves
+// 7m nil.
+const SEVEN = { from: new Set(["6m", "9m"]), weak: 1.0, trace: 0.03, confidence: 0.45 };
 // A tile found in a gap is kept only in line with the hand (HandAssembler keeps tiles from 0.15 to 0.3
 // beside the hand) and marked for review.
 const GAP_CONFIDENCE = 0.25;
 
 let loading = null;
+let active = null; // the model readWith is reading with: the main one or a helper
 let photoUrl = null;
 
 /** Loads the model once. Returns { classes, backend, threads }. */
@@ -92,11 +114,16 @@ export function init() {
         ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
 
         const manifest = await (await fetch(new URL("models.json", MODEL_DIR))).json();
-        const session = await ort.InferenceSession.create(new URL(manifest.model, MODEL_DIR).href, {
-            executionProviders: ["wasm"],
-            graphOptimizationLevel: "all",
+        const open = async m => ({
+            manifest: m,
+            session: await ort.InferenceSession.create(new URL(m.model, MODEL_DIR).href, {
+                executionProviders: ["wasm"],
+                graphOptimizationLevel: "all",
+            }),
         });
-        return { manifest, session };
+        // manifest.helpers: further models whose readings fill places the main model found nothing.
+        const helpers = await Promise.all((manifest.helpers ?? []).map(open));
+        return { ...(await open(manifest)), helpers };
     })().catch(err => {
         loading = null; // allow a retry
         throw err;
@@ -155,8 +182,33 @@ function drawScaled(source, width, height) {
     return canvas;
 }
 
+/**
+ * Reads the photo with the main model, then with each helper model, which only adds tiles where the
+ * main model found none (by HELPER_OVERLAP): the main model is surer of what it does find (a helper
+ * trained on fewer of these tiles misreads some with confidence), but a helper finds tiles it misses,
+ * such as Red Dragons at the ends of an upside-down row. A helper whose reading turned the photo
+ * another way than the main model's is left out.
+ */
 async function detectCanvas(canvas) {
-    const [first, ...more] = (await loading_()).manifest.inputSizes;
+    const loaded = await loading_();
+    const best = await readWith(loaded, canvas);
+    for (const helper of loaded.helpers) {
+        const extra = await readWith(helper, canvas);
+        best.elapsedMs += extra.elapsedMs;
+        if (extra.canvas.width !== best.canvas.width || extra.canvas.height !== best.canvas.height) continue;
+        best.detections.push(...extra.detections.filter(h => best.detections.every(d => iou(d, h) < HELPER_OVERLAP)));
+    }
+    active = loaded;
+
+    releasePhoto();
+    photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
+    return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs: best.elapsedMs, detections: best.detections };
+}
+
+/** One model's reading of the photo, with every step after it; the model stays active meanwhile. */
+async function readWith(model, canvas) {
+    active = model;
+    const [first, ...more] = model.manifest.inputSizes;
     let best = { canvas, ...(await detectRaw(canvas, first)) };
     let elapsedMs = best.elapsedMs;
     const readings = () => [{ ...best.raw, turn: 0 }];
@@ -185,11 +237,8 @@ async function detectCanvas(canvas) {
     markFaceDown(best.canvas, best.detections);
     best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
-    elapsedMs += await secondLook(best.canvas, best.detections, read, first);
-
-    releasePhoto();
-    photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));
-    return { photoUrl, width: best.canvas.width, height: best.canvas.height, elapsedMs, detections: best.detections };
+    elapsedMs += await secondLook(best.canvas, best.detections, read, first, model.manifest.inputSizes);
+    return { canvas: best.canvas, detections: best.detections, elapsedMs };
 }
 
 /**
@@ -451,8 +500,34 @@ function patchAt(m, W, H, start) {
  *   the model's label where one adds up clearly ahead, else UNKNOWN, and is marked for review.
  * Changes `detections` in place; returns the time the extra readings took.
  */
-async function secondLook(canvas, detections, readings, size) {
+async function secondLook(canvas, detections, readings, size, sizes) {
     let elapsedMs = 0;
+    // The 7m rule fits the Mahjong-YOLO model's weak 6m/9m; another model may say "sevenRule": false.
+    const sevenRule = active.manifest.sevenRule ?? true;
+    const upright = readings.filter(r => r.turn === 0);
+    const unsure = detections.filter(d => d.width <= 1.2 * d.height && d.confidence < SECOND_LOOK.unsureUpright
+        && d.label !== FACE_DOWN && !PLAIN_LABELS.has(d.label));
+    if (unsure.length) {
+        const flipped = rotate(rotate(canvas, 1), 1);
+        const halfRound = [];
+        for (const s of sizes) {
+            const turned = await detectRaw(flipped, s);
+            elapsedMs += turned.elapsedMs;
+            halfRound.push({ ...turned.raw, turn: 2 });
+        }
+        for (const d of unsure) {
+            const scores = scoresAt([...upright, ...halfRound], d);
+            const [label, total] = [...scores].sort((p, q) => q[1] - p[1])[0] ?? [];
+            if (label && label !== d.label && total >= SECOND_LOOK.least
+                && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
+            if (sevenRule && SEVEN.from.has(d.label) && (scoresAt(upright, d).get(d.label) ?? 0) < SEVEN.weak
+                && (scores.get("7m") ?? 0) >= SEVEN.trace) {
+                d.label = "7m";
+                d.confidence = Math.min(d.confidence, SEVEN.confidence);
+            }
+        }
+    }
+
     // A plain face isn't doubted: the model scores a blank White Dragon about nil, so whatever else it
     // scores there would win, and findBlankFaces found it free of ink, which no other tile is.
     const doubtful = detections.filter(d => d.width > 1.2 * d.height && d.confidence < SECOND_LOOK.doubtful
@@ -471,7 +546,6 @@ async function secondLook(canvas, detections, readings, size) {
         }
     }
 
-    const upright = readings.filter(r => r.turn === 0);
     for (const gap of findGaps(canvas, detections)) {
         const [[label, total] = [], [, next] = [null, 0]] = [...scoresAt(upright, gap)].sort((p, q) => q[1] - p[1]);
         const sure = label && total >= SECOND_LOOK.least && total >= SECOND_LOOK.clearBy * next;
@@ -483,7 +557,7 @@ async function secondLook(canvas, detections, readings, size) {
 /**
  * The model's score for each tile at a box, added up over readings: in each, the best of the anchors
  * whose centre lies near the box's centre. A reading of the photo turned a quarter (turn 1 clockwise,
- * -1 anticlockwise) has the centre moved to match.
+ * -1 anticlockwise) or half round (turn 2) has the centre moved to match.
  */
 function scoresAt(readings, box) {
     const totals = new Map();
@@ -491,7 +565,8 @@ function scoresAt(readings, box) {
     for (const { output, classes, scale, padX, padY, turn, width, height } of readings) {
         let [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
         // The reading's photo is the original turned: width and height are the turned photo's.
-        if (turn === 1) [px, py] = [width - py, px];
+        if (turn === 2) [px, py] = [width - px, height - py];
+        else if (turn === 1) [px, py] = [width - py, px];
         else if (turn === -1) [px, py] = [py, height - px];
         const [, channels, anchors] = output.dims;
         const out = output.data;
@@ -571,7 +646,13 @@ function findBlankFaces(canvas, detections) {
     const peaks = sure.map(d => facePeak(grey, W, H, d)).filter(v => v !== null);
     if (!peaks.length) return detections;
     const ivory = BLANK.brightness * median(peaks);
-    const tileW = median(sure.map(d => d.width)), tileH = median(sure.map(d => d.height));
+    const tileW = median(sure.map(d => d.width));
+    // The size of a tile round a point: the median of the sure tiles nearest it.
+    const tileAt = (x, y) => {
+        const centre = d => Math.hypot(d.x + d.width / 2 - x, d.y + d.height / 2 - y);
+        const nearest = [...sure].sort((p, q) => centre(p) - centre(q)).slice(0, BLANK.neighbours);
+        return [median(nearest.map(d => d.width)), median(nearest.map(d => d.height))];
+    };
 
     // Flat ivory pixels: the spread of brightness in a small window around each, from running sums.
     const k = Math.max(3, Math.floor(tileW / 10) | 1), half = k >> 1;
@@ -605,11 +686,14 @@ function findBlankFaces(canvas, detections) {
     const found = [];
     for (const p of patches(mask, W, H)) {
         const w = p.x1 - p.x0 + 1, h = p.y1 - p.y0 + 1;
+        if (p.area < 16) continue; // a speck
+        const [tileW, tileH] = tileAt((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2);
         if (h <= BLANK.minHeight * tileH || h >= BLANK.maxHeight * tileH || w <= BLANK.minWidth * tileW
             || w >= BLANK.maxWidth * tileW || p.area <= BLANK.filled * w * h) continue;
         // A wide patch is faces side by side: split it into as many as fit. A face keeps its own shape,
         // so a White Dragon lying sideways (the claimed tile of a pung) reads as sideways.
-        const faces = Math.max(1, Math.round(w / (0.95 * tileW)));
+        const sideways = h < BLANK.sidewaysHeight * tileH && w < BLANK.sidewaysWidth * tileW;
+        const faces = sideways ? 1 : Math.max(1, Math.round(w / (0.95 * tileW)));
         for (let j = 0; j < faces; j++) {
             const box = {
                 label: "5z", confidence: BLANK_CONFIDENCE,
@@ -718,8 +802,8 @@ function rotate(canvas, turn) {
 
 /** Runs the model on a canvas with its longest edge at `size` input pixels: the boxes in canvas pixels. */
 async function detectRaw(canvas, size) {
-    const { manifest, session } = await loading_();
-    const { tensor, scale, padX, padY } = letterbox(canvas, size);
+    const { manifest, session } = active;
+    const { tensor, scale, padX, padY } = letterbox(canvas, size, manifest);
 
     const started = performance.now();
     const output = (await session.run({ [manifest.inputName]: tensor }))[session.outputNames[0]];
@@ -745,13 +829,17 @@ function loading_() {
 /**
  * Resizes so the longest edge is `size`, keeping the aspect ratio, and pads with grey up to the next
  * multiple of 32 each way (as Ultralytics does when it predicts): a 4:3 photo is read at 640×480.
+ * A model with a fixed square input (manifest.square, such as RF-DETR) is padded to size × size, in
+ * the colour it was trained with (manifest.padColour: grey level 0-255). manifest.smoothing "high"
+ * shrinks the photo smoothly, as training tools do; the browser's default ("low") leaves fine strokes
+ * jagged, which RF-DETR misreads (a sure 1z read as an unsure 6z) though the YOLO model doesn't mind.
  */
-function letterbox(canvas, size) {
+function letterbox(canvas, size, { square = false, padColour = 114, smoothing = "low" } = {}) {
     const scale = size / Math.max(canvas.width, canvas.height);
     const w = Math.round(canvas.width * scale);
     const h = Math.round(canvas.height * scale);
-    const inW = Math.ceil(w / STRIDE) * STRIDE;
-    const inH = Math.ceil(h / STRIDE) * STRIDE;
+    const inW = square ? size : Math.ceil(w / STRIDE) * STRIDE;
+    const inH = square ? size : Math.ceil(h / STRIDE) * STRIDE;
     const padX = Math.floor((inW - w) / 2);
     const padY = Math.floor((inH - h) / 2);
 
@@ -759,8 +847,9 @@ function letterbox(canvas, size) {
     input.width = inW;
     input.height = inH;
     const ctx = input.getContext("2d", { willReadFrequently: true });
-    ctx.fillStyle = "rgb(114,114,114)";
+    ctx.fillStyle = `rgb(${padColour},${padColour},${padColour})`;
     ctx.fillRect(0, 0, inW, inH);
+    ctx.imageSmoothingQuality = smoothing;
     ctx.drawImage(canvas, padX, padY, w, h);
 
     const rgba = ctx.getImageData(0, 0, inW, inH).data;
@@ -801,8 +890,16 @@ function suppress(candidates) {
         if (kept.length >= MAX_DETECTIONS) break;
         if (kept.every(k => iou(k, c) < IOU_THRESHOLD)) kept.push(c);
     }
+    // A box that two others lie mostly inside, and that they nearly fill, is two tiles side by side or
+    // stacked (the claimed tile on top of an added kong) read as one: the two stay, it goes.
+    const covers = t => kept.filter(f => f !== t && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE);
+    const merged = new Set(kept.filter(t => {
+        const parts = covers(t);
+        return parts.length >= 2 && parts.reduce((sum, f) => sum + area(f) * inside(f, t), 0) >= PAIR_FILL * area(t);
+    }));
+    const whole = kept.filter(t => !merged.has(t));
     // A box lying mostly inside one much bigger is part of that tile read as another, however sure.
-    return kept.filter(f => !kept.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
+    return whole.filter(f => !whole.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
 }
 
 function area(b) {
