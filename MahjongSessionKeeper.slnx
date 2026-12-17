@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MahjongSessionKeeper.Api.Tests/MahjongSessionKeeper.Api.Tests.csproj" />
+    <Project Path="tests/MahjongSessionKeeper.App.Tests/MahjongSessionKeeper.App.Tests.csproj" />
     <Project Path="tests/MahjongSessionKeeper.Domain.Tests/MahjongSessionKeeper.Domain.Tests.csproj" />
   </Folder>
 </Solution>

@@ -7,10 +7,10 @@
 @if (Account.IsConfigured && Account.DisplayKey is { } key)
 {
     <section class="key-panel">
-        <h2>@L.H("Your key", "你的密鑰", "あなたのキー")</h2>
+        <h2>@L.H("Your key", "你的密鑰", "あなたのパスキー")</h2>
         <p>
             @L.H("Games you keep score of are saved in the cloud under this key, and removed 60 days after their last change. No sign-in, no email: type the key in on another phone to see your games there.",
-                 "你記分的牌局會以這個密鑰儲存在雲端，最後更新 60 天後刪除。不用登入，不用電郵：在另一部手機輸入密鑰，便可看到你的牌局。", "記録した対局はこのキーでクラウドに保存され、最後の変更から60日後に削除されます。ログインもメールも不要：別のスマホでキーを入力すれば、そこで対局を見られます。")
+                 "你記分的牌局會以這個密鑰儲存在雲端，最後更新 60 天後刪除。不用登入，不用電郵：在另一部手機輸入密鑰，便可看到你的牌局。", "記録した対局はこのパスキーでクラウドに保存され、最後の変更から60日後に削除されます。ログインもメールも不要：別のスマホでパスキーを入力すれば、そこで対局を見られます。")
         </p>
         <p class="key-value" translate="no" aria-live="polite">@(shown ? key : Masked(key))</p>
         <div class="key-actions">
@@ -21,19 +21,19 @@
                 <span class="hint" role="status">@L.H("Copied", "已複製", "コピーしました")</span>
             }
         </div>
-        <p class="hint">@L.H("Anyone with the key can see and change your games, so keep it to yourself.", "任何人有這個密鑰都可以查看和更改你的牌局，請妥善保管。", "キーを知っている人は誰でも対局を見たり変更したりできるので、他の人には教えないでください。")</p>
+        <p class="hint">@L.H("Anyone with the key can see and change your games, so keep it to yourself.", "任何人有這個密鑰都可以查看和更改你的牌局，請妥善保管。", "パスキーを知っている人は誰でも対局を見たり変更したりできるので、他の人には教えないでください。")</p>
 
         <details class="key-switch">
-            <summary>@L.H("Use a key from another phone", "使用另一部手機的密鑰", "別のスマホのキーを使う")</summary>
-            <p class="hint">@L.H("This phone then shows that key's games. Copy this phone's key first if you might want its games back.", "之後這部手機會顯示該密鑰的牌局。如果之後還想看回這部手機的牌局，請先複製現在的密鑰。", "このスマホにそのキーの対局が表示されるようになります。このスマホの対局をまた見たい場合は、先に今のキーをコピーしておいてください。")</p>
+            <summary>@L.H("Use a key from another phone", "使用另一部手機的密鑰", "別のスマホのパスキーを使う")</summary>
+            <p class="hint">@L.H("This phone then shows that key's games. Copy this phone's key first if you might want its games back.", "之後這部手機會顯示該密鑰的牌局。如果之後還想看回這部手機的牌局，請先複製現在的密鑰。", "このスマホにそのパスキーの対局が表示されるようになります。このスマホの対局をまた見たい場合は、先に今のパスキーをコピーしておいてください。")</p>
             <form @onsubmit="UseKey">
                 <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" translate="no"
-                       aria-label="@L.T("Key", "密鑰", "キー")" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" @bind="typed" />
-                <button type="submit">@L.H("Use this key", "使用此密鑰", "このキーを使う")</button>
+                       aria-label="@L.T("Key", "密鑰", "パスキー")" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" @bind="typed" />
+                <button type="submit">@L.H("Use this key", "使用此密鑰", "このパスキーを使う")</button>
             </form>
             @if (error is not null)
             {
-                <p class="errors" role="alert">@L.H(error, "這不是密鑰：密鑰有 24 個英文字母和數字。", "キーではありません：キーは24文字の英数字です。")</p>
+                <p class="errors" role="alert">@L.H(error, "這不是密鑰：密鑰有 24 個英文字母和數字。", "パスキーではありません：パスキーは24文字の英数字です。")</p>
             }
         </details>
     </section>
