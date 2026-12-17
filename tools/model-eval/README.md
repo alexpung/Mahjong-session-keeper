@@ -26,7 +26,7 @@ Scores on 2026-12-16 (17 photos):
 | Mahjong-YOLO v11n, before the White Dragon and 7m fixes | 15/17 | 97.6% | 25 |
 | Mahjong-YOLO v11n, with them | 16/17 | 99.2% | 28 |
 | YOLOX-Tiny, first training (2026-12-17) | 9/17 | 81.2% | 22 |
-| RF-DETR Small, Roboflow training (2026-12-17, 10 epochs), raw at 640, no app post-processing | 6/17 | 82.4% | 6 |
+| RF-DETR Small, Roboflow training (2026-12-17), raw at 640, no app post-processing | 6/17 | 82.4% | 6 |
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
