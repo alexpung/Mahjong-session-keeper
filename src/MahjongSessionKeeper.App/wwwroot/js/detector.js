@@ -27,6 +27,8 @@ const FACE_DOWN_SATURATION = 0.35;
 // A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
 const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
+// ...unless two such boxes fill this much of the bigger one: then the bigger box is the two tiles as one.
+const PAIR_FILL = 0.7;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 // A photo whose tiles mostly look this much wider than tall may be turned a quarter...
 const SIDEWAYS_ASPECT = 1.2;
@@ -858,8 +860,16 @@ function suppress(candidates) {
         if (kept.length >= MAX_DETECTIONS) break;
         if (kept.every(k => iou(k, c) < IOU_THRESHOLD)) kept.push(c);
     }
+    // A box that two others lie mostly inside, and that they nearly fill, is two tiles side by side or
+    // stacked (the claimed tile on top of an added kong) read as one: the two stay, it goes.
+    const covers = t => kept.filter(f => f !== t && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE);
+    const merged = new Set(kept.filter(t => {
+        const parts = covers(t);
+        return parts.length >= 2 && parts.reduce((sum, f) => sum + area(f) * inside(f, t), 0) >= PAIR_FILL * area(t);
+    }));
+    const whole = kept.filter(t => !merged.has(t));
     // A box lying mostly inside one much bigger is part of that tile read as another, however sure.
-    return kept.filter(f => !kept.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
+    return whole.filter(f => !whole.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
 }
 
 function area(b) {
