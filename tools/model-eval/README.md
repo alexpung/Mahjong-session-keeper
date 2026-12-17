@@ -34,6 +34,17 @@ Scores on 2026-12-16 (17 photos):
 | Same model in the app, int8 | 8/17 | 91.2% | 32 |
 | YOLOv11 Nano trained on Roboflow on the same cleaned data, in the app (10 MB, 2.5 s a photo) | 11/17 | 92.0% | 4 |
 
+Rescored 2026-12-17 after fixing the hand finder (tiles of the wall face down behind the hand made it
+too long to be a hand, so a row of the heap was read instead: 8702 scored 0) and with the 7m rule off
+for the new models (`"sevenRule": false`; it was tuned on Mahjong-YOLO's weak 6m/9m):
+
+| Detector | Hands right | Tiles right | Marked for review |
+| --- | --- | --- | --- |
+| Mahjong-YOLO v11n (the app's model) | 16/17 | 99.2% | 28 |
+| Alex's YOLOv11 Nano | 11/17 | 96.8% | 5 |
+| RF-DETR second training, full precision (7m rule still on) | 9/17 | 94.4% | — |
+| RF-DETR third training, int8 (8685 turned the wrong way: 0/16) | 8/17 | 90.0% | 9 |
+
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
 A test ruled out Roboflow's square stretch as the cause; the likeliest cause is too little, too narrow

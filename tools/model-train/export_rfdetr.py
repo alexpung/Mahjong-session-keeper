@@ -124,6 +124,7 @@ def main() -> None:
         "square": True,
         "padColour": 0,
         "smoothing": "high",
+        "sevenRule": False,
         "classes": APP_CLASSES,
     }
     (out / "models.json").write_text(json.dumps(manifest, indent=2) + "\n")

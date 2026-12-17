@@ -470,6 +470,8 @@ function patchAt(m, W, H, start) {
  */
 async function secondLook(canvas, detections, readings, size, sizes) {
     let elapsedMs = 0;
+    // The 7m rule fits the Mahjong-YOLO model's weak 6m/9m; another model may say "sevenRule": false.
+    const sevenRule = (await loading_()).manifest.sevenRule ?? true;
     const upright = readings.filter(r => r.turn === 0);
     const unsure = detections.filter(d => d.width <= 1.2 * d.height && d.confidence < SECOND_LOOK.unsureUpright
         && d.label !== FACE_DOWN && !PLAIN_LABELS.has(d.label));
@@ -486,7 +488,7 @@ async function secondLook(canvas, detections, readings, size, sizes) {
             const [label, total] = [...scores].sort((p, q) => q[1] - p[1])[0] ?? [];
             if (label && label !== d.label && total >= SECOND_LOOK.least
                 && total > SECOND_LOOK.switchBy * (scores.get(d.label) ?? 0)) d.label = label;
-            if (SEVEN.from.has(d.label) && (scoresAt(upright, d).get(d.label) ?? 0) < SEVEN.weak
+            if (sevenRule && SEVEN.from.has(d.label) && (scoresAt(upright, d).get(d.label) ?? 0) < SEVEN.weak
                 && (scores.get("7m") ?? 0) >= SEVEN.trace) {
                 d.label = "7m";
                 d.confidence = Math.min(d.confidence, SEVEN.confidence);
