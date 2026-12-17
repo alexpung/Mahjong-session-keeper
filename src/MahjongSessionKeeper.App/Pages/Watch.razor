@@ -12,6 +12,35 @@
 <PageTitle>@L.T("Watch a table", "觀看牌局", "卓を観戦") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
+    @if (alert is { } a && shown is null)
+    {
+        var aw = (WinRecord)a.Session.Hands[a.Index];
+        @* A new win: a gold card drops in from the top, there for a while; tapping it opens the win screen. *@
+        <div class="win-alert @(aw.SelfDrawn ? "self-drawn" : "")" role="status" @key="a" style="--seconds:@(AlertSeconds)s">
+            <button type="button" class="win-alert-open" @onclick="() => { shown = a; alert = null; }">
+                <img class="win-alert-dragon" src="img/dragon-head.svg" alt="" />
+                <span class="win-alert-text">
+                    <span class="win-alert-call">@(aw.SelfDrawn ? L.H("Self-drawn!", "自摸！", "ツモ！") : L.H("Win!", "食糊！", "ロン！"))</span>
+                    <span class="win-alert-who">
+                        <strong>@a.Session.Players[aw.Winner]</strong>
+                        @if (aw.Discarder is { } by)
+                        {
+                            var name = a.Session.Players[by];
+                            <span>· @L.H($"dealt in by {name}", $"{name} 出銃", $"{name} 放銃")</span>
+                        }
+                        else
+                        {
+                            <span>· @L.H("everyone pays", "三家同付", "全員が支払う")</span>
+                        }
+                    </span>
+                    <span class="win-alert-hint">@L.H(aw.Details is null ? "Tap for the win screen" : "Tap to see the hand", aw.Details is null ? "按此查看食糊畫面" : "按此查看牌", aw.Details is null ? "タップで和了画面を表示" : "タップで手牌を表示")</span>
+                </span>
+                <span class="win-alert-points"><strong>@aw.HandValue</strong><small>@L.H("Points", "分", "点")</small></span>
+            </button>
+            <button type="button" class="win-alert-close" aria-label="@L.T("Close")" @onclick="() => alert = null">×</button>
+            <span class="win-alert-timer" aria-hidden="true"></span>
+        </div>
+    }
     @if (shown is { } w)
     {
         <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" OnClose="() => shown = null" />
@@ -43,7 +72,7 @@
         }
     </header>
 
-    @if (!Account.IsConfigured)
+    @if (demo is null && !Account.IsConfigured)
     {
         <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
     }
@@ -147,11 +176,20 @@
     [SupplyParameterFromQuery] public string? View { get; set; }
 
     private TableWatcher watcher = default!;
-    private GameSession? game => watcher.Session;
+    private GameSession? game => demo ?? watcher.Session;
 
     /// <summary>The win the guest tapped, as the table stood then: a new hand arriving doesn't change it.</summary>
     private sealed record Shown(GameSession Session, int Index);
     private Shown? shown;
+
+    /// <summary>A win that came in while watching, announced at the top until tapped, closed or timed out.</summary>
+    private Shown? alert;
+    private Timer? alertTimer;
+    private const int AlertSeconds = 15;
+
+    /// <summary>"win" or "selfdrawn" shows a sample table with a win just in, to preview the alert and the win screen.</summary>
+    [SupplyParameterFromQuery] public string? Demo { get; set; }
+    private GameSession? demo;
 
     /// <summary>The pattern reference is open (watching a table or not).</summary>
     private bool showPatterns;
@@ -159,11 +197,49 @@
     protected override void OnInitialized()
     {
         watcher = new TableWatcher(Api, JS);
-        watcher.Changed += _ => InvokeAsync(StateHasChanged);
+        watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
+        if (DemoTable.Asked(Demo))
+        {
+            demo = DemoTable.Win(selfDrawn: Demo == "selfdrawn");
+            _ = AnnounceLater(demo);
+        }
+    }
+
+    private async Task AnnounceLater(GameSession s)
+    {
+        await Task.Delay(1200);
+        await InvokeAsync(() => Announce(new Shown(s, s.Hands.Count - 1)));
+    }
+
+    private async Task OnTableChanged(GameSession? before)
+    {
+        var now = watcher.Session;
+        // A new win on the table being watched: announce it. Not on first load or a reload.
+        if (before is not null && now is not null && now.Hands.Count > before.Hands.Count && now.Hands[^1] is WinRecord)
+            await Announce(new Shown(now, now.Hands.Count - 1));
+        // The announced hand was undone, or the table is gone.
+        else if (alert is { } a && (now is null || now.Hands.Count <= a.Index))
+            alert = null;
+        StateHasChanged();
+    }
+
+    private async Task Announce(Shown win)
+    {
+        alert = win;
+        alertTimer?.Dispose();
+        alertTimer = new Timer(_ => InvokeAsync(() => { if (alert == win) { alert = null; StateHasChanged(); } }), null, TimeSpan.FromSeconds(AlertSeconds), Timeout.InfiniteTimeSpan);
+        StateHasChanged();
+        try
+        {
+            // A buzz where the phone has one to give (Android); elsewhere there is no vibrate to call.
+            await JS.InvokeVoidAsync("navigator.vibrate", [new[] { 120, 80, 120, 80, 300 }]);
+        }
+        catch (JSException) { }
     }
 
     protected override async Task OnParametersSetAsync()
     {
+        if (demo is not null) return;
         // On a monitor or a TV, show the table as the big-screen display does: readable across the room.
         if (View != "phone" && await IsBigScreenAsync())
         {
@@ -206,6 +282,7 @@
     private async Task Leave()
     {
         shown = null;
+        alert = null;
         await watcher.StopAsync();
         Nav.NavigateTo($"watch{Kept}");
     }
@@ -215,5 +292,9 @@
             ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
             : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
 
-    public ValueTask DisposeAsync() => watcher.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        alertTimer?.Dispose();
+        return watcher.DisposeAsync();
+    }
 }

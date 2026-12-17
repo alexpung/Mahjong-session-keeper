@@ -1,0 +1,1049 @@
+/* ---- Win screen: on the big-screen display, and on a guest's phone ----
+   Gold leaf with auspicious clouds, two dragons turned towards the call, a fretwork frame.
+   Timeline: the seal stamps down (0–0.6s), tiles flip onto the lacquer tray one by one, the patterns
+   unroll, then the points count up in the flaming pearl. A bar along the bottom shows the time left. */
+
+@property --score {
+    syntax: "<integer>";
+    initial-value: 0;
+    inherits: false;
+}
+
+.win-screen {
+    --gold-hi: #fff4cf;
+    --gold: #f0c75e;
+    --gold-mid: #d49a2c;
+    --gold-deep: #9a6414;
+    --bronze: #5e3605;
+    --lacquer: #a3150f;
+    --lacquer-deep: #5a0707;
+    --ink: #3a0806;
+    --cream: #fff6dc;
+    --serif: "Noto Serif CJK TC", "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", "MingLiU", "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", Georgia, "Times New Roman", serif;
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 5vmin 6vmin 5vmin;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas:
+        "top      top"
+        "hand     hand"
+        "patterns score"
+        "payments score";
+    column-gap: 4vmin;
+    row-gap: 2.4vmin;
+    color: var(--ink);
+    /* Clouds over gold leaf, lit from behind the call. */
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='180' viewBox='0 0 260 180'%3E%3Cg fill='none' stroke='%237a4a0c' stroke-opacity='.16' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M18 70c-10-18 12-34 26-20 2-22 34-26 42-6 14-12 36 0 28 18-6 12-24 10-24-2 0-8 10-10 12-4'/%3E%3Cpath d='M30 70h96M44 78h66'/%3E%3Cpath d='M44 50c-6 6 0 14 8 10'/%3E%3Cpath d='M148 150c-10-18 12-34 26-20 2-22 34-26 42-6 14-12 36 0 28 18-6 12-24 10-24-2 0-8 10-10 12-4'/%3E%3Cpath d='M160 150h96M174 158h66'/%3E%3Cpath d='M174 130c-6 6 0 14 8 10'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 38vmin auto repeat,
+        radial-gradient(ellipse 60% 45% at 50% 18%, rgba(255, 250, 225, 0.95), rgba(255, 240, 190, 0) 70%),
+        radial-gradient(ellipse 120% 100% at 50% 30%, #f6d57e 0%, #e3b04a 40%, #b97c1c 75%, #7a4a0c 100%);
+    cursor: pointer;
+    outline: none;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+    /* Self-drawn: a deeper, redder gold. */
+    .win-screen.self-drawn {
+        background:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='180' viewBox='0 0 260 180'%3E%3Cg fill='none' stroke='%237a2a0c' stroke-opacity='.18' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M18 70c-10-18 12-34 26-20 2-22 34-26 42-6 14-12 36 0 28 18-6 12-24 10-24-2 0-8 10-10 12-4'/%3E%3Cpath d='M30 70h96M44 78h66'/%3E%3Cpath d='M44 50c-6 6 0 14 8 10'/%3E%3Cpath d='M148 150c-10-18 12-34 26-20 2-22 34-26 42-6 14-12 36 0 28 18-6 12-24 10-24-2 0-8 10-10 12-4'/%3E%3Cpath d='M160 150h96M174 158h66'/%3E%3Cpath d='M174 130c-6 6 0 14 8 10'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 38vmin auto repeat,
+            radial-gradient(ellipse 60% 45% at 50% 18%, rgba(255, 244, 210, 0.95), rgba(255, 220, 160, 0) 70%),
+            radial-gradient(ellipse 120% 100% at 50% 30%, #f7c96a 0%, #e0953a 40%, #b4521a 75%, #6e1a08 100%);
+    }
+
+/* Soft light turning slowly behind the call. */
+.win-rays {
+    position: absolute;
+    left: 50%;
+    top: 14%;
+    width: 220vmax;
+    height: 220vmax;
+    translate: -50% -50%;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 250, 220, 0.22) 0deg 5deg, transparent 5deg 15deg);
+    mask-image: radial-gradient(circle, #000 0%, transparent 45%);
+    animation: win-spin 60s linear infinite;
+    pointer-events: none;
+}
+
+/* Two dragons from the Qing dynasty's Yellow Dragon Flag, each chasing its pearl, heads towards the middle. */
+.win-scenery {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.win-dragon {
+    position: absolute;
+    top: 1vmin;
+    width: 56vmin;
+    filter: drop-shadow(0 0.6vmin 0.8vmin rgba(60, 25, 0, 0.45));
+    animation: win-dragon-in 1.4s cubic-bezier(0.2, 0.9, 0.3, 1) 0.15s both, win-float 6s ease-in-out 1.6s infinite alternate;
+}
+
+    /* The drawing faces left: the left one is turned round to face the middle. */
+    .win-dragon.left {
+        left: -4vmin;
+        --from: -40vmin;
+        scale: -1 1;
+    }
+
+    .win-dragon.right {
+        right: -4vmin;
+        --from: 40vmin;
+    }
+
+/* A sweep of light across the gold once everything has landed. */
+.win-sheen {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 240, 0.55) 50%, transparent 65%);
+    translate: -100% 0;
+    animation: win-sheen 1.6s ease-in-out 1.2s both;
+    pointer-events: none;
+}
+
+/* Fretwork (回紋) round the edge. */
+.win-frame {
+    position: absolute;
+    inset: 1.6vmin;
+    border: 2.2vmin solid transparent;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90' viewBox='0 0 90 90'%3E%3Crect width='90' height='90' fill='%23a3150f'/%3E%3Cg fill='none' stroke='%23f0c75e' stroke-width='3.2' stroke-linecap='square'%3E%3Cpath id='k' d='M5 25V5h20v14H11V11h8v4'/%3E%3Cuse href='%23k' x='30'/%3E%3Cuse href='%23k' x='60'/%3E%3Cuse href='%23k' y='30'/%3E%3Cuse href='%23k' x='60' y='30'/%3E%3Cuse href='%23k' y='60'/%3E%3Cuse href='%23k' x='30' y='60'/%3E%3Cuse href='%23k' x='60' y='60'/%3E%3C/g%3E%3C/svg%3E") 30 round;
+    box-shadow: 0 0 0 0.35vmin var(--gold-hi), inset 0 0 0 0.35vmin var(--gold-hi), 0 0 2vmin rgba(60, 20, 0, 0.5);
+    pointer-events: none;
+}
+
+.win-flash {
+    position: absolute;
+    inset: 0;
+    background: #fffbe8;
+    opacity: 0;
+    animation: win-flash 0.7s ease-out 0.35s;
+    pointer-events: none;
+}
+
+.win-screen > :not(.win-rays):not(.win-scenery):not(.win-sheen):not(.win-frame):not(.win-flash):not(.win-timer):not(.win-dismiss) {
+    position: relative;
+}
+
+/* Top: the seal, the winner and who dealt in. */
+.win-top {
+    grid-area: top;
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 4vmin;
+    max-width: 100%;
+}
+
+/* The call, carved in a red seal that stamps down. */
+.win-call {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 20vmin;
+    min-height: 20vmin;
+    padding: 1.2vmin 2vmin;
+    box-sizing: border-box;
+    border-radius: 1.6vmin;
+    background:
+        radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.18), transparent 50%),
+        linear-gradient(160deg, #d02a1c, var(--lacquer) 55%, #7c0b08);
+    box-shadow:
+        inset 0 0 0 0.8vmin var(--lacquer),
+        inset 0 0 0 1.2vmin var(--cream),
+        0 1vmin 0 #4a0505,
+        0 1.6vmin 3vmin rgba(60, 10, 0, 0.55);
+    color: var(--cream);
+    rotate: -4deg;
+    animation: win-stamp-in 0.6s cubic-bezier(0.25, 1.6, 0.4, 1) both;
+}
+
+.win-call-big {
+    font-family: var(--serif);
+    font-size: 8.4vmin;
+    line-height: 1.02;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    writing-mode: vertical-rl;
+    text-shadow: 0 0.3vmin 0 rgba(60, 0, 0, 0.4);
+}
+
+    /* Two characters read top to bottom, in two columns like a seal: 食糊 stays one column. */
+    .win-call.english {
+        min-width: 0;
+        min-height: 0;
+        padding: 2.4vmin 3.4vmin;
+        rotate: -2deg;
+    }
+
+        .win-call.english .win-call-big {
+            writing-mode: horizontal-tb;
+            font-size: 9vmin;
+            letter-spacing: 0.08em;
+        }
+
+    .win-call.english.long .win-call-big {
+        font-size: 5vmin;
+    }
+
+.win-call-small {
+    margin-top: 0.6vmin;
+    font-size: 2.2vmin;
+    font-weight: 800;
+    letter-spacing: 0.3em;
+    color: var(--gold);
+}
+
+.win-who {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.4vmin;
+    min-width: 0;
+}
+
+.win-winner {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 2.2vmin;
+    font-family: var(--serif);
+    font-size: 12vmin;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--lacquer-deep);
+    text-shadow: 0 0.25vmin 0 var(--gold-hi), 0 0.6vmin 1.2vmin rgba(255, 245, 210, 0.8);
+    animation: win-rise 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) 0.35s both;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.win-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-bottom: 0.1em;
+}
+
+/* The seat wind in a round red seal. */
+.win-wind {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 9vmin;
+    height: 9vmin;
+    border-radius: 50%;
+    font-size: 5.6vmin;
+    color: var(--cream);
+    text-shadow: none;
+    background: radial-gradient(circle at 35% 30%, #d6301f, var(--lacquer) 60%, #6d0a07);
+    box-shadow: inset 0 0 0 0.45vmin var(--cream), inset 0 0 0 0.8vmin var(--lacquer), 0 0.5vmin 1vmin rgba(60, 10, 0, 0.5);
+}
+
+    .win-wind.word {
+        width: auto;
+        height: auto;
+        padding: 1.1vmin 2.4vmin;
+        border-radius: 1vmin;
+        font-family: system-ui, sans-serif;
+        font-size: 3.2vmin;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+    }
+
+/* Who dealt in, on an ink-black ribbon; "everyone pays" on a gold one. */
+.win-discarder {
+    margin: 0;
+    padding: 0.8vmin 4vmin 0.8vmin 2.4vmin;
+    font-size: 3.6vmin;
+    font-weight: 700;
+    color: var(--gold-hi);
+    background: linear-gradient(90deg, #2a0c06, #4a160a);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 2vmin) 50%, 100% 100%, 0 100%);
+    box-shadow: inset 0 0 0 0.3vmin var(--gold);
+    animation: win-from-right 0.45s ease-out 0.6s both;
+}
+
+    .win-discarder strong {
+        font-weight: 900;
+        color: #fff;
+    }
+
+    .win-discarder.win-everyone {
+        background: linear-gradient(90deg, var(--lacquer), #c2281a);
+        color: var(--gold-hi);
+    }
+
+.win-discarder-mark {
+    margin-right: 1.4vmin;
+    padding: 0 1vmin;
+    border: 0.3vmin solid var(--gold);
+    color: var(--gold);
+    font-family: var(--serif);
+    font-size: 3vmin;
+}
+
+/* The hand, on a red lacquer tray with a gold rim: rest of the tiles, the melds, the winning tile apart. */
+.win-hand {
+    grid-area: hand;
+    justify-self: center;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 2.2vmin;
+    padding: 2.4vmin 3vmin 2.6vmin;
+    border-radius: 1.6vmin;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 30%),
+        linear-gradient(180deg, var(--lacquer), var(--lacquer-deep));
+    box-shadow:
+        inset 0 0 0 0.45vmin var(--gold),
+        inset 0 0 0 0.8vmin var(--lacquer-deep),
+        inset 0 0 0 1vmin rgba(240, 199, 94, 0.6),
+        0 1.2vmin 2.4vmin rgba(60, 20, 0, 0.45);
+    perspective: 80vmin;
+    animation: win-fade 0.4s ease-out 0.45s both;
+}
+
+.win-group {
+    display: flex;
+    gap: 0.35vmin;
+}
+
+.win-meld {
+    padding: 0.8vmin;
+    border-radius: 1vmin;
+    background: rgba(255, 220, 140, 0.14);
+    box-shadow: inset 0 0 0 0.2vmin rgba(240, 199, 94, 0.6);
+    animation: win-fade 0.4s ease-out 1s both;
+}
+
+    .win-meld.concealed {
+        background: rgba(0, 0, 0, 0.3);
+    }
+
+.win-tile {
+    display: block;
+    animation: win-tile-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) calc(0.6s + var(--i) * 0.07s) both;
+}
+
+    .win-tile .tile {
+        display: block;
+        width: 7vmin;
+        border-radius: 0.8vmin;
+        box-shadow: 0 0.6vmin 0 #b9ad8c, 0 1vmin 1.4vmin rgba(0, 0, 0, 0.5);
+    }
+
+    .win-tile.winning {
+        margin-left: 1.6vmin;
+    }
+
+        .win-tile.winning .tile {
+            width: 8.4vmin;
+            translate: 0 -1.2vmin;
+            animation: win-glow 1.2s ease-in-out 1.8s infinite alternate;
+        }
+
+/* On a phone the concealed tiles come in sets; the winning tile ends the last set, glowing but in line. */
+.win-hand.sets .win-tile.winning {
+    margin-left: 0;
+}
+
+    .win-hand.sets .win-tile.winning .tile {
+        width: 7vmin;
+        translate: none;
+    }
+
+/* The patterns, on a lacquer scroll with wooden rollers, unrolling one line at a time. */
+.win-patterns {
+    grid-area: patterns;
+    align-self: start;
+    justify-self: start;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8vmin;
+    width: min(100%, 110vmin);
+    box-sizing: border-box;
+    margin: 1.4vmin 0;
+    padding: 2.2vmin 3.4vmin;
+    color: var(--gold-hi);
+    background: linear-gradient(180deg, #7d0d0a, var(--lacquer-deep));
+    box-shadow:
+        inset 0 0 0 0.35vmin var(--gold),
+        inset 0 0 0 0.9vmin var(--lacquer-deep),
+        inset 0 0 0 1.05vmin rgba(240, 199, 94, 0.55),
+        0 1.2vmin 2.4vmin rgba(60, 20, 0, 0.45);
+    animation: win-unroll 0.5s cubic-bezier(0.3, 0.9, 0.4, 1) calc(var(--start) - 0.4s) both;
+    transform-origin: top;
+}
+
+    .win-patterns::before,
+    .win-patterns::after {
+        content: "";
+        position: absolute;
+        left: -1.4vmin;
+        right: -1.4vmin;
+        height: 1.8vmin;
+        border-radius: 1vmin;
+        background: linear-gradient(180deg, #8a5a20, #4a2a08 55%, #2a1604);
+        box-shadow: 0 0.4vmin 0.8vmin rgba(40, 15, 0, 0.5), inset 0 0.3vmin 0 rgba(255, 220, 160, 0.35);
+    }
+
+    .win-patterns::before { top: -1.2vmin; }
+    .win-patterns::after { bottom: -1.2vmin; }
+
+    .win-patterns.two-columns {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 4vmin;
+    }
+
+.win-pattern {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 2vmin;
+    padding: 0.4vmin 0;
+    font-size: 4.2vmin;
+    font-weight: 800;
+    border-bottom: 0.25vmin dotted rgba(240, 199, 94, 0.45);
+    animation: win-tick 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) calc(var(--start) + var(--p) * 0.35s) both;
+}
+
+    .win-pattern:last-of-type {
+        border-bottom: 0;
+    }
+
+.win-pattern-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Each pattern's points on a gold coin. */
+.win-pattern-value {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-width: 6.4vmin;
+    height: 6.4vmin;
+    padding: 0 0.8vmin;
+    box-sizing: border-box;
+    border-radius: 999px;
+    font-size: 3.4vmin;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: var(--lacquer-deep);
+    background: radial-gradient(circle at 35% 30%, var(--gold-hi), var(--gold) 45%, var(--gold-mid));
+    box-shadow: inset 0 0 0 0.3vmin var(--gold-deep), 0 0.3vmin 0 var(--bronze);
+}
+
+.win-note {
+    margin: 0;
+    font-size: 2.8vmin;
+    color: #ffdcae;
+    animation: win-tick 0.35s ease-out calc(var(--start) + var(--p) * 0.35s) both;
+}
+
+/* What each player won or paid, on a plaque each; the winner's in gold. */
+.win-payments {
+    grid-area: payments;
+    align-self: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.4vmin;
+}
+
+.win-payment {
+    display: flex;
+    align-items: baseline;
+    gap: 1.4vmin;
+    padding: 1vmin 2.2vmin;
+    border-radius: 1vmin;
+    font-size: 3vmin;
+    color: var(--gold-hi);
+    background: linear-gradient(180deg, #7d0d0a, var(--lacquer-deep));
+    box-shadow: inset 0 0 0 0.3vmin var(--gold), 0 0.6vmin 1.2vmin rgba(60, 20, 0, 0.35);
+    animation: win-rise 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) calc(var(--start) + var(--q) * 0.08s) both;
+}
+
+    .win-payment strong {
+        font-size: 1.2em;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .win-payment.down strong { color: #ffc2b8; }
+
+    .win-payment.winner {
+        color: var(--lacquer-deep);
+        background: radial-gradient(circle at 30% 20%, var(--gold-hi), var(--gold) 50%, var(--gold-mid));
+        box-shadow: inset 0 0 0 0.3vmin var(--gold-deep), 0 0.6vmin 1.4vmin rgba(60, 20, 0, 0.45);
+    }
+
+/* Bottom right: the flaming pearl, the points counting up inside it, then a stamp. */
+.win-score {
+    grid-area: score;
+    align-self: end;
+    justify-self: end;
+    animation: win-pearl-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) var(--start) both;
+}
+
+.win-pearl {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40vmin;
+    height: 40vmin;
+}
+
+/* Flames round the pearl: tongues of red and orange, turning. */
+.win-pearl-flames {
+    position: absolute;
+    inset: -3vmin;
+    border-radius: 50%;
+    background:
+        repeating-conic-gradient(from 0deg, rgba(255, 106, 0, 0.95) 0deg 7deg, rgba(214, 38, 18, 0.9) 7deg 12deg, transparent 12deg 22.5deg),
+        radial-gradient(circle, rgba(255, 180, 60, 0.9) 50%, transparent 68%);
+    mask-image: radial-gradient(circle, #000 52%, rgba(0, 0, 0, 0.85) 60%, transparent 71%);
+    filter: blur(0.25vmin);
+    animation: win-spin 12s linear infinite, win-flicker 0.9s ease-in-out infinite alternate;
+}
+
+    .win-pearl-flames::after {
+        content: "";
+        position: absolute;
+        inset: 3vmin;
+        border-radius: 50%;
+        background: repeating-conic-gradient(from 11deg, rgba(255, 220, 80, 0.9) 0deg 5deg, transparent 5deg 22.5deg);
+        mask-image: radial-gradient(circle, transparent 55%, #000 62%, transparent 75%);
+        animation: win-spin 7s linear infinite reverse;
+    }
+
+.win-pearl-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 82%;
+    height: 82%;
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 34% 28%, #ffffff 0%, #fff8dc 14%, transparent 34%),
+        radial-gradient(circle at 50% 55%, #ffeeb0 0%, #f6cf62 45%, #d99a24 75%, #a3600e 100%);
+    box-shadow:
+        inset 0 -2vmin 3vmin rgba(120, 60, 0, 0.45),
+        0 0 0 0.6vmin var(--gold-hi),
+        0 0 0 1.2vmin var(--lacquer),
+        0 0 4vmin 1vmin rgba(255, 200, 80, 0.8);
+}
+
+.win-score-number {
+    --score: 0;
+    counter-reset: score var(--score);
+    font-family: var(--serif);
+    font-size: 17vmin;
+    line-height: 0.95;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    animation:
+        win-count 1.2s cubic-bezier(0.1, 0.7, 0.3, 1) var(--start) forwards,
+        win-stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) calc(var(--start) + 1.2s);
+}
+
+    .win-score-number::after {
+        content: counter(score);
+        color: var(--lacquer);
+        text-shadow: 0 0.4vmin 0 var(--gold-hi), 0 0.8vmin 1.4vmin rgba(90, 20, 0, 0.35);
+    }
+
+.win-score-label {
+    margin-top: 0.4vmin;
+    font-size: 3vmin;
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--lacquer-deep);
+}
+
+    .win-score-label .en2 {
+        margin-left: 0.6em;
+        font-size: 0.7em;
+    }
+
+.win-timer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1vmin;
+    background: linear-gradient(90deg, var(--lacquer), var(--gold), var(--gold-hi));
+    transform-origin: left;
+    animation: win-timer var(--seconds) linear both;
+}
+
+/* Instead of the timer, when only a tap closes it: along the bottom edge. */
+.win-dismiss {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 4.4vmin;
+    margin: 0;
+    text-align: center;
+    font-size: 2.6vmin;
+    font-weight: 600;
+    color: var(--ink);
+    animation: win-fade 0.5s ease-out var(--start) both;
+}
+
+/* Chinese has no italics: slanting it only blurs the strokes. */
+.win-screen [lang="zh-Hant"] {
+    font-style: normal;
+}
+
+/* Upright phone: one column that scrolls, the dragons above the seal, everything sized to the width. */
+@media (orientation: portrait) {
+    .win-screen {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto auto auto auto auto;
+        grid-template-areas:
+            "top"
+            "hand"
+            "patterns"
+            "score"
+            "payments"
+            "dismiss";
+        row-gap: 5vw;
+        padding: 10vw 7vw 8vw;
+        overflow-y: auto;
+        background-size: 60vw auto, auto, auto;
+        background-attachment: local, scroll, scroll;
+    }
+
+    /* Fixed, so the big turning light doesn't lengthen the scroll. */
+    .win-rays {
+        position: fixed;
+        top: 25vw;
+    }
+
+    .win-sheen {
+        position: fixed;
+    }
+
+    /* The dragons' heads either side of the seal. */
+    .win-dragon {
+        top: 2vw;
+        width: 70vw;
+    }
+
+        .win-dragon.left { left: -30vw; }
+        .win-dragon.right { right: -30vw; }
+
+    .win-frame {
+        position: fixed;
+        inset: 1.6vw;
+        border-width: 3.2vw;
+    }
+
+    .win-top {
+        flex-direction: column;
+        gap: 3vw;
+    }
+
+    .win-call {
+        min-width: 30vw;
+        min-height: 30vw;
+        border-radius: 2.4vw;
+    }
+
+        .win-call.english {
+            min-width: 0;
+            min-height: 0;
+            padding: 4vw 5vw;
+        }
+
+    .win-call-big {
+        font-size: 12vw;
+    }
+
+    .win-call.english .win-call-big { font-size: 12vw; }
+    .win-call.english.long .win-call-big { font-size: 8vw; }
+    .win-call-small { font-size: 3.4vw; }
+
+    .win-who {
+        align-items: center;
+        gap: 3vw;
+        max-width: 100%;
+    }
+
+    .win-winner {
+        font-size: 13vw;
+        gap: 3vw;
+    }
+
+    .win-wind {
+        width: 12vw;
+        height: 12vw;
+        font-size: 7vw;
+    }
+
+        .win-wind.word {
+            font-size: 4vw;
+            padding: 1.6vw 3vw;
+        }
+
+    .win-discarder {
+        font-size: 4.6vw;
+        padding: 1.4vw 6vw 1.4vw 4vw;
+    }
+
+    .win-discarder-mark { font-size: 3.8vw; }
+
+    .win-hand {
+        flex-wrap: wrap;
+        row-gap: 4vw;
+        padding: 4vw;
+        border-radius: 3vw;
+    }
+
+    .win-group {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .win-tile .tile {
+        width: 10vw;
+    }
+
+    .win-tile.winning .tile {
+        width: 12vw;
+    }
+
+    /* Sets keep together, three to a row. */
+    .win-hand.sets {
+        column-gap: 3.5vw;
+        row-gap: 5vw;
+    }
+
+        .win-hand.sets .win-group {
+            flex-wrap: nowrap;
+        }
+
+        .win-hand.sets .win-tile .tile,
+        .win-hand.sets .win-tile.winning .tile {
+            width: 8vw;
+        }
+
+    .win-patterns {
+        justify-self: stretch;
+        width: auto;
+        margin: 2vw 0;
+        padding: 4vw 5vw;
+    }
+
+        .win-patterns::before,
+        .win-patterns::after {
+            left: -2.4vw;
+            right: -2.4vw;
+            height: 3vw;
+            border-radius: 2vw;
+        }
+
+        .win-patterns::before { top: -2vw; }
+        .win-patterns::after { bottom: -2vw; }
+
+        .win-patterns.two-columns {
+            grid-template-columns: 1fr;
+        }
+
+    .win-pattern {
+        font-size: 5vw;
+        gap: 3vw;
+    }
+
+    .win-pattern-value {
+        min-width: 9vw;
+        height: 9vw;
+        font-size: 4.4vw;
+    }
+
+    .win-note { font-size: 3.8vw; }
+
+    .win-score {
+        justify-self: center;
+    }
+
+    .win-pearl {
+        width: 58vw;
+        height: 58vw;
+    }
+
+    .win-pearl-flames { inset: -4vw; }
+
+    .win-score-number { font-size: 24vw; }
+    .win-score-label { font-size: 4.2vw; }
+
+    .win-payments {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2.4vw;
+    }
+
+    .win-payment {
+        justify-content: space-between;
+        font-size: 4.2vw;
+        padding: 2vw 3.4vw;
+        border-radius: 2vw;
+    }
+
+    .win-dismiss {
+        position: static;
+        grid-area: dismiss;
+        font-size: 3.8vw;
+    }
+}
+
+@keyframes win-spin { to { rotate: 360deg; } }
+@keyframes win-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
+@keyframes win-stamp-in {
+    0% { transform: scale(3); opacity: 0; }
+    70% { transform: scale(0.94); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+}
+@keyframes win-dragon-in {
+    from { translate: var(--from) -10vmin; opacity: 0; }
+}
+@keyframes win-float {
+    from { transform: translateY(0) rotate(0deg); }
+    to { transform: translateY(1.2vmin) rotate(-1deg); }
+}
+@keyframes win-sheen { to { translate: 100% 0; } }
+@keyframes win-rise { from { transform: translateY(4vmin); opacity: 0; } }
+@keyframes win-from-right { from { transform: translateX(30vmin); opacity: 0; } }
+@keyframes win-tile-in {
+    from { transform: translateY(-6vmin) rotateY(90deg); opacity: 0; }
+    to { transform: none; opacity: 1; }
+}
+@keyframes win-glow {
+    from { box-shadow: 0 0.6vmin 0 #b9ad8c, 0 0 1vmin 0.4vmin rgba(255, 230, 120, 0.6); }
+    to { box-shadow: 0 0.6vmin 0 #b9ad8c, 0 0 4vmin 1.4vmin rgba(255, 240, 160, 1); }
+}
+@keyframes win-unroll { from { transform: scaleY(0.05); opacity: 0; } }
+@keyframes win-tick { from { transform: translateX(-8vmin); opacity: 0; } }
+@keyframes win-fade { from { opacity: 0; } }
+@keyframes win-pearl-in { from { transform: scale(0.2) rotate(-90deg); opacity: 0; } }
+@keyframes win-flicker { to { opacity: 0.8; scale: 1.04; } }
+@keyframes win-count { to { --score: var(--target); } }
+@keyframes win-stamp { 0% { scale: 1.35; } 100% { scale: 1; } }
+@keyframes win-timer { from { scale: 1 1; } to { scale: 0 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .win-screen *, .win-screen *::before, .win-screen *::after {
+        animation-duration: 0.01s !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+    }
+
+    .win-rays, .win-pearl-flames, .win-pearl-flames::after, .win-sheen { animation: none !important; }
+    .win-sheen { display: none; }
+    .win-timer { animation-duration: var(--seconds) !important; }
+}
+
+/* ---- Win alert (guest phone): a gold card that drops in when a win is declared ---- */
+
+.win-alert {
+    --gold-hi: #fff4cf;
+    --gold: #f0c75e;
+    --gold-mid: #d49a2c;
+    --lacquer: #a3150f;
+    --lacquer-deep: #5a0707;
+    position: fixed;
+    top: max(0.75rem, env(safe-area-inset-top));
+    left: 0.75rem;
+    right: 0.75rem;
+    z-index: 45;
+    max-width: 32rem;
+    margin: 0 auto;
+    overflow: hidden;
+    border-radius: 1rem;
+    color: var(--lacquer-deep);
+    background:
+        radial-gradient(ellipse 80% 120% at 30% 0%, rgba(255, 250, 225, 0.9), transparent 60%),
+        linear-gradient(135deg, #f6d57e, #e0a83e 60%, #b97c1c);
+    box-shadow:
+        inset 0 0 0 3px var(--lacquer),
+        inset 0 0 0 5px var(--gold-hi),
+        0 0.8rem 2rem rgba(60, 20, 0, 0.45);
+    animation: win-alert-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+    .win-alert.self-drawn {
+        background:
+            radial-gradient(ellipse 80% 120% at 30% 0%, rgba(255, 244, 210, 0.9), transparent 60%),
+            linear-gradient(135deg, #f7c96a, #e0953a 60%, #b4521a);
+    }
+
+    /* A glint running across the gold. */
+    .win-alert::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 240, 0.7) 50%, transparent 65%);
+        translate: -100% 0;
+        animation: win-sheen 1.4s ease-in-out 0.5s both, win-alert-glint 4s ease-in-out 2s infinite;
+        pointer-events: none;
+    }
+
+.win-alert-open {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0.8rem 2.6rem 1rem 0.6rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.win-alert-dragon {
+    flex: none;
+    width: 4.4rem;
+    margin: -0.2rem -0.2rem -0.2rem 0;
+    scale: -1 1; /* facing the text */
+    filter: drop-shadow(0 2px 2px rgba(70, 35, 0, 0.4));
+    animation: win-alert-nod 1.2s ease-in-out 0.6s 2 alternate;
+}
+
+.win-alert-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.win-alert-call {
+    font-family: "Noto Serif CJK TC", "Noto Serif TC", "Songti TC", "PMingLiU", "Noto Serif JP", "Hiragino Mincho ProN", Georgia, serif;
+    font-size: 1.5rem;
+    font-weight: 900;
+    line-height: 1.1;
+    color: var(--lacquer);
+    text-shadow: 0 1px 0 var(--gold-hi);
+}
+
+.win-alert-who {
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+    .win-alert-who strong {
+        margin-right: 0.3em;
+        font-size: 1.15em;
+        font-weight: 900;
+    }
+
+.win-alert-hint {
+    font-size: 0.8rem;
+    opacity: 0.8;
+}
+
+/* The points in a red seal. */
+.win-alert-points {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.8rem;
+    height: 3.8rem;
+    padding: 0 0.3rem;
+    box-sizing: border-box;
+    border-radius: 0.6rem;
+    color: #fff6dc;
+    background: linear-gradient(160deg, #d02a1c, var(--lacquer) 55%, #7c0b08);
+    box-shadow: inset 0 0 0 2px var(--lacquer), inset 0 0 0 3.5px #fff6dc, 0 3px 0 #4a0505;
+    rotate: -4deg;
+    animation: win-stamp-in 0.5s cubic-bezier(0.25, 1.6, 0.4, 1) 0.35s both;
+}
+
+    .win-alert-points strong {
+        font-size: 1.5rem;
+        line-height: 1;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .win-alert-points small {
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+    }
+
+        .win-alert-points small .en2 {
+            display: none;
+        }
+
+.win-alert-close {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    width: 2rem;
+    height: 2rem;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(90, 7, 7, 0.12);
+    color: var(--lacquer-deep);
+    font-size: 1.3rem;
+    line-height: 1;
+}
+
+.win-alert-timer {
+    position: absolute;
+    left: 5px;
+    right: 5px;
+    bottom: 5px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--lacquer);
+    transform-origin: left;
+    animation: win-timer var(--seconds) linear both;
+}
+
+@keyframes win-alert-in {
+    from { transform: translateY(-140%) scale(0.9); opacity: 0; }
+}
+@keyframes win-alert-glint {
+    0%, 70% { translate: -100% 0; }
+    100% { translate: 100% 0; }
+}
+@keyframes win-alert-nod {
+    to { transform: rotate(-8deg) translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .win-alert, .win-alert *, .win-alert::before {
+        animation-duration: 0.01s !important;
+        animation-delay: 0s !important;
+        animation-iteration-count: 1 !important;
+    }
+
+    .win-alert::before { display: none; }
+    .win-alert-timer { animation-duration: var(--seconds) !important; }
+}

@@ -27,21 +27,29 @@
 <div class="win-screen @(w.SelfDrawn ? "self-drawn" : "on-discard") lang-@L.Mode.ToString().ToLowerInvariant()" role="dialog" aria-modal="true"
      aria-label="@SessionText.Outcome(L, Session, w)" tabindex="-1" @ref="root"
      @onclick="Close" @onkeydown="Close" style="--seconds:@(Seconds)s">
+    @* The scenery: gold leaf and clouds, light from behind the call, two dragons turned towards it, a fretwork frame. *@
     <div class="win-rays" aria-hidden="true"></div>
+    <div class="win-scenery" aria-hidden="true">
+        <img class="win-dragon left" src="img/dragon.svg" alt="" />
+        <img class="win-dragon right" src="img/dragon.svg" alt="" />
+    </div>
+    <div class="win-sheen" aria-hidden="true"></div>
+    <div class="win-frame" aria-hidden="true"></div>
     <div class="win-flash" aria-hidden="true"></div>
 
     <header class="win-top">
-        <div class="win-call" aria-hidden="true">
+        @* The call, as a seal stamped on the gold. *@
+        <div class="win-call @(english ? "english" : "") @(english && w.SelfDrawn ? "long" : "")" aria-hidden="true">
             @if (english)
             {
-                <span class="win-call-big english @(w.SelfDrawn ? "long" : "")">@(w.SelfDrawn ? "SELF-DRAWN!" : "WIN!")</span>
+                <span class="win-call-big">@(w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
             }
             else
             {
                 <span class="win-call-big" lang="@L.Tag">@(L.Mode == Language.Japanese ? w.SelfDrawn ? "ツモ" : "ロン" : w.SelfDrawn ? "自摸" : "食糊")</span>
                 @if (L.Mode == Language.Both)
                 {
-                    <span class="win-call-small">@(w.SelfDrawn ? "SELF-DRAWN!" : "WIN!")</span>
+                    <span class="win-call-small">@(w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
                 }
             }
         </div>
@@ -121,6 +129,7 @@
         </div>
     }
 
+    @* The patterns, as a lacquered scroll. *@
     <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
         @for (var i = 0; i < patterns.Count; i++)
         {
@@ -138,17 +147,27 @@
         }
     </section>
 
+    @* One plaque a player, the winner's in gold. *@
     <section class="win-payments" style="--start:@(Inv(scoreStart + 1.4))s" aria-label="@L.T("Payments")">
         @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
         {
             var delta = w.Deltas[seat];
-            <span class="@(delta > 0 ? "up" : delta < 0 ? "down" : "")">@Session.Players[seat] <strong>@Labels.Signed(delta)</strong></span>
+            <span class="win-payment @(seat == w.Winner ? "winner" : "") @(delta > 0 ? "up" : delta < 0 ? "down" : "")" style="--q:@seat">
+                <span class="win-payment-name">@Session.Players[seat]</span>
+                <strong>@Labels.Signed(delta)</strong>
+            </span>
         }
     </section>
 
+    @* The points, in the flaming pearl the dragons chase. *@
     <div class="win-score" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
-        <span class="win-score-label">@L.H("Points", "分數", "点")</span>
-        <span class="win-score-number" aria-hidden="true"></span>
+        <div class="win-pearl" aria-hidden="true">
+            <span class="win-pearl-flames"></span>
+            <span class="win-pearl-body">
+                <span class="win-score-number"></span>
+                <span class="win-score-label">@L.H("Points", "分數", "点")</span>
+            </span>
+        </div>
         <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")</span>
     </div>
 
