@@ -80,13 +80,21 @@ public static class HandAssembler
     public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections) => Arrange(detections, out _);
 
     /// <summary>
+    /// The hand is photographed close up, in the bottom or middle of the photo: a row of tiles whose middle
+    /// lies in this top share of it (the far side of the table: discards, the walls, other players' melds)
+    /// is never taken as the hand. Melds set above the hand can still reach into it.
+    /// </summary>
+    public const double FarSide = 1.0 / 3;
+
+    /// <summary>
     /// Places the hand's detections in reading order, leaving out tiles elsewhere on the table.
     /// </summary>
     /// <param name="strays">
     /// Detections that are tiles but not part of the hand: discards and other stray tiles in the photo,
     /// away from the line of tiles that makes up the hand.
     /// </param>
-    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections, out IReadOnlyList<int> strays)
+    /// <param name="photoHeight">The photo's height, when known: the hand's row is looked for below its top third (see <see cref="FarSide"/>).</param>
+    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections, out IReadOnlyList<int> strays, double photoHeight = 0)
     {
         ArgumentNullException.ThrowIfNull(detections);
         strays = [];
@@ -102,7 +110,7 @@ public static class HandAssembler
                 IsSidewaysBesideConfident(detections, confident, i, unit, rowGap)))
             .ToList();
 
-        var hand = HandOnly(detections, kept);
+        var hand = HandOnly(detections, kept, FarSide * photoHeight);
         strays = kept.Where(i => !hand.Contains(i)).Order().ToList();
         kept = kept.Where(hand.Contains).ToList();
 
@@ -406,7 +414,7 @@ public static class HandAssembler
     /// heaped or in short rows: a heap packs tiles together, but not into one long line. Melds set a
     /// little apart, beside the hand or stacked above or below it, belong to it too.
     /// </summary>
-    private static HashSet<int> HandOnly(IReadOnlyList<Detection> detections, List<int> kept)
+    private static HashSet<int> HandOnly(IReadOnlyList<Detection> detections, List<int> kept, double farEdge = 0)
     {
         // Each tile links to the nearest tile to its right in line with it, and each tile takes one link
         // from its left (the closest): lines, never heaps.
@@ -438,8 +446,10 @@ public static class HandAssembler
 
         // Start from the longest line; between equals, the one with bigger tiles: the hand is what the photo
         // is of. A line in the heap of the wall or the discards grows past any hand once its neighbours join
-        // (a hand is 18 tiles at most, four kongs), so the next line is tried.
-        var seeds = lines
+        // (a hand is 18 tiles at most, four kongs), so the next line is tried. A line on the far side of the
+        // table (top of the photo) is never the hand, unless nothing else is there.
+        var near = lines.Where(l => l.Average(i => detections[i].CenterY) >= farEdge).ToList();
+        var seeds = (near.Count > 0 ? near : lines)
             .OrderByDescending(l => l.Count)
             .ThenByDescending(l => l.Average(i => detections[i].Width * detections[i].Height))
             .ToList();

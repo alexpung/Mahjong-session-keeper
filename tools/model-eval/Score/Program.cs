@@ -11,15 +11,16 @@ var truthPath = args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirector
 var truth = JsonDocument.Parse(File.ReadAllText(truthPath)).RootElement;
 
 int photos = 0, handsRight = 0, tilesRight = 0, tilesAll = 0, review = 0;
-foreach (var photo in truth.EnumerateObject().Where(p => !p.Name.StartsWith('_')))
+foreach (var photo in truth.EnumerateObject().Where(p => !p.Name.StartsWith('_') && !p.Value.TryGetProperty("skip", out _)))
 {
     var file = Path.Combine(dir, photo.Name + ".json");
     if (!File.Exists(file)) { Console.WriteLine($"{photo.Name}: no detections"); continue; }
-    var detections = JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("detections").EnumerateArray()
+    var read = JsonDocument.Parse(File.ReadAllText(file)).RootElement;
+    var detections = read.GetProperty("detections").EnumerateArray()
         .Select(d => new Detection(d.GetProperty("label").GetString()!, d.GetProperty("confidence").GetDouble(),
             d.GetProperty("x").GetDouble(), d.GetProperty("y").GetDouble(), d.GetProperty("width").GetDouble(), d.GetProperty("height").GetDouble()))
         .ToArray();
-    var tiles = HandAssembler.Arrange(detections, out _);
+    var tiles = HandAssembler.Arrange(detections, out _, read.TryGetProperty("height", out var h) ? h.GetDouble() : 0);
     var melds = HandAssembler.FindMelds(detections, tiles);
     var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
 

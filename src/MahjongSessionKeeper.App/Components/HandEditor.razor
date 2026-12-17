@@ -278,7 +278,7 @@
         if (Photo is null) return;
 
         var detections = Photo.ToDetections();
-        var arranged = HandAssembler.Arrange(detections, out strays);
+        var arranged = HandAssembler.Arrange(detections, out strays, Photo.Height);
         foundCount = arranged.Count;
         var loaded = arranged
             .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways, FaceDown = detections[d.DetectionIndex].Label == HandAssembler.FaceDown })
