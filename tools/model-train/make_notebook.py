@@ -65,7 +65,9 @@ except Exception as error:
     OUTPUT_DIR = "/content/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 os.makedirs("/content/work", exist_ok=True)
-os.environ.update(DATA_DIR="/content/data", OUTPUT_DIR=OUTPUT_DIR, EPOCHS=str(EPOCHS), MODEL_SIZE=MODEL_SIZE)
+os.environ.update(DATA_DIR="/content/data", OUTPUT_DIR=OUTPUT_DIR, EPOCHS=str(EPOCHS), MODEL_SIZE=MODEL_SIZE,
+                  # YOLOX's checkpoints hold numbers PyTorch 2.6+ won't load by default: they are our own files.
+                  TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD="1")
 """),
     md("## 2. Set up"),
     code(f"""
