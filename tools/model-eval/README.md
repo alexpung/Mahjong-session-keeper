@@ -32,6 +32,7 @@ Scores on 2026-12-16 (17 photos):
 | Same, full precision (115 MB) | 9/17 | 89.6% | — |
 | RF-DETR Small, third training (same data, cleaned), raw at 640 | 8/17 | 92.4% | 7 |
 | Same model in the app, int8 | 8/17 | 91.2% | 32 |
+| YOLOv11 Nano trained on Roboflow on the same cleaned data, in the app (10 MB, 2.5 s a photo) | 11/17 | 92.0% | 4 |
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
