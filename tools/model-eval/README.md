@@ -30,6 +30,8 @@ Scores on 2026-12-16 (17 photos):
 | RF-DETR Small, second training on the riichi set + the Chinese set, raw at 640 | 10/17 | 91.6% | 7 |
 | Same model in the app (export_rfdetr.py, int8, 32 MB), all the detector's steps | 7/17 | 89.2% | 12 |
 | Same, full precision (115 MB) | 9/17 | 89.6% | — |
+| RF-DETR Small, third training (same data, cleaned), raw at 640 | 8/17 | 92.4% | 7 |
+| Same model in the app, int8 | 8/17 | 91.2% | 32 |
 
 The first YOLOX-Tiny found every blank White Dragon surely (0.95) and the upside-down 7m, but missed many
 plain tiles (9m, 6m, 5m, 4s-6s in rows the old model reads at 0.85), above all when read at 960 pixels.
