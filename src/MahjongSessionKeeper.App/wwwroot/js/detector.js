@@ -29,6 +29,10 @@ const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
 // A helper model's tile is added only where it overlaps no tile of the main model's by this much.
 const HELPER_OVERLAP = 0.3;
+// ...but where the main model is unsure of a tile (under `unsure`) and a helper's box on the same tile
+// (`same` overlap) is sure of another (`sure` or more), the helper's label is taken, marked for review
+// (`confidence`): Alex's model reads a sideways upside-down 7m surely that the main one calls a 1z.
+const HELPER_OVERRULE = { unsure: 0.5, same: 0.3, sure: 0.8, confidence: 0.45 };
 // A box this much on each of two others, and this much on the two together, is those two read as one.
 const STRADDLE = { part: 0.25, whole: 0.8 };
 // ...unless two such boxes fill this much of the bigger one: then the bigger box is the two tiles as one.
@@ -198,6 +202,12 @@ async function detectCanvas(canvas) {
         const extra = await readWith(helper, canvas);
         best.elapsedMs += extra.elapsedMs;
         if (extra.canvas.width !== best.canvas.width || extra.canvas.height !== best.canvas.height) continue;
+        for (const d of best.detections) {
+            if (d.confidence >= HELPER_OVERRULE.unsure || d.label === FACE_DOWN || d.label === "5z") continue;
+            const h = extra.detections.find(h => h.confidence >= HELPER_OVERRULE.sure && h.label !== d.label
+                && h.label !== FACE_DOWN && h.label !== "UNKNOWN" && iou(d, h) >= HELPER_OVERRULE.same);
+            if (h) { d.label = h.label; d.confidence = HELPER_OVERRULE.confidence; }
+        }
         best.detections.push(...extra.detections.filter(h => best.detections.every(d => iou(d, h) < HELPER_OVERLAP)
             && !straddles({ ...h, confidence: 0 }, best.detections)));
     }
