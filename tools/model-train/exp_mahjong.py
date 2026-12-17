@@ -23,9 +23,9 @@ class Exp(MyExp):
         self.output_dir = os.environ.get("OUTPUT_DIR", "YOLOX_outputs")
         self.exp_name = "mahjong_" + os.environ.get("MODEL_SIZE", "tiny")
 
-        # The app reads photos at 640 and 960 pixels (longest edge): train round 640, a few sizes each way.
-        self.input_size = self.test_size = (640, 640)
-        self.multiscale_range = 5
+        # The app reads photos at 640 and 960 pixels (longest edge): train at sizes from 608 to 992.
+        self.input_size = self.test_size = (800, 800)
+        self.multiscale_range = 6
         self.max_epoch = int(os.environ.get("EPOCHS", "100"))
         self.no_aug_epochs = 10
         self.eval_interval = 5

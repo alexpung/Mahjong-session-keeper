@@ -42,6 +42,7 @@ and exports it in the form the app reads. Run the cells in order with **Runtime 
     code("""
 # Your fork of the Riichi Mahjong Detection dataset, with your own photos added: the workspace and project
 # names are in its URL, app.roboflow.com/<workspace>/<project>/<version>. Its validation photos score training.
+# Generate the version with Resize OFF (or "Fit within"): "Stretch to 640x640" squashes the tiles.
 DATASETS = [
     {"workspace": "YOUR-WORKSPACE", "project": "riichi-mahjong-detection", "version": 1},
     # More data, labelled with Chinese-set codes (B bamboo, C characters, D dots; flowers and seasons dropped).
@@ -49,8 +50,8 @@ DATASETS = [
     # {"workspace": "yolo-bhxks", "project": "mahjong-baq4s-pljib", "version": 1, "chinese": True},
 ]
 MODEL_SIZE = "tiny"   # nano (~4 MB), tiny (~20 MB), s (~35 MB): bigger reads better but slower on phones
-EPOCHS = 100          # about an hour for ~2,000 photos on a T4
-BATCH = 32
+EPOCHS = 100          # one to two hours on a T4
+BATCH = 16            # 800-pixel training: 32 may not fit in a T4's memory
 
 import os
 # Checkpoints go to Google Drive, so a disconnect loses nothing. If Drive can't be connected (for instance

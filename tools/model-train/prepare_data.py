@@ -117,6 +117,11 @@ def main(out: Path, exports: list[str]) -> None:
                     add(split, turned, f"{stem}_t{quarter}.jpg",
                         [(c, turn_box(b, image.width, image.height, quarter)) for c, b in boxes])
 
+    sizes = Counter((i["width"], i["height"]) for data in sets.values() for i in data["images"])
+    (w, h), n = sizes.most_common(1)[0]
+    if w == h and n > 0.5 * sum(sizes.values()):
+        print(f"WARNING: {n} photos are {w}x{h}. A version resized to a square stretches the tiles, and the model then "
+              "misreads photos the app reads at their own shape. Generate the Roboflow version with Resize off (or 'Fit').")
     categories = [{"id": i + 1, "name": c, "supercategory": "tile"} for i, c in enumerate(CLASSES)]
     for split, data in sets.items():
         (out / "annotations" / f"{split}.json").write_text(json.dumps({**data, "categories": categories}))
