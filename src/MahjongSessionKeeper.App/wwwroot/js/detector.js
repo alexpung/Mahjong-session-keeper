@@ -29,6 +29,8 @@ const FRAGMENT_AREA = 1.5;
 const FRAGMENT_INSIDE = 0.6;
 // A helper model's tile is added only where it overlaps no tile of the main model's by this much.
 const HELPER_OVERLAP = 0.3;
+// A box this much on each of two others, and this much on the two together, is those two read as one.
+const STRADDLE = { part: 0.25, whole: 0.8 };
 // ...unless two such boxes fill this much of the bigger one: then the bigger box is the two tiles as one.
 const PAIR_FILL = 0.7;
 const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
@@ -196,7 +198,8 @@ async function detectCanvas(canvas) {
         const extra = await readWith(helper, canvas);
         best.elapsedMs += extra.elapsedMs;
         if (extra.canvas.width !== best.canvas.width || extra.canvas.height !== best.canvas.height) continue;
-        best.detections.push(...extra.detections.filter(h => best.detections.every(d => iou(d, h) < HELPER_OVERLAP)));
+        best.detections.push(...extra.detections.filter(h => best.detections.every(d => iou(d, h) < HELPER_OVERLAP)
+            && !straddles({ ...h, confidence: 0 }, best.detections)));
     }
     active = loaded;
 
@@ -897,9 +900,16 @@ function suppress(candidates) {
         const parts = covers(t);
         return parts.length >= 2 && parts.reduce((sum, f) => sum + area(f) * inside(f, t), 0) >= PAIR_FILL * area(t);
     }));
-    const whole = kept.filter(t => !merged.has(t));
+    // A box straddling two surer tiles side by side, half on each, is the two read once more as one.
+    const whole = kept.filter(t => !merged.has(t) && !straddles(t, kept));
     // A box lying mostly inside one much bigger is part of that tile read as another, however sure.
     return whole.filter(f => !whole.some(t => t !== f && area(t) >= FRAGMENT_AREA * area(f) && inside(f, t) > FRAGMENT_INSIDE));
+}
+
+/** Box c lies across two surer boxes, a good part on each and nearly all on the two together. */
+function straddles(c, boxes) {
+    const on = boxes.filter(b => b !== c && b.confidence > c.confidence && inside(c, b) >= STRADDLE.part);
+    return on.length >= 2 && on.some(p => on.some(q => p !== q && iou(p, q) < 0.3 && inside(c, p) + inside(c, q) >= STRADDLE.whole));
 }
 
 function area(b) {

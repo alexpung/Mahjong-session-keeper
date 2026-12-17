@@ -16,5 +16,8 @@
   "8695": { "hand": "333555z22p", "melds": ["kong 2z", "kong 1z"] },
   "8697": { "hand": "11m999p", "melds": ["kong 1z concealed", "kong 9m concealed", "pung 5z"] },
   "8701": { "hand": "999m456s77z", "melds": ["chow 7p", "pung 5z"] },
-  "8702": { "hand": "999776655m55577z", "melds": [] }
+  "8702": { "hand": "999776655m55577z", "melds": [] },
+  "8733": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] },
+  "8734": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] },
+  "8735": { "hand": "2m", "melds": ["kong 7m concealed", "kong 3m concealed", "kong 4z", "kong 5z"] }
 }

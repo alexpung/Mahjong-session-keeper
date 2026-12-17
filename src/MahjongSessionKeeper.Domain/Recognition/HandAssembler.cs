@@ -199,7 +199,7 @@ public static class HandAssembler
                     var o = detections[j];
                     var overlapX = Math.Min(d.X + d.Width, o.X + o.Width) - Math.Max(d.X, o.X);
                     var gapY = Math.Max(d.Y, o.Y) - Math.Min(d.Y + d.Height, o.Y + o.Height);
-                    return Flat(o) && overlapX >= 0.5 * Math.Min(d.Width, o.Width) && gapY <= 0.3 * unit;
+                    return (Flat(o) || CarriesAddedTile(detections, o)) && overlapX >= 0.5 * Math.Min(d.Width, o.Width) && gapY <= 0.3 * unit;
                 }));
                 if (target is null) continue;
                 row.Remove(i);
@@ -469,10 +469,12 @@ public static class HandAssembler
                 // Tiles all face down are the wall behind the hand, not a meld: a concealed kong shows two faces.
                 if (line.All(i => IsFaceDown(detections[i]))) continue;
                 // A meld stacked against the hand is a kong at most, and a longer row of melds has a sideways
-                // tile in each: discards are laid in longer rows, upright.
-                var stacks = line.Count <= 4 ||
-                    Enumerable.Range(0, line.Count).Count(k => IsSideways(detections, line, k)) * 4 >= line.Count;
-                if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || (stacks && Stacked(detections[i], detections[h]))))) continue;
+                // tile in each, or a concealed kong's two backs: discards are laid in longer rows, upright.
+                var marks = Enumerable.Range(0, line.Count).Count(k => IsSideways(detections, line, k))
+                    + (line.Count(i => IsFaceDown(detections[i])) + 1) / 2; // one back seen of a kong's two will do
+                var stacks = line.Count <= 4 || marks * 4 >= line.Count;
+                if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || (stacks && Stacked(detections[i], detections[h])))) &&
+                    !(line.Count == 1 && BesideRows(detections[line[0]], hand.Select(h => detections[h]).ToList()))) continue;
                 hand.UnionWith(line);
                 added = true;
             }
@@ -521,6 +523,22 @@ public static class HandAssembler
         // In upright tiles' widths: a sideways tile's short side is shorter than an upright tile is wide.
         var width = Math.Max(Math.Min(a.Width, a.Height), Math.Min(b.Width, b.Height));
         return gap <= MeldGap * width;
+    }
+
+    /// <summary>
+    /// A lone tile set a little apart from a hand laid in two rows (the winning tile, say), level with
+    /// neither row but within the rows' height: as close as a meld set apart may be to the nearest tile.
+    /// </summary>
+    private static bool BesideRows(Detection d, List<Detection> hand)
+    {
+        if (hand.Count < 2 || d.CenterY < hand.Min(h => h.Y) || d.CenterY > hand.Max(h => h.Y + h.Height)) return false;
+        return hand.Any(h =>
+        {
+            if (!SameSize(d, h)) return false;
+            var gap = Math.Max(d.X, h.X) - Math.Min(d.X + d.Width, h.X + h.Width);
+            var width = Math.Max(Math.Min(d.Width, d.Height), Math.Min(h.Width, h.Height));
+            return gap <= MeldGap * width && Math.Abs(d.CenterY - h.CenterY) <= Long(d) + Long(h);
+        });
     }
 
     /// <summary>One right above the other, with little or no space between.</summary>
@@ -585,6 +603,16 @@ public static class HandAssembler
     /// Compares a tile's width/height with up to three neighbours on each side in its row, so
     /// perspective (tiles near the edge of a photo look wider) doesn't count as sideways.
     /// </summary>
+    /// <summary>
+    /// Under the tile added to a pung to make a kong: a box that a clearly sideways tile lies right on, over
+    /// most of its width. Only a sideways tile carries one, though its box, partly hidden, can look square.
+    /// </summary>
+    private static bool CarriesAddedTile(IReadOnlyList<Detection> detections, Detection d) =>
+        d.Width >= d.Height && detections.Any(o =>
+            !ReferenceEquals(o, d) && o.Confidence >= MinConfidence && o.Width > 1.3 * o.Height && o.CenterY < d.CenterY &&
+            Math.Min(d.X + d.Width, o.X + o.Width) - Math.Max(d.X, o.X) >= 0.6 * Math.Min(d.Width, o.Width) &&
+            Math.Max(d.Y, o.Y) - Math.Min(d.Y + d.Height, o.Y + o.Height) <= 0.2 * d.Height);
+
     private static bool IsSideways(IReadOnlyList<Detection> detections, List<int> row, int k)
     {
         static double Aspect(Detection d) => d.Width / d.Height;
@@ -595,6 +623,7 @@ public static class HandAssembler
             .Order()
             .ToList();
         var own = Aspect(detections[row[k]]);
+        if (CarriesAddedTile(detections, detections[row[k]])) return true;
         if (neighbours.Count < 2) return own > 1.15; // too few tiles to compare: wider than tall
         var typical = neighbours[neighbours.Count / 2];
         return own >= typical * SidewaysRatio;
