@@ -12,9 +12,9 @@ namespace MahjongSessionKeeper.Domain.Tests;
 /// </summary>
 public class RealPhotoTests
 {
-    private static (IReadOnlyList<DetectedTile> Tiles, IReadOnlyList<int> Strays, IReadOnlyList<MeldGroup> Melds) Read(Detection[] photo)
+    private static (IReadOnlyList<DetectedTile> Tiles, IReadOnlyList<int> Strays, IReadOnlyList<MeldGroup> Melds) Read(Detection[] photo, double height = 0)
     {
-        var tiles = HandAssembler.Arrange(photo, out var strays);
+        var tiles = HandAssembler.Arrange(photo, out var strays, height);
         return (tiles, strays, HandAssembler.FindMelds(photo, tiles));
     }
 
@@ -230,6 +230,18 @@ public class RealPhotoTests
         // IMG_8738: 1233m, with chows 567m (its 7m sideways and upside down, read as a weak 1z) and 567s, and a
         // White Dragon pung set about a tile's length above them.
         var (tiles, _, melds) = Read(Sample24);
+
+        Assert.Equal(Tile.ParseMany("1233m").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
+    [Fact]
+    public void Short_hand_takes_in_the_pung_set_apart_and_leaves_a_stray_guess()
+    {
+        // IMG_8740: 1233m, with chows 567s and 567m (its 7m sideways and upside down, surely read as a 1z) and a
+        // White Dragon pung further up, its upright tiles boxed small. The hand comes out short of 14 tiles,
+        // so the pung is taken in; a large unsure 6s box over the table between the rows is not a tile.
+        var (tiles, _, melds) = Read(Sample25, 1200);
 
         Assert.Equal(Tile.ParseMany("1233m").Order(), Concealed(tiles, melds));
         Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
@@ -2031,5 +2043,30 @@ public class RealPhotoTests
         new("5z", 0.45, 1086.1, 231.6, 139.8, 134.7),
         new("5z", 0.45, 985.1, 232.6, 135.8, 133.7),
         new("5z", 0.45, 844.3, 271.6, 164.4, 109.7),
+    ];
+
+    private static readonly Detection[] Sample25 =
+    [
+        new("3m", 0.869, 530.0, 684.3, 133.4, 135.0),
+        new("3m", 0.863, 655.5, 685.5, 128.0, 137.1),
+        new("7s", 0.861, 1317.4, 681.6, 144.3, 144.1),
+        new("1m", 0.859, 269.8, 694.9, 141.3, 138.5),
+        new("6s", 0.85, 1193.7, 682.7, 143.2, 138.2),
+        new("2m", 0.745, 395.8, 698.3, 137.8, 133.4),
+        new("8m", 0.74, 155.5, 50.0, 115.7, 83.9),
+        new("6m", 0.739, 1241.7, 532.3, 126.3, 122.0),
+        new("5s", 0.702, 1034.9, 721.5, 180.6, 105.2),
+        new("1z", 0.668, 980.4, 561.5, 157.5, 86.9),
+        new("5z", 0.594, 1072.2, 308.2, 100.4, 88.5),
+        new("5m", 0.473, 1128.4, 522.2, 124.2, 117.6),
+        new("8m", 0.467, 2.3, 37.3, 93.6, 75.6),
+        new("8m", 0.45, 227.9, 0.0, 115.2, 66.7),
+        new("7s", 0.287, 433.9, 0.8, 121.3, 46.9),
+        new("5z", 0.231, 1165.4, 307.6, 105.7, 88.9),
+        new("6p", 0.225, 1202.5, 0.7, 84.9, 27.7),
+        new("6s", 0.176, 853.5, 630.6, 174.6, 209.5),
+        new("5z", 0.45, 928.1, 333.2, 162.9, 84.6),
+        new("7m", 0.908, 74.8, 37.9, 109.4, 125.1),
+        new("back", 0.639, 393.8, 31.8, 140.0, 116.6),
     ];
 }

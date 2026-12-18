@@ -42,6 +42,9 @@ public static class HandAssembler
     /// <summary>A tile is sideways when its width-to-height ratio is this much above its neighbours'.</summary>
     public const double SidewaysRatio = 1.3;
 
+    /// <summary>In a run of three set apart from the hand, the claimed tile's box is this much wider than the others.</summary>
+    public const double SetApartSideways = 1.15;
+
     /// <summary>A horizontal gap larger than this fraction of a tile's width separates groups.</summary>
     public const double GroupGap = 0.35;
 
@@ -116,9 +119,11 @@ public static class HandAssembler
 
         // A tile the model is unsure of, in line with the hand and not a second box on a tile already
         // found, is a hand tile all the same: kept, and marked for review.
+        var keptArea = kept.Count == 0 ? 0 : kept.Select(i => Area(detections[i])).Order().ElementAt(kept.Count / 2);
         var unsure = Enumerable.Range(0, detections.Count)
             .Where(i => detections[i].Confidence is >= MinSidewaysConfidence and < MinConfidence && !kept.Contains(i))
-            .Where(i => kept.Any(h => Beside(detections[i], detections[h])) && kept.All(k => Overlap(detections[k], detections[i]) <= 0.3))
+            .Where(i => kept.Any(h => Beside(detections[i], detections[h])) && kept.All(k => Overlap(detections[k], detections[i]) <= 0.3)
+                && Area(detections[i]) <= UnsureSize * keptArea)
             .ToList();
         kept.AddRange(unsure);
         unit = TileUnit(kept.Select(i => detections[i]));
@@ -262,7 +267,8 @@ public static class HandAssembler
             }
         }
 
-        // A claimed tile the model was unsure of, misread, beside two tiles of a run: the chow's missing tile.
+        // A claimed tile that makes no meld, beside two tiles of a run: misread, it is the chow's missing tile
+        // (an upside-down sideways 7m reads as a 1z, even surely).
         // Only a 7m is filled in, the tile the model is weakest on (a sideways or upside-down one reads as
         // anything); another gap could be either end of the run, so it is left for the scorer.
         foreach (var group in groups)
@@ -270,7 +276,7 @@ public static class HandAssembler
             for (var p = 0; p < group.Count; p++)
             {
                 var claimed = arranged[group[p]];
-                if (!claimed.Sideways || used[group[p]] || claimed.Confidence >= DetectedTile.LowConfidence) continue;
+                if (!claimed.Sideways || used[group[p]]) continue;
                 for (var start = Math.Max(0, p - 2); start <= p && start + 3 <= group.Count; start++)
                 {
                     var window = group.GetRange(start, 3);
@@ -297,6 +303,24 @@ public static class HandAssembler
             if (TryMeld(own.Select(i => arranged[i].Tile).ToList()) is not { Kind: MeldKind.Pung } pung) continue;
             melds.Add(new MeldGroup(pung, own));
             foreach (var i in own) used[i] = true;
+        }
+
+        // A run of three set apart from the hand, one of them a little wider than the other two: its claimed
+        // tile, upside down and boxed short of its full width. Its 7m may be misread, as above.
+        var handGroup = groups.MaxBy(g => g.Count)!;
+        foreach (var group in groups)
+        {
+            if (group.Count != 3 || ReferenceEquals(group, handGroup) || group.Any(i => used[i])) continue;
+            var aspects = group.Select(i => detections[arranged[i].DetectionIndex]).Select(d => d.Width / d.Height).ToList();
+            var widest = aspects.IndexOf(aspects.Max());
+            if (aspects.Max() < SetApartSideways * aspects.Where((_, k) => k != widest).Max()) continue;
+            var tiles = group.Select(i => arranged[i].Tile).ToList();
+            var meld = TryMeld(tiles);
+            if (meld is null && tiles.Where((_, k) => k != widest).ToList() is [{ } x, { } y] && MissingSeven(x, y) is { } seven)
+                meld = Meld.Chow(new[] { x, y, seven }.Min());
+            if (meld is not { Kind: MeldKind.Chow }) continue;
+            melds.Add(new MeldGroup(meld, group));
+            foreach (var i in group) used[i] = true;
         }
 
         // A separate group of exactly four identical upright tiles: a kong laid out face up.
@@ -492,13 +516,64 @@ public static class HandAssembler
         foreach (var seed in seeds)
         {
             var hand = Grow(detections, lines, seed);
-            if (hand.Count <= MaxHandTiles) return hand;
+            if (hand.Count <= MaxHandTiles) return Complete(detections, lines, hand);
             first ??= hand;
         }
         return first ?? [];
     }
 
+    /// <summary>An unsure box this many times the hand's usual tile area is a guess spread over the table, not a tile.</summary>
+    public const double UnsureSize = 1.5;
+
     private const int MaxHandTiles = 18;
+    private const int MinHandTiles = 14;
+
+    /// <summary>
+    /// How far off a short line may lie and still be taken into a hand short of tiles: in tile lengths, the
+    /// gap between the nearest two boxes.
+    /// </summary>
+    public const double CompleteReach = 1.5;
+
+    /// <summary>
+    /// A hand is 14 tiles at least: one that came out short left part of itself behind, a meld set further
+    /// off than <see cref="Grow"/> takes (a pung a little apart, its tiles boxed at odd sizes). The nearest
+    /// short lines marked as melds and standing on their own are taken in until it is whole, while within
+    /// <see cref="CompleteReach"/> and 18 tiles.
+    /// </summary>
+    private static HashSet<int> Complete(IReadOnlyList<Detection> detections, List<List<int>> lines, HashSet<int> hand)
+    {
+        while (hand.Count < MinHandTiles)
+        {
+            var next = lines
+                .Where(l => !hand.Contains(l[0]) && l.Count <= 4 && hand.Count + l.Count <= MaxHandTiles && !l.All(i => IsFaceDown(detections[i])))
+                // a meld, marked by a tile turned sideways or face down (discards lie upright)...
+                // (in the line, or a hand tile level with it: its claimed tile, boxed at another size)...
+                .Where(l => Enumerable.Range(0, l.Count).Any(k => IsSideways(detections, l, k) || IsFaceDown(detections[l[k]]))
+                    || hand.Any(h => (Aspect(detections[h]) > 1.15 || IsFaceDown(detections[h])) && l.Any(i =>
+                        Math.Abs(detections[i].CenterY - detections[h].CenterY) <= 0.5 * Long(detections[i]) && Apart(detections[i], detections[h]) <= 0.5)))
+                // ...on its own: a line in a heap has other tiles about it
+                .Where(l => lines.Where(o => o != l && !hand.Contains(o[0])).SelectMany(o => o)
+                    .All(j => l.All(i => Apart(detections[i], detections[j]) > CompleteReach)))
+                // tiles of a hand tile's size, not fragments
+                .Where(l => l.All(i => hand.Any(h => SameSize(detections[i], detections[h]))))
+                .Select(l => (Line: l, Reach: l.Min(i => hand.Min(h => Apart(detections[i], detections[h])))))
+                .OrderBy(c => c.Reach)
+                .FirstOrDefault();
+            if (next.Line is null || next.Reach > CompleteReach) break;
+            hand.UnionWith(next.Line);
+        }
+        return hand;
+    }
+
+    private static double Aspect(Detection d) => d.Width / d.Height;
+
+    /// <summary>The gap between two boxes, across or up and down, in tile lengths.</summary>
+    private static double Apart(Detection a, Detection b)
+    {
+        var dx = Math.Max(0, Math.Max(a.X, b.X) - Math.Min(a.X + a.Width, b.X + b.Width));
+        var dy = Math.Max(0, Math.Max(a.Y, b.Y) - Math.Min(a.Y + a.Height, b.Y + b.Height));
+        return Math.Max(dx, dy) / Math.Min(Long(a), Long(b));
+    }
 
     // Melds set to one side of the hand or stacked against it: lines next to the hand, or melds tight above
     // or below it.
