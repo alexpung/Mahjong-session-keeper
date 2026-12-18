@@ -286,16 +286,30 @@
         tiles.AddRange(loaded);
 
         // Exposed melds (a sideways tile in a group of 3 or 4) and face-up kongs.
-        foreach (var group in HandAssembler.FindMelds(detections, arranged))
+        var found = HandAssembler.FindMelds(detections, arranged);
+        foreach (var group in found)
         {
+            // A tile read otherwise to make the meld (1z 2p 2p is a 2p pung): taken as guessed, to review.
+            foreach (var (index, tile) in group.Guessed)
+            {
+                loaded[index].Tile = tile;
+                loaded[index].NeedsReview = true;
+            }
             var source = group.Tiles.Select(i => loaded[i]).ToList();
             tiles.RemoveAll(source.Contains);
             melds.Add(new PlacedMeld(group.Meld, source, FromPhoto: true));
         }
 
+        // A hand one tile off a winning hand: that tile guessed, to review.
+        if (HandAssembler.GuessConcealed(arranged, found) is { } guess)
+        {
+            loaded[guess.Index].Tile = guess.Tile;
+            loaded[guess.Index].NeedsReview = true;
+        }
+
         // A tile laid apart from the rest is the one they won on, when the hand has its full count
         // (a gap left by a tile the model missed would leave it a tile short).
-        if (HandAssembler.SetApartTile(detections, arranged, HandAssembler.FindMelds(detections, arranged)) is { } apart
+        if (HandAssembler.SetApartTile(detections, arranged, found) is { } apart
             && tiles.Contains(loaded[apart]) && tiles.Count == 14 - 3 * melds.Count)
         {
             winningId = setApartId = loaded[apart].Id;

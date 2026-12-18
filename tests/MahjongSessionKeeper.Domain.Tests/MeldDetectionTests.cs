@@ -57,6 +57,33 @@ public class MeldDetectionTests
     }
 
     [Fact]
+    public void Meld_with_one_tile_that_fits_no_meld_is_guessed_from_the_others()
+    {
+        // 1z 2p 2p with the 1z sideways: a 2p pung, its claimed tile misread.
+        var (tiles, melds) = Find(Row("1m 2m 3m 4s 5s 6s 7s 8s 9s 9m 9m | 1z* 2p 2p"));
+        var meld = Assert.Single(melds);
+        Assert.Equal(Meld.Pung(Tile.Parse("2p")), meld.Meld);
+        Assert.Equal([(11, Tile.Parse("2p"))], meld.Guessed);
+    }
+
+    [Fact]
+    public void Concealed_hand_one_tile_off_a_win_guesses_that_tile()
+    {
+        // 123m 456s 99m 12p + a 5p pung, the 3p unsure and read as 3s: the 3p makes the win.
+        var detections = Row("1m 2m 3m 4s 5s 6s 9m 9m 1p 2p 3s | 5p* 5p 5p");
+        detections[10] = detections[10] with { Confidence = 0.4 };
+        var (tiles, melds) = Find(detections);
+        Assert.Equal((10, Tile.Parse("3p")), HandAssembler.GuessConcealed(tiles, melds));
+    }
+
+    [Fact]
+    public void Winning_hand_needs_no_guess()
+    {
+        var (tiles, melds) = Find(Row("1m 2m 3m 4s 5s 6s 9m 9m 1p 2p 3p | 5p* 5p 5p"));
+        Assert.Null(HandAssembler.GuessConcealed(tiles, melds));
+    }
+
+    [Fact]
     public void Exposed_kong_is_four_identical_with_one_sideways()
     {
         var (_, melds) = Find(Row("1m 2m 3m 9s 9s | 7z 7z* 7z 7z"));

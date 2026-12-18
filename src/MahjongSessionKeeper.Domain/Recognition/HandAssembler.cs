@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
+using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tiles;
 
 namespace MahjongSessionKeeper.Domain.Recognition;
@@ -25,7 +26,11 @@ public sealed record DetectedTile(Tile? Tile, double Confidence, bool Sideways, 
 
 /// <summary>An exposed meld or kong found in the photo.</summary>
 /// <param name="Tiles">Indexes into the arranged tile list.</param>
-public sealed record MeldGroup(Meld Meld, IReadOnlyList<int> Tiles);
+public sealed record MeldGroup(Meld Meld, IReadOnlyList<int> Tiles)
+{
+    /// <summary>Tiles (indexes into the arranged tiles) read otherwise than the model did to make the meld, and what they are taken for: to review.</summary>
+    public IReadOnlyList<(int Index, Tile Tile)> Guessed { get; init; } = [];
+}
 
 /// <summary>
 /// Puts detector output into reading order (rows top to bottom, tiles left to right) and finds
@@ -267,29 +272,23 @@ public static class HandAssembler
             }
         }
 
-        // A claimed tile that makes no meld, beside two tiles of a run: misread, it is the chow's missing tile
-        // (an upside-down sideways 7m reads as a 1z, even surely).
-        // Only a 7m is filled in, the tile the model is weakest on (a sideways or upside-down one reads as
-        // anything); another gap could be either end of the run, so it is left for the scorer.
+        // A meld is a chow, a pung or a kong: a group marked as a meld (a tile sideways) that is none of them,
+        // but would be with one tile read otherwise, is that meld with that tile guessed and marked for review.
+        // 1z 2p 2p is a 2p pung; 5m 6m 1z a 4m-6m or 5m-7m chow: the 7m when it is one (the tile the model is
+        // weakest on; an upside-down sideways 7m reads as a 1z, even surely), else the end the odd tile lies at.
+        // Only a group set apart on its own (three or four tiles, a gap each side) is guessed at: in the hand's
+        // row, any three tiles beside a sideways box would do, fragments of tiles included.
+        var biggest = groups.MaxBy(g => g.Count)!;
         foreach (var group in groups)
         {
-            for (var p = 0; p < group.Count; p++)
-            {
-                var claimed = arranged[group[p]];
-                if (!claimed.Sideways || used[group[p]]) continue;
-                for (var start = Math.Max(0, p - 2); start <= p && start + 3 <= group.Count; start++)
-                {
-                    var window = group.GetRange(start, 3);
-                    if (window.Any(i => used[i]) || window.Count(i => arranged[i].Sideways) > 1) continue;
-                    var others = window.Where(i => i != group[p]).Select(i => arranged[i].Tile).ToList();
-                    if (others.Any(t => t is null)) continue;
-                    var missing = MissingSeven(others[0]!.Value, others[1]!.Value);
-                    if (missing is null) continue;
-                    melds.Add(new MeldGroup(Meld.Chow(new[] { others[0]!.Value, others[1]!.Value, missing.Value }.Min()), window));
-                    foreach (var i in window) used[i] = true;
-                    break;
-                }
-            }
+            if (group.Count is not (3 or 4) || ReferenceEquals(group, biggest) || group.Any(i => used[i])) continue;
+            if (!group.Any(i => arranged[i].Sideways) || group.Any(i => IsFaceDown(detections[arranged[i].DetectionIndex]))) continue;
+            if (group.Count == 3 && group.Count(i => arranged[i].Sideways) > 1) continue;
+            var sizes = group.Select(i => detections[arranged[i].DetectionIndex]).ToList();
+            if (!sizes.All(a => sizes.All(b => SameSize(a, b)))) continue;
+            if (GuessMeld(arranged, group) is not { } guessed) continue;
+            melds.Add(guessed);
+            foreach (var i in guessed.Tiles) used[i] = true;
         }
 
         // Three identical tiles making up a row of their own, off the hand's row: a pung set out above or
@@ -440,6 +439,86 @@ public static class HandAssembler
                 if (meld is not null && (length == 4) == (meld.Kind == MeldKind.Kong))
                     return new MeldGroup(meld, window);
             }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// A hand of the right count that isn't a winning hand, but would be with one concealed tile read
+    /// otherwise: that tile (an index into <paramref name="arranged"/>) and what it is taken for, to review.
+    /// Tried from the tile the model named least surely (an unnamed one first). Null when the hand is
+    /// complete, short or over, or no one change completes it. Meld tiles guessed by <see cref="FindMelds"/>
+    /// count as guessed.
+    /// </summary>
+    public static (int Index, Tile Tile)? GuessConcealed(IReadOnlyList<DetectedTile> arranged, IReadOnlyList<MeldGroup> melds)
+    {
+        ArgumentNullException.ThrowIfNull(arranged);
+        ArgumentNullException.ThrowIfNull(melds);
+        var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
+        var concealed = Enumerable.Range(0, arranged.Count).Where(i => !inMelds.Contains(i)).ToList();
+        if (concealed.Count != 14 - 3 * melds.Count || concealed.Count(i => arranged[i].Tile is null) > 1) return null;
+        var meldList = melds.Select(m => m.Meld).ToList();
+        bool Complete(List<Tile> tiles) =>
+            ZungJungScorer.IsComplete(new WinningHand(tiles, meldList, tiles[^1], false, Wind.East));
+        if (concealed.All(i => arranged[i].Tile is not null) && Complete(concealed.Select(i => arranged[i].Tile!.Value).ToList()))
+            return null;
+
+        var held = arranged.Where((_, i) => !inMelds.Contains(i)).Select(t => t.Tile).OfType<Tile>()
+            .Concat(meldList.SelectMany(m => m.Tiles)).ToList();
+        foreach (var odd in concealed.OrderBy(i => arranged[i].Tile is null ? -1 : arranged[i].Confidence))
+        {
+            var rest = concealed.Where(i => i != odd).Select(i => arranged[i].Tile).ToList();
+            if (rest.Any(t => t is null)) continue;
+            foreach (var t in Tile.All)
+            {
+                if (t == arranged[odd].Tile || held.Count(h => h == t) - (arranged[odd].Tile == t ? 1 : 0) >= 4) continue;
+                if (Complete([.. rest.Select(x => x!.Value), t])) return (odd, t);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The meld a window of tiles makes with one tile read otherwise, or null: the tile changed is the first,
+    /// sideways ones then the least sure, whose change makes one.
+    /// </summary>
+    private static MeldGroup? GuessMeld(IReadOnlyList<DetectedTile> arranged, List<int> window)
+    {
+        var tiles = window.Select(i => arranged[i].Tile).ToList();
+        if (TryMeld(tiles) is not null) return null; // nothing to guess
+        var order = Enumerable.Range(0, window.Count)
+            .OrderByDescending(k => arranged[window[k]].Sideways)
+            .ThenBy(k => arranged[window[k]].Confidence);
+        foreach (var odd in order)
+        {
+            var others = tiles.Where((_, k) => k != odd).ToList();
+            if (others.Any(t => t is null)) continue;
+            var rest = others.Select(t => t!.Value).Order().ToList();
+            Tile? guess = null;
+            if (rest.All(t => t == rest[0])) guess = rest[0]; // pung, or kong
+            else if (window.Count == 3 && rest[0].IsNumber && rest[1].Suit == rest[0].Suit)
+            {
+                var (low, high) = (rest[0], rest[1]);
+                var ends = new List<Tile>();
+                if (high.Index - low.Index == 2) ends.Add(new Tile(low.Index + 1));
+                else if (high.Index - low.Index == 1)
+                {
+                    if (low.Rank > 1) ends.Add(new Tile(low.Index - 1));
+                    if (high.Rank < 9) ends.Add(new Tile(high.Index + 1));
+                }
+                if (ends.Count > 0)
+                {
+                    // the 7m first; else the end on the odd tile's side of the others
+                    var sevens = ends.Where(t => t.ToString() == "7m").ToList();
+                    guess = sevens.Count > 0 ? sevens[0]
+                        : ends.Count == 1 ? ends[0]
+                        : odd == 0 ? ends[0] : odd == window.Count - 1 ? ends[^1] : null;
+                }
+            }
+            if (guess is null) continue;
+            var meld = TryMeld(others.Append(guess).ToList());
+            if (meld is null) continue;
+            return new MeldGroup(meld, window) { Guessed = [(window[odd], guess.Value)] };
         }
         return null;
     }

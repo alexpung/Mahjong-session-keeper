@@ -24,7 +24,10 @@ foreach (var photo in truth.EnumerateObject().Where(p => !p.Name.StartsWith('_')
     var melds = HandAssembler.FindMelds(detections, tiles);
     var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
 
-    var readHand = tiles.Where((_, i) => !inMelds.Contains(i)).Select(t => t.Tile?.ToString() ?? "?").Order().ToList();
+    // As the app does: a hand one tile off a winning hand takes that tile's guess.
+    var guess = HandAssembler.GuessConcealed(tiles, melds);
+    var readHand = tiles.Select((t, i) => (t, i)).Where(p => !inMelds.Contains(p.i))
+        .Select(p => guess is { } g && g.Index == p.i ? g.Tile.ToString() : p.t.Tile?.ToString() ?? "?").Order().ToList();
     var readMelds = melds.Select(m => Describe(m.Meld)).Order().ToList();
     var wantHand = Tile.ParseMany(photo.Value.GetProperty("hand").GetString()!).Select(t => t.ToString()).Order().ToList();
     var wantMelds = photo.Value.GetProperty("melds").EnumerateArray().Select(m => m.GetString()!).Order().ToList();
@@ -36,7 +39,7 @@ foreach (var photo in truth.EnumerateObject().Where(p => !p.Name.StartsWith('_')
     var right = want.Count(t => left.TryGetValue(t, out var n) && n > 0 && (left[t] = n - 1) >= 0);
 
     var whole = readHand.SequenceEqual(wantHand) && readMelds.SequenceEqual(wantMelds);
-    var unsure = tiles.Count(t => t.NeedsReview);
+    var unsure = tiles.Count(t => t.NeedsReview) + melds.Sum(m => m.Guessed.Count) + (guess is null ? 0 : 1);
     photos++; handsRight += whole ? 1 : 0; tilesRight += right; tilesAll += want.Count; review += unsure;
     Console.WriteLine($"{photo.Name}: {(whole ? "right" : "WRONG")}  tiles {right}/{want.Count}  to review {unsure}"
         + (whole ? "" : $"\n    read  [{string.Join(" ", readHand)}] {string.Join(", ", readMelds)}\n    shows [{string.Join(" ", wantHand)}] {string.Join(", ", wantMelds)}"));
