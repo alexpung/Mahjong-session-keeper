@@ -190,6 +190,41 @@ public static partial class Translations
         ["Winning hand"] = new("食糊的牌", "和了形"),
         ["Payments"] = new("找數", "支払い"),
         ["Patterns"] = new("番種", "役"),
+
+        // From the score server
+        ["The game's id doesn't match the address."] = new("牌局編號與網址不符。", "対局のIDがアドレスと一致しません。"),
+        ["This game was saved with another key; only that key can change it."] = new("這場牌局以另一個密鑰儲存，只有那個密鑰可以更改。", "この対局は別のパスキーで保存されています。変更できるのはそのパスキーだけです。"),
+        ["Too many new games from here. Try again later."] = new("此處開設的新牌局太多，請稍後再試。", "ここからの新しい対局が多すぎます。後でもう一度お試しください。"),
+        ["Saving too often. Try again shortly."] = new("儲存太頻密，請稍後再試。", "保存の頻度が高すぎます。少し後でもう一度お試しください。"),
+        ["A keeper key is needed (the X-Keeper-Key header)."] = new("需要記分密鑰（X-Keeper-Key 標頭）。", "記録係のパスキーが必要です（X-Keeper-Key ヘッダー）。"),
+        ["A hand has too many or too long pattern names."] = new("有一局的番種名稱太多或太長。", "役名が多すぎるか長すぎる局があります。"),
+        ["The score server isn't set up for this site."] = new("記分伺服器未為本網站設定。", "スコアサーバーはこのサイト用に設定されていません。"),
+        ["This game isn't on this phone or in the cloud any more."] = new("這場牌局已不在這部手機或雲端。", "この対局はもうこのスマホにもクラウドにもありません。"),
+        ["That isn't a key: it has 24 letters and digits."] = new("這不是密鑰：密鑰有 24 個字母和數字。", "パスキーではありません。パスキーは英数字24文字です。"),
+        ["No session in progress."] = new("沒有進行中的牌局。", "進行中の対局はありません。"),
+
+        // Saved sessions that can't be read back (from the rules)
+        ["The session has no id."] = new("牌局沒有編號。", "対局にIDがありません。"),
+        ["The session has no hand list."] = new("牌局沒有牌局紀錄。", "対局に局の記録がありません。"),
+        ["The screen turn must be 0 to 3."] = new("螢幕方向必須是 0 至 3。", "画面の向きは0〜3でなければなりません。"),
+        ["The session has no settings."] = new("牌局沒有設定。", "対局に設定がありません。"),
+        ["The session's end time doesn't fit its time limit."] = new("牌局的結束時間與時限不符。", "対局の終了時刻が制限時間と合いません。"),
+        ["The session is empty."] = new("牌局是空的。", "対局が空です。"),
+        ["The session isn't valid JSON."] = new("牌局不是有效的 JSON。", "対局のデータが正しいJSONではありません。"),
+        ["The session needs either a round limit or a time limit."] = new("牌局需要圈數或時限。", "対局には場数か制限時間のどちらかが必要です。"),
+        ["A session setting is out of range."] = new("有一項牌局設定超出範圍。", "対局の設定に範囲外の値があります。"),
+
+        // Rules that the app's own screens keep from happening
+        ["These tiles don't make a winning hand."] = new("這些牌不成和牌。", "この牌では和了の形になりません。"),
+        ["The winner cannot also be the discarder."] = new("食糊的人不能同時是出銃的人。", "和了した人が放銃者を兼ねることはできません。"),
+        ["A self-drawn win has no discarder."] = new("自摸沒有出銃的人。", "ツモ和了に放銃者はいません。"),
+        ["These rules need to know who discarded the winning tile."] = new("這套規則需要知道誰打出食糊的牌。", "このルールでは誰が和了牌を捨てたかが必要です。"),
+        ["The session isn't limited by rounds."] = new("這場牌局不是以圈數為限。", "この対局は場数で区切られていません。"),
+        ["The session isn't limited by time."] = new("這場牌局不是以時間為限。", "この対局は時間で区切られていません。"),
+        ["The session can't end before now."] = new("牌局不能在現在之前結束。", "対局の終了を今より前にはできません。"),
+        ["The session is over."] = new("牌局已經結束。", "対局は終了しています。"),
+        ["Not a number suit."] = new("不是數字牌。", "数牌ではありません。"),
+        ["Numbers at the end have no suit."] = new("最後的數字沒有花色。", "末尾の数字に種類がありません。"),
     };
 
     /// <summary>
@@ -263,6 +298,35 @@ public static partial class Translations
         ("With {0} declared melds there should be {1} other tiles, not {2}.", "有 {0} 組上碰槓時，其餘應有 {1} 隻牌，而不是 {2} 隻。", "副露が{0}つなら、残りは{2}枚ではなく{1}枚のはずです。"),
         ("A chow cannot start at {0}.", "吃牌不能由 {0} 開始。", "{0}から始まる順子はありません。"),
         ("There are only 4 of each tile; too many {0}.", "每種牌只有 4 隻；{0} 太多了。", "同じ牌は4枚までです。{0}が多すぎます。"),
+        ("{0} is a limit pattern, so it is the only pattern counted.", "{0} 是爆棚番種，只計這一個番種。", "{0}は役満級の役なので、この役だけを数えます。"),
+        ("{0} isn't a Zung Jung pattern.", "{0} 不是中庸麻雀的番種。", "{0}は中庸麻雀の役ではありません。"),
+        ("{0} can't count {1} times.", "{0} 不能計 {1} 次。", "{0}は{1}回数えられません。"),
+        ("{0} doesn't go with a self-drawn win.", "{0} 不能配自摸。", "{0}はツモ和了にはつきません。"),
+        ("{0} doesn't go with a win on a discard.", "{0} 不能配食出銃。", "{0}はロン和了にはつきません。"),
+        ("{0} and {1} can't both count.", "{0} 與 {1} 不能同時計算。", "{0}と{1}は同時に数えられません。"),
+        ("A session can last at most {0} minutes.", "牌局最長 {0} 分鐘。", "対局は最長{0}分です。"),
+        ("Unsupported session version {0}.", "不支援的牌局版本 {0}。", "対局のバージョン{0}には対応していません。"),
+        ("Saving {0} settings isn't supported yet.", "暫時未能儲存 {0} 的設定。", "{0}の設定はまだ保存できません。"),
+        ("Ruleset {0} isn't supported.", "不支援規則 {0}。", "ルール{0}には対応していません。"),
+        ("Ruleset {0} is not available.", "沒有規則 {0}。", "ルール{0}は使えません。"),
+        ("Unknown hand type {0}.", "未知的牌局類型 {0}。", "不明な局の種類：{0}。"),
+        ("Unknown {0} {1}.", "未知的 {0}：{1}。", "不明な{0}：{1}。"),
+        ("'{0}' is not a tile.", "「{0}」不是牌。", "「{0}」は牌ではありません。"),
+        ("Suit '{0}' has no numbers before it.", "花色「{0}」前面沒有數字。", "種類「{0}」の前に数字がありません。"),
+        ("Unexpected '{0}'.", "未預期的「{0}」。", "予期しない「{0}」。"),
+        ("Hand {0} is empty.", "第 {0} 局是空的。", "第{0}局が空です。"),
+        ("{0}: the winner isn't a seat.", "{0}：食糊的人不是座位。", "{0}：和了者が席ではありません。"),
+        ("{0}: the discarder doesn't fit the win.", "{0}：出銃的人與食糊不符。", "{0}：放銃者が和了と合いません。"),
+        ("{0}: the hand value is negative.", "{0}：番數是負數。", "{0}：点数がマイナスです。"),
+        ("{0}: the payments must be four numbers that add up to zero.", "{0}：找數必須是四個加起來等於零的數字。", "{0}：支払いは合計0になる4つの数でなければなりません。"),
+        ("{0}: \"{1}\" isn't a tile.", "{0}：「{1}」不是牌。", "{0}：「{1}」は牌ではありません。"),
+        ("{0}: the hand is incomplete.", "{0}：手牌不完整。", "{0}：手牌が不完全です。"),
+        ("{0}: the winning hand has the wrong number of tiles.", "{0}：和牌的牌數不對。", "{0}：和了形の枚数が違います。"),
+        ("{0}: the scoring patterns aren't valid.", "{0}：番種無效。", "{0}：役が正しくありません。"),
+        ("{0}: the winning tile isn't in the hand.", "{0}：食糊的牌不在手牌中。", "{0}：和了牌が手牌にありません。"),
+        ("{0}: a meld isn't valid.", "{0}：有一組上碰槓無效。", "{0}：正しくない副露があります。"),
+        ("{0}: a chow can't start at {1}.", "{0}：吃牌不能由 {1} 開始。", "{0}：{1}から始まる順子はありません。"),
+        ("{0}: only a kong can be concealed.", "{0}：只有槓可以是暗的。", "{0}：暗にできるのはカンだけです。"),
         ("Total {0} is capped at the {1}-point limit.", "合共 {0} 分，以 {1} 分為上限。", "合計{0}点は上限の{1}点で打ち止めです。"),
         ("The tile recogniser couldn't load ({0}). You can still enter tiles by hand.", "認牌功能未能載入（{0}），你仍可手動輸入。", "牌認識を読み込めませんでした（{0}）。牌は手入力できます。"),
         ("Could not open the camera. {0}", "無法開啟相機。{0}", "カメラを開けませんでした。{0}"),
@@ -296,6 +360,10 @@ public static partial class Translations
         if (Repeated().Match(english) is { Success: true } repeated && Cache.GetOrAdd((repeated.Groups[1].Value, japanese), Lookup) is { } name)
             return $"{name} ×{repeated.Groups[2].Value}";
 
+        // The label of a hand in messages about a saved session: "Hand 3: the hand is incomplete."
+        if (HandLabel().Match(english) is { Success: true } label)
+            return japanese ? $"第{label.Groups[1].Value}局" : $"第 {label.Groups[1].Value} 局";
+
         foreach (var (regex, chinese, japaneseText) in Compiled)
         {
             if (regex.Match(english) is not { Success: true } m) continue;
@@ -312,4 +380,7 @@ public static partial class Translations
 
     [GeneratedRegex(@"^(.+) ×(\d+)$")]
     private static partial Regex Repeated();
+
+    [GeneratedRegex(@"^Hand (\d+)$")]
+    private static partial Regex HandLabel();
 }
