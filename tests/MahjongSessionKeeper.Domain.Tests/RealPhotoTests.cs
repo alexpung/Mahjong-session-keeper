@@ -247,6 +247,17 @@ public class RealPhotoTests
         Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
     }
 
+    [Fact]
+    public void Run_set_apart_past_the_melds_is_a_meld_though_no_tile_looks_sideways()
+    {
+        // IMG_8742: 1233m | 567s chow | White Dragon pung | 567m chow, all in one row along the rail. The 567m
+        // chow's claimed 7m lies sideways upside down, boxed short so it looks upright.
+        var (tiles, _, melds) = Read(Sample26, 1200);
+
+        Assert.Equal(Tile.ParseMany("1233m").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
     private static readonly Detection[] Sample1 =
     [
         new("6m", 0.886, 895.6, 627.3, 91.1, 94.6),
@@ -2068,5 +2079,34 @@ public class RealPhotoTests
         new("5z", 0.45, 928.1, 333.2, 162.9, 84.6),
         new("7m", 0.908, 74.8, 37.9, 109.4, 125.1),
         new("back", 0.639, 393.8, 31.8, 140.0, 116.6),
+    ];
+
+    private static readonly Detection[] Sample26 =
+    [
+        new("3m", 0.858, 278.8, 555.1, 79.5, 81.7),
+        new("5z", 0.852, 1043.6, 535.4, 84.4, 82.3),
+        new("7s", 0.851, 740.6, 546.5, 76.3, 82.8),
+        new("3m", 0.849, 351.9, 555.5, 82.1, 80.8),
+        new("1m", 0.847, 130.6, 557.5, 81.5, 80.5),
+        new("6s", 0.837, 665.4, 548.0, 81.0, 84.3),
+        new("2m", 0.836, 203.9, 557.2, 79.9, 82.4),
+        new("6m", 0.813, 1437.6, 526.0, 87.2, 83.6),
+        new("8m", 0.801, 206.3, 75.8, 79.3, 65.7),
+        new("5z", 0.791, 1117.4, 532.1, 85.6, 87.6),
+        new("5z", 0.785, 945.1, 560.9, 106.0, 59.7),
+        new("6s", 0.765, 406.8, 0.0, 82.4, 60.6),
+        new("7p", 0.581, 988.1, 0.0, 59.0, 26.7),
+        new("4s", 0.464, 352.8, 0.7, 61.9, 30.2),
+        new("5m", 0.452, 1361.3, 528.2, 88.4, 87.3),
+        new("5s", 0.336, 568.3, 570.5, 100.4, 62.9),
+        new("8m", 0.332, 249.5, 13.0, 87.3, 67.8),
+        new("7m", 0.45, 1280.9, 530.1, 85.6, 87.4),
+        new("back", 0.976, 377.4, 56.3, 103.1, 87.1),
+        new("7m", 0.916, 151.4, 66.0, 75.1, 94.5),
+        new("back", 0.899, 0.0, 113.5, 45.1, 84.8),
+        new("7m", 0.87, 86.6, 67.9, 78.2, 93.1),
+        new("back", 0.488, 195.4, 7.4, 81.1, 71.8),
+        new("7m", 0.285, 77.1, 7.9, 71.8, 75.4),
+        new("back", 0.253, 134.2, 1.6, 76.8, 69.9),
     ];
 }

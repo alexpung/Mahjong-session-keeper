@@ -285,7 +285,8 @@ public static class HandAssembler
             if (!group.Any(i => arranged[i].Sideways) || group.Any(i => IsFaceDown(detections[arranged[i].DetectionIndex]))) continue;
             if (group.Count == 3 && group.Count(i => arranged[i].Sideways) > 1) continue;
             var sizes = group.Select(i => detections[arranged[i].DetectionIndex]).ToList();
-            if (!sizes.All(a => sizes.All(b => SameSize(a, b)))) continue;
+            // tiles, not fragments: a sideways tile's box can be half again an upright one's, a fragment is a quarter
+            if (sizes.Max(Area) > 2.5 * sizes.Min(Area)) continue;
             if (GuessMeld(arranged, group) is not { } guessed) continue;
             melds.Add(guessed);
             foreach (var i in guessed.Tiles) used[i] = true;
@@ -319,6 +320,25 @@ public static class HandAssembler
                 meld = Meld.Chow(new[] { x, y, seven }.Min());
             if (meld is not { Kind: MeldKind.Chow }) continue;
             melds.Add(new MeldGroup(meld, group));
+            foreach (var i in group) used[i] = true;
+        }
+
+        // A set of three set apart in a row with melds, beyond one of them (melds are laid out past the hand),
+        // is a meld though no tile of it was seen sideways: its claimed tile boxed short, upside down.
+        foreach (var group in groups)
+        {
+            if (group.Count != 3 || ReferenceEquals(group, handGroup) || group.Any(i => used[i])) continue;
+            if (group.Any(i => IsFaceDown(detections[arranged[i].DetectionIndex]))) continue;
+            var row = arranged[group[0]].Row;
+            var left = group.Min(i => detections[arranged[i].DetectionIndex].X);
+            var beyondMeld = melds.Any(m => m.Tiles.All(i => arranged[i].Row == row)
+                && m.Tiles.Max(i => detections[arranged[i].DetectionIndex].X) < left);
+            if (!beyondMeld) continue;
+            var found = TryMeld(group.Select(i => arranged[i].Tile).ToList()) is { Kind: not MeldKind.Kong } exact
+                ? new MeldGroup(exact, group)
+                : GuessMeld(arranged, group);
+            if (found is null) continue;
+            melds.Add(found);
             foreach (var i in group) used[i] = true;
         }
 
