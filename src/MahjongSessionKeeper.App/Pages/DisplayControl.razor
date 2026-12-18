@@ -1,0 +1,58 @@
+@page "/session/display"
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@inject SessionState Sessions
+@inject SessionSync Sync
+@inject Account Account
+
+@* The scorekeeper's Display control page, from the scoreboard's menu: the table code that guests and the
+   big screen use, and the big screen's seats, turned from this phone. *@
+
+<PageTitle>@L.T("Display control", "大螢幕控制", "大画面の操作") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page">
+    <header class="page-header with-back">
+        <a class="back" href="@(Sessions.Current is null ? "" : "session")">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
+        <h1>@L.H("Display control", "大螢幕控制", "大画面の操作")</h1>
+    </header>
+
+    @if (Sessions.Current is null)
+    {
+        <p class="info-empty">@L.H("No session in progress")</p>
+    }
+    else if (!Account.IsConfigured)
+    {
+        <p class="info-empty">@L.H("The score server isn't set up for this site yet.")</p>
+    }
+    else
+    {
+        <SyncIndicator />
+        @if (Sync.ShareCode is { } shareCode)
+        {
+            <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
+            <ScreenSeats />
+        }
+        else
+        {
+            <p class="hint">@L.H("The table code shows here once the scores are saved.", "分數儲存後，牌桌代碼會在這裏顯示。", "点数が保存されると、ここに卓コードが表示されます。")</p>
+        }
+    }
+</main>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Sync.Changed += OnChanged;
+        Sessions.Changed += OnChanged;
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task ChangeCode(ShareCodePanel.ShareCodeChange change) => change.Error = await Sync.ChangeShareCodeAsync();
+
+    public void Dispose()
+    {
+        Sync.Changed -= OnChanged;
+        Sessions.Changed -= OnChanged;
+    }
+}

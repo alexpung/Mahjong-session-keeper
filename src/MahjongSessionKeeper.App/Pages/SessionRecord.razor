@@ -1,0 +1,55 @@
+@page "/session/record"
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@inject SessionState Sessions
+
+@* The scorekeeper's Session record page, from the scoreboard's menu: every hand so far, then the table
+   record (standings, hands and who has won and dealt in), as guests see it. *@
+
+<PageTitle>@L.T("Session record", "對局紀錄", "対局の記録") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page session-record">
+    <header class="page-header with-back">
+        <a class="back" href="@(Sessions.Current is null ? "" : "session")">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
+        <h1>@L.H("Session record", "對局紀錄", "対局の記録")</h1>
+        @if (Sessions.Current is { } current)
+        {
+            <p>@SessionText.Round(L, current)</p>
+        }
+    </header>
+
+    @if (Sessions.Current is not { } s)
+    {
+        <p class="info-empty">@L.H("No session in progress")</p>
+    }
+    else
+    {
+        <section class="history">
+            <h2>@L.H("Hands")</h2>
+            @if (s.Hands.Count == 0)
+            {
+                <p class="info-empty">@L.H("No hands yet", "尚未有結果", "まだ局がありません")</p>
+            }
+            else
+            {
+                <ol reversed>
+                    @for (var i = s.Hands.Count - 1; i >= 0; i--)
+                    {
+                        <li>@SessionText.Describe(L, s, i)</li>
+                    }
+                </ol>
+            }
+        </section>
+
+        <h2 class="record-heading">@L.H("Table record", "牌桌紀錄", "卓の記録")</h2>
+        <TableInfo Session="s" Now="Sessions.Now" Recent="int.MaxValue" />
+    }
+</main>
+
+@code {
+    protected override void OnInitialized() => Sessions.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sessions.Changed -= OnChanged;
+}

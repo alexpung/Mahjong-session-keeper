@@ -10,7 +10,7 @@
 
 <PageTitle>@L.T("Scores", "分數", "点数") – @L.T("Mahjong Session Keeper")</PageTitle>
 
-<main class="page">
+<main class="page scoreboard">
     @if (Sessions.Current is not { } s)
     {
         <header class="page-header">
@@ -23,10 +23,25 @@
         <header class="page-header">
             <div class="session-title">
                 <h1 class="round-title">@SessionText.Round(L, s)</h1>
-                @if (!s.IsOver)
-                {
-                    <button type="button" class="adjust-button" aria-haspopup="dialog" @onclick="() => adjusting = true">@L.H("Adjust session", "調整牌局", "対局の調整")</button>
-                }
+                <div class="keeper-menu">
+                    <button type="button" class="menu-button" aria-haspopup="true" aria-expanded="@menuOpen" @onclick="ToggleMenu">☰ @L.H("Menu", "選單", "メニュー")</button>
+                    @if (menuOpen)
+                    {
+                        <div class="menu-backdrop" @onclick="CloseMenu"></div>
+                        <nav class="menu-list" aria-label="@L.T("Menu", "選單", "メニュー")">
+                            @if (!s.IsOver)
+                            {
+                                <button type="button" aria-haspopup="dialog" @onclick="OpenAdjust">@L.H("Adjust session", "調整牌局", "対局の調整")</button>
+                            }
+                            <a href="session/display">@L.H("Display control", "大螢幕控制", "大画面の操作")</a>
+                            <a href="session/record">@L.H("Session record", "對局紀錄", "対局の記録")</a>
+                            @if (!s.IsOver)
+                            {
+                                <button type="button" class="menu-end" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>
+                            }
+                        </nav>
+                    }
+                </div>
             </div>
             <p>@L.T(Rulesets.Get(s.Ruleset).Name) · @SessionText.Progress(L, s, Sessions.Now)</p>
         </header>
@@ -89,12 +104,17 @@
             @if (!s.IsOver)
             {
                 <a class="button primary" href="win">@L.H("Declare winner")</a>
-                <button class="button" @onclick="Draw">@L.H("Draw (no winner)")</button>
             }
-            @if (s.Hands.Count > 0)
-            {
-                <button class="button" @onclick="Undo">@L.H("Undo last hand")</button>
-            }
+            <div class="action-row">
+                @if (!s.IsOver)
+                {
+                    <button class="button" @onclick="Draw">@L.H("Draw (no winner)")</button>
+                }
+                @if (s.Hands.Count > 0)
+                {
+                    <button class="button" @onclick="Undo">@L.H("Undo last hand")</button>
+                }
+            </div>
             @if (s.IsOver)
             {
                 <button class="button primary" @onclick="NewSession">@L.H("New session")</button>
@@ -108,25 +128,6 @@
             <CloudChoice Id="s.Id" />
         }
 
-        @if (s.Hands.Count > 0)
-        {
-            <section class="history">
-                <h2>@L.H("Hands")</h2>
-                <ol reversed>
-                    @for (var i = s.Hands.Count - 1; i >= 0; i--)
-                    {
-                        <li>@SessionText.Describe(L, s, i)</li>
-                    }
-                </ol>
-            </section>
-        }
-
-        @if (!s.IsOver)
-        {
-            <p class="end-link">
-                <button class="link" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>
-            </p>
-        }
     }
 </main>
 
@@ -137,9 +138,33 @@
 
     private string EndWarning => "Tap again to end the session (it stays saved on this phone)";
 
+    private bool menuOpen;
+
+    private void ToggleMenu()
+    {
+        menuOpen = !menuOpen;
+        confirmingEnd = false;
+    }
+
+    private void CloseMenu()
+    {
+        menuOpen = false;
+        confirmingEnd = false;
+    }
+
+    private void OpenAdjust()
+    {
+        CloseMenu();
+        adjusting = true;
+    }
+
     private void ConfirmEnd()
     {
-        if (confirmingEnd) End();
+        if (confirmingEnd)
+        {
+            CloseMenu();
+            End();
+        }
         else confirmingEnd = true;
     }
 

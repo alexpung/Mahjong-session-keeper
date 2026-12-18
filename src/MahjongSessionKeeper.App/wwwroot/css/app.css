@@ -2665,3 +2665,127 @@ input[type=time] {
     box-sizing: border-box;
     width: 100%;
 }
+
+/* ---- Scorekeeper menu (scoreboard header) and its pages ---- */
+
+.keeper-menu {
+    position: relative;
+    flex: none;
+}
+
+    .keeper-menu .menu-button {
+        min-height: 2.25rem;
+        padding: 0.3rem 0.9rem;
+        font-size: 0.9rem;
+    }
+
+.menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+}
+
+.menu-list {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 14rem;
+    padding: 0.35rem;
+    border: 1px solid #3b5f56;
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.45);
+}
+
+    .menu-list > a, .menu-list > button {
+        display: block;
+        box-sizing: border-box;
+        min-height: 2.75rem;
+        padding: 0.65rem 0.9rem;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        color: var(--text);
+        font-weight: 600;
+        text-align: left;
+        text-decoration: none;
+    }
+
+        .menu-list > a:hover, .menu-list > button:hover {
+            background: var(--surface);
+        }
+
+    .menu-list > .menu-end {
+        margin-top: 0.25rem;
+        border-top: 1px solid #3b5f56;
+        border-radius: 0 0 8px 8px;
+        color: var(--danger);
+        font-weight: 500;
+    }
+
+/* The scoreboard fits one phone screen: no scrolling while a game is on. */
+.scoreboard .page-header p {
+    margin-bottom: 0.9rem;
+}
+
+.scoreboard .seats {
+    gap: 0.5rem;
+}
+
+.scoreboard .hint {
+    margin-top: -0.4rem;
+    font-size: 0.85rem;
+}
+
+.action-row {
+    display: flex;
+    gap: 0.6rem;
+}
+
+    .action-row:empty {
+        display: none;
+    }
+
+    .action-row > .button {
+        flex: 1 1 0;
+        padding-inline: 0.6rem;
+    }
+
+@media (max-height: 740px) {
+    .scoreboard {
+        padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+
+        .scoreboard .page-header h1 {
+            margin-top: 0.2rem;
+            font-size: 1.4rem;
+        }
+
+        .scoreboard .page-header p {
+            margin-bottom: 0.6rem;
+        }
+
+        .scoreboard .seat {
+            padding: 0.5rem 0.9rem;
+        }
+
+        .scoreboard .actions {
+            gap: 0.55rem;
+        }
+}
+
+.page-header .back + h1 {
+    margin-top: 0.25rem;
+}
+
+.record-heading {
+    font-size: 1.05rem;
+    margin: 1.75rem 0 0.75rem;
+}
+
+.page-header.with-back + .sync {
+    margin-top: 0;
+}

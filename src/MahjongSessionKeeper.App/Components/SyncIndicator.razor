@@ -23,19 +23,12 @@
                 break;
         }
     </p>
-    @if (Sync.ShareCode is { } shareCode)
-    {
-        <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
-        <ScreenSeats />
-    }
 }
 
 @code {
     protected override void OnInitialized() => Sync.Changed += OnChanged;
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    private async Task ChangeCode(ShareCodePanel.ShareCodeChange change) => change.Error = await Sync.ChangeShareCodeAsync();
 
     public void Dispose() => Sync.Changed -= OnChanged;
 }
