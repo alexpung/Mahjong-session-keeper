@@ -53,6 +53,13 @@ public sealed class SessionState(TimeProvider clock)
     /// <summary>Sets when the timed session ends.</summary>
     public void SetDeadline(DateTimeOffset deadline) => Current = Require().SetDeadline(deadline, Now);
 
+    /// <summary>Applies a penalty or correction; see <see cref="GameSession.ApplyAdjustment"/>.</summary>
+    public void ApplyAdjustment(int seat, AdjustmentPayment payment, int amount, int? to, AdjustmentReason reason, string? note) =>
+        Current = Require().ApplyAdjustment(seat, payment, amount, to, reason, note, Now);
+
+    /// <summary>Takes back a penalty or correction.</summary>
+    public void RemoveAdjustment(int index) => Current = Require().RemoveAdjustment(index);
+
     /// <summary>Continues a session saved earlier.</summary>
     public void Resume(GameSession session) => Current = session;
 

@@ -15,6 +15,7 @@ namespace MahjongSessionKeeper.Domain.Sessions;
 public sealed record SessionSnapshot
 {
     public const int CurrentVersion = 1;
+    public const int MaxAdjustments = 200;
 
     public int Version { get; init; } = CurrentVersion;
     public Guid Id { get; init; }
@@ -35,6 +36,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ScreenTurn { get; init; }
 
+    /// <summary>Penalties and corrections; left out when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AdjustmentSnapshot>? Adjustments { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -54,6 +59,7 @@ public sealed record SessionSnapshot
             EndedEarlyAt = session.EndedEarlyAt,
             EndsAt = session.EndsAt,
             ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
+            Adjustments = session.Adjustments.Count == 0 ? null : [.. session.Adjustments.Select(AdjustmentSnapshot.From)],
         };
     }
 
@@ -72,7 +78,9 @@ public sealed record SessionSnapshot
         if (EndsAt is { } end && (settings.Length is not TimeLimit || end < StartedAt || end > StartedAt.AddMinutes(TimeLimit.MaxMinutes)))
             throw new FormatException("The session's end time doesn't fit its time limit.");
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
-        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt);
+        if (Adjustments?.Count > MaxAdjustments) throw new FormatException($"A session can have at most {MaxAdjustments} adjustments.");
+        var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
+        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
@@ -264,3 +272,45 @@ public sealed record WinDetailsSnapshot
 public sealed record MeldSnapshot(MeldKind Kind, string First, bool Concealed);
 
 public sealed record PatternSnapshot(string Number, string Name, int Value, int Count);
+
+/// <summary>A penalty or correction as plain data.</summary>
+public sealed record AdjustmentSnapshot
+{
+    public DateTimeOffset At { get; init; }
+    public int Seat { get; init; }
+    public AdjustmentReason Reason { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; init; }
+
+    public IReadOnlyList<int>? Deltas { get; init; }
+    public int AfterHand { get; init; }
+
+    /// <summary>Set when the points come off only the final score.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AtEnd { get; init; }
+
+    public static AdjustmentSnapshot From(PointAdjustment a) => new()
+    {
+        At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd,
+    };
+
+    internal PointAdjustment ToAdjustment(int index)
+    {
+        var label = $"Adjustment {index + 1}";
+        if (Seat is < 0 or >= GameSession.PlayerCount) throw new FormatException($"{label}: the player isn't a seat.");
+        if (AfterHand < 0) throw new FormatException($"{label}: the hand count is negative.");
+        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs(d) > PointAdjustment.MaxAmount * GameSession.PlayerCount))
+            throw new FormatException($"{label}: the points must be four numbers.");
+        string? note;
+        try
+        {
+            note = PointAdjustment.CheckNote(Reason, Note);
+        }
+        catch (ArgumentException e)
+        {
+            throw new FormatException($"{label}: {e.Message}", e);
+        }
+        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd);
+    }
+}

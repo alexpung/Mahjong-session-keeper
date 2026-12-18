@@ -31,6 +31,9 @@ public sealed record GameSession
 
     public ImmutableList<HandRecord> Hands { get; private init; } = [];
 
+    /// <summary>Penalties and corrections the scorekeeper applied outside the hands, oldest first.</summary>
+    public ImmutableList<PointAdjustment> Adjustments { get; private init; } = [];
+
     /// <summary>
     /// When the scorekeeper moved the end of a timed session: the new end. Null keeps the end set by the
     /// time limit, counted from the start.
@@ -67,10 +70,11 @@ public sealed record GameSession
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
-        DateTimeOffset? endsAt = null) =>
+        DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
+            Adjustments = [.. adjustments ?? []],
         };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
@@ -93,17 +97,35 @@ public sealed record GameSession
 
     // ---- Derived state ----
 
-    /// <summary>Current score of each seat.</summary>
-    public ImmutableArray<int> Scores
+    /// <summary>
+    /// Current score of each seat. Deductions kept for the end (<see cref="PointAdjustment.AtEnd"/>) count
+    /// once the session is over.
+    /// </summary>
+    public ImmutableArray<int> Scores => Sum(IsOver ? Adjustments : Adjustments.Where(a => !a.AtEnd));
+
+    /// <summary>Points each seat will lose when the session ends (zero or negative).</summary>
+    public ImmutableArray<int> EndDeductions
     {
         get
         {
-            var scores = Enumerable.Repeat(Settings.StartingScore, PlayerCount).ToArray();
-            foreach (var hand in Hands)
+            var total = new int[PlayerCount];
+            foreach (var a in Adjustments.Where(a => a.AtEnd))
                 for (var seat = 0; seat < PlayerCount; seat++)
-                    scores[seat] += hand.Deltas[seat];
-            return [.. scores];
+                    total[seat] += a.Deltas[seat];
+            return [.. total];
         }
+    }
+
+    /// <summary>The scores of play: hands and adjustments, without deductions kept for the end.</summary>
+    private ImmutableArray<int> PlayScores => Sum(Adjustments.Where(a => !a.AtEnd));
+
+    private ImmutableArray<int> Sum(IEnumerable<PointAdjustment> adjustments)
+    {
+        var scores = Enumerable.Repeat(Settings.StartingScore, PlayerCount).ToArray();
+        foreach (var deltas in Hands.Select(h => h.Deltas).Concat(adjustments.Select(a => a.Deltas)))
+            for (var seat = 0; seat < PlayerCount; seat++)
+                scores[seat] += deltas[seat];
+        return [.. scores];
     }
 
     /// <summary>
@@ -137,7 +159,7 @@ public sealed record GameSession
     {
         get
         {
-            if (!Settings.AllowNegativeScores && Scores.Any(s => s < 0))
+            if (!Settings.AllowNegativeScores && PlayScores.Any(s => s < 0))
                 return "A player's score went below zero.";
             if (Settings.Length is RoundLimit r && HandNumber >= r.TotalHands)
                 return $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played.";
@@ -191,6 +213,24 @@ public sealed record GameSession
 
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
     public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };
+
+    // ---- Penalties and corrections ----
+
+    /// <summary>
+    /// Applies a penalty or correction: points moved outside a hand, so the deal doesn't pass. Allowed after
+    /// the session is over too, for a penalty found in its last hand.
+    /// </summary>
+    public GameSession ApplyAdjustment(int seat, AdjustmentPayment payment, int amount, int? to,
+        AdjustmentReason reason, string? note, DateTimeOffset now) =>
+        this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
+
+    /// <summary>Takes back an adjustment, by its place in <see cref="Adjustments"/>.</summary>
+    public GameSession RemoveAdjustment(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Adjustments.Count);
+        return this with { Adjustments = Adjustments.RemoveAt(index) };
+    }
 
     // ---- Adjusting the length ----
 

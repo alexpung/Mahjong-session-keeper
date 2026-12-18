@@ -1,0 +1,106 @@
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.App.Services;
+
+/// <summary>Wording for penalties and point corrections.</summary>
+public static class AdjustmentText
+{
+    /// <summary>The reasons in the order the dropdown lists them.</summary>
+    public static IReadOnlyList<AdjustmentReason> Reasons { get; } = Enum.GetValues<AdjustmentReason>();
+
+    public static IReadOnlyList<AdjustmentPayment> Payments { get; } = Enum.GetValues<AdjustmentPayment>();
+
+    public static string Reason(Lang L, AdjustmentReason reason) => reason switch
+    {
+        AdjustmentReason.FalseWin => L.T("Chombo: false win (wrong ron or tsumo)", "錯和：詐糊（錯誤食糊或自摸）", "チョンボ：誤ロン・誤ツモ"),
+        AdjustmentReason.NotenRiichi => L.T("Chombo: riichi without a ready hand at a draw", "錯和：流局時立直但未聽牌", "チョンボ：流局時のノーテンリーチ"),
+        AdjustmentReason.IllegalKanAfterRiichi => L.T("Chombo: kan after riichi that changes the wait", "錯和：立直後槓牌改變聽牌", "チョンボ：リーチ後の待ちが変わる暗槓"),
+        AdjustmentReason.BrokenWallOrHand => L.T("Chombo: wall or hand knocked over", "錯和：弄倒牌牆或手牌", "チョンボ：山や手牌を崩した"),
+        AdjustmentReason.WrongCall => L.T("Wrong call (pon, chi, kan or ron taken back)", "錯誤叫牌（碰、上、槓或食糊後收回）", "誤副露・誤発声（ポン・チー・カン・ロン）"),
+        AdjustmentReason.Conduct => L.T("Slow play or conduct", "拖延或行為不當", "遅延行為・マナー違反"),
+        AdjustmentReason.ScoreCorrection => L.T("Score correction", "更正分數", "点数の訂正"),
+        AdjustmentReason.Other => L.T("Other (explain)", "其他（請說明）", "その他（説明を入力）"),
+        _ => reason.ToString(),
+    };
+
+    /// <summary>Shorter, for lists: the reason without its explanation in brackets.</summary>
+    public static string ShortReason(Lang L, AdjustmentReason reason) => reason switch
+    {
+        AdjustmentReason.WrongCall => L.T("Wrong call", "錯誤叫牌", "誤副露・誤発声"),
+        AdjustmentReason.FalseWin => L.T("Chombo: false win", "錯和：詐糊", "チョンボ：誤ロン・誤ツモ"),
+        AdjustmentReason.Other => L.T("Other", "其他", "その他"),
+        _ => Reason(L, reason),
+    };
+
+    public static string Payment(Lang L, AdjustmentPayment payment) => payment switch
+    {
+        AdjustmentPayment.PaysEachPlayer => L.T("Pays each other player", "賠給每位其他玩家", "他の3人にそれぞれ支払う"),
+        AdjustmentPayment.PaysEachDealerDouble => L.T("Pays each other player, double to or from the dealer", "賠給每位其他玩家，莊家加倍", "他の3人に支払う（親は倍）"),
+        AdjustmentPayment.PaysOnePlayer => L.T("Gives points to one player", "賠給一位玩家", "1人に支払う"),
+        AdjustmentPayment.LosesPoints => L.T("Subtracts points now", "即時扣分", "今すぐ減点"),
+        AdjustmentPayment.GainsPoints => L.T("Adds points now", "即時加分", "今すぐ加点"),
+        AdjustmentPayment.DeductAtEnd => L.T("Deducts from the final score", "終局時扣分", "終局時に減点"),
+        _ => payment.ToString(),
+    };
+
+    /// <summary>A usual way to settle each reason, to pick when the reason is chosen.</summary>
+    public static AdjustmentPayment UsualPayment(AdjustmentReason reason) => reason switch
+    {
+        AdjustmentReason.FalseWin or AdjustmentReason.NotenRiichi or AdjustmentReason.IllegalKanAfterRiichi
+            or AdjustmentReason.BrokenWallOrHand => AdjustmentPayment.PaysEachDealerDouble,
+        AdjustmentReason.ScoreCorrection => AdjustmentPayment.PaysOnePlayer,
+        _ => AdjustmentPayment.LosesPoints,
+    };
+
+    /// <summary>A line on how riichi rules usually settle the reason, or null.</summary>
+    public static string? Guide(Lang L, AdjustmentReason reason) => reason switch
+    {
+        AdjustmentReason.FalseWin or AdjustmentReason.NotenRiichi or AdjustmentReason.IllegalKanAfterRiichi or AdjustmentReason.BrokenWallOrHand =>
+            L.T("Riichi rules: a mangan to the others (4,000 to the dealer and 2,000 to each other player; a dealer pays 4,000 each), or 20,000 off the final score in WRC and EMA tournaments.",
+                "日麻規則：向其他玩家賠滿貫（莊家 4,000，其餘各 2,000；莊家犯規則每人 4,000），WRC 及 EMA 比賽則在終局扣 20,000 分。",
+                "リーチ麻雀：他家に満貫払い（親に4,000、子に2,000ずつ。親のチョンボは4,000オール）。WRC・EMAの大会では終局時に20,000点減点。"),
+        AdjustmentReason.WrongCall =>
+            L.T("Riichi rules: often 1,000 points, or the caller's hand is dead if tiles were shown.",
+                "日麻規則：通常罰 1,000 分；如已亮牌，該手牌作廢。",
+                "リーチ麻雀：多くは1,000点。牌を晒した場合はアガリ放棄。"),
+        _ => null,
+    };
+
+    /// <summary>"Ben pays 30 to each player" style summary of an applied adjustment.</summary>
+    public static string Describe(Lang L, GameSession s, PointAdjustment a)
+    {
+        var who = s.Players[a.Seat];
+        var own = a.Deltas[a.Seat];
+        var amount = Math.Abs(own).ToString("N0");
+        var receivers = Enumerable.Range(0, GameSession.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();
+        string what;
+        if (a.AtEnd)
+            what = L.T($"{who}: −{amount} off the final score", $"{who}：終局扣 {amount} 分", $"{who}：終局時 −{amount}点");
+        else if (receivers.Count == GameSession.PlayerCount - 1)
+        {
+            var paid = receivers.Select(r => a.Deltas[r]).Distinct().ToList();
+            if (paid.Count == 1)
+            {
+                var each = paid[0].ToString("N0");
+                what = L.T($"{who} pays {each} to each player", $"{who} 賠每人 {each} 分", $"{who} が各自に{each}点支払い");
+            }
+            else
+            {
+                var dealer = paid.Max().ToString("N0");
+                var other = paid.Min().ToString("N0");
+                what = L.T($"{who} pays {dealer} to the dealer and {other} to the others", $"{who} 賠莊家 {dealer} 分、其餘每人 {other} 分",
+                    $"{who} が親に{dealer}点、子に{other}点ずつ支払い");
+            }
+        }
+        else if (receivers.Count == 1)
+            what = L.T($"{who} gives {amount} to {s.Players[receivers[0]]}", $"{who} 賠 {amount} 分給 {s.Players[receivers[0]]}", $"{who} → {s.Players[receivers[0]]} {amount}点");
+        else if (own < 0)
+            what = L.T($"{who} −{amount}", $"{who} 扣 {amount} 分", $"{who} −{amount}点");
+        else
+            what = L.T($"{who} +{amount}", $"{who} 加 {amount} 分", $"{who} +{amount}点");
+
+        var why = a.Reason == AdjustmentReason.Other && a.Note is { } text ? text
+            : ShortReason(L, a.Reason) + (a.Note is { } note ? $" · {note}" : "");
+        return what + " (" + why + ")";
+    }
+}

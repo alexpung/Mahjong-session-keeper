@@ -6,7 +6,7 @@
    the foot and, on a win, a button to see its win screen. *@
 <section class="info-card score-sheet" aria-label="@L.T("Score sheet", "計分表", "点数表")">
     <h2>@L.H("Score sheet", "計分表", "点数表")</h2>
-    @if (Session.Hands.Count == 0)
+    @if (Session.Hands.Count == 0 && !Counted.Any())
     {
         <p class="info-empty">@L.H("No hands yet.", "尚未有牌局。", "まだ局がありません。")</p>
     }
@@ -66,6 +66,18 @@
                             </tr>
                         }
                     }
+                    @if (Counted.Any())
+                    {
+                        <tr class="sheet-adjustments">
+                            <th scope="row" class="sheet-hand">@L.H("Penalties", "罰分", "罰符")</th>
+                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            {
+                                var sum = Counted.Sum(a => a.Deltas[seat]);
+                                <td class="@(sum > 0 ? "up" : sum < 0 ? "down" : "")">@(sum == 0 ? "–" : Labels.Signed(sum))</td>
+                            }
+                            <td></td>
+                        </tr>
+                    }
                 </tbody>
                 <tfoot>
                     <tr>
@@ -97,6 +109,9 @@
 
     /// <summary>Opens the win screen of a hand (by its index). Without it the sheet has no buttons.</summary>
     [Parameter] public EventCallback<int> OnShowHand { get; set; }
+
+    /// <summary>The penalties and corrections in the scores now: deductions kept for the end count once it is over.</summary>
+    private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => !a.AtEnd || Session.IsOver);
 
     /// <summary>A subtotal row closes every two rounds of hands: East and South, then West and North.</summary>
     private const int SubtotalHands = 2 * RoundLimit.HandsPerRound;

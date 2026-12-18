@@ -41,6 +41,26 @@
             }
         </section>
 
+        @if (s.Adjustments.Count > 0)
+        {
+            <section class="history">
+                <h2>@L.H("Penalties and adjustments", "罰分及調整", "罰符・点数調整")</h2>
+                <ol>
+                    @foreach (var a in s.Adjustments)
+                    {
+                        <li>
+                            <span class="adjust-when">@(a.AfterHand == 0 ? L.T("Before the first hand", "第一局前", "第1局の前") : L.T($"After {L.Round(a.AfterHand - 1)}", $"{L.Round(a.AfterHand - 1)}後", $"{L.Round(a.AfterHand - 1)}の後")):</span>
+                            @AdjustmentText.Describe(L, s, a)
+                        </li>
+                    }
+                </ol>
+                @if (!s.IsOver && s.EndDeductions.Any(d => d != 0))
+                {
+                    <p class="hint">@L.H("Deductions from the final score count when the session ends.", "終局扣分會在牌局結束時計算。", "終局時の減点は対局終了時に反映されます。")</p>
+                }
+            </section>
+        }
+
         <h2 class="record-heading">@L.H("Table record", "牌桌紀錄", "卓の記録")</h2>
         <TableInfo Session="s" Now="Sessions.Now" Recent="int.MaxValue" />
     }

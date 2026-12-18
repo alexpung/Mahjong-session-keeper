@@ -1,6 +1,8 @@
 @* The scorekeeper's Adjust session menu, opened from the scoreboard's header: how long the session in play
-   lasts, as fewer (or more) rounds, or a timed session's end moved by a few minutes or set to a clock time. *@
+   lasts, as fewer (or more) rounds, or a timed session's end moved by a few minutes or set to a clock time;
+   and penalties or point corrections, with a reason from the usual riichi cases or the keeper's own. *@
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 
@@ -12,6 +14,8 @@
             <button type="button" @onclick="Close">@L.H("Close")</button>
         </header>
 
+        @if (!Session.IsOver)
+        {
         <section class="settings-group">
             @if (Session.Settings.Length is RoundLimit r)
             {
@@ -83,10 +87,191 @@
                 <p class="errors" role="alert">@L.H(error.Value.En, error.Value.Zh, error.Value.Ja)</p>
             }
         </section>
+        }
+
+        <section class="settings-group penalty">
+            <h3>@L.H("Penalty or point adjustment", "罰分或調整分數", "罰符・点数調整")</h3>
+            <form class="penalty-form" @onsubmit="ApplyPenalty">
+                <label class="field">
+                    <span>@L.H("Player", "玩家", "プレイヤー")</span>
+                    <select value="@(penaltySeat?.ToString() ?? "")" @onchange="e => penaltySeat = Seat(e.Value)">
+                        <option value="" disabled>@L.T("Choose a player…", "選擇玩家…", "プレイヤーを選択…")</option>
+                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        {
+                            <option value="@seat">@Session.Players[seat]</option>
+                        }
+                    </select>
+                </label>
+                <label class="field">
+                    <span>@L.H("Reason", "原因", "理由")</span>
+                    <select value="@reason" @onchange="ChooseReason">
+                        @foreach (var r in AdjustmentText.Reasons)
+                        {
+                            <option value="@r">@AdjustmentText.Reason(L, r)</option>
+                        }
+                    </select>
+                </label>
+                @if (reason == AdjustmentReason.Other)
+                {
+                    <label class="field">
+                        <span>@L.H("Explanation", "說明", "説明")</span>
+                        <input type="text" maxlength="@PointAdjustment.MaxNoteLength" required @bind="note" @bind:event="oninput"
+                               placeholder="@L.T("What happened?", "發生了甚麼事？", "何がありましたか？")" />
+                    </label>
+                }
+                <label class="field">
+                    <span>@L.H("How", "方式", "方法")</span>
+                    <select value="@payment" @onchange="e => payment = Enum.Parse<AdjustmentPayment>((string)e.Value!)">
+                        @foreach (var p in AdjustmentText.Payments)
+                        {
+                            <option value="@p">@AdjustmentText.Payment(L, p)</option>
+                        }
+                    </select>
+                </label>
+                @if (payment == AdjustmentPayment.PaysOnePlayer)
+                {
+                    <label class="field">
+                        <span>@L.H("To", "給", "支払先")</span>
+                        <select value="@(receiver?.ToString() ?? "")" @onchange="e => receiver = Seat(e.Value)">
+                            <option value="" disabled>@L.T("Choose a player…", "選擇玩家…", "プレイヤーを選択…")</option>
+                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            {
+                                if (seat == penaltySeat) continue;
+                                <option value="@seat">@Session.Players[seat]</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <label class="field">
+                    <span>@(payment is AdjustmentPayment.PaysEachPlayer or AdjustmentPayment.PaysEachDealerDouble ? L.H("Points to each player", "每人分數", "1人あたりの点数") : L.H("Points", "分數", "点数"))</span>
+                    <input type="number" inputmode="numeric" min="1" max="@PointAdjustment.MaxAmount" required @bind="amount" @bind:event="oninput" />
+                </label>
+                @if (AdjustmentText.Guide(L, reason) is { } guide)
+                {
+                    <p class="hint">@guide</p>
+                }
+                @if (Preview is { } preview)
+                {
+                    <p class="penalty-preview" aria-live="polite">
+                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        {
+                            var d = preview.Deltas[seat];
+                            if (d == 0) continue;
+                            <span class="@(d > 0 ? "up" : "down")">@Session.Players[seat] @Labels.Signed(d)</span>
+                        }
+                        @if (preview.AtEnd)
+                        {
+                            <small>@L.H("at the end", "終局時", "終局時")</small>
+                        }
+                    </p>
+                }
+                @if (penaltyError is not null)
+                {
+                    <p class="errors" role="alert">@L.H(penaltyError.Value.En, penaltyError.Value.Zh, penaltyError.Value.Ja)</p>
+                }
+                <button type="submit" class="primary" disabled="@(Preview is null)">@L.H("Apply", "套用", "適用")</button>
+            </form>
+
+            @if (Session.Adjustments.Count > 0)
+            {
+                <h3 class="penalty-list-title">@L.H("Applied", "已套用", "適用済み")</h3>
+                <ol class="penalty-list">
+                    @for (var i = Session.Adjustments.Count - 1; i >= 0; i--)
+                    {
+                        var index = i;
+                        <li>
+                            <span>@AdjustmentText.Describe(L, Session, Session.Adjustments[index])</span>
+                            @if (removing == index)
+                            {
+                                <button type="button" class="link danger" @onclick="() => Remove(index)">@L.H("Tap to remove", "再按一下移除", "もう一度タップで削除")</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="link" @onclick="() => removing = index">@L.H("Remove", "移除", "削除")</button>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </section>
     </div>
 </div>
 
 @code {
+    private int? penaltySeat;
+    private int? receiver;
+    private int? amount;
+    private string? note;
+    private int? removing;
+    private AdjustmentReason reason = AdjustmentReason.FalseWin;
+    private AdjustmentPayment payment = AdjustmentText.UsualPayment(AdjustmentReason.FalseWin);
+    private (string En, string Zh, string Ja)? penaltyError;
+
+    private static int? Seat(object? value) => int.TryParse(value as string, out var seat) ? seat : null;
+
+    private void ChooseReason(ChangeEventArgs e)
+    {
+        reason = Enum.Parse<AdjustmentReason>((string)e.Value!);
+        payment = AdjustmentText.UsualPayment(reason);
+        penaltyError = null;
+    }
+
+    /// <summary>What the adjustment would do, or null while the form isn't complete.</summary>
+    private PointAdjustment? Preview
+    {
+        get
+        {
+            if (penaltySeat is not { } seat || amount is not { } points) return null;
+            try
+            {
+                return PointAdjustment.Create(seat, payment, points, receiver, reason, note, Session.HandNumber, Sessions.Now, Session.DealerSeat);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private async Task ApplyPenalty()
+    {
+        if (penaltySeat is not { } seat)
+        {
+            penaltyError = ("Choose a player.", "請選擇玩家。", "プレイヤーを選んでください。");
+            return;
+        }
+        if (amount is not ({ } points and >= 1 and <= PointAdjustment.MaxAmount))
+        {
+            penaltyError = ($"Enter 1 to {PointAdjustment.MaxAmount:N0} points.", $"請輸入 1 至 {PointAdjustment.MaxAmount:N0} 分。", $"1〜{PointAdjustment.MaxAmount:N0}点で入力してください。");
+            return;
+        }
+        try
+        {
+            Sessions.ApplyAdjustment(seat, payment, points, payment == AdjustmentPayment.PaysOnePlayer ? receiver : null, reason, note);
+        }
+        catch (ArgumentException)
+        {
+            penaltyError = reason == AdjustmentReason.Other && string.IsNullOrWhiteSpace(note)
+                ? ("Explain the adjustment.", "請說明調整原因。", "調整の理由を入力してください。")
+                : ("Choose who receives the points.", "請選擇收分的玩家。", "受け取るプレイヤーを選んでください。");
+            return;
+        }
+        penaltyError = null;
+        penaltySeat = null;
+        receiver = null;
+        amount = null;
+        note = null;
+        removing = null;
+        await Changed.InvokeAsync();
+    }
+
+    private async Task Remove(int index)
+    {
+        Sessions.RemoveAdjustment(index);
+        removing = null;
+        await Changed.InvokeAsync();
+    }
+
     /// <summary>The fixed moves, in minutes.</summary>
     private static readonly int[] Steps = [-15, -5, 5, 15];
 

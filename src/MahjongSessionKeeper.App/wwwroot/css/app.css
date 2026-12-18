@@ -2789,3 +2789,83 @@ input[type=time] {
 .page-header.with-back + .sync {
     margin-top: 0;
 }
+
+/* ---- Penalties (Adjust session) ---- */
+
+.adjust-session .penalty {
+    margin-top: 1rem;
+}
+
+.penalty-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+    .penalty-form input[type=text] {
+        font: inherit;
+        font-weight: 400;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1px solid #3b5f56;
+        border-radius: 10px;
+        padding: 0.7rem 0.8rem;
+        min-height: 2.9rem;
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    .penalty-form button[type=submit] {
+        margin-top: 0.5rem;
+    }
+
+.penalty-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.9rem;
+    margin: 0.4rem 0 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+    .penalty-preview small {
+        color: var(--muted);
+        font-weight: 400;
+    }
+
+.adjust-session .penalty-list-title {
+    margin-top: 1rem;
+}
+
+.penalty-list {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+    .penalty-list li {
+        margin-bottom: 0.4rem;
+    }
+
+    .penalty-list button.link {
+        margin-left: 0.5rem;
+        font-size: 0.85rem;
+    }
+
+        .penalty-list button.link.danger {
+            color: var(--danger);
+        }
+
+.seat-name small.end-deduction {
+    color: var(--danger);
+}
+
+.sheet-adjustments th, .sheet-adjustments td {
+    font-style: italic;
+}
+
+.adjust-when {
+    color: var(--text);
+    margin-right: 0.3rem;
+}

@@ -29,10 +29,7 @@
                     {
                         <div class="menu-backdrop" @onclick="CloseMenu"></div>
                         <nav class="menu-list" aria-label="@L.T("Menu", "選單", "メニュー")">
-                            @if (!s.IsOver)
-                            {
-                                <button type="button" aria-haspopup="dialog" @onclick="OpenAdjust">@L.H("Adjust session", "調整牌局", "対局の調整")</button>
-                            }
+                            <button type="button" aria-haspopup="dialog" @onclick="OpenAdjust">@L.H("Adjust session", "調整牌局", "対局の調整")</button>
                             <a href="session/display">@L.H("Display control", "大螢幕控制", "大画面の操作")</a>
                             <a href="session/record">@L.H("Session record", "對局紀錄", "対局の記録")</a>
                             @if (!s.IsOver)
@@ -48,7 +45,7 @@
 
         <SyncIndicator />
 
-        @if (adjusting && !s.IsOver)
+        @if (adjusting)
         {
             <AdjustSession Session="s" Changed="() => confirmingEnd = false" OnClose="() => adjusting = false" />
         }
@@ -82,6 +79,10 @@
                         @if (seat == s.DealerSeat && !s.IsOver)
                         {
                             <small>@L.H("Dealer")</small>
+                        }
+                        @if (!s.IsOver && s.EndDeductions[seat] is < 0 and var deduction)
+                        {
+                            <small class="end-deduction">@L.H($"{deduction:N0} at the end", $"終局 {deduction:N0}", $"終局時 {deduction:N0}")</small>
                         }
                     </span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
