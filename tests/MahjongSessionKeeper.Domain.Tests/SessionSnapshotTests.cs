@@ -120,6 +120,8 @@ public class SessionSnapshotTests
         { "discarder is winner", s => s with { Hands = [s.Hands[0] with { Discarder = 1 }] } },
         { "payments don't balance", s => s with { Hands = [s.Hands[0] with { Deltas = [10, 10, 10, 10] }] } },
         { "three payments", s => s with { Hands = [s.Hands[0] with { Deltas = [10, -5, -5] }] } },
+        { "hand value too large", s => s with { Hands = [s.Hands[0] with { HandValue = HandSnapshot.MaxHandValue + 1 }] } },
+        { "payments too large", s => s with { Hands = [s.Hands[0] with { Deltas = [int.MaxValue, int.MaxValue, 2, 0] }] } },
     };
 
     [Theory]

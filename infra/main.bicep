@@ -12,8 +12,8 @@ param appName string
 @description('Region for the app.')
 param location string = resourceGroup().location
 
-@description('Web origins allowed to call the API: the GitHub Pages site.')
-param allowedOrigins string = 'https://alexpung.github.io'
+@description('Web origins allowed to call the API: the site on its own domain, and the GitHub Pages address while people move over.')
+param allowedOrigins string = 'https://mjkeeper.win,https://www.mjkeeper.win,https://alexpung.github.io'
 
 @description('App Service plan size. F1 is free (sleeps when idle, 60 CPU minutes a day); B1 is always on.')
 @allowed(['F1', 'B1', 'B2'])
