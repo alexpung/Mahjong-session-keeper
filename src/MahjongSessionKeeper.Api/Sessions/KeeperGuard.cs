@@ -23,6 +23,9 @@ public sealed class KeeperOptions
 
     /// <summary>Saves in a minute for everyone together: past this the server says it is busy instead of spending more.</summary>
     public int SavesPerMinuteInAll { get; set; } = 600;
+
+    /// <summary>Reads (lists, games, deletes, new codes) in a minute for everyone together: each costs a database call.</summary>
+    public int ReadsPerMinuteInAll { get; set; } = 1200;
 }
 
 /// <summary>
@@ -45,6 +48,7 @@ public sealed class KeeperGuard : IDisposable
     private readonly FixedWindowRateLimiter newGamesInAll;
     private readonly PartitionedRateLimiter<Guid> saves;
     private readonly FixedWindowRateLimiter savesInAll;
+    private readonly FixedWindowRateLimiter readsInAll;
 
     public KeeperGuard(Microsoft.Extensions.Options.IOptions<KeeperOptions> options)
     {
@@ -57,7 +61,12 @@ public sealed class KeeperGuard : IDisposable
             new SlidingWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.SavesPerMinutePerGame), Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 }));
         savesInAll = new FixedWindowRateLimiter(
             new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.SavesPerMinuteInAll), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+        readsInAll = new FixedWindowRateLimiter(
+            new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.ReadsPerMinuteInAll), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
     }
+
+    /// <summary>A call that reads the database without saving: false when everyone together has made too many.</summary>
+    public bool TryRead() => Take(readsInAll);
 
     /// <summary>A save of <paramref name="game"/>; <paramref name="isNew"/> when it starts a game.</summary>
     public Verdict TrySave(string client, Guid game, bool isNew)
@@ -89,5 +98,6 @@ public sealed class KeeperGuard : IDisposable
         newGamesInAll.Dispose();
         saves.Dispose();
         savesInAll.Dispose();
+        readsInAll.Dispose();
     }
 }

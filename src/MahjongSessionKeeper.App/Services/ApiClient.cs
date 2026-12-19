@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MahjongSessionKeeper.Domain.Sessions;
+using Microsoft.JSInterop;
 
 namespace MahjongSessionKeeper.App.Services;
 
@@ -29,7 +30,7 @@ public sealed class ApiException(string message, HttpStatusCode? status = null) 
 }
 
 /// <summary>Calls the score-sharing API with this phone's keeper key.</summary>
-public sealed class ApiClient(ApiOptions options, Account account)
+public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js)
 {
     private static readonly JsonSerializerOptions Json = SessionSnapshot.JsonOptions;
 
@@ -43,12 +44,38 @@ public sealed class ApiClient(ApiOptions options, Account account)
     public Task<KeptSessionDto> GetSessionAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<KeptSessionDto>(new HttpRequestMessage(HttpMethod.Get, $"api/sessions/{id}"), ct)!;
 
-    /// <summary>Saves the game; returns the code guests can watch it with and when the cloud copy expires.</summary>
-    public Task<SavedDto> SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default) =>
-        SendAsync<SavedDto>(new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{snapshot.Id}")
+    /// <summary>
+    /// Saves the game; returns the code guests can watch it with and when the cloud copy expires. When the server
+    /// wants proof that a person is starting a new game (428), gets a Cloudflare Turnstile token and tries once more.
+    /// </summary>
+    public async Task<SavedDto> SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default)
+    {
+        HttpRequestMessage Put(string? token)
         {
-            Content = JsonContent.Create(snapshot, options: Json),
-        }, ct);
+            var request = new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{snapshot.Id}") { Content = JsonContent.Create(snapshot, options: Json) };
+            if (token is not null) request.Headers.TryAddWithoutValidation("X-Turnstile-Token", token);
+            return request;
+        }
+
+        try
+        {
+            return await SendAsync<SavedDto>(Put(null), ct);
+        }
+        catch (ApiException e) when (e.Status == HttpStatusCode.PreconditionRequired && !string.IsNullOrWhiteSpace(options.TurnstileSiteKey))
+        {
+            string token;
+            try
+            {
+                var module = await js.InvokeAsync<IJSObjectReference>("import", ct, "./js/turnstile.js");
+                token = await module.InvokeAsync<string>("getToken", ct, options.TurnstileSiteKey);
+            }
+            catch (JSException)
+            {
+                throw new ApiException("Couldn't confirm you're a person. Try again.");
+            }
+            return await SendAsync<SavedDto>(Put(token), ct);
+        }
+    }
 
     /// <summary>Replaces the game's share code; the old one stops working.</summary>
     public Task<SavedDto> NewShareCodeAsync(Guid id, CancellationToken ct = default) =>

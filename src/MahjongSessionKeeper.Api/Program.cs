@@ -32,7 +32,7 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOptions>()?.AllowedOrigins ?? "")
         .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header).AllowAnyMethod()
+    policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header).AllowAnyMethod()
         .WithExposedHeaders("ETag", "Retry-After");
 }));
 

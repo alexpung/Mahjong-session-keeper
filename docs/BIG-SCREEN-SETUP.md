@@ -126,6 +126,7 @@ In GitHub: **Settings → Secrets and variables → Actions**.
 | Secret | `AZURE_SUBSCRIPTION_ID` | from step 2 |
 | Variable | `AZURE_WEBAPP_NAME` | your app name |
 | Variable | `API_BASE_URL` | `https://<your-app-name>.azurewebsites.net` |
+| Variable | `TURNSTILE_SITE_KEY` | optional: see [Own domain and Cloudflare](#own-domain-and-cloudflare) |
 
 Then deploy both parts:
 1. **Actions → Deploy API to Azure → Run workflow**. It runs the tests, deploys, and checks `/api/health`.
@@ -197,12 +198,17 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
   with a secure random generator, so it can't be guessed. The server keeps only its SHA-256 hash.
 - **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games an hour.
 - **Per game:** at most 30 saves a minute (a game makes one per hand). A saved game is at most 256 KB.
-- **For everyone together:** at most 120 new games an hour and 600 saves a minute. Past that the API
-  answers "busy" for a minute rather than running up costs. These are far above what a few tables use.
+- **For everyone together:** at most 120 new games an hour, 600 saves a minute and 1,200 other keeper calls
+  a minute. Past that the API answers "busy" for a minute rather than running up costs. These are far above
+  what a few tables use.
+- **New games need a person** when Cloudflare Turnstile is set up (`Turnstile__SecretKey`): the app gets a
+  token, usually without anyone seeing anything, so scripts can't use up the new-game limit.
+- **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
 - **Expiry:** every game is deleted 60 days after its last change.
 
 The limits are app settings: `Keepers__KeepDays`, `Keepers__RequestsPerMinute`, `Keepers__NewGamesPerHour`,
-`Keepers__NewGamesPerHourInAll`, `Keepers__SavesPerMinutePerGame` and `Keepers__SavesPerMinuteInAll`.
+`Keepers__NewGamesPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
+`Keepers__ReadsPerMinuteInAll`.
 
 ## How the table code is protected
 
@@ -210,7 +216,8 @@ The code is the only thing that opens a table without its keeper key, so the API
 
 - **Hard to guess:** 8 characters from 31 letters and digits (about 850 billion codes), made by the
   server with a secure random generator. The phone can't choose its own.
-- **Guessing is shut out:** an address that tries 10 wrong codes is refused for 15 minutes, even for the right code.
+- **Guessing is shut out:** an address that tries 10 wrong codes is refused for 15 minutes, even for the right
+  code. IPv6 addresses count by /56, since one customer often has many /64 blocks.
 - **No flooding:** each address may make 180 requests a minute (a display asks every 2 seconds, a phone
   every 5), and the database is asked at most 600 times a minute for all guests together; a table that
   many people watch is answered from memory for a few seconds.
@@ -222,7 +229,50 @@ The code is the only thing that opens a table without its keeper key, so the API
 The limits are app settings: `Guests__FailedCodesAllowed`, `Guests__LockoutMinutes`,
 `Guests__RequestsPerMinute`, `Guests__LookupsPerMinute` and `Guests__ViewHours`. Behind App Service the
 caller's address comes from the `X-Forwarded-For` header, which the deployment turns on with
-`ASPNETCORE_FORWARDEDHEADERS_ENABLED`.
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED`. When that address is one of Cloudflare's, the API takes the player's
+own address from Cloudflare's `CF-Connecting-IP` header instead (from anyone else that header is ignored),
+so the limits still count players, not Cloudflare's servers.
+
+## Own domain and Cloudflare
+
+The site runs at `https://mjkeeper.win` (GitHub Pages custom domain, DNS on Cloudflare).
+
+**Before the switch.** Keeper keys, games on the phone and photos are stored per web address, so they
+don't follow the site to the new domain. Write down the key (home page → Your key → Show) and type it in
+on the new site to get the cloud games back.
+
+**GitHub Pages.**
+1. Verify the domain first: your GitHub account's **Settings → Pages → Add a domain**. This stops anyone
+   else from claiming it on GitHub Pages.
+2. In Cloudflare DNS, point `mjkeeper.win` at GitHub Pages (A records `185.199.108.153`, `.109.153`,
+   `.110.153`, `.111.153`, and `www` as a CNAME to `alexpung.github.io`), **DNS only** (grey cloud) for now.
+   No wildcard records.
+3. Repository **Settings → Pages → Custom domain**: `mjkeeper.win`. Once the certificate is issued, tick
+   **Enforce HTTPS**.
+4. Re-run **Build and deploy to GitHub Pages**: it sees the custom domain and builds for `/` instead of
+   `/Mahjong-session-keeper/`.
+5. Optional, afterwards: switch the records to **Proxied** (orange cloud) with SSL/TLS mode **Full (strict)**,
+   **Always Use HTTPS** on, and a cache rule for `/_framework/*` and `/models/*` (the two detection models are
+   about 11 MB each, so this saves GitHub bandwidth). A Transform Rule can add `X-Frame-Options: DENY`,
+   `Referrer-Policy: strict-origin-when-cross-origin` and `Permissions-Policy: camera=(self)`.
+
+**The API's allowed origins.** The deployed App Service has its own `Cors__AllowedOrigins` app setting, which
+wins over `appsettings.json`. Set it to `https://mjkeeper.win,https://www.mjkeeper.win,https://alexpung.github.io`
+(Azure portal → the web app → Settings → Environment variables), or the new site can't save.
+
+**Content Security Policy.** GitHub Pages can't send headers, so the Pages workflow adds a CSP meta tag
+(`tools/pages/add-csp.mjs`): scripts only from the site (and Turnstile), connections only to the site and
+`API_BASE_URL`. If the API moves, change `API_BASE_URL` and the policy follows.
+
+**Turnstile (optional).** In Cloudflare: **Turnstile → Add widget**, hostname `mjkeeper.win`, mode Managed.
+Put the site key in the GitHub variable `TURNSTILE_SITE_KEY` and the secret key in the App Service setting
+`Turnstile__SecretKey`. Then deploy both. Without the secret the API doesn't check.
+
+**The API behind Cloudflare (optional).** Proxying the API through Cloudflare only protects it if the
+`azurewebsites.net` address refuses everyone else: add App Service access restrictions that allow only
+Cloudflare's ranges (https://www.cloudflare.com/ips/). The F1 plan can't take a custom domain, so
+`api.mjkeeper.win` needs B1 or a small Cloudflare Worker in front. A Cloudflare rate-limiting rule on
+`/api/*` (per IP, for example 100 requests in 10 seconds) then stops floods before they reach Azure.
 
 ## What is stored, and where
 

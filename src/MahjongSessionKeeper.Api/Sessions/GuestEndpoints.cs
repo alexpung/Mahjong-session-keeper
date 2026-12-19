@@ -1,8 +1,7 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
+using MahjongSessionKeeper.Api.Hosting;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -43,7 +42,7 @@ public sealed record GuestTable(SessionSnapshot Snapshot, DateTimeOffset Updated
 /// </summary>
 public sealed class GuestGuard : IDisposable
 {
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(5);
 
     private readonly GuestOptions options;
     private readonly MemoryCache failures = new(new MemoryCacheOptions { SizeLimit = 100_000 });
@@ -95,24 +94,14 @@ public sealed class GuestGuard : IDisposable
         return lease.IsAcquired;
     }
 
+    /// <summary>Who is asking, for the limits: see <see cref="ClientAddress"/>.</summary>
+    public static string ClientKey(HttpContext http) => ClientAddress.Key(http);
+
     /// <summary>
-    /// Who is asking, for the limits: the caller's address, with IPv6 cut to its /64 (one home or phone
-    /// usually has the whole block). Behind Azure App Service the address comes from X-Forwarded-For,
-    /// which the forwarded-headers middleware reads when ASPNETCORE_FORWARDEDHEADERS_ENABLED is true.
+    /// Who is asking, for the wrong-code lockout: IPv6 by /56, since one customer often has many /64s
+    /// and could otherwise try 10 codes from each.
     /// </summary>
-    public static string ClientKey(HttpContext http)
-    {
-        var address = http.Connection.RemoteIpAddress;
-        if (address is null) return "unknown";
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            var bytes = address.GetAddressBytes();
-            Array.Clear(bytes, 8, 8);
-            address = new IPAddress(bytes);
-        }
-        return address.ToString();
-    }
+    public static string LockoutKey(HttpContext http) => ClientAddress.Key(http, ipv6PrefixBits: 56);
 
     public void Dispose()
     {
@@ -162,7 +151,7 @@ public static class GuestEndpoints
         app.MapGet("/api/watch/{code}", async (string code, HttpContext http, ISessionStore store, GuestGuard guard,
             IOptions<GuestOptions> options, TimeProvider clock, ILogger<GuestGuard> log, CancellationToken ct) =>
         {
-            var client = GuestGuard.ClientKey(http);
+            var client = GuestGuard.LockoutKey(http);
             if (guard.IsLockedOut(client))
             {
                 http.Response.Headers.RetryAfter = ((int)guard.Lockout.TotalSeconds).ToString();

@@ -171,6 +171,9 @@ public sealed record SettingsSnapshot
 /// <summary>One hand as plain data: a win when <see cref="Winner"/> is set, otherwise a draw.</summary>
 public sealed record HandSnapshot
 {
+    /// <summary>Far above any real hand (Zung Jung's limit is 320), low enough that totals can't overflow.</summary>
+    public const int MaxHandValue = 100_000;
+
     public DateTimeOffset At { get; init; }
     public int? Winner { get; init; }
     public bool SelfDrawn { get; init; }
@@ -209,7 +212,8 @@ public sealed record HandSnapshot
         if (Discarder is not null && (!IsSeat(Discarder) || Discarder == Winner || SelfDrawn))
             throw new FormatException($"{label}: the discarder doesn't fit the win.");
         if (HandValue < 0) throw new FormatException($"{label}: the hand value is negative.");
-        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Sum() != 0)
+        if (HandValue > MaxHandValue) throw new FormatException($"{label}: the hand value is too large.");
+        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs((long)d) > 4L * MaxHandValue) || Deltas.Sum() != 0)
             throw new FormatException($"{label}: the payments must be four numbers that add up to zero.");
 
         return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,

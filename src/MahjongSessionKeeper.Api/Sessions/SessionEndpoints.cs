@@ -30,6 +30,7 @@ public static class SessionEndpoints
     {
         services.Configure<KeeperOptions>(configuration.GetSection(KeeperOptions.Section));
         services.AddSingleton<KeeperGuard>();
+        CloudflareTurnstile.Register(services, configuration);
         var perMinute = configuration.GetSection(KeeperOptions.Section).Get<KeeperOptions>()?.RequestsPerMinute ?? new KeeperOptions().RequestsPerMinute;
         services.AddRateLimiter(o => o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetSlidingWindowLimiter(GuestGuard.ClientKey(http),
             _ => new SlidingWindowRateLimiterOptions
@@ -46,24 +47,26 @@ public static class SessionEndpoints
         var group = app.MapGroup("/api/sessions").RequireRateLimiting(RateLimitPolicy);
 
         // Every call needs a key; a game saved with another key is treated as not there.
-        group.MapGet("/", async (HttpContext http, ISessionStore store, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
+        group.MapGet("/", async (HttpContext http, ISessionStore store, KeeperGuard limits, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (!limits.TryRead()) return Busy(http);
             var now = clock.GetUtcNow();
             var documents = await store.ListAsync(owner, now.AddDays(-options.Value.KeepDays), ct);
             return Results.Ok(documents.Where(d => !d.IsExpired(now)).Select(Summarize).ToList());
         });
 
-        group.MapGet("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store, TimeProvider clock, CancellationToken ct) =>
+        group.MapGet("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (!limits.TryRead()) return Busy(http);
             return await FindAsync(store, id, owner, clock, ct) is { } d
                 ? Results.Ok(new KeptSession(d.Id, d.UpdatedAt, d.ExpiresAt, d.Snapshot, d.ShareCode))
                 : Results.NotFound();
         });
 
         group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, ITurnstile turnstile, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (snapshot.Id != id) return Results.Problem("The game's id doesn't match the address.", statusCode: 400);
@@ -75,6 +78,11 @@ public static class SessionEndpoints
             if (existing is not null && existing.OwnerKeyHash != owner)
                 return Results.Problem("This game was saved with another key; only that key can change it.", statusCode: 403);
 
+            // A new game needs a person's browser behind it, when Turnstile is set up (428 asks the app for a token).
+            if (existing is null && turnstile.IsEnabled &&
+                !await turnstile.VerifyAsync(http.Request.Headers[CloudflareTurnstile.Header].ToString(), CloudflareTurnstile.RemoteIp(http), ct))
+                return Results.Problem("Confirm you're a person to save a new game, then try again.", statusCode: StatusCodes.Status428PreconditionRequired);
+
             switch (limits.TrySave(GuestGuard.ClientKey(http), id, isNew: existing is null))
             {
                 case KeeperGuard.Verdict.TooMany:
@@ -82,8 +90,7 @@ public static class SessionEndpoints
                     return Results.Problem(existing is null ? "Too many new games from here. Try again later." : "Saving too often. Try again shortly.",
                         statusCode: StatusCodes.Status429TooManyRequests);
                 case KeeperGuard.Verdict.Busy:
-                    http.Response.Headers.RetryAfter = "60";
-                    return Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable);
+                    return Busy(http);
             }
 
             // The share code is the server's: kept from the saved game, or made for a new one.
@@ -96,9 +103,10 @@ public static class SessionEndpoints
 
         // A new share code, for when the old one has gone further than it should: the old one stops working at once.
         group.MapPost("/{id:guid}/share-code", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (!limits.TryRead()) return Busy(http);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
 
             var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow() };
@@ -109,15 +117,22 @@ public static class SessionEndpoints
 
         // Removes the game from the server now (the keeper's phone keeps its own copy).
         group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (!limits.TryRead()) return Busy(http);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NoContent();
 
             await store.DeleteAsync(id, ct);
             guests.Forget(existing.ShareCode);
             return Results.NoContent();
         });
+    }
+
+    private static IResult Busy(HttpContext http)
+    {
+        http.Response.Headers.RetryAfter = "60";
+        return Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
     private static IResult NoKey() =>
@@ -157,6 +172,10 @@ public static class SessionEndpoints
         catch (FormatException e)
         {
             return e.Message;
+        }
+        catch (OverflowException)
+        {
+            return "A session setting is out of range.";
         }
     }
 }

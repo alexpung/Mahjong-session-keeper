@@ -21,6 +21,9 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read # to see whether the site has a custom domain
     steps:
       - uses: actions/checkout@v4
 
@@ -49,12 +52,21 @@ jobs:
         env:
           REPO_NAME: ${{ github.event.repository.name }}
           OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: |
-          # Project sites are served from /<repo>/; a <owner>.github.io repo is served from /.
+          # Project sites are served from /<repo>/; a <owner>.github.io repo or a custom domain (mjkeeper.win) from /.
+          CNAME=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pages" | jq -r '.cname // empty' || true)
           shopt -s nocasematch
-          if [[ "$REPO_NAME" == "$OWNER.github.io" ]]; then BASE="/"; else BASE="/$REPO_NAME/"; fi
+          if [[ -n "$CNAME" || "$REPO_NAME" == "$OWNER.github.io" ]]; then BASE="/"; else BASE="/$REPO_NAME/"; fi
+          echo "Custom domain: ${CNAME:-none}; base path $BASE"
           sed -i "s|<base href=\"/\" />|<base href=\"$BASE\" />|" index.html
           grep -q "<base href=\"$BASE\" />" index.html || { echo "base href rewrite failed"; exit 1; }
+          # Pages can't send headers, so the Content Security Policy goes in a meta tag.
+          node "$GITHUB_WORKSPACE/tools/pages/add-csp.mjs" . "$API_BASE_URL"
+          # The edited page must be served as is, not an older compressed copy.
+          rm -f index.html.gz index.html.br
           # Serve unknown paths with the app so client-side routes survive a reload.
           cp index.html 404.html
           # Stop Jekyll from hiding the _framework folder.
@@ -65,10 +77,11 @@ jobs:
         working-directory: publish/wwwroot
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           # Without this variable the app runs on its own: games stay on the phone, with no cloud copy,
-          # big-screen display or watching.
-          jq -n --arg url "$API_BASE_URL" '{Api: {BaseUrl: $url}}' > appsettings.json
+          # big-screen display or watching. TURNSTILE_SITE_KEY goes with the API's Turnstile__SecretKey.
+          jq -n --arg url "$API_BASE_URL" --arg site "$TURNSTILE_SITE_KEY" '{Api: {BaseUrl: $url, TurnstileSiteKey: $site}}' > appsettings.json
           rm -f appsettings.json.gz appsettings.json.br
           cat appsettings.json
 

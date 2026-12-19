@@ -56,7 +56,8 @@ public sealed class Lang(IJSRuntime js)
             else
             {
                 // First visit: follow the browser.
-                var browser = await js.InvokeAsync<string?>("eval", "navigator.language") ?? "";
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/browser.js");
+                var browser = await module.InvokeAsync<string?>("language") ?? "";
                 Mode = browser.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? Language.Chinese
                     : browser.StartsWith("ja", StringComparison.OrdinalIgnoreCase) ? Language.Japanese
                     : Language.English;
