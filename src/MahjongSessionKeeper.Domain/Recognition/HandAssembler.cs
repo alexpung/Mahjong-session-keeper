@@ -118,6 +118,10 @@ public static class HandAssembler
                 IsSidewaysBesideConfident(detections, confident, i, unit, rowGap)))
             .ToList();
 
+        // A sliver of a tile lying over a surer box is a second guess at that tile, not another one.
+        kept.RemoveAll(i => kept.Any(j => j != i && detections[j].Confidence > detections[i].Confidence
+            && Overlap(detections[i], detections[j]) > 0.5 && detections[i].Width < SliverWidth * Math.Min(detections[j].Width, detections[j].Height)));
+
         var hand = HandOnly(detections, kept, FarSide * photoHeight);
         strays = kept.Where(i => !hand.Contains(i)).Order().ToList();
         kept = kept.Where(hand.Contains).ToList();
@@ -125,10 +129,12 @@ public static class HandAssembler
         // A tile the model is unsure of, in line with the hand and not a second box on a tile already
         // found, is a hand tile all the same: kept, and marked for review.
         var keptArea = kept.Count == 0 ? 0 : kept.Select(i => Area(detections[i])).Order().ElementAt(kept.Count / 2);
+        // ...and a box much narrower than a tile is a piece of one (the model splits a tile it is unsure of)
+        var keptWidth = kept.Count == 0 ? 0 : kept.Select(i => Math.Min(detections[i].Width, detections[i].Height)).Order().ElementAt(kept.Count / 2);
         var unsure = Enumerable.Range(0, detections.Count)
             .Where(i => detections[i].Confidence is >= MinSidewaysConfidence and < MinConfidence && !kept.Contains(i))
             .Where(i => kept.Any(h => Beside(detections[i], detections[h])) && kept.All(k => Overlap(detections[k], detections[i]) <= 0.3)
-                && Area(detections[i]) <= UnsureSize * keptArea)
+                && Area(detections[i]) <= UnsureSize * keptArea && detections[i].Width >= SliverWidth * keptWidth)
             .ToList();
         kept.AddRange(unsure);
         unit = TileUnit(kept.Select(i => detections[i]));
@@ -206,22 +212,31 @@ public static class HandAssembler
     private static void JoinAddedKongTiles(IReadOnlyList<Detection> detections, List<List<int>> rows, double unit)
     {
         static bool Flat(Detection d) => d.Width > 1.15 * d.Height;
+        var moved = new HashSet<int>();
         foreach (var row in rows.ToList())
         {
             foreach (var i in row.ToList())
             {
+                if (moved.Contains(i)) continue;
                 var d = detections[i];
                 if (!Flat(d) || row.Any(j => j != i && Beside(d, detections[j]))) continue;
-                var target = rows.FirstOrDefault(other => other != row && other.Any(j =>
+                bool Under(int j)
                 {
                     var o = detections[j];
                     var overlapX = Math.Min(d.X + d.Width, o.X + o.Width) - Math.Max(d.X, o.X);
                     var gapY = Math.Max(d.Y, o.Y) - Math.Min(d.Y + d.Height, o.Y + o.Height);
                     return (Flat(o) || CarriesAddedTile(detections, o)) && overlapX >= 0.5 * Math.Min(d.Width, o.Width) && gapY <= 0.3 * unit;
-                }));
+                }
+                // Between two rows it touches (melds stacked tight), the one whose sideways tile it matches: an
+                // added tile is the same as the pung's.
+                var target = rows
+                    .Where(other => other != row && other.Any(Under))
+                    .OrderByDescending(other => other.Any(j => Under(j) && detections[j].Label == d.Label))
+                    .FirstOrDefault();
                 if (target is null) continue;
                 row.Remove(i);
                 target.Add(i);
+                moved.Add(i);
             }
         }
         rows.RemoveAll(r => r.Count == 0);
@@ -266,7 +281,7 @@ public static class HandAssembler
             {
                 if (!arranged[group[p]].Sideways || used[group[p]]) continue;
                 var found = FindAround(arranged, group, p, used);
-                if (found is null) continue;
+                if (found is null || IsWinningTileTurned(groups, group, p, found)) continue;
                 melds.Add(found);
                 foreach (var i in found.Tiles) used[i] = true;
             }
@@ -444,6 +459,17 @@ public static class HandAssembler
         return Room(first, first - 1) && Room(last, last + 1);
     }
 
+    /// <summary>
+    /// Players often turn the tile they won on sideways and lay it tight at the right end of the hand's row:
+    /// that tile is the hand's, not a meld's claimed tile. A chow is claimed from the player on the left, and
+    /// its claimed tile is laid on the left; a sideways tile on the right is a pung's or kong's, claimed from
+    /// the right. So a sideways tile closing the hand's own row (the longest run of tiles) that would only
+    /// make a chow with the two tiles before it is the winning tile.
+    /// </summary>
+    private static bool IsWinningTileTurned(List<List<int>> groups, List<int> group, int p, MeldGroup meld) =>
+        ReferenceEquals(group, groups.MaxBy(g => g.Count)) && group.Count >= 5 && p == group.Count - 1
+        && meld.Meld.Kind == MeldKind.Chow && meld.Tiles[^1] == group[p];
+
     private static MeldGroup? FindAround(IReadOnlyList<DetectedTile> arranged, List<int> group, int p, bool[] used)
     {
         foreach (var length in new[] { 4, 3 })
@@ -609,6 +635,9 @@ public static class HandAssembler
         var near = lines.Where(l => l.Average(i => detections[i].CenterY) >= farEdge).ToList();
         var seeds = (near.Count > 0 ? near : lines)
             .OrderByDescending(l => l.Count)
+            // a concealed hand stands upright: between lines of a length, one with no tile sideways or face
+            // down (a meld's marks) is the hand
+            .ThenBy(l => Enumerable.Range(0, l.Count).Any(k => IsSideways(detections, l, k) || IsFaceDown(detections[l[k]])))
             .ThenByDescending(l => l.Average(i => detections[i].Width * detections[i].Height))
             .ToList();
         HashSet<int>? first = null;
@@ -620,6 +649,9 @@ public static class HandAssembler
         }
         return first ?? [];
     }
+
+    /// <summary>An unsure box narrower than this share of the hand's usual tile width is a piece of a tile, not one.</summary>
+    public const double SliverWidth = 0.7;
 
     /// <summary>An unsure box this many times the hand's usual tile area is a guess spread over the table, not a tile.</summary>
     public const double UnsureSize = 1.5;
@@ -650,21 +682,28 @@ public static class HandAssembler
                 .Where(l => Enumerable.Range(0, l.Count).Any(k => IsSideways(detections, l, k) || IsFaceDown(detections[l[k]]))
                     || hand.Any(h => (Aspect(detections[h]) > 1.15 || IsFaceDown(detections[h])) && l.Any(i =>
                         Math.Abs(detections[i].CenterY - detections[h].CenterY) <= 0.5 * Long(detections[i]) && Apart(detections[i], detections[h]) <= 0.5)))
-                // ...on its own: a line in a heap has other tiles about it
-                .Where(l => lines.Where(o => o != l && !hand.Contains(o[0])).SelectMany(o => o)
+                // ...on its own: a line in a heap has other tiles about it (other melds aside: they are laid together)
+                .Where(l => lines.Where(o => o != l && !hand.Contains(o[0]) && !IsMeldLine(detections, o)).SelectMany(o => o)
                     .All(j => l.All(i => Apart(detections[i], detections[j]) > CompleteReach)))
                 // tiles of a hand tile's size, not fragments
                 .Where(l => l.All(i => hand.Any(h => SameSize(detections[i], detections[h]))))
                 .Select(l => (Line: l, Reach: l.Min(i => hand.Min(h => Apart(detections[i], detections[h])))))
                 .OrderBy(c => c.Reach)
                 .FirstOrDefault();
-            if (next.Line is null || next.Reach > CompleteReach) break;
+            if (next.Line is null || next.Reach > MeldReach) break;
             hand.UnionWith(next.Line);
         }
         return hand;
     }
 
     private static double Aspect(Detection d) => d.Width / d.Height;
+
+    /// <summary>A short line marked as a meld: three or four tiles, one of them sideways or face down.</summary>
+    private static bool IsMeldLine(IReadOnlyList<Detection> detections, List<int> line) =>
+        line.Count is 3 or 4 && Enumerable.Range(0, line.Count).Any(k => IsSideways(detections, line, k) || IsFaceDown(detections[line[k]]));
+
+    /// <summary>How far off (in tile lengths) a meld may be laid from a hand short of tiles and still be taken in.</summary>
+    public const double MeldReach = 3.0;
 
     /// <summary>The gap between two boxes, across or up and down, in tile lengths.</summary>
     private static double Apart(Detection a, Detection b)
