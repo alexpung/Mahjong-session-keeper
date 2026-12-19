@@ -258,6 +258,50 @@ public class RealPhotoTests
         Assert.Equal(["Chow 5m", "Chow 5s", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
     }
 
+    [Fact]
+    public void Short_hand_row_takes_in_melds_laid_a_little_further_off()
+    {
+        // IMG_8756: 2233p on its own at the left; a White Dragon pung, a 234m chow and a 9p kong (backs at the
+        // ends) stacked to the right, about three tiles away.
+        var (tiles, _, melds) = Read(Sample27, 1200);
+
+        Assert.Equal(Tile.ParseMany("2233p").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Chow 2m", "Kong 9p", "Pung 5z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
+    [Fact]
+    public void Added_tiles_join_their_own_pungs_when_two_melds_are_stacked()
+    {
+        // IMG_8777: 5m 666s; above, a Green Dragon and a White Dragon kong each made by adding a tile on the
+        // sideways one, stacked tight; below, a concealed Red Dragon kong.
+        var (tiles, _, melds) = Read(Sample28, 1200);
+
+        Assert.Equal(Tile.ParseMany("5m666s").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Kong 5z", "Kong 6z", "Kong 7z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
+    [Fact]
+    public void Winning_tile_turned_at_the_end_of_the_hand_is_not_a_chow()
+    {
+        // IMG_8794: 567m 345p 55z 57s, the 6s won on laid sideways at the end; a South pung apart. The model
+        // also boxes a sliver of the red 5s.
+        var (tiles, _, melds) = Read(Sample29, 1200);
+
+        Assert.Equal(Tile.ParseMany("567m345p567s55z").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Pung 2z"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
+    [Fact]
+    public void Chows_stacked_apart_from_a_short_hand_are_its_melds()
+    {
+        // IMG_8800 (flowers taken out): 89m 22z; a 123m chow and a 456m chow stacked to the right, the lower one
+        // at the hand's level two tiles away.
+        var (tiles, _, melds) = Read(Sample30, 1200);
+
+        Assert.Equal(Tile.ParseMany("89m22z").Order(), Concealed(tiles, melds));
+        Assert.Equal(["Chow 1m", "Chow 4m"], melds.Select(m => $"{m.Meld.Kind} {m.Meld.First}").Order());
+    }
+
     private static readonly Detection[] Sample1 =
     [
         new("6m", 0.886, 895.6, 627.3, 91.1, 94.6),
@@ -2108,5 +2152,77 @@ public class RealPhotoTests
         new("back", 0.488, 195.4, 7.4, 81.1, 71.8),
         new("7m", 0.285, 77.1, 7.9, 71.8, 75.4),
         new("back", 0.253, 134.2, 1.6, 76.8, 69.9),
+    ];
+
+    private static readonly Detection[] Sample27 =
+    [
+        new("2p", 0.88, 372.4, 666.8, 134.7, 161.6),
+        new("3m", 0.862, 1288.9, 443.0, 130.4, 142.9),
+        new("2m", 0.858, 1166.2, 438.6, 141.2, 143.6),
+        new("2p", 0.845, 502.3, 659.2, 134.4, 158.2),
+        new("3p", 0.845, 113.4, 677.8, 131.3, 161.6),
+        new("9p", 0.825, 1124.4, 837.9, 144.8, 173.4),
+        new("3p", 0.811, 245.1, 671.6, 131.1, 163.6),
+        new("9p", 0.811, 1253.5, 814.2, 138.2, 173.1),
+        new("4m", 0.635, 1019.5, 491.4, 165.4, 104.5),
+        new("back", 0.6, 1003, 837.9, 132, 173.4),
+        new("back", 0.6, 1378, 814.2, 128, 173.1),
+        new("5z", 0.45, 1167.8, 194.5, 142.4, 167.1),
+        new("5z", 0.45, 1015.8, 196.5, 178.4, 128.1),
+        new("5z", 0.45, 1277.8, 197.5, 149.4, 167.1),
+    ];
+
+    private static readonly Detection[] Sample28 =
+    [
+        new("6z", 0.919, 892.5, 291.1, 103.2, 105.7),
+        new("6z", 0.908, 993.3, 299.0, 107.0, 106.7),
+        new("6z", 0.901, 1086.8, 250.0, 126.0, 83.4),
+        new("6z", 0.882, 1102.3, 333.4, 131.3, 85.1),
+        new("7z", 0.85, 1132.9, 810.2, 125.8, 148.7),
+        new("7z", 0.849, 1244.8, 801.6, 130.5, 152.6),
+        new("6s", 0.838, 122.6, 574.3, 118.6, 133.7),
+        new("6s", 0.836, 349.6, 564.7, 118.8, 132.2),
+        new("6s", 0.83, 235.7, 571.7, 118.9, 133.0),
+        new("5m", 0.787, 464.0, 557.0, 117.3, 130.5),
+        new("5z", 0.71, 1180.4, 528.7, 114.1, 127.2),
+        new("back", 0.581, 1349.8, 795.6, 132.3, 150.8),
+        new("5z", 0.547, 1037.9, 563.4, 151.4, 97.2),
+        new("back", 0.467, 1012.6, 811.0, 132.7, 156.2),
+        new("5z", 0.45, 1016.1, 467.4, 172.8, 110.1),
+        new("5z", 0.45, 917.9, 526.2, 137.2, 151.7),
+    ];
+
+    private static readonly Detection[] Sample29 =
+    [
+        new("4p", 0.882, 435.2, 392.8, 94.1, 117.6),
+        new("5z", 0.864, 620.7, 378.3, 94.3, 121.6),
+        new("7s", 0.863, 807.0, 383.2, 91.9, 115.3),
+        new("2z", 0.84, 1202.1, 346.8, 96.2, 114.8),
+        new("0m", 0.838, 62.7, 393.8, 95.2, 115.6),
+        new("6m", 0.813, 152.3, 397.4, 99.8, 119.9),
+        new("2z", 0.812, 1424.7, 348.7, 90.1, 119.1),
+        new("2z", 0.808, 1300.1, 385.4, 120.0, 84.5),
+        new("3p", 0.799, 340.8, 394.9, 99.4, 119.9),
+        new("5p", 0.796, 527.7, 390.1, 95.1, 112.0),
+        new("5z", 0.682, 712.7, 379.4, 94.9, 121.4),
+        new("0s", 0.51, 912.9, 374.0, 82.5, 117.1),
+        new("6s", 0.431, 990.9, 392.9, 125.4, 88.8),
+        new("7m", 0.402, 248.1, 397.8, 94.0, 115.8),
+        new("0s", 0.336, 897.0, 376.1, 42.5, 121.4),
+        new("5z", 0.352, 110.4, 0, 144.7, 80.7),
+    ];
+
+    private static readonly Detection[] Sample30 =
+    [
+        new("9m", 0.901, 350.9, 501.2, 89.3, 111.9),
+        new("2z", 0.883, 439.6, 495.2, 91.0, 109.5),
+        new("1m", 0.878, 1039.4, 342.9, 92.9, 111.1),
+        new("8m", 0.875, 259.3, 502.7, 83.8, 111.4),
+        new("2m", 0.871, 1129.2, 340.2, 93.7, 108.2),
+        new("2z", 0.866, 533.5, 496.8, 88.9, 106.9),
+        new("3m", 0.802, 921.6, 383.0, 119.7, 78.8),
+        new("5m", 0.796, 837.8, 632.1, 122.0, 82.1),
+        new("6m", 0.756, 1052.8, 597.9, 88.9, 114.0),
+        new("4m", 0.979, 955.8, 600.2, 95.1, 123.8),
     ];
 }

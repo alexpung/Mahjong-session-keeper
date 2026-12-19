@@ -1,0 +1,764 @@
+{
+ "_about": "Alex hold-out photos IMG_8754-8838 (kept in project files, not the repo; not in the training data when scored, 19 Dec 2026). flowers: boxes [left, top, right, bottom] as fractions of the photo where flower tiles lie; they are ignored. hand/melds/skip as in truth.json.",
+ "8754": {
+  "hand": "123m44z",
+  "melds": [
+   "chow 1m",
+   "chow 1m",
+   "pung 5z"
+  ]
+ },
+ "8755": {
+  "hand": "55999p777z55z",
+  "melds": [
+   "chow 6m"
+  ]
+ },
+ "8756": {
+  "hand": "2233p",
+  "melds": [
+   "pung 5z",
+   "chow 2m",
+   "kong 9p concealed"
+  ]
+ },
+ "8757": {
+  "hand": "123m55z",
+  "melds": [
+   "chow 3s",
+   "chow 6s",
+   "pung 8s"
+  ]
+ },
+ "8758": {
+  "hand": "789p555z123m88s",
+  "melds": [
+   "chow 5m"
+  ]
+ },
+ "8759": {
+  "hand": "567m223344p4456s",
+  "melds": []
+ },
+ "8760": {
+  "hand": "222m222p333z88s",
+  "melds": [
+   "chow 3p"
+  ]
+ },
+ "8761": {
+  "hand": "234555s33z",
+  "melds": [
+   "pung 2p",
+   "chow 3m"
+  ]
+ },
+ "8762": {
+  "hand": "55s111z777z",
+  "melds": [
+   "chow 7s",
+   "chow 2m"
+  ]
+ },
+ "8763": {
+  "hand": "111m9p333z",
+  "melds": [
+   "pung 8s",
+   "pung 6s"
+  ]
+ },
+ "8764": {
+  "hand": "123m123p5z",
+  "melds": [
+   "chow 7s",
+   "pung 9m"
+  ]
+ },
+ "8765": {
+  "hand": "34599p789s",
+  "melds": [
+   "pung 1z",
+   "chow 6s"
+  ],
+  "flowers": [
+   [
+    0.8,
+    0.447,
+    0.945,
+    0.573
+   ]
+  ]
+ },
+ "8766": {
+  "hand": "789m1112p222z333z",
+  "flowers": [
+   [
+    0.78,
+    0.293,
+    0.975,
+    0.42
+   ]
+  ],
+  "melds": []
+ },
+ "8767": {
+  "hand": "222345s789p55s",
+  "flowers": [
+   [
+    0.82,
+    0.34,
+    0.92,
+    0.473
+   ]
+  ],
+  "melds": []
+ },
+ "8768": {
+  "hand": "666m555p22z",
+  "melds": [
+   "pung 9s"
+  ],
+  "flowers": [
+   [
+    0.76,
+    0.407,
+    0.975,
+    0.54
+   ]
+  ]
+ },
+ "8769": {
+  "hand": "111p8p666s",
+  "melds": [
+   "pung 2s",
+   "pung 2p"
+  ],
+  "flowers": [
+   [
+    0.81,
+    0.34,
+    0.945,
+    0.46
+   ]
+  ]
+ },
+ "8770": {
+  "hand": "555m23456p",
+  "melds": [
+   "pung 6z",
+   "pung 8s"
+  ],
+  "flowers": [
+   [
+    0.825,
+    0.38,
+    0.97,
+    0.5
+   ]
+  ]
+ },
+ "8771": {
+  "hand": "2345p",
+  "melds": [
+   "pung 6z",
+   "pung 1p",
+   "chow 7p"
+  ],
+  "flowers": [
+   [
+    0.745,
+    0.5,
+    0.935,
+    0.66
+   ]
+  ]
+ },
+ "8772": {
+  "hand": "1123355p999s",
+  "melds": [
+   "chow 6p"
+  ],
+  "skip": "photo held sideways (row runs up the photo)"
+ },
+ "8773": {
+  "hand": "333789m12789p678s",
+  "melds": []
+ },
+ "8774": {
+  "hand": "222m7m666z777z",
+  "melds": [
+   "chow 7p"
+  ]
+ },
+ "8775": {
+  "hand": "555m333p88s",
+  "melds": [
+   "kong 6z concealed",
+   "kong 5z"
+  ]
+ },
+ "8776": {
+  "hand": "45678m234p55s",
+  "melds": [
+   "pung 6s"
+  ],
+  "flowers": [
+   [
+    0.44,
+    0.193,
+    0.645,
+    0.333
+   ]
+  ]
+ },
+ "8777": {
+  "hand": "5m666s",
+  "melds": [
+   "kong 6z",
+   "kong 5z",
+   "kong 7z concealed"
+  ]
+ },
+ "8778": {
+  "hand": "22555p",
+  "melds": [
+   "kong 6z",
+   "kong 5z",
+   "pung 7z"
+  ]
+ },
+ "8780": {
+  "hand": "111p222m66z",
+  "melds": [
+   "pung 3z",
+   "kong 2z concealed"
+  ]
+ },
+ "8781": {
+  "hand": "12222366m555z66s",
+  "melds": []
+ },
+ "8782": {
+  "hand": "444567s55z",
+  "melds": [
+   "kong 1p",
+   "chow 7s"
+  ]
+ },
+ "8783": {
+  "hand": "222333s999p66z77z",
+  "melds": []
+ },
+ "8784": {
+  "hand": "1119m",
+  "melds": [
+   "pung 1p",
+   "pung 9p",
+   "pung 9s"
+  ]
+ },
+ "8785": {
+  "hand": "19m19p19s1234567z",
+  "melds": []
+ },
+ "8786": {
+  "hand": "112233p112233m99s",
+  "melds": []
+ },
+ "8787": {
+  "hand": "22z66z",
+  "melds": [
+   "pung 3z",
+   "pung 4z",
+   "pung 1z"
+  ]
+ },
+ "8788": {
+  "hand": "345m345s345p999s44z",
+  "melds": []
+ },
+ "8789": {
+  "hand": "456p444s33z",
+  "melds": [
+   "chow 1m",
+   "pung 6z"
+  ]
+ },
+ "8790": {
+  "hand": "67878m123678s99p",
+  "flowers": [
+   [
+    0.49,
+    0.22,
+    0.64,
+    0.367
+   ]
+  ],
+  "melds": []
+ },
+ "8791": {
+  "hand": "5m999s333z",
+  "melds": [
+   "chow 7p",
+   "pung 1p"
+  ],
+  "flowers": [
+   [
+    0.393,
+    0.242,
+    0.509,
+    0.364
+   ]
+  ]
+ },
+ "8792": {
+  "hand": "567m4455s",
+  "skip": "photo held sideways (row runs up the photo)",
+  "melds": []
+ },
+ "8793": {
+  "hand": "333z666z88p11p",
+  "flowers": [
+   [
+    0.54,
+    0.213,
+    0.63,
+    0.38
+   ]
+  ],
+  "melds": []
+ },
+ "8794": {
+  "hand": "567m345p567s55z",
+  "melds": [
+   "pung 2z"
+  ]
+ },
+ "8795": {
+  "hand": "234p123m111s22z",
+  "melds": [
+   "kong 7z concealed"
+  ],
+  "flowers": [
+   [
+    0.42,
+    0.307,
+    0.545,
+    0.427
+   ]
+  ]
+ },
+ "8796": {
+  "hand": "333m45678p22z",
+  "melds": [
+   "pung 1z"
+  ],
+  "flowers": [
+   [
+    0.465,
+    0.253,
+    0.535,
+    0.38
+   ]
+  ]
+ },
+ "8797": {
+  "hand": "1122m11p334455s1z",
+  "melds": []
+ },
+ "8798": {
+  "hand": "11445p55m22z44z77z",
+  "flowers": [
+   [
+    0.38,
+    0.293,
+    0.49,
+    0.393
+   ]
+  ],
+  "melds": []
+ },
+ "8799": {
+  "hand": "666777999s22p88p",
+  "flowers": [
+   [
+    0.47,
+    0.227,
+    0.53,
+    0.34
+   ]
+  ],
+  "melds": []
+ },
+ "8800": {
+  "hand": "89m22z",
+  "melds": [
+   "chow 1m",
+   "chow 4m"
+  ],
+  "flowers": [
+   [
+    0.405,
+    0.227,
+    0.52,
+    0.34
+   ]
+  ]
+ },
+ "8801": {
+  "hand": "999p6z",
+  "melds": [
+   "chow 1s",
+   "chow 4s",
+   "chow 7s"
+  ]
+ },
+ "8802": {
+  "hand": "11222p777m99s",
+  "melds": [
+   "pung 7z"
+  ]
+ },
+ "8803": {
+  "hand": "234678m34567s88p",
+  "melds": []
+ },
+ "8804": {
+  "hand": "678m22233388p678s",
+  "skip": "photo held sideways (row runs up the photo)",
+  "melds": []
+ },
+ "8805": {
+  "hand": "222556677m34588s",
+  "melds": []
+ },
+ "8806": {
+  "hand": "444m33s77z444p",
+  "melds": [
+   "pung 6s"
+  ]
+ },
+ "8807": {
+  "hand": "11m778899s",
+  "melds": [
+   "pung 2m",
+   "pung 5z"
+  ]
+ },
+ "8808": {
+  "hand": "333m99p56667s",
+  "melds": [
+   "pung 4z",
+   "pung 1z"
+  ]
+ },
+ "8809": {
+  "hand": "111345m789s11z",
+  "melds": [
+   "chow 6m"
+  ],
+  "flowers": [
+   [
+    0.48,
+    0.353,
+    0.6,
+    0.473
+   ]
+  ]
+ },
+ "8810": {
+  "hand": "222555p7z",
+  "melds": [
+   "pung 3z",
+   "chow 3s"
+  ],
+  "flowers": [
+   [
+    0.785,
+    0.24,
+    0.875,
+    0.373
+   ]
+  ]
+ },
+ "8811": {
+  "hand": "44556677p678m",
+  "melds": [
+   "pung 7z"
+  ]
+ },
+ "8812": {
+  "hand": "22z567s234m",
+  "melds": [
+   "kong 3p concealed",
+   "pung 1s"
+  ]
+ },
+ "8813": {
+  "hand": "11567m789s22z",
+  "melds": [
+   "kong 1p"
+  ],
+  "flowers": [
+   [
+    0.685,
+    0.293,
+    0.815,
+    0.413
+   ]
+  ]
+ },
+ "8814": {
+  "hand": "888m456s333z23499p",
+  "flowers": [
+   [
+    0.38,
+    0.24,
+    0.505,
+    0.367
+   ]
+  ],
+  "melds": []
+ },
+ "8815": {
+  "hand": "123m222888s33z",
+  "melds": [
+   "pung 6z"
+  ],
+  "flowers": [
+   [
+    0.428,
+    0.267,
+    0.488,
+    0.387
+   ]
+  ]
+ },
+ "8816": {
+  "hand": "233334p4455s",
+  "melds": [
+   "pung 6z",
+   "pung 2z"
+  ],
+  "flowers": [
+   [
+    0.495,
+    0.14,
+    0.56,
+    0.267
+   ]
+  ]
+ },
+ "8817": {
+  "hand": "45678s666z22z",
+  "melds": [
+   "pung 1z"
+  ],
+  "flowers": [
+   [
+    0.485,
+    0.2,
+    0.55,
+    0.327
+   ]
+  ]
+ },
+ "8818": {
+  "hand": "123m566778s33z",
+  "melds": [
+   "pung 7z"
+  ],
+  "flowers": [
+   [
+    0.84,
+    0.353,
+    0.96,
+    0.46
+   ]
+  ]
+ },
+ "8819": {
+  "hand": "222345567p111z77z",
+  "melds": []
+ },
+ "8820": {
+  "hand": "3457788m333p678s",
+  "melds": []
+ },
+ "8821": {
+  "hand": "234s33z",
+  "melds": [
+   "kong 7z",
+   "kong 1z concealed",
+   "kong 7m concealed"
+  ],
+  "flowers": [
+   [
+    0.34,
+    0.147,
+    0.485,
+    0.293
+   ]
+  ]
+ },
+ "8822": {
+  "hand": "23456s678m88p",
+  "melds": [
+   "chow 2m"
+  ]
+ },
+ "8823": {
+  "hand": "777p11z22z777z",
+  "melds": [
+   "pung 8p"
+  ]
+ },
+ "8824": {
+  "hand": "123m778899p456s22z",
+  "flowers": [
+   [
+    0.495,
+    0.173,
+    0.675,
+    0.293
+   ]
+  ],
+  "melds": []
+ },
+ "8825": {
+  "hand": "222s56789m22z",
+  "melds": [
+   "chow 7p"
+  ]
+ },
+ "8826": {
+  "hand": "66z",
+  "melds": [
+   "pung 2m",
+   "chow 3p",
+   "chow 4s",
+   "chow 3p"
+  ]
+ },
+ "8827": {
+  "hand": "7899p",
+  "melds": [
+   "pung 2z",
+   "pung 3z",
+   "chow 2s"
+  ],
+  "flowers": [
+   [
+    0.265,
+    0.24,
+    0.47,
+    0.387
+   ]
+  ]
+ },
+ "8828": {
+  "hand": "456m33445588p",
+  "flowers": [
+   [
+    0.455,
+    0.22,
+    0.59,
+    0.367
+   ]
+  ],
+  "melds": []
+ },
+ "8829": {
+  "hand": "678m555z999p77p",
+  "melds": [
+   "chow 2s"
+  ],
+  "flowers": [
+   [
+    0.438,
+    0.207,
+    0.5,
+    0.327
+   ]
+  ]
+ },
+ "8830": {
+  "hand": "2345578p345m",
+  "melds": [
+   "chow 6s"
+  ],
+  "flowers": [
+   [
+    0.855,
+    0.407,
+    0.995,
+    0.52
+   ]
+  ]
+ },
+ "8831": {
+  "hand": "88m888p77z",
+  "melds": [
+   "pung 2s",
+   "pung 2z"
+  ]
+ },
+ "8832": {
+  "hand": "999s9p222m888p",
+  "melds": [
+   "kong 3z concealed"
+  ]
+ },
+ "8833": {
+  "hand": "345p4446s",
+  "melds": [
+   "chow 2s",
+   "chow 6p"
+  ],
+  "flowers": [
+   [
+    0.415,
+    0.2,
+    0.54,
+    0.327
+   ]
+  ]
+ },
+ "8834": {
+  "hand": "222456m234p",
+  "melds": [
+   "kong 2s concealed",
+   "kong 5s"
+  ],
+  "flowers": [
+   [
+    0.515,
+    0.24,
+    0.64,
+    0.36
+   ]
+  ]
+ },
+ "8835": {
+  "hand": "123456789m22p999p",
+  "melds": []
+ },
+ "8836": {
+  "hand": "789m789s11z",
+  "skip": "photo held sideways (row runs up the photo)",
+  "melds": []
+ },
+ "8837": {
+  "hand": "55567999p",
+  "melds": [
+   "pung 8p",
+   "chow 1p"
+  ]
+ },
+ "8838": {
+  "hand": "333456777m11z",
+  "melds": [
+   "pung 7z"
+  ]
+ }
+}
