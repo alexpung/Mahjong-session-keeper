@@ -717,7 +717,12 @@ public static class HandAssembler
     // or below it.
     private static HashSet<int> Grow(IReadOnlyList<Detection> detections, List<List<int>> lines, List<int> seed)
     {
-        var hand = seed.ToHashSet();
+        var hand = Grow(detections, lines, seed.ToHashSet(), strict: true);
+        return hand.Count < MinHandTiles ? Grow(detections, lines, hand, strict: false) : hand;
+    }
+
+    private static HashSet<int> Grow(IReadOnlyList<Detection> detections, List<List<int>> lines, HashSet<int> hand, bool strict)
+    {
         var added = true;
         while (added)
         {
@@ -730,7 +735,9 @@ public static class HandAssembler
                 // tile in each, or a concealed kong's two backs: discards are laid in longer rows, upright.
                 var marks = Enumerable.Range(0, line.Count).Count(k => IsSideways(detections, line, k))
                     + (line.Count(i => IsFaceDown(detections[i])) + 1) / 2; // one back seen of a kong's two will do
-                var stacks = line.Count <= 4 || marks * 4 >= line.Count;
+                // (one or two tiles stacked against a hand already whole are a meld only when marked: a pung or
+                // kong shows three, so they are heap tiles behind it)
+                var stacks = (line.Count <= 4 || marks * 4 >= line.Count) && (line.Count >= 3 || marks > 0 || !strict);
                 if (!line.Any(i => hand.Any(h => NextTo(detections[i], detections[h]) || (stacks && Stacked(detections[i], detections[h])))) &&
                     !(line.Count == 1 && BesideRows(detections[line[0]], hand.Select(h => detections[h]).ToList()))) continue;
                 hand.UnionWith(line);

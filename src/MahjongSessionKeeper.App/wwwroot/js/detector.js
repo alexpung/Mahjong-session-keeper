@@ -1,5 +1,5 @@
 // Mahjong tile detection in the browser with onnxruntime-web (WebAssembly backend).
-// Model: Mahjong-YOLO (YOLOv11 nano, MIT licence), exported by tools/model-export/export.py.
+// Model: the one models.json names (a YOLOv11 Small trained on riichi tiles, AGPL-3.0; see models/LICENSE-*).
 // The input size is dynamic: each photo is read at 640 and at 960 pixels (longest edge) and the two
 // readings merged, since each size finds tiles the other misses. More sizes (800, 1120, 1280, 1600)
 // were tried on the sample photos: they found no more hands right, and 1280 made one wrong. Plain
@@ -22,6 +22,8 @@ const STRIDE = 32; // the model's input sides are multiples of this
 // Labels the model gives a plain face: a tile lying face down reads as one of these.
 const PLAIN_LABELS = new Set(["5z", "UNKNOWN"]);
 const FACE_DOWN = "back"; // HandAssembler.FaceDown
+// Flower and season tiles (a label the manifest may give their classes) are not part of a hand: dropped.
+const FLOWER = "flower";
 // Ivory faces stay well under this colour saturation even in warm light; tile backs are far above it.
 const FACE_DOWN_SATURATION = 0.35;
 // A box at least this much smaller than another, and this much inside it, is a fragment of that tile.
@@ -212,6 +214,7 @@ async function detectCanvas(canvas) {
             && !straddles({ ...h, confidence: 0 }, best.detections)));
     }
     active = loaded;
+    best.detections = best.detections.filter(d => d.label !== FLOWER);
 
     releasePhoto();
     photoUrl = URL.createObjectURL(await new Promise(r => best.canvas.toBlob(r, "image/jpeg", 0.85)));

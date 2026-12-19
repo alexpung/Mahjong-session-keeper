@@ -64,3 +64,17 @@ The first model's notes: It mixes up
 neighbouring sou numbers (3s read as 4s, 2s as 3s), drops whole melds in some photos (8689: 0/14), and
 is 114 MB as ONNX against 11 MB for the app's model. It did find both upside-down Red Dragons in 8702,
 which the app's model misses.
+
+## Hold-out set and YOLOv11 Small (19 Dec 2026)
+
+`truth-holdout.json`: 84 of Alex's photos (IMG_8754-8838, in the project files), scored before they went
+into the training data. Flower tiles are ignored: `flowers` gives where they lie, as fractions of the
+photo. Four portrait shots with the row running up the photo are skipped. Raw (one 640 read, through
+HandAssembler, flowers masked): Mahjong-YOLO 42/80, Alex's YOLOv11 Nano 61/80, YOLOv11 Small 69/80,
+YOLOX-Tiny 67/80, before the layout fixes of 19 Dec. After them: YOLOv11 Small 78/80, YOLOX-Tiny 76/80.
+
+The app now runs Alex's YOLOv11 Small alone (`alex-riichi-yolo11s.onnx`, 36 MB, flowers labelled `flower`
+and dropped). In the app: full photos 13/13, close-ups 11/11, four kongs 3/3, 8736-8738 4/4, 8739-8743 6/7
+(8743 is a side shot), hold-out 77/80 with flowers masked; about 3.8 s a photo in desktop Chromium. It
+barely knows flower tiles yet (reads them as 1s or 5m), so with flowers left in the photo the hold-out
+scores 56/80.
