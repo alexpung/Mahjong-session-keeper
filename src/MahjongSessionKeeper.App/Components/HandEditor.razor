@@ -26,8 +26,8 @@
             }
         </div>
         <p class="hint small save-photo">
-            <a href="@photo.PhotoUrl" download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.jpg")">@L.H("Save photo", "儲存相片", "写真を保存")</a>
-            · <a href="@DetectionsUrl(photo)" download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.json")">@L.H("Save what was found", "儲存辨識結果", "認識結果を保存")</a>
+            <a href="@photo.PhotoUrl" data-share download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.jpg")">@L.H("Save photo", "儲存相片", "写真を保存")</a>
+            · <a href="@DetectionsUrl(photo)" data-share download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.json")">@L.H("Save what was found", "儲存辨識結果", "認識結果を保存")</a>
         </p>
         <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。", $"{photo.ElapsedMs}ミリ秒で{foundCount}枚の牌を見つけました。写真と見比べて確認してください。")</p>
         @if (strays.Count > 0)
