@@ -2878,3 +2878,21 @@ input[type=time] {
     transform: translateX(-50%);
     z-index: 10000;
 }
+
+.terms h2 {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1.15rem;
+}
+
+.terms ul {
+    padding-left: 1.25rem;
+}
+
+.terms li {
+    margin-bottom: 0.5rem;
+}
+
+.terms-link {
+    margin-top: 1.5rem;
+    text-align: center;
+}
