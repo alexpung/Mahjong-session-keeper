@@ -63,6 +63,19 @@ jobs:
           echo "Custom domain: ${CNAME:-none}; base path $BASE"
           sed -i "s|<base href=\"/\" />|<base href=\"$BASE\" />|" index.html
           grep -q "<base href=\"$BASE\" />" index.html || { echo "base href rewrite failed"; exit 1; }
+          if [[ "$BASE" == "/" && "$REPO_NAME" != "$OWNER.github.io" ]]; then
+            # Old links (<owner>.github.io/<repo>/..., which GitHub forwards to the custom domain, and pages
+            # cached with the old base) land on /<repo>/...: send them to the same page at /.
+            # Added before the CSP step so its hash is allowed; 404.html gets it too.
+            node -e '
+              const fs = require("fs"), repo = process.argv[1];
+              const js = `var p=location.pathname.replace(/^\\/${repo}(\\/|$)/i,"/");if(p!==location.pathname)location.replace(p+location.search+location.hash);`;
+              const html = fs.readFileSync("index.html", "utf8");
+              const out = html.replace(/(<base href="\/" \/>)/, `$1\n    <script>${js}</script>`);
+              if (out === html) { console.error("old-path redirect insert failed"); process.exit(1); }
+              fs.writeFileSync("index.html", out);
+            ' "$REPO_NAME"
+          fi
           # Pages can't send headers, so the Content Security Policy goes in a meta tag.
           node "$GITHUB_WORKSPACE/tools/pages/add-csp.mjs" . "$API_BASE_URL"
           # The edited page must be served as is, not an older compressed copy.
