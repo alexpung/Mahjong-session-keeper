@@ -185,6 +185,20 @@ public class SessionSnapshotTests
     }
 
     [Fact]
+    public void Win_announcement_round_trips_and_is_checked()
+    {
+        var s = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);
+        Assert.Equal(WinAnnouncement.Default, s.Announcement);
+        Assert.DoesNotContain("announcement", SessionSnapshot.From(s).ToJson());
+        var quiet = s.Announce(new WinAnnouncement(Show: true, Seconds: 30, Voice: false));
+        var json = SessionSnapshot.From(quiet).ToJson();
+        Assert.Contains("\"announcement\"", json);
+        Assert.Equal(new WinAnnouncement(true, 30, false), SessionSnapshot.FromJson(json).ToSession().Announcement);
+        Assert.Throws<ArgumentException>(() => s.Announce(new WinAnnouncement(Seconds: 2)));
+        Assert.Throws<FormatException>(() => (SessionSnapshot.From(s) with { Announcement = new WinAnnouncement(Seconds: 500) }).ToSession());
+    }
+
+    [Fact]
     public void A_new_end_time_round_trips_and_is_checked()
     {
         var s = GameSession.Start(ZungJungSettings.Default with { Length = new TimeLimit(60) }, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0);

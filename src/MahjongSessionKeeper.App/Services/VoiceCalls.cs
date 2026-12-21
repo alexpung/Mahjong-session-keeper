@@ -1,0 +1,132 @@
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
+using MahjongSessionKeeper.Domain.Sessions;
+using Microsoft.JSInterop;
+
+namespace MahjongSessionKeeper.App.Services;
+
+/// <summary>
+/// Spoken calls for riichi tables, in Japanese: "リーチ！" when a player declares riichi, and on the win screen
+/// each yaku in turn, then the limit ("満貫です！"). The clips were generated with elevenlabs.io (free plan),
+/// which asks for that credit wherever they are used: see <see cref="Credit"/>.
+/// </summary>
+public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
+{
+    /// <summary>The credit the free plan asks for, shown wherever the voice plays.</summary>
+    public const string Credit = "Voice: elevenlabs.io";
+
+    /// <summary>A pause between two calls, so each one lands.</summary>
+    private const int GapMs = 300;
+
+    private const string Folder = "audio/ja/";
+    private const string Riichi = "riichi";
+
+    // Every yaku with a clip: the file is the name in lower case, words joined by "-".
+    private static readonly HashSet<string> Yaku = new(
+        RiichiYaku.All.Select(y => y.Name).Append(RiichiYaku.NagashiMangan.Name), StringComparer.OrdinalIgnoreCase);
+
+    private IJSObjectReference? module;
+
+    /// <summary>The clips for a riichi win: its yaku in the order they are listed, then the limit. Empty otherwise.</summary>
+    public static IReadOnlyList<string> ForWin(GameSession session, WinRecord win)
+    {
+        if (session.Settings is not JapaneseSettings rules) return [];
+        var names = win.Details?.Patterns.Where(p => p.Number != RiichiScore.DoraKind).Select(p => p.Name)
+                    ?? win.Patterns.Select(p => p.Split(" ×")[0]);
+        var clips = names.Where(Yaku.Contains).Distinct().Select(Clip).ToList();
+        if (win.HanFu is { } value)
+        {
+            var limit = value.Yakuman > 0 ? RiichiLimit.Yakuman : RiichiPoints.Limit(value, rules);
+            if (limit != RiichiLimit.None) clips.Add(Folder + "limit-" + limit.ToString().ToLowerInvariant() + ".mp3");
+        }
+        return clips;
+    }
+
+    private static string Clip(string yaku) => Folder + yaku switch
+    {
+        _ when yaku == RiichiYaku.Kokushi13.Name => "kokushi-13-wait",
+        _ => yaku.ToLowerInvariant().Replace(' ', '-'),
+    } + ".mp3";
+
+    /// <summary>Calls the win's yaku and limit, starting after delaySeconds. False when the browser keeps sound off.</summary>
+    public async Task<bool> PlayWinAsync(GameSession session, WinRecord win, double delaySeconds)
+    {
+        var clips = ForWin(session, win);
+        return clips.Count == 0 || await PlayAsync(clips, (int)(delaySeconds * 1000));
+    }
+
+    /// <summary>"リーチ！"</summary>
+    public Task<bool> PlayRiichiAsync() => PlayAsync([Folder + Riichi + ".mp3"], 0);
+
+    /// <summary>Fetches the riichi call ahead, so it plays the moment it is declared.</summary>
+    public async Task PreloadRiichiAsync()
+    {
+        try
+        {
+            await (await Module()).InvokeVoidAsync("preload", new[] { Folder + Riichi + ".mp3" });
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>True when sound can play now: the page has been tapped since it loaded.</summary>
+    public async Task<bool> ReadyAsync()
+    {
+        try
+        {
+            return await (await Module()).InvokeAsync<bool>("ready");
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Turns sound on, from a tap; answers whether it is on.</summary>
+    public async Task<bool> TurnOnAsync()
+    {
+        try
+        {
+            return await (await Module()).InvokeAsync<bool>("turnOn");
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    public async Task StopAsync()
+    {
+        if (module is null) return;
+        try
+        {
+            await module.InvokeVoidAsync("stop");
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task<bool> PlayAsync(IReadOnlyList<string> clips, int delayMs)
+    {
+        try
+        {
+            return await (await Module()).InvokeAsync<bool>("play", clips, GapMs, delayMs);
+        }
+        catch (JSException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<IJSObjectReference> Module() =>
+        module ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/voice.js");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try
+        {
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

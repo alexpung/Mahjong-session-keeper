@@ -19,6 +19,7 @@ builder.Services.AddSingleton<Detector>();
 builder.Services.AddSingleton<Account>();
 builder.Services.AddSingleton<ApiClient>();
 builder.Services.AddSingleton<SessionSync>();
+builder.Services.AddSingleton<VoiceCalls>();
 builder.Services.AddSingleton<TableCalls>();
 builder.Services.AddSingleton<Lang>();
 builder.Services.AddSingleton<PointView>();

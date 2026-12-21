@@ -12,6 +12,7 @@
 @inject NavigationManager Nav
 @inject TimeProvider Clock
 @inject IJSRuntime JS
+@inject VoiceCalls Voice
 
 @* The big-screen display: the guest view of a table, laid out for a monitor. Like a guest it only needs
    the table's share code (no sign-in), and it can't change anything. *@
@@ -21,7 +22,8 @@
 <div class="display lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
     @if (celebration is { } c)
     {
-        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="CelebrationSeconds" OnClose="EndCelebration" />
+        <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="c.Session.Announcement.Seconds" Voice="c.Session.Announcement.Voice"
+                   OnClose="EndCelebration" OnMuted="() => muted = true" />
     }
 
     @if (IsDemo)
@@ -29,7 +31,7 @@
         <div class="display-message">
             <LanguagePicker />
             <h1>@L.H("Win screen preview")</h1>
-            <p>@L.H($"This is what the display shows for {CelebrationSeconds} seconds after a win. Tap to replay.", $"食糊後，大螢幕會顯示這個畫面 {CelebrationSeconds} 秒。按一下重播。", $"和了の後、大画面にこの画面が{CelebrationSeconds}秒間表示されます。タップでもう一度再生します。")</p>
+            <p>@L.H($"This is what the display shows for {WinAnnouncement.DefaultSeconds} seconds after a win. Tap to replay.", $"食糊後，大螢幕會顯示這個畫面 {WinAnnouncement.DefaultSeconds} 秒。按一下重播。", $"和了の後、大画面にこの画面が{WinAnnouncement.DefaultSeconds}秒間表示されます。タップでもう一度再生します。")</p>
             <button type="button" class="primary" @onclick="ShowDemo">@L.H("Replay")</button>
         </div>
     }
@@ -65,6 +67,11 @@
             <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料", "卓の情報")</button>
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
             <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
+            @if (muted && s.Announcement.Voice && s.Settings is Domain.Rules.Japanese.JapaneseSettings)
+            {
+                @* Browsers keep sound off until the page is touched: one tap here (or anywhere) turns the calls on. *@
+                <button type="button" class="sound-on" @onclick="SoundOn">🔊 @L.H("Turn on the voice", "開啟語音", "音声をオン")</button>
+            }
             <button type="button" class="link" @onclick="Leave">@L.H("Another table", "其他牌桌", "別の卓")</button>
             <a class="button" href="@PhoneLink" title="@L.T("Show this table in the phone layout", "以手機版顯示這張牌桌", "この卓をスマホ表示で見る")">@L.H("Phone view", "手機版", "スマホ表示")</a>
             <a class="button" href="">@L.H("Home", "主頁", "ホーム")</a>
@@ -179,7 +186,6 @@
 @code {
     /// <summary>The display asks more often than a phone, so a win reaches the screen quickly.</summary>
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
-    private const int CelebrationSeconds = 20;
 
     [Parameter] public string? Code { get; set; }
 
@@ -195,6 +201,7 @@
     private int rotation;
     private int? followedTurn; // the scorekeeper's last turn, which the screen follows
     private bool showInfo;
+    private bool muted; // the browser keeps sound off until the page is touched
     private Timer? clockTimer;
 
     private sealed record Celebration(GameSession Session, int Index);
@@ -237,6 +244,8 @@
         if (!firstRender) return;
         module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/display.js");
         await module.InvokeVoidAsync("keepAwake");
+        muted = !await Voice.ReadyAsync();
+        StateHasChanged();
     }
 
     /// <summary>Keeps the big-screen layout asked for in the address when moving to another table.</summary>
@@ -262,8 +271,11 @@
     {
         var now = watcher.Session;
         // A new win on the table being shown: celebrate it. Not on first load or a reload.
+        // Unless the scorekeeper turned the win screen off.
         if (before is not null && now is not null && now.Hands.Count > before.Hands.Count && now.Hands[^1] is WinRecord)
-            StartCelebration(new Celebration(now, now.Hands.Count - 1));
+        {
+            if (now.Announcement.Show) StartCelebration(new Celebration(now, now.Hands.Count - 1));
+        }
         // The celebrated hand was undone, or the table is gone: stop.
         else if (celebration is { } c && (now is null || now.Hands.Count <= c.Index || !SameHand(now.Hands[c.Index], c.Session.Hands[c.Index])))
             EndCelebration();
@@ -297,7 +309,7 @@
     {
         celebration = c;
         celebrationTimer?.Dispose();
-        celebrationTimer = new Timer(_ => InvokeAsync(EndCelebration), null, TimeSpan.FromSeconds(CelebrationSeconds), Timeout.InfiniteTimeSpan);
+        celebrationTimer = new Timer(_ => InvokeAsync(EndCelebration), null, TimeSpan.FromSeconds(c.Session.Announcement.Seconds), Timeout.InfiniteTimeSpan);
         StateHasChanged();
     }
 
@@ -323,6 +335,8 @@
         a.GetType() == b.GetType() && a.FinishedAt == b.FinishedAt && a.Deltas.SequenceEqual(b.Deltas);
 
     private static int? LastWinner(GameSession s) => s.Hands.Count > 0 && s.Hands[^1] is WinRecord w ? w.Winner : null;
+
+    private async Task SoundOn() => muted = !await Voice.TurnOnAsync();
 
     private void Rotate() => rotation = (rotation + 1) % GameSession.PlayerCount;
 

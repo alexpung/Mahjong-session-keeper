@@ -10,6 +10,7 @@
 @inject PhotoStore Photos
 @inject PointView Points
 @inject KeeperSeat Mine
+@inject VoiceCalls Voice
 
 <PageTitle>@L.T("Scores", "分數", "点数") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -296,13 +297,15 @@
     /// The keeper's own riichi goes on at one tap. Anyone else's (on or off) takes a second tap, so a stick isn't
     /// put out or taken back for the wrong player by mistake.
     /// </summary>
-    private void TapRiichi(int seat)
+    private async Task TapRiichi(int seat)
     {
         var s = Sessions.Current!;
         if (seat == Mine.Seat || (confirmRiichi == seat && confirmHand == s.Hands.Count))
         {
             confirmRiichi = null;
             Sessions.ToggleRiichi(seat);
+            // The keeper's own riichi is called out on their phone, as a player's is on theirs.
+            if (seat == Mine.Seat && Sessions.Current is { Announcement.Voice: true } now && now.PendingRiichi[seat]) await Voice.PlayRiichiAsync();
             return;
         }
         confirmRiichi = seat;

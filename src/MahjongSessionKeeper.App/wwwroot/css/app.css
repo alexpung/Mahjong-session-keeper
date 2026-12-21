@@ -1283,6 +1283,12 @@ label.button {
         font-size: 0.85rem;
     }
 
+    .display-controls button.sound-on {
+        background: var(--accent);
+        color: var(--accent-text);
+        font-weight: 700;
+    }
+
     .display-controls select {
         font: inherit;
         font-size: 0.85rem;
@@ -2415,6 +2421,32 @@ button.guest-last {
         font-size: 1.3rem;
         line-height: 1;
     }
+
+/* ---- Win announcement: on/off, how long, voice ---- */
+
+.win-announcement h2 {
+    margin-top: 0;
+}
+
+.announce-seconds {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.5rem 0 0.75rem 1.9rem;
+}
+
+    .announce-seconds.off {
+        opacity: 0.5;
+    }
+
+    .announce-seconds .screen-buttons {
+        align-items: center;
+    }
+
+.announce-value {
+    min-width: 3.5rem;
+    text-align: center;
+}
 
 /* ---- Score sheet: a row of payouts per hand under the players' names ---- */
 

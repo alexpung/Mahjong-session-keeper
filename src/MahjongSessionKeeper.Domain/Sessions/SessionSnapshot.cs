@@ -37,6 +37,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ScreenTurn { get; init; }
 
+    /// <summary>How wins are announced at the table; left out when it is the default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WinAnnouncement? Announcement { get; init; }
+
     /// <summary>Penalties and corrections; left out when there are none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AdjustmentSnapshot>? Adjustments { get; init; }
@@ -66,6 +70,7 @@ public sealed record SessionSnapshot
             ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
             Adjustments = session.Adjustments.Count == 0 ? null : [.. session.Adjustments.Select(AdjustmentSnapshot.From)],
             Riichi = HandSnapshot.Seats(session.PendingRiichi),
+            Announcement = session.Announcement == WinAnnouncement.Default ? null : session.Announcement,
         };
     }
 
@@ -79,6 +84,7 @@ public sealed record SessionSnapshot
         if (nameErrors.Count > 0) throw new FormatException(string.Join(" ", nameErrors));
         if (Hands is null) throw new FormatException("The session has no hand list.");
         if (ScreenTurn is < 0 or >= GameSession.PlayerCount) throw new FormatException("The screen turn must be 0 to 3.");
+        if (Announcement is { IsValid: false }) throw new FormatException("The win screen time must be 5 to 120 seconds.");
 
         var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
         if (EndsAt is { } end && (settings.Length is not TimeLimit || end < StartedAt || end > StartedAt.AddMinutes(TimeLimit.MaxMinutes)))
@@ -89,7 +95,7 @@ public sealed record SessionSnapshot
         if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
-            HandSnapshot.Flags(Riichi, "The riichi seats"));
+            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement);
         CheckSticks(session);
         return session;
     }

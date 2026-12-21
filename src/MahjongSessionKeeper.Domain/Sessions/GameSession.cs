@@ -60,6 +60,9 @@ public sealed record GameSession
     /// </summary>
     public int ScreenTurn { get; private init; }
 
+    /// <summary>How wins are announced on the big screen and the guests' phones; set from the scorekeeper's phone.</summary>
+    public WinAnnouncement Announcement { get; private init; } = WinAnnouncement.Default;
+
     public RulesetKind Ruleset => Settings.Kind;
 
     /// <summary>Riichi: the seats that have declared riichi in the hand being played (their sticks are on the table).</summary>
@@ -84,12 +87,14 @@ public sealed record GameSession
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
-        DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null) =>
+        DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null,
+        WinAnnouncement? announcement = null) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
             Adjustments = [.. adjustments ?? []],
             PendingRiichi = pendingRiichi is null ? HandRecords.NoSeats : [.. pendingRiichi],
+            Announcement = announcement ?? WinAnnouncement.Default,
         };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
@@ -561,6 +566,16 @@ public sealed record GameSession
     /// <summary>Turns the big-screen layout by a quarter per step (negative turns back).</summary>
     public GameSession TurnScreen(int steps) =>
         this with { ScreenTurn = ((ScreenTurn + steps) % PlayerCount + PlayerCount) % PlayerCount };
+
+    /// <summary>Changes how wins are announced at the table.</summary>
+    /// <exception cref="ArgumentException">The time is outside 5–120 seconds.</exception>
+    public GameSession Announce(WinAnnouncement announcement)
+    {
+        ArgumentNullException.ThrowIfNull(announcement);
+        if (!announcement.IsValid)
+            throw new ArgumentException($"The win screen shows for {WinAnnouncement.MinSeconds} to {WinAnnouncement.MaxSeconds} seconds.", nameof(announcement));
+        return this with { Announcement = announcement };
+    }
 
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
     public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };

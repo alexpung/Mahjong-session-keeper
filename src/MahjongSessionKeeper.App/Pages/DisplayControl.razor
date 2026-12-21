@@ -33,6 +33,7 @@
         {
             <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
             <ScreenSeats />
+            <WinAnnouncementSettings />
             @if (Sessions.Current is { Settings: JapaneseSettings, IsOver: false } game)
             {
                 <section class="settings-group phone-seats">

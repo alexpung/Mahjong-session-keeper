@@ -62,6 +62,9 @@ public sealed class SessionState(TimeProvider clock)
     /// <summary>Turns the big-screen layout a quarter (negative: the other way).</summary>
     public void TurnScreen(int steps) => Current = Require().TurnScreen(steps);
 
+    /// <summary>Changes how wins are announced on the big screen and the guests' phones.</summary>
+    public void Announce(WinAnnouncement announcement) => Current = Require().Announce(announcement);
+
     /// <summary>Changes how many rounds the session lasts.</summary>
     public void ChangeRounds(int rounds) => Current = Require().ChangeRounds(rounds);
 

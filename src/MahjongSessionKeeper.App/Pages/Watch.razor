@@ -10,6 +10,7 @@
 @inject TimeProvider Clock
 @inject IJSRuntime JS
 @inject PointView Points
+@inject VoiceCalls Voice
 
 <PageTitle>@L.T("Watch a table", "觀看牌局", "卓を観戦") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -18,7 +19,7 @@
     {
         var aw = (WinRecord)a.Session.Hands[a.Index];
         @* A new win: a gold card drops in from the top, there for a while; tapping it opens the win screen. *@
-        <div class="win-alert @(aw.SelfDrawn ? "self-drawn" : "")" role="status" @key="a" style="--seconds:@(AlertSeconds)s">
+        <div class="win-alert @(aw.SelfDrawn ? "self-drawn" : "")" role="status" @key="a" style="--seconds:@(a.Session.Announcement.Seconds)s">
             <button type="button" class="win-alert-open" @onclick="() => { shown = a; alert = null; }">
                 <img class="win-alert-dragon" src="img/dragon-head.svg" alt="" />
                 <span class="win-alert-text">
@@ -45,7 +46,7 @@
     }
     @if (shown is { } w)
     {
-        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" OnClose="() => shown = null" />
+        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" Voice="w.Session.Announcement.Voice" OnClose="() => shown = null" />
     }
     @if (showPatterns)
     {
@@ -98,7 +99,7 @@
 
         @if (demo is null && s.Settings is JapaneseSettings && !s.IsOver)
         {
-            <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" OnClaim="Claim" OnRiichi="DeclareRiichi" />
+            <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi" />
         }
 
         @if (!s.IsOver)
@@ -215,7 +216,6 @@
     /// <summary>A win that came in while watching, announced at the top until tapped, closed or timed out.</summary>
     private Shown? alert;
     private Timer? alertTimer;
-    private const int AlertSeconds = 15;
 
     /// <summary>"win" or "selfdrawn" shows a sample table with a win just in, to preview the alert and the win screen.</summary>
     [SupplyParameterFromQuery] public string? Demo { get; set; }
@@ -260,9 +260,13 @@
     private async Task OnTableChanged(GameSession? before)
     {
         var now = watcher.Session;
+        if (before is null && now is { Settings: JapaneseSettings, Announcement.Voice: true }) await Voice.PreloadRiichiAsync();
         // A new win on the table being watched: announce it. Not on first load or a reload.
+        // Unless the scorekeeper turned win announcements off.
         if (before is not null && now is not null && now.Hands.Count > before.Hands.Count && now.Hands[^1] is WinRecord)
-            await Announce(new Shown(now, now.Hands.Count - 1));
+        {
+            if (now.Announcement.Show) await Announce(new Shown(now, now.Hands.Count - 1));
+        }
         // The announced hand was undone, or the table is gone.
         else if (alert is { } a && (now is null || now.Hands.Count <= a.Index))
             alert = null;
@@ -273,7 +277,7 @@
     {
         alert = win;
         alertTimer?.Dispose();
-        alertTimer = new Timer(_ => InvokeAsync(() => { if (alert == win) { alert = null; StateHasChanged(); } }), null, TimeSpan.FromSeconds(AlertSeconds), Timeout.InfiniteTimeSpan);
+        alertTimer = new Timer(_ => InvokeAsync(() => { if (alert == win) { alert = null; StateHasChanged(); } }), null, TimeSpan.FromSeconds(win.Session.Announcement.Seconds), Timeout.InfiniteTimeSpan);
         StateHasChanged();
         try
         {
@@ -348,6 +352,8 @@
         try
         {
             await Api.DeclareRiichiAsync(code, await Account.GuestKeyAsync());
+            // Called out on the player's own phone.
+            if (game?.Announcement.Voice == true) await Voice.PlayRiichiAsync();
             watcher.Refresh();
             return null;
         }

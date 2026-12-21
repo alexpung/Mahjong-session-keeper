@@ -51,6 +51,10 @@
         {
             <button type="button" class="button primary my-seat-riichi" @onclick="() => confirming = true">@L.H("Riichi", "立直", "リーチ")</button>
         }
+        @if (Voice)
+        {
+            <p class="hint small my-seat-voice">@L.H("Riichi is called out on this phone.", "宣告立直時，這部手機會讀出「立直」。", "リーチはこのスマホで読み上げます。") @Services.VoiceCalls.Credit</p>
+        }
     }
     @if (error is not null)
     {
@@ -63,6 +67,8 @@
     [Parameter] public IReadOnlyList<bool> Taken { get; set; } = [];
     [Parameter] public int? Seat { get; set; }
     [Parameter] public bool RiichiSent { get; set; }
+    /// <summary>The table has the voice on: riichi is called out on this phone.</summary>
+    [Parameter] public bool Voice { get; set; }
 
     /// <summary>Claims a seat, or leaves with null; answers an error to show, or null.</summary>
     [Parameter, EditorRequired] public Func<int?, Task<string?>> OnClaim { get; set; } = default!;

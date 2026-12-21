@@ -1,0 +1,49 @@
+@implements IDisposable
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Sessions
+@inject SessionState Sessions
+
+@* How a win is announced at the table, set from the scorekeeper's phone: the big screen and the guests'
+   phones follow within a few seconds. *@
+@if (Sessions.Current is { } s)
+{
+    var a = s.Announcement;
+    <section class="settings-group win-announcement" aria-label="@L.T("Win announcement", "食糊宣告", "和了の告知")">
+        <h2>@L.H("Win announcement", "食糊宣告", "和了の告知")</h2>
+        <label class="choice">
+            <input type="checkbox" checked="@a.Show" @onchange="() => Set(a with { Show = !a.Show })" />
+            <span>@L.H("Show the winning hand on the big screen and pop it up on guests' phones", "在大螢幕顯示食糊牌，並在觀眾手機彈出通知", "和了の手牌を大画面に表示し、観戦者のスマホに通知する")</span>
+        </label>
+        <div class="announce-seconds @(a.Show ? "" : "off")">
+            <span>@L.H("Show it for", "顯示", "表示時間")</span>
+            <div class="screen-buttons">
+                <button type="button" disabled="@(!a.Show || a.Seconds <= WinAnnouncement.MinSeconds)"
+                        aria-label="@L.T("Shorter", "縮短", "短く")" @onclick="() => Set(a with { Seconds = Math.Max(WinAnnouncement.MinSeconds, a.Seconds - Step) })">−</button>
+                <strong class="announce-value">@L.H($"{a.Seconds} s", $"{a.Seconds} 秒", $"{a.Seconds}秒")</strong>
+                <button type="button" disabled="@(!a.Show || a.Seconds >= WinAnnouncement.MaxSeconds)"
+                        aria-label="@L.T("Longer", "延長", "長く")" @onclick="() => Set(a with { Seconds = Math.Min(WinAnnouncement.MaxSeconds, a.Seconds + Step) })">+</button>
+            </div>
+        </div>
+        @if (s.Settings is JapaneseSettings)
+        {
+            <label class="choice">
+                <input type="checkbox" checked="@a.Voice" @onchange="() => Set(a with { Voice = !a.Voice })" />
+                <span>@L.H("Voice: call out riichi on the player's phone, and the yaku and the limit with the winning hand", "語音：在玩家手機讀出立直，並在顯示食糊牌時讀出役種及滿貫等", "音声：リーチをプレイヤーのスマホで、役と満貫などを和了画面で読み上げる")</span>
+            </label>
+            <p class="hint small">@L.H("A big screen plays the voice once it has been tapped or clicked.", "大螢幕需先按一下才會播放語音。", "大画面は一度タップかクリックすると音声が鳴ります。") @VoiceCalls.Credit</p>
+        }
+    </section>
+}
+
+@code {
+    private const int Step = 5;
+
+    protected override void OnInitialized() => Sessions.Changed += OnChanged;
+
+    private void Set(WinAnnouncement announcement) => Sessions.Announce(announcement);
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Sessions.Changed -= OnChanged;
+}
