@@ -1,48 +1,78 @@
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
+using Microsoft.AspNetCore.Components;
 
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>Wording for riichi scores: han and fu, the limit hands, draws.</summary>
 public static class RiichiText
 {
-    /// <summary>"3 han 40 fu", "Mangan (5 han)", "Double yakuman".</summary>
+    /// <summary>"3 han 40 fu", "Mangan (5 han)", "Double yakuman". With both languages, all the Chinese, then all the English.</summary>
     public static string HanFu(Lang L, RiichiValue value, JapaneseSettings settings)
     {
-        var limit = RiichiPoints.Limit(value, settings);
-        if (value.Yakuman > 0) return Yakuman(L, value.Yakuman);
-        var hanFu = L.T($"{value.Han} han {value.Fu} fu", $"{value.Han}番{value.Fu}符", $"{value.Han}翻{value.Fu}符");
-        var han = L.T($"{value.Han} han", $"{value.Han}番", $"{value.Han}翻");
-        return limit switch
-        {
-            RiichiLimit.None => hanFu,
-            RiichiLimit.Mangan when value.Han < 5 => $"{Limit(L, limit)} ({hanFu})",
-            RiichiLimit.Yakuman => $"{L.T("Kazoe yakuman", "累計役滿", "数え役満")} ({han})",
-            _ => Limit(L, limit) + " (" + han + ")",
-        };
+        var (en, zh, ja) = HanFuWords(value, settings);
+        return L.T(en, zh, ja);
     }
 
-    public static string Yakuman(Lang L, int count) => count switch
+    /// <summary>The same as markup, so the two languages can go on a line each.</summary>
+    public static MarkupString HanFuMarkup(Lang L, RiichiValue value, JapaneseSettings settings)
     {
-        1 => L.T("Yakuman", "役滿", "役満"),
-        2 => L.T("Double yakuman", "雙倍役滿", "ダブル役満"),
-        3 => L.T("Triple yakuman", "三倍役滿", "トリプル役満"),
-        _ => L.T($"{count}× yakuman", $"{count}倍役滿", $"{count}倍役満"),
+        var (en, zh, ja) = HanFuWords(value, settings);
+        return L.H(en, zh, ja);
+    }
+
+    private static (string En, string Zh, string Ja) HanFuWords(RiichiValue value, JapaneseSettings settings)
+    {
+        if (value.Yakuman > 0) return YakumanWords(value.Yakuman);
+        var limit = RiichiPoints.Limit(value, settings);
+        (string En, string Zh, string Ja) han = ($"{value.Han} han", $"{value.Han}番", $"{value.Han}翻");
+        (string En, string Zh, string Ja) hanFu = ($"{han.En} {value.Fu} fu", $"{han.Zh}{value.Fu}符", $"{han.Ja}{value.Fu}符");
+        if (limit == RiichiLimit.None) return hanFu;
+        (string En, string Zh, string Ja) name = limit == RiichiLimit.Yakuman ? ("Kazoe yakuman", "累計役滿", "数え役満") : LimitWords(limit);
+        var worth = limit == RiichiLimit.Mangan && value.Han < 5 ? hanFu : han;
+        return (With(name.En, worth.En), With(name.Zh, worth.Zh), With(name.Ja, worth.Ja));
+
+        static string With(string limitName, string count) => limitName + " (" + count + ")";
+    }
+
+    /// <param name="shortest">With both languages, only the Chinese.</param>
+    public static string Yakuman(Lang L, int count, bool shortest = false)
+    {
+        var (en, zh, ja) = YakumanWords(count);
+        return shortest && L.Mode == Language.Both ? zh : L.T(en, zh, ja);
+    }
+
+    private static (string En, string Zh, string Ja) YakumanWords(int count) => count switch
+    {
+        1 => ("Yakuman", "役滿", "役満"),
+        2 => ("Double yakuman", "雙倍役滿", "ダブル役満"),
+        3 => ("Triple yakuman", "三倍役滿", "トリプル役満"),
+        _ => ($"{count}× yakuman", $"{count}倍役滿", $"{count}倍役満"),
     };
 
-    public static string Limit(Lang L, RiichiLimit limit) => limit switch
+    public static string Limit(Lang L, RiichiLimit limit)
     {
-        RiichiLimit.Mangan => L.T("Mangan", "滿貫", "満貫"),
-        RiichiLimit.Haneman => L.T("Haneman", "跳滿", "跳満"),
-        RiichiLimit.Baiman => L.T("Baiman", "倍滿", "倍満"),
-        RiichiLimit.Sanbaiman => L.T("Sanbaiman", "三倍滿", "三倍満"),
-        RiichiLimit.Yakuman => L.T("Yakuman", "役滿", "役満"),
-        _ => "",
+        var (en, zh, ja) = LimitWords(limit);
+        return L.T(en, zh, ja);
+    }
+
+    private static (string En, string Zh, string Ja) LimitWords(RiichiLimit limit) => limit switch
+    {
+        RiichiLimit.Mangan => ("Mangan", "滿貫", "満貫"),
+        RiichiLimit.Haneman => ("Haneman", "跳滿", "跳満"),
+        RiichiLimit.Baiman => ("Baiman", "倍滿", "倍満"),
+        RiichiLimit.Sanbaiman => ("Sanbaiman", "三倍滿", "三倍満"),
+        RiichiLimit.Yakuman => ("Yakuman", "役滿", "役満"),
+        _ => ("", "", ""),
     };
 
     /// <summary>The han and fu of a recorded win, when it is a riichi win.</summary>
     public static string? Of(Lang L, GameSession s, WinRecord w) =>
         w.HanFu is { } v && s.Settings is JapaneseSettings j ? HanFu(L, v, j) : null;
+
+    /// <summary>The same as markup, so the two languages can go on a line each.</summary>
+    public static MarkupString? MarkupOf(Lang L, GameSession s, WinRecord w) =>
+        w.HanFu is { } v && s.Settings is JapaneseSettings j ? HanFuMarkup(L, v, j) : null;
 
     /// <summary>A final result in points, from tenths: "+52.3", "−8.0".</summary>
     public static string Points(int tenths) =>

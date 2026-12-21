@@ -25,7 +25,7 @@
            ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList())
         : scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (string?)p.Value.ToString())).ToList()
           ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList();
-    var hanFu = RiichiText.Of(L, Session, w);
+    var hanFu = RiichiText.MarkupOf(L, Session, w);
     var english = L.Mode == Language.English;
     // On a phone, the concealed tiles go in the sets the scorer counted (the reading worth most).
     var reading = !Sets || d is null ? null
@@ -250,9 +250,9 @@
     /// <summary>The winner's seat wind in the hand they won.</summary>
     private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - Session.PositionOf(HandIndex).Dealer + GameSession.PlayerCount) % GameSession.PlayerCount);
 
-    /// <summary>A riichi yaku's worth: "2 han", "役満". With both languages, just the short "2番", to leave room for the names.</summary>
+    /// <summary>A riichi yaku's worth: "2 han", "役満". With both languages, just the short Chinese, to leave room for the names.</summary>
     private string HanLabel(ScoredPattern p) => p.Number == RiichiScore.YakumanKind
-        ? RiichiText.Yakuman(L, p.Value)
+        ? RiichiText.Yakuman(L, p.Value, shortest: true)
         : L.Mode == Language.Both ? $"{p.Value}番"
         : L.T($"{p.Value} han", $"{p.Value}番", $"{p.Value}翻");
 

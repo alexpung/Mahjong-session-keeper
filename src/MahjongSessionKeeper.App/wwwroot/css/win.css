@@ -151,6 +151,10 @@
         font-size: calc(4.4 * var(--u));
     }
 
+/* Room for the English under it. */
+.lang-both .win-call { padding-block: calc(1.8 * var(--u)); }
+.lang-both .win-call-big { font-size: calc(5.6 * var(--u)); }
+
 .win-call-small {
     margin-top: calc(0.4 * var(--u));
     font-size: calc(1.9 * var(--u));
@@ -532,12 +536,17 @@
     font-weight: 900;
     letter-spacing: 0.3em;
     text-transform: uppercase;
+    text-align: center;
     color: var(--lacquer-deep);
 }
 
+    /* With both languages, a line each: side by side they run into the pearl's edge. */
     .win-score-label .en2 {
-        margin-left: 0.6em;
-        font-size: 0.7em;
+        display: block;
+        margin-top: 0.15em;
+        font-size: 0.8em;
+        font-weight: 700;
+        opacity: 1;
     }
 
 .win-timer {
@@ -665,6 +674,8 @@
 
     .win-call.english .win-call-big { font-size: 12vw; }
     .win-call.english.long .win-call-big { font-size: 8vw; }
+    .lang-both .win-call { padding-block: 2.6vw; }
+    .lang-both .win-call-big { font-size: 9.6vw; }
     .win-call-small { font-size: 3.4vw; }
 
     .win-who {
@@ -835,7 +846,7 @@
 /* Riichi: scores of four or five digits in the pearl, and the dora indicators under the yaku. */
 .win-score.digits-4 .win-score-number { font-size: calc(10.4 * var(--u)); }
 .win-score.digits-5 .win-score-number { font-size: calc(8.2 * var(--u)); }
-.win-score-label.hanfu { max-width: 90%; text-align: center; line-height: 1.15; text-transform: none; letter-spacing: 0.05em; }
+.win-score-label.hanfu { max-width: 88%; text-align: center; text-wrap: balance; line-height: 1.15; text-transform: none; letter-spacing: 0.02em; }
 
 .win-dora {
     display: flex;
