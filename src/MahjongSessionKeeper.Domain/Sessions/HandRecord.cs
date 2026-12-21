@@ -57,6 +57,9 @@ public sealed record DrawRecord(DateTimeOffset At) : HandRecord(At)
     /// <summary>Riichi: the seats that declared riichi this hand.</summary>
     public ImmutableArray<bool> Riichi { get; init; } = HandRecords.NoSeats;
 
+    /// <summary>Riichi: seats paid a nagashi mangan at this exhaustive draw.</summary>
+    public ImmutableArray<bool> Nagashi { get; init; } = HandRecords.NoSeats;
+
     /// <summary>Riichi: an abortive draw, where the dealer keeps the deal and nobody pays.</summary>
     public bool Abortive { get; init; }
 

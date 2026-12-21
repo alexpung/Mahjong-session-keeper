@@ -30,6 +30,7 @@ public sealed class JapaneseForm
     public bool Renhou { get; set; } = Defaults.Renhou;
     public bool SplitTies { get; set; } = Defaults.SplitTies;
     public bool AbortiveDraws { get; set; } = Defaults.AbortiveDraws;
+    public bool NagashiMangan { get; set; } = Defaults.NagashiMangan;
     public bool DoubleWindPairFourFu { get; set; } = Defaults.DoubleWindPairFourFu;
     public bool DealerMayEndInLead { get; set; } = Defaults.DealerMayEndInLead;
     public bool PlayOnUntilReturnScore { get; set; } = Defaults.PlayOnUntilReturnScore;
@@ -57,6 +58,7 @@ public sealed class JapaneseForm
         Renhou = p.Renhou;
         SplitTies = p.SplitTies;
         AbortiveDraws = p.AbortiveDraws;
+        NagashiMangan = p.NagashiMangan;
         DoubleWindPairFourFu = p.DoubleWindPairFourFu;
         DealerMayEndInLead = p.DealerMayEndInLead;
         PlayOnUntilReturnScore = p.PlayOnUntilReturnScore;
@@ -131,6 +133,7 @@ public sealed class JapaneseForm
         Renhou = Renhou,
         SplitTies = SplitTies,
         AbortiveDraws = AbortiveDraws,
+        NagashiMangan = NagashiMangan,
         DoubleWindPairFourFu = DoubleWindPairFourFu,
         DealerMayEndInLead = DealerMayEndInLead,
         PlayOnUntilReturnScore = PlayOnUntilReturnScore,

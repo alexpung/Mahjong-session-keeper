@@ -132,11 +132,23 @@ public static class RiichiPoints
     /// The change for each seat at an exhaustive draw: 3,000 from the players not ready to those ready, and
     /// −1,000 for each riichi declared this hand (the sticks stay on the table).
     /// </summary>
-    public static int[] DrawDeltas(IReadOnlyList<bool> tenpai, IReadOnlyList<bool> riichi, bool exhaustive)
+    /// <param name="nagashi">Seats paid a nagashi mangan (as a mangan tsumo); then nobody pays for being not ready.</param>
+    /// <param name="dealer">The dealer, for the nagashi payments.</param>
+    public static int[] DrawDeltas(IReadOnlyList<bool> tenpai, IReadOnlyList<bool> riichi, bool exhaustive,
+        IReadOnlyList<bool>? nagashi = null, int dealer = 0)
     {
         var deltas = new int[PlayerCount];
         var ready = tenpai.Count(t => t);
-        if (exhaustive && ready is > 0 and < PlayerCount)
+        if (exhaustive && nagashi is not null && nagashi.Any(n => n))
+        {
+            for (var seat = 0; seat < PlayerCount; seat++)
+            {
+                if (!nagashi[seat]) continue;
+                var paid = HandPayments(2000, seat, null, dealer);
+                for (var i = 0; i < PlayerCount; i++) deltas[i] += paid[i];
+            }
+        }
+        else if (exhaustive && ready is > 0 and < PlayerCount)
         {
             for (var seat = 0; seat < PlayerCount; seat++)
                 deltas[seat] += tenpai[seat] ? JapaneseSettings.NotenPayment / ready : -JapaneseSettings.NotenPayment / (PlayerCount - ready);

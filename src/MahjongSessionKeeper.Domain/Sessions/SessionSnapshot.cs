@@ -108,6 +108,10 @@ public sealed record SessionSnapshot
                  session.Hands[i - 1] is not WinRecord { Discarder: not null } before || before.Discarder != also.Discarder ||
                  also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord).Count() > GameSession.PlayerCount - 1))
                 throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
+            if (hand is DrawRecord { Nagashi: var n } nd && n.Any(x => x) &&
+                (session.Settings is not JapaneseSettings { NagashiMangan: true } ||
+                 !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, n, session.PositionOf(i).Dealer))))
+                throw new FormatException($"Hand {i + 1}: the nagashi mangan payments don't fit.");
             var expected = hand switch
             {
                 WinRecord => session.PositionOf(i).Pot * JapaneseSettings.RiichiStick,
@@ -172,6 +176,7 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AbortiveDraws { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiMangan { get; init; }
 
     public static SettingsSnapshot From(RulesetSettings settings) => settings switch
     {
@@ -200,6 +205,7 @@ public sealed record SettingsSnapshot
             Renhou = j.Renhou,
             SplitTies = j.SplitTies,
             AbortiveDraws = j.AbortiveDraws,
+            NagashiMangan = j.NagashiMangan,
         },
         ZungJungSettings zj => new SettingsSnapshot
         {
@@ -260,6 +266,7 @@ public sealed record SettingsSnapshot
                     Renhou = Renhou ?? JapaneseSettings.Default.Renhou,
                     SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
+                    NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
                 },
                 _ => throw new FormatException($"Ruleset {Ruleset} isn't supported."),
             };
@@ -305,6 +312,9 @@ public sealed record HandSnapshot
     /// <summary>Riichi: another winner on the same discard as the hand before (double or triple ron).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SameDiscard { get; init; }
 
+    /// <summary>Riichi draws: seats paid a nagashi mangan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Nagashi { get; init; }
+
     /// <summary>Riichi: an abortive draw.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Abortive { get; init; }
 
@@ -347,6 +357,7 @@ public sealed record HandSnapshot
             Deltas = d.Deltas.Any(x => x != 0) ? [.. d.Deltas] : null,
             Riichi = Seats(d.Riichi),
             Tenpai = Seats(d.Tenpai),
+            Nagashi = Seats(d.Nagashi),
             Abortive = d.Abortive,
         },
         _ => throw new NotSupportedException($"Unknown hand type {hand.GetType().Name}."),
@@ -361,11 +372,15 @@ public sealed record HandSnapshot
         if (Winner is null)
         {
             var tenpai = Flags(Tenpai, label + ": the ready seats");
-            var expected = RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive);
+            var nagashi = Flags(Nagashi, label + ": the nagashi seats");
             var deltas = Deltas is null ? new int[GameSession.PlayerCount] : Deltas.ToArray();
-            if (!deltas.SequenceEqual(expected) || (Abortive && tenpai.Any(t => t)) || riichi.Where((r, seat) => r && !tenpai[seat] && !Abortive).Any())
+            // Nagashi payments depend on the dealer: checked with the whole session (CheckSticks).
+            var fits = nagashi.Any(n => n)
+                ? !Abortive
+                : deltas.SequenceEqual(RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive));
+            if (!fits || (Abortive && tenpai.Any(t => t)) || riichi.Where((r, seat) => r && !tenpai[seat] && !Abortive).Any())
                 throw new FormatException($"{label}: the draw's payments don't fit who was ready.");
-            return new DrawRecord(At) { Tenpai = [.. tenpai], Riichi = [.. riichi], Abortive = Abortive, DrawDeltas = [.. deltas] };
+            return new DrawRecord(At) { Tenpai = [.. tenpai], Riichi = [.. riichi], Abortive = Abortive, Nagashi = [.. nagashi], DrawDeltas = [.. deltas] };
         }
 
         if (!IsSeat(Winner)) throw new FormatException($"{label}: the winner isn't a seat.");

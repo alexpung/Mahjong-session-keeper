@@ -139,6 +139,12 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA); otherwise the seat that dealt first is ahead.</summary>
     public bool SplitTies { get; init; }
 
+    /// <summary>
+    /// Nagashi mangan: at an exhaustive draw, a player whose discards were all terminals and honours, none of them
+    /// called, is paid a mangan as if by tsumo. The hand still counts as a draw for the deal and the riichi sticks.
+    /// </summary>
+    public bool NagashiMangan { get; init; } = true;
+
     /// <summary>Abortive draws (nine terminals, four winds, four riichi, four kans) are played.</summary>
     public bool AbortiveDraws { get; init; } = true;
 
@@ -181,7 +187,7 @@ public sealed record JapaneseSettings : RulesetSettings
 
     /// <summary>
     /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC rules and the
-    /// usual summaries of the Tenhou, Mahjong Soul and M-League rules. Nagashi mangan (Tenhou, Mahjong Soul) isn't scored.
+    /// usual summaries of the Tenhou, Mahjong Soul and M-League rules.
     /// </summary>
     public static JapaneseSettings For(RiichiPreset preset) => preset switch
     {
@@ -190,33 +196,35 @@ public sealed record JapaneseSettings : RulesetSettings
             UmaSmall = 10, UmaLarge = 20, RedFives = 3, KiriageMangan = false, KazoeYakuman = true, DoubleYakuman = false, StackYakuman = true,
             DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true, AllowNegativeScores = false,
             DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
+            NagashiMangan = true,
         },
         RiichiPreset.MahjongSoul => Default with
         {
             ReturnScore = 25_000, TargetScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 3, KiriageMangan = false, KazoeYakuman = true,
             DoubleYakuman = true, StackYakuman = true, DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true,
             AllowNegativeScores = false, DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true,
-            Renhou = false, SplitTies = false,
+            Renhou = false, SplitTies = false, NagashiMangan = true,
         },
         RiichiPreset.MLeague => Default with
         {
             UmaSmall = 10, UmaLarge = 30, RedFives = 3, KiriageMangan = true, KazoeYakuman = false, DoubleYakuman = false, StackYakuman = false,
             DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false, AllowNegativeScores = true,
             DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
+            NagashiMangan = true,
         },
         RiichiPreset.Wrc => Default with
         {
             StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = true,
             DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false,
             AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = false,
-            Renhou = true, SplitTies = false,
+            Renhou = true, SplitTies = false, NagashiMangan = false,
         },
         RiichiPreset.Ema => Default with
         {
             StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = false,
             DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.AllWinOwnSticksBack,
             AbortiveDraws = false, AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false,
-            LeftoverSticksToFirst = true, Renhou = true, SplitTies = true,
+            LeftoverSticksToFirst = true, Renhou = true, SplitTies = true, NagashiMangan = false,
         },
         _ => throw new ArgumentOutOfRangeException(nameof(preset)),
     };

@@ -77,6 +77,8 @@ public static class SessionText
              $"{s.Players[w.Winner]} 和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",
              $"{s.Players[w.Winner]} ロン {w.HandValue:N0}点（{s.Players[d]} 放銃）"),
         DrawRecord { Abortive: true } => ("Abortive draw", "途中流局", "途中流局"),
+        DrawRecord d when d.Nagashi.Any(n => n) =>
+            ($"Nagashi mangan: {Names(s, d.Nagashi)}", $"流局滿貫：{Names(s, d.Nagashi)}", $"流し満貫：{Names(s, d.Nagashi)}"),
         DrawRecord d when s.Settings is JapaneseSettings => d.Tenpai.Any(t => t)
             ? ($"Draw: {Names(s, d.Tenpai)} ready", $"流局：{Names(s, d.Tenpai)} 聽牌", $"流局：{Names(s, d.Tenpai)} 聴牌")
             : ("Draw: nobody ready", "流局：全員不聽", "流局：全員ノーテン"),

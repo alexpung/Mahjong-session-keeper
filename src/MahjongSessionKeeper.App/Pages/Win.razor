@@ -98,6 +98,13 @@
                             <span>@L.H("Enter the han and fu", "只輸入番數及符數", "翻数と符を入力")</span>
                             <small>@L.H("No tiles: the points come from the table.", "不用輸入牌：按點數表計分。", "牌の入力なし：点数表から計算します。")</small>
                         </button>
+                        @if (s.Settings is JapaneseSettings { NagashiMangan: true } && !Also)
+                        {
+                            <button type="button" class="choice-button" @onclick="StartNagashi">
+                                <span>@L.H("Nagashi mangan", "流局滿貫", "流し満貫")</span>
+                                <small>@L.H("At an exhaustive draw: every discard a terminal or honour, none called. Paid as a mangan tsumo; the hand still counts as a draw.", "荒牌流局時：所有捨牌皆為么九字牌，且無被鳴。按滿貫自摸收分；本局仍當流局。", "荒牌流局時、捨て牌が全て么九牌で鳴かれていない。満貫ツモ扱いで支払い、局は流局扱いです。")</small>
+                            </button>
+                        }
                     }
                     else
                     {
@@ -147,6 +154,22 @@
                 </div>
                 break;
 
+            case Step.Nagashi:
+                <section class="draw-panel">
+                    <h2>@L.H("Who else was ready (tenpai)?", "還有誰聽牌？", "他に聴牌したのは？")</h2>
+                    @foreach (var seat in TurnOrder(s))
+                    {
+                        <label class="choice">
+                            <input type="checkbox" checked="@(nagashiTenpai[seat] || s.PendingRiichi[seat])" disabled="@s.PendingRiichi[seat]"
+                                   @onchange="() => nagashiTenpai[seat] = !nagashiTenpai[seat]" />
+                            <span>@s.Players[seat]@(s.PendingRiichi[seat] ? L.T(" (riichi)", "（立直）", "（リーチ）") : "")</span>
+                        </label>
+                    }
+                    <p class="hint small">@L.H($"{s.Players[winner!.Value]} is paid a mangan as if by tsumo. Nobody pays for not being ready, the riichi sticks stay on the table, and the dealer keeps the deal only when ready.", $"{s.Players[winner!.Value]} 按滿貫自摸收分。不聽不用罰分，立直棒留在檯上，莊家聽牌才連莊。", $"{s.Players[winner!.Value]}さんに満貫ツモ分を支払います。ノーテン罰符はなく、供託は残り、親はテンパイの時だけ連荘です。")</p>
+                    <button type="button" class="primary" @onclick="RecordNagashi">@L.H("Record nagashi mangan", "記錄流局滿貫", "流し満貫を記録")</button>
+                </section>
+                break;
+
             case Step.Patterns:
                 @if (s.Settings is JapaneseSettings japanese)
                 {
@@ -162,7 +185,24 @@
 </main>
 
 @code {
-    private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns }
+    private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns, Nagashi }
+
+    private readonly bool[] nagashiTenpai = new bool[GameSession.PlayerCount];
+
+    private void StartNagashi()
+    {
+        Array.Clear(nagashiTenpai);
+        step = Step.Nagashi;
+    }
+
+    /// <summary>Nagashi mangan: an exhaustive draw where the winner is paid a mangan tsumo.</summary>
+    private void RecordNagashi()
+    {
+        var nagashi = new bool[GameSession.PlayerCount];
+        nagashi[winner!.Value] = true;
+        Sessions.RecordRiichiDraw([.. nagashiTenpai], abortive: false, nagashi);
+        Nav.NavigateTo("session");
+    }
 
     /// <summary>Adding another winner on the last hand's discard (double or triple ron).</summary>
     [SupplyParameterFromQuery(Name = "also")] public int? AlsoQuery { get; set; }
@@ -199,6 +239,7 @@
         Step.Discarder => ("Who discarded the winning tile?", "誰出銃？", "誰が放銃しましたか？"),
         Step.Entry => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
         Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌を撮影"),
+        Step.Nagashi => ($"{s.Players[winner!.Value]}'s nagashi mangan", $"{s.Players[winner!.Value]} 的流局滿貫", $"{s.Players[winner!.Value]}の流し満貫"),
         Step.Patterns when s.Settings is JapaneseSettings => ($"{s.Players[winner!.Value]}'s han and fu", $"{s.Players[winner!.Value]} 的番數及符數", $"{s.Players[winner!.Value]}の翻と符"),
         Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種", $"{s.Players[winner!.Value]}の役"),
         _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
@@ -288,6 +329,7 @@
             case Step.Capture: step = Step.Entry; break;
             case Step.Confirm: step = photo is not null && photoFromCamera ? Step.Capture : Step.Entry; break;
             case Step.Patterns: step = Step.Entry; break;
+            case Step.Nagashi: step = Step.Entry; break;
         }
     }
 

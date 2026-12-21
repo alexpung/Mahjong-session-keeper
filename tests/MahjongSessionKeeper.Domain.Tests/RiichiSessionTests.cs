@@ -220,4 +220,26 @@ public class RiichiSessionTests
         // Ben and Dan split 15 + 5 uma; Ann third, Cat fourth.
         Assert.Equal([-50, 110, -170, 110], s.FinalPoints!.Value.ToArray());
     }
+
+    [Fact]
+    public void Nagashi_mangan_pays_a_mangan_tsumo_and_counts_as_a_draw()
+    {
+        // Ann deals; Ben in riichi; Cai makes nagashi mangan; only Ben is ready.
+        var s = New().ToggleRiichi(1);
+        s = s.RecordRiichiDraw(Nobody, abortive: false, T0, nagashi: [false, false, true, false]);
+        // Cai: 4,000 from the dealer, 2,000 from each other; no noten payments; Ben's stick stays on the table.
+        Assert.Equal([21000, 22000, 33000, 23000], s.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 1, Honba: 1, Pot: 1), s.Position);
+
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.True(((DrawRecord)back.Hands[0]).Nagashi[2]);
+
+        var snap = SessionSnapshot.From(s);
+        var forged = snap with { Hands = [snap.Hands[0] with { Deltas = [-2000, -3000, 6000, -2000] }] };
+        Assert.Throws<FormatException>(() => forged.ToSession());
+
+        var ema = New(JapaneseSettings.For(RiichiPreset.Ema));
+        Assert.Throws<InvalidOperationException>(() => ema.RecordRiichiDraw(Nobody, abortive: false, T0, nagashi: [true, false, false, false]));
+    }
 }

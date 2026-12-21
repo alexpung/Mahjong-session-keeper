@@ -471,19 +471,28 @@ public sealed record GameSession
     /// the table for the next win.
     /// </summary>
     /// <param name="tenpai">The seats that were ready, at an exhaustive draw.</param>
-    public GameSession RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, DateTimeOffset now)
+    /// <param name="nagashi">
+    /// Seats paid a nagashi mangan (a mangan as if by tsumo); then nobody pays for being not ready. The hand
+    /// still counts as a draw: the dealer keeps the deal only when ready, and the riichi sticks stay.
+    /// </param>
+    public GameSession RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, DateTimeOffset now, IReadOnlyList<bool>? nagashi = null)
     {
         if (Settings is not JapaneseSettings jp) throw new InvalidOperationException("Tenpai is for riichi rules.");
         if (abortive && !jp.AbortiveDraws) throw new InvalidOperationException("These rules have no abortive draws.");
         ArgumentNullException.ThrowIfNull(tenpai);
         if (tenpai.Count != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(tenpai));
+        ImmutableArray<bool> paid = nagashi is null ? HandRecords.NoSeats : [.. nagashi];
+        if (paid.Length != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(nagashi));
+        if (paid.Any(n => n) && (abortive || !jp.NagashiMangan))
+            throw new InvalidOperationException("Nagashi mangan needs an exhaustive draw, under rules that have it.");
         ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => t || PendingRiichi[seat])];
         return RecordDrawRecord(new DrawRecord(now)
         {
             Tenpai = ready,
             Riichi = PendingRiichi,
             Abortive = abortive,
-            DrawDeltas = [.. RiichiPoints.DrawDeltas(ready, PendingRiichi, !abortive)],
+            Nagashi = paid,
+            DrawDeltas = [.. RiichiPoints.DrawDeltas(ready, PendingRiichi, !abortive, paid, DealerSeat)],
         });
     }
 
