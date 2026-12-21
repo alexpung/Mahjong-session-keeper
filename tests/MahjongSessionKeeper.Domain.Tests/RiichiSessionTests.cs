@@ -148,4 +148,76 @@ public class RiichiSessionTests
         var bad = snap with { Hands = [snap.Hands[0] with { Riichi = null }] };
         Assert.Throws<FormatException>(() => bad.ToSession());
     }
+
+    private static GameSession DoubleRon(JapaneseSettings settings)
+    {
+        // An abortive draw first, for one honba; Ben and Dan in riichi; Dan deals in to Ben and then to Ann.
+        var s = New(settings).RecordRiichiDraw(Nobody, abortive: true, T0).ToggleRiichi(1).ToggleRiichi(3);
+        s = Win(s, 1, 3);
+        Assert.True(s.CanAddRonWinner);
+        return s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+    }
+
+    [Fact]
+    public void Double_ron_pays_both_and_the_sticks_go_to_the_first_in_turn()
+    {
+        var s = DoubleRon(JapaneseSettings.Default);
+        // Ben 1,000 + 300; Ann (dealer) 1,500 + 300 and both sticks, as she sits first after Dan.
+        Assert.Equal([28800, 25300, 25000, 20900], s.Scores.ToArray());
+        Assert.Equal(2, s.LastRonWinners.Count);
+        // The dealer won, so she keeps the deal.
+        Assert.Equal(new HandPosition(0, 0, Honba: 2), s.Position);
+
+        var undone = s.UndoLastHand();
+        Assert.Equal([25000, 27300, 25000, 22700], undone.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Under_ema_rules_each_winner_takes_back_their_own_stick()
+    {
+        var s = DoubleRon(JapaneseSettings.Default with { MultipleRon = MultipleRon.AllWinOwnSticksBack });
+        Assert.Equal([27800, 26300, 25000, 20900], s.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Head_bump_rules_allow_one_winner()
+    {
+        var s = Win(New(JapaneseSettings.Default with { MultipleRon = MultipleRon.HeadBump }), 1, 3);
+        Assert.False(s.CanAddRonWinner);
+        Assert.Throws<InvalidOperationException>(() =>
+            s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true));
+    }
+
+    [Fact]
+    public void Double_ron_survives_a_snapshot()
+    {
+        var s = DoubleRon(JapaneseSettings.Default);
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.Equal(s.Position, back.Position);
+        Assert.True(((WinRecord)back.Hands[^1]).SameDiscard);
+
+        var ema = JapaneseSettings.For(RiichiPreset.Ema);
+        var e = New(ema);
+        var eback = SessionSnapshot.FromJson(SessionSnapshot.From(e).ToJson()).ToSession();
+        Assert.Equal(ema.ToString(), eback.Settings.ToString());
+    }
+
+    [Fact]
+    public void Abortive_draws_can_be_turned_off()
+    {
+        var s = New(JapaneseSettings.Default with { AbortiveDraws = false });
+        Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, abortive: true, T0));
+    }
+
+    [Fact]
+    public void Tied_players_share_their_uma_under_ema_rules()
+    {
+        var s = New(JapaneseSettings.For(RiichiPreset.Ema));
+        s = Win(s, 1, 2); // Ben 31,000, Cat 29,000; Ben deals next
+        s = Win(s, 3, 2); // Dan 31,000, Cat 28,000
+        Assert.Equal([30000, 31000, 28000, 31000], s.Scores.ToArray());
+        // Ben and Dan split 15 + 5 uma; Ann third, Cat fourth.
+        Assert.Equal([-50, 110, -170, 110], s.FinalPoints!.Value.ToArray());
+    }
 }

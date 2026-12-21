@@ -160,4 +160,39 @@ public class RiichiScorerTests
         var hand = new RiichiHand(Tile.ParseMany("234m55p12s3s"), [Meld.Pung(Tile.Wind(1)), Meld.Chow(Tile.Parse("6p"))], Tile.Parse("3s"), false, Wind.East, Wind.East, RiichiCall.Riichi);
         Assert.Contains("Riichi needs a closed hand.", hand.Validate());
     }
+
+    [Fact]
+    public void Renhou_is_a_mangan_when_the_rules_have_it()
+    {
+        var plain = Score("234m456p678s23455s", "2s", bonus: RiichiBonus.Renhou);
+        Assert.DoesNotContain("Renhou", Names(plain));
+        var with = Score("234m456p678s23455s", "2s", bonus: RiichiBonus.Renhou, settings: Rules with { Renhou = true });
+        Assert.Equal(["Renhou"], Names(with));
+        Assert.Equal(RiichiLimit.Mangan, with.Limit);
+        // A hand worth more than a mangan keeps its own value.
+        var big = Score("11123455678999m", "2m", bonus: RiichiBonus.Renhou, settings: Rules with { Renhou = true });
+        Assert.Contains("Chuuren Poutou", Names(big));
+    }
+
+    [Fact]
+    public void Presets_differ_where_the_rules_do()
+    {
+        var ema = JapaneseSettings.For(RiichiPreset.Ema);
+        Assert.Equal(30000, ema.StartingScore);
+        Assert.Equal(0, ema.Oka);
+        Assert.Equal(0, ema.RedFives);
+        Assert.True(ema.SplitTies && ema.Renhou && ema.KiriageMangan && ema.AllowNegativeScores);
+        Assert.False(ema.AbortiveDraws);
+        Assert.Equal(MultipleRon.AllWinOwnSticksBack, ema.MultipleRon);
+        Assert.Equal([15, 5, -5, -15], ema.Uma.ToArray());
+
+        var tenhou = JapaneseSettings.For(RiichiPreset.Tenhou);
+        Assert.Equal(20, tenhou.Oka / 1000);
+        Assert.Equal(3, tenhou.RedFives);
+        Assert.Equal(MultipleRon.HeadBump, JapaneseSettings.For(RiichiPreset.MLeague).MultipleRon);
+        Assert.Equal(30, JapaneseSettings.For(RiichiPreset.MLeague).UmaLarge);
+        Assert.True(JapaneseSettings.For(RiichiPreset.MahjongSoul).DoubleYakuman);
+        Assert.Equal(30000, JapaneseSettings.For(RiichiPreset.MahjongSoul).TargetScore);
+        Assert.False(JapaneseSettings.For(RiichiPreset.Wrc).LeftoverSticksToFirst);
+    }
 }
