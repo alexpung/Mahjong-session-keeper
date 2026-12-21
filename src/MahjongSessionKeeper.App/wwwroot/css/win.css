@@ -1,13 +1,7 @@
 /* ---- Win screen: on the big-screen display, and on a guest's phone ----
    Gold leaf with auspicious clouds, two dragons turned towards the call, a fretwork frame.
    Timeline: the seal stamps down (0–0.6s), tiles flip onto the lacquer tray one by one, the patterns
-   unroll, then the points count up in the flaming pearl. A bar along the bottom shows the time left. */
-
-@property --score {
-    syntax: "<integer>";
-    initial-value: 0;
-    inherits: false;
-}
+   unroll, then the flaming pearl arrives with the points already in it. A bar along the bottom shows the time left. */
 
 .win-screen {
     --gold-hi: #fff4cf;
@@ -547,23 +541,14 @@
 }
 
 .win-score-number {
-    --score: 0;
-    counter-reset: score var(--score);
     font-family: var(--serif);
     font-size: 17vmin;
     line-height: 0.95;
     font-weight: 900;
     font-variant-numeric: tabular-nums;
-    animation:
-        win-count 1.2s cubic-bezier(0.1, 0.7, 0.3, 1) var(--start) forwards,
-        win-stamp 0.45s cubic-bezier(0.2, 1.8, 0.4, 1) calc(var(--start) + 1.2s);
+    color: var(--lacquer);
+    text-shadow: 0 0.4vmin 0 var(--gold-hi), 0 0.8vmin 1.4vmin rgba(90, 20, 0, 0.35);
 }
-
-    .win-score-number::after {
-        content: counter(score);
-        color: var(--lacquer);
-        text-shadow: 0 0.4vmin 0 var(--gold-hi), 0 0.8vmin 1.4vmin rgba(90, 20, 0, 0.35);
-    }
 
 .win-score-label {
     margin-top: 0.4vmin;
@@ -841,8 +826,6 @@
 @keyframes win-fade { from { opacity: 0; } }
 @keyframes win-pearl-in { from { transform: scale(0.2) rotate(-90deg); opacity: 0; } }
 @keyframes win-flicker { to { opacity: 0.8; scale: 1.04; } }
-@keyframes win-count { to { --score: var(--target); } }
-@keyframes win-stamp { 0% { scale: 1.35; } 100% { scale: 1; } }
 @keyframes win-timer { from { scale: 1 1; } to { scale: 0 1; } }
 
 @media (prefers-reduced-motion: reduce) {

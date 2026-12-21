@@ -190,11 +190,11 @@
     </section>
 
     @* The points, in the flaming pearl the dragons chase. *@
-    <div class="win-score @(w.HandValue >= 10000 ? "digits-5" : w.HandValue >= 1000 ? "digits-4" : "")" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
+    <div class="win-score @(w.HandValue >= 10000 ? "digits-5" : w.HandValue >= 1000 ? "digits-4" : "")" style="--start:@(Inv(scoreStart))s">
         <div class="win-pearl" aria-hidden="true">
             <span class="win-pearl-flames"></span>
             <span class="win-pearl-body">
-                <span class="win-score-number"></span>
+                <span class="win-score-number">@w.HandValue.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>
                 <span class="win-score-label @(hanFu is null ? "" : "hanfu")">@(hanFu is not null ? hanFu : L.H("Points", "分數", "点"))</span>
             </span>
         </div>
