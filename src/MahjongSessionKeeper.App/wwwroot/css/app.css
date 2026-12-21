@@ -3202,3 +3202,18 @@ input[type=time] {
         outline-offset: 1px;
         border-radius: 3px;
     }
+
+/* A called meld's claimed tile in a sample hand, turned sideways and sitting on the row's base line. */
+.guide-turned {
+    --w: min(1.5rem, 5.3vw);
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: calc(var(--w) * 4 / 3);
+    align-self: stretch;
+}
+
+    .guide-set .guide-turned .tile {
+        transform: rotate(-90deg);
+        margin-bottom: calc(var(--w) * -1 / 6);
+    }

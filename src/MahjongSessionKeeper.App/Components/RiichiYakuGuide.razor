@@ -68,9 +68,17 @@
                                 @foreach (var meld in example.Melds)
                                 {
                                     <span class="guide-set @(meld.Concealed ? "meld concealed" : "meld")">
-                                        @foreach (var (t, faceDown) in MeldFaces.Of(meld))
+                                        @foreach (var (t, faceDown, k) in MeldFaces.Of(meld).Select((f, k) => (f.Tile, f.FaceDown, k)))
                                         {
-                                            <TileFace Tile="t" FaceDown="faceDown" />
+                                            @if (k == 0 && !meld.Concealed)
+                                            {
+                                                @* the claimed tile, turned sideways as on the table *@
+                                                <span class="guide-turned"><TileFace Tile="t" /></span>
+                                            }
+                                            else
+                                            {
+                                                <TileFace Tile="t" FaceDown="faceDown" />
+                                            }
                                         }
                                     </span>
                                 }
