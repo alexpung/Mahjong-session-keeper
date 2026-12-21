@@ -3185,3 +3185,9 @@ input[type=time] {
     color: #ff8f8f;
     border-color: #c94a4a;
 }
+
+/* Dora indicators found in the photo. */
+.photo-box.indicator {
+    border-color: var(--accent);
+    border-style: solid;
+}

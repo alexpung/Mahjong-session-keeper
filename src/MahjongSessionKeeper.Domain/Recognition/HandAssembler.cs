@@ -102,10 +102,18 @@ public static class HandAssembler
     /// away from the line of tiles that makes up the hand.
     /// </param>
     /// <param name="photoHeight">The photo's height, when known: the hand's row is looked for below its top third (see <see cref="FarSide"/>).</param>
-    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections, out IReadOnlyList<int> strays, double photoHeight = 0)
+    /// <param name="leaveOut">Detections that are not the hand's, such as the dora indicators (<see cref="FindIndicators"/>).</param>
+    public static IReadOnlyList<DetectedTile> Arrange(IReadOnlyList<Detection> detections, out IReadOnlyList<int> strays, double photoHeight = 0,
+        IReadOnlyCollection<int>? leaveOut = null)
     {
         ArgumentNullException.ThrowIfNull(detections);
         strays = [];
+        if (leaveOut is { Count: > 0 })
+        {
+            // Read as if those boxes weren't there, keeping the indices of the rest.
+            var skip = leaveOut.ToHashSet();
+            detections = [.. detections.Select((d, i) => skip.Contains(i) ? d with { Confidence = 0 } : d)];
+        }
         var confident = Enumerable.Range(0, detections.Count).Where(i => detections[i].Confidence >= MinConfidence).ToList();
         if (confident.Count == 0) return [];
 
@@ -598,6 +606,68 @@ public static class HandAssembler
     /// heaped or in short rows: a heap packs tiles together, but not into one long line. Melds set a
     /// little apart, beside the hand or stacked above or below it, belong to it too.
     /// </summary>
+    /// <summary>
+    /// Dora indicators laid out apart from the hand, for riichi: two tiles side by side (the left one the dora
+    /// indicator, the right one the ura-dora indicator), or two rows of one to five tiles, one above the other
+    /// (the top row dora indicators, the bottom row ura-dora). The group stands on its own: upright tiles of the
+    /// hand's size, touching each other and at least <see cref="IndicatorApart"/> tile lengths from every other
+    /// tile. Nothing is found when no such group, or more than one, is in the photo, when there is no hand beside it, or
+    /// when other tiles lie about (discards or walls: a photo of the whole table).
+    /// </summary>
+    /// <returns>Detection indices of the dora and ura-dora indicators, left to right; empty when none were found.</returns>
+    public static (IReadOnlyList<int> Dora, IReadOnlyList<int> Ura) FindIndicators(IReadOnlyList<Detection> detections, double photoHeight = 0)
+    {
+        ArgumentNullException.ThrowIfNull(detections);
+        var hand = Arrange(detections, out var strays, photoHeight).Select(t => t.DetectionIndex).ToList();
+        var tiles = hand.Concat(strays).Distinct().ToList();
+        if (hand.Count == 0) return ([], []);
+        var handSize = hand.Select(i => Long(detections[i])).Order().ElementAt(hand.Count / 2);
+
+        // Groups of touching tiles.
+        var groups = new List<List<int>>();
+        foreach (var i in tiles)
+        {
+            var touching = groups.Where(g => g.Any(j => Apart(detections[i], detections[j]) <= IndicatorTouch)).ToList();
+            var merged = touching.SelectMany(g => g).Append(i).ToList();
+            groups.RemoveAll(touching.Contains);
+            groups.Add(merged);
+        }
+
+        var found = new List<(List<int> Dora, List<int> Ura)>();
+        foreach (var g in groups)
+        {
+            if (g.Count is < 2 or > 10 || g.Any(i => IsFaceDown(detections[i]) || Aspect(detections[i]) > 1.0
+                || detections[i].Confidence < MinConfidence || !Tile.TryParse(detections[i].Label, out _))) continue;
+            if (g.Any(i => Math.Abs(Long(detections[i]) - handSize) > (SizeRatio - 1) * handSize)) continue;
+            // the rest of the hand is still a hand without it
+            if (hand.Count(i => !g.Contains(i)) < IndicatorHandTiles) continue;
+            // a close-up of the hand: with discards or walls about, two tiles apart are as likely theirs
+            if (strays.Count(i => !g.Contains(i)) > IndicatorOtherTiles) continue;
+            if (!tiles.Where(j => !g.Contains(j)).All(j => g.All(i => Apart(detections[i], detections[j]) >= IndicatorApart))) continue;
+
+            var rows = g.GroupBy(i => g.Count(j => detections[j].CenterY < detections[i].CenterY - 0.5 * Long(detections[i])) > 0 ? 1 : 0)
+                .OrderBy(r => r.Key).Select(r => r.OrderBy(i => detections[i].CenterX).ToList()).ToList();
+            if (rows.Count == 1 && rows[0].Count == 2 && Beside(detections[rows[0][0]], detections[rows[0][1]]))
+                found.Add(([rows[0][0]], [rows[0][1]]));
+            else if (rows.Count == 2 && rows[0].Count == rows[1].Count && rows[0].Count <= 5
+                && rows[0].Zip(rows[1]).All(p => Stacked(detections[p.First], detections[p.Second])))
+                found.Add((rows[0], rows[1]));
+        }
+        return found.Count == 1 ? (found[0].Dora, found[0].Ura) : ([], []);
+    }
+
+    /// <summary>Tiles of the indicators' group touch: gaps under this share of a tile length.</summary>
+    public const double IndicatorTouch = 0.3;
+
+    /// <summary>The indicators are laid at least this many tile lengths from any other tile.</summary>
+    public const double IndicatorApart = 0.5;
+
+    /// <summary>A hand left beside the indicators has at least this many tiles (a ready hand with four melds aside).</summary>
+    private const int IndicatorHandTiles = 8;
+
+    /// <summary>At most this many other tiles may lie about the photo, away from the hand and the indicators.</summary>
+    private const int IndicatorOtherTiles = 2;
+
     private static HashSet<int> HandOnly(IReadOnlyList<Detection> detections, List<int> kept, double farEdge = 0)
     {
         // Each tile links to the nearest tile to its right in line with it, and each tile takes one link

@@ -139,7 +139,8 @@
 
             case Step.Confirm:
                 <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record"
-                            RedFiveLimit="@(s.Settings is JapaneseSettings red ? red.RedFives : 0)" OnRedFives="RedFives">
+                            RedFiveLimit="@(s.Settings is JapaneseSettings red ? red.RedFives : 0)" OnRedFives="RedFives"
+                            FindDora="s.Settings is JapaneseSettings" OnIndicators="Indicators">
                     <Options>
                         @if (s.Settings is JapaneseSettings jp)
                         {
@@ -371,6 +372,15 @@
         // The photo stays on this phone, to share at the end of the game.
         if (photo is { PhotoUrl.Length: > 0 } p) await Photos.SaveAsync(game.Id, hand, p.PhotoUrl);
         Nav.NavigateTo("session");
+    }
+
+    /// <summary>Dora and ura-dora indicators read from the photo replace any entered before.</summary>
+    private void Indicators(IReadOnlyList<Tile> dora, IReadOnlyList<Tile> ura)
+    {
+        riichi.Dora.Clear();
+        riichi.Dora.AddRange(dora);
+        riichi.Ura.Clear();
+        riichi.Ura.AddRange(ura);
     }
 
     /// <summary>The red fives marked in the hand: they count as dora (up to the rules' number).</summary>
