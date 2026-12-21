@@ -2899,7 +2899,7 @@ input[type=time] {
 
 /* ---- Riichi ---- */
 
-.seat:has(.riichi-toggle) {
+.seat.with-riichi {
     grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
 }
 
@@ -2911,6 +2911,7 @@ input[type=time] {
     color: var(--muted);
     font-size: 0.8rem;
     font-weight: 700;
+    white-space: nowrap;
 }
 
     .riichi-toggle.on {

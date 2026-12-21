@@ -67,7 +67,7 @@
             {
                 var last = s.LastHandDeltas[seat];
                 var inRiichi = Riichi && !s.IsOver && s.PendingRiichi[seat];
-                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "")">
+                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "")">
                     @if (!s.IsOver)
                     {
                         <span class="seat-wind" title="@L.Seat(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
