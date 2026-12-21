@@ -3016,3 +3016,114 @@ input[type=time] {
             border-color: var(--accent);
             color: var(--accent-text);
         }
+
+/* A player's own seat on the guest page: claim it, then declare riichi */
+.my-seat {
+    margin: 0 0 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--surface-2);
+}
+
+    .my-seat h2 {
+        margin: 0 0 0.25rem;
+        font-size: 1.05rem;
+    }
+
+.my-seat-choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin: 0.6rem 0;
+}
+
+    .my-seat-choices button {
+        min-height: 2.75rem;
+        border-radius: var(--radius);
+        border: 1px solid var(--surface-2);
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-weight: 600;
+    }
+
+        .my-seat-choices button.on {
+            background: var(--accent);
+            color: var(--accent-text);
+        }
+
+        .my-seat-choices button:disabled {
+            opacity: 0.5;
+        }
+
+        .my-seat-choices small {
+            display: block;
+            font-weight: 400;
+            color: var(--muted);
+        }
+
+.my-seat-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+    .my-seat-head p {
+        margin: 0;
+        font-weight: 600;
+    }
+
+.my-seat-state {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+}
+
+    .my-seat-state.on {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+.my-seat-riichi {
+    width: 100%;
+    margin-top: 0.6rem;
+    font-size: 1.2rem;
+}
+
+.my-seat-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+    .my-seat-actions .button {
+        flex: 1;
+    }
+
+.seat.mine {
+    outline: 2px dashed var(--accent);
+    outline-offset: -2px;
+}
+
+.phone-seats ul {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
+}
+
+    .phone-seats li {
+        display: flex;
+        align-items: baseline;
+        gap: 0.6rem;
+        padding: 0.35rem 0;
+    }
+
+        .phone-seats li > span:first-child {
+            flex: 1;
+            font-weight: 600;
+        }
+
+.phone-seat-on {
+    color: var(--accent);
+}

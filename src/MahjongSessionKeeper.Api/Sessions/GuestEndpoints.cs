@@ -30,8 +30,12 @@ public sealed class GuestOptions
     public int LookupsPerMinute { get; set; } = 600;
 }
 
-/// <summary>What a guest sees: the table, without who keeps it or the session's id.</summary>
-public sealed record GuestTable(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt);
+/// <summary>
+/// What a guest sees: the table, without who keeps it or the session's id; which seats are claimed, the seat this
+/// phone holds, and whether its riichi is waiting for the scorekeeper's phone.
+/// </summary>
+public sealed record GuestTable(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
+    bool RiichiSent = false);
 
 /// <summary>
 /// Protects the one endpoint that needs no sign-in. Besides the per-address rate limit
@@ -151,42 +155,60 @@ public static class GuestEndpoints
         app.MapGet("/api/watch/{code}", async (string code, HttpContext http, ISessionStore store, GuestGuard guard,
             IOptions<GuestOptions> options, TimeProvider clock, ILogger<GuestGuard> log, CancellationToken ct) =>
         {
-            var client = GuestGuard.LockoutKey(http);
-            if (guard.IsLockedOut(client))
-            {
-                http.Response.Headers.RetryAfter = ((int)guard.Lockout.TotalSeconds).ToString();
-                return Results.Problem("Too many wrong codes. Wait a while and try again.", statusCode: StatusCodes.Status429TooManyRequests);
-            }
+            var (document, error) = await LookupAsync(code, http, store, guard, options, clock, log, fresh: false, ct);
+            if (document is null) return error!;
 
-            var normalized = ShareCodes.Normalize(code);
-            SessionDocument? document = null;
-            if (normalized is not null && !guard.TryGetTable(normalized, out document))
-            {
-                if (!guard.TryStartLookup())
-                {
-                    http.Response.Headers.RetryAfter = "30";
-                    return Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable);
-                }
-                document = await store.FindByShareCodeAsync(normalized, ct);
-                if (document is not null) guard.Remember(normalized, document);
-            }
-
-            var fresh = document is not null && clock.GetUtcNow() - document.UpdatedAt <= TimeSpan.FromHours(options.Value.ViewHours);
-            if (document is null || document.ShareCode != normalized || !fresh)
-            {
-                guard.RecordFailure(client);
-                if (guard.IsLockedOut(client)) log.LogWarning("Guest access shut out for {Client} after too many wrong codes.", client);
-                return Results.Problem("No table has that code, or it has been changed.", statusCode: StatusCodes.Status404NotFound);
-            }
-
-            var etag = $"\"{document.UpdatedAt.UtcTicks:x}\"";
+            // The seat this phone holds is part of the answer, so it is part of the tag too.
+            var etag = $"\"{document.UpdatedAt.UtcTicks:x}{document.SeatOf(TableSeats.GuestOf(http))}\"";
             http.Response.Headers.ETag = etag;
             http.Response.Headers.CacheControl = "no-cache";
             if (http.Request.Headers.IfNoneMatch.Contains(etag)) return Results.StatusCode(StatusCodes.Status304NotModified);
 
             // A stand-in id, the same for every guest of this code: the real one stays with signed-in users.
-            return Results.Ok(new GuestTable(document.Snapshot with { Id = GuestId(normalized!) }, document.UpdatedAt));
+            var mine = document.SeatOf(TableSeats.GuestOf(http));
+            var sent = mine is { } seat && document.Calls?.Any(c => c.Seat == seat && c.Hand == (document.Snapshot.Hands?.Count ?? 0)) == true;
+            return Results.Ok(new GuestTable(document.Snapshot with { Id = GuestId(document.ShareCode!) }, document.UpdatedAt,
+                TableSeats.Taken(document), mine, sent));
         }).RequireRateLimiting(RateLimitPolicy);
+    }
+
+    /// <summary>
+    /// The table behind a share code, or the answer to give instead: counted against the address's wrong codes,
+    /// unknown, replaced and expired codes alike a 404. <paramref name="fresh"/> reads past the few-second cache,
+    /// for a change.
+    /// </summary>
+    internal static async Task<(SessionDocument? Document, IResult? Error)> LookupAsync(string code, HttpContext http, ISessionStore store,
+        GuestGuard guard, IOptions<GuestOptions> options, TimeProvider clock, ILogger log, bool fresh, CancellationToken ct)
+    {
+        var client = GuestGuard.LockoutKey(http);
+        if (guard.IsLockedOut(client))
+        {
+            http.Response.Headers.RetryAfter = ((int)guard.Lockout.TotalSeconds).ToString();
+            return (null, Results.Problem("Too many wrong codes. Wait a while and try again.", statusCode: StatusCodes.Status429TooManyRequests));
+        }
+
+        var normalized = ShareCodes.Normalize(code);
+        SessionDocument? document = null;
+        if (normalized is not null && (fresh || !guard.TryGetTable(normalized, out document)))
+        {
+            if (!guard.TryStartLookup())
+            {
+                http.Response.Headers.RetryAfter = "30";
+                return (null, Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable));
+            }
+            document = await store.FindByShareCodeAsync(normalized, ct);
+            if (document is not null) guard.Remember(normalized, document);
+        }
+
+        var recent = document is not null && clock.GetUtcNow() - document.UpdatedAt <= TimeSpan.FromHours(options.Value.ViewHours);
+        if (document is null || document.ShareCode != normalized || !recent)
+        {
+            guard.RecordFailure(client);
+            if (guard.IsLockedOut(client)) log.LogWarning("Guest access shut out for {Client} after too many wrong codes.", client);
+            return (null, Results.Problem("No table has that code, or it has been changed.", statusCode: StatusCodes.Status404NotFound));
+        }
+
+        return (document, null);
     }
 
     private static Guid GuestId(string code) => new(SHA256.HashData(Encoding.UTF8.GetBytes("guest:" + code)).AsSpan(0, 16));

@@ -1,0 +1,102 @@
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* On a player's phone: claim the seat they sit in, then declare riichi for it (and only it). *@
+<section class="my-seat" aria-label="@L.T("Your seat", "你的座位", "あなたの席")">
+    @if (Seat is not { } mine || choosing)
+    {
+        <h2>@L.H("Playing at this table?", "你在這桌打牌嗎？", "この卓で打っていますか？")</h2>
+        <p class="hint small">@L.H("Tap your name. You can then declare riichi from this phone, for your seat only.", "按你的名字，之後便可用這部手機為自己的座位宣告立直。", "自分の名前をタップすると、このスマホから自分の席のリーチを宣言できます。")</p>
+        <div class="my-seat-choices">
+            @foreach (var seat in Enumerable.Range(0, GameSession.PlayerCount))
+            {
+                var taken = seat < Taken.Count && Taken[seat] && seat != Seat;
+                <button type="button" class="@(seat == Seat ? "on" : "")" disabled="@(taken || busy)" @onclick="() => ClaimAsync(seat)">
+                    @Session.Players[seat]
+                    @if (taken)
+                    {
+                        <small>@L.H("taken", "已有人", "使用中")</small>
+                    }
+                </button>
+            }
+        </div>
+        @if (Seat is not null)
+        {
+            <button type="button" class="link" @onclick="() => choosing = false">@L.H("Cancel")</button>
+            <button type="button" class="link" disabled="@busy" @onclick="() => ClaimAsync(null)">@L.H("Just watch (give up my seat)", "只觀看（放棄座位）", "観戦のみ（席を外す）")</button>
+        }
+    }
+    else
+    {
+        <div class="my-seat-head">
+            <p>@L.H($"You're {Session.Players[mine]}.", $"你是 {Session.Players[mine]}。", $"あなたは{Session.Players[mine]}さんです。")</p>
+            <button type="button" class="link" @onclick="() => { choosing = true; confirming = false; }">@L.H("Change seat", "換座位", "席を変更")</button>
+        </div>
+        @if (Session.PendingRiichi[mine])
+        {
+            <p class="my-seat-state on">@L.H("You're in riichi.", "你已立直。", "リーチ中です。")</p>
+        }
+        else if (RiichiSent)
+        {
+            <p class="my-seat-state">@L.H("Riichi sent. Your stick appears once the scorekeeper's phone picks it up.", "已送出立直。記分手機收到後，你的立直棒便會出現。", "リーチを送りました。記録係のスマホが受け取るとリーチ棒が表示されます。")</p>
+        }
+        else if (confirming)
+        {
+            <p class="my-seat-state">@L.H($"Declare riichi for {Session.Players[mine]}? Your 1,000 stick goes on the table.", $"為 {Session.Players[mine]} 宣告立直？你的 1,000 點立直棒會放上檯面。", $"{Session.Players[mine]}さんのリーチを宣言しますか？1,000点棒を供託します。")</p>
+            <div class="my-seat-actions">
+                <button type="button" class="button primary" disabled="@busy" @onclick="RiichiAsync">@L.H("Yes, riichi", "確定立直", "リーチ")</button>
+                <button type="button" class="button" @onclick="() => confirming = false">@L.H("Cancel")</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" class="button primary my-seat-riichi" @onclick="() => confirming = true">@L.H("Riichi", "立直", "リーチ")</button>
+        }
+    }
+    @if (error is not null)
+    {
+        <p class="errors" role="alert">@L.H(error)</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter] public IReadOnlyList<bool> Taken { get; set; } = [];
+    [Parameter] public int? Seat { get; set; }
+    [Parameter] public bool RiichiSent { get; set; }
+
+    /// <summary>Claims a seat, or leaves with null; answers an error to show, or null.</summary>
+    [Parameter, EditorRequired] public Func<int?, Task<string?>> OnClaim { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<Task<string?>> OnRiichi { get; set; } = default!;
+
+    private bool choosing;
+    private bool confirming;
+    private bool busy;
+    private string? error;
+    private int lastHand = -1;
+
+    protected override void OnParametersSet()
+    {
+        // A new hand: any riichi question from the last one is gone.
+        if (Session.Hands.Count != lastHand)
+        {
+            lastHand = Session.Hands.Count;
+            confirming = false;
+        }
+    }
+
+    private async Task ClaimAsync(int? seat)
+    {
+        busy = true;
+        error = await OnClaim(seat);
+        busy = false;
+        if (error is null) choosing = false;
+    }
+
+    private async Task RiichiAsync()
+    {
+        busy = true;
+        error = await OnRiichi();
+        busy = false;
+        confirming = false;
+    }
+}

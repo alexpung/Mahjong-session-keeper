@@ -95,7 +95,9 @@ public static class SessionEndpoints
 
             // The share code is the server's: kept from the saved game, or made for a new one.
             var shareCode = existing?.ShareCode ?? await NewShareCodeAsync(store, ct);
-            var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60);
+            // Seats claimed from the guest page stay; riichi calls stay until recorded or their hand is over.
+            var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60,
+                existing?.Seats, TableSeats.Waiting(existing?.Calls, snapshot));
             await store.SaveAsync(document, ct);
             guests.Forget(shareCode);
             return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
@@ -109,10 +111,42 @@ public static class SessionEndpoints
             if (!limits.TryRead()) return Busy(http);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
 
-            var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow() };
+            // Guests with the old code lose their seats too.
+            var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow(), Seats = null, Calls = null };
             await store.SaveAsync(document, ct);
             guests.Forget(existing.ShareCode);
             return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
+        });
+
+        // The seats claimed from guests' phones and the riichi calls waiting to be recorded.
+        group.MapGet("/{id:guid}/table", async (Guid id, HttpContext http, ISessionStore store, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (!limits.TryRead()) return Busy(http);
+            return await FindAsync(store, id, owner, clock, ct) is { } d
+                ? Results.Ok(new TableState(TableSeats.Taken(d), d.Calls ?? []))
+                : Results.NotFound();
+        });
+
+        // Frees a seat claimed by mistake (or by the wrong phone).
+        group.MapDelete("/{id:guid}/seats/{seat:int}", async (Guid id, int seat, HttpContext http, ISessionStore store,
+            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
+            if (seat is < 0 or >= GameSession.PlayerCount) return Results.Problem("There is no such seat.", statusCode: 400);
+            if (!limits.TryRead()) return Busy(http);
+            if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
+            if (existing.SeatHolder(seat) is null) return Results.NoContent();
+
+            var seats = Enumerable.Range(0, GameSession.PlayerCount).Select(i => i == seat ? null : existing.SeatHolder(i)).ToArray();
+            await store.SaveAsync(existing with
+            {
+                Seats = seats,
+                Calls = existing.Calls?.Where(c => c.Seat != seat).ToList() is { Count: > 0 } left ? left : null,
+                UpdatedAt = clock.GetUtcNow(),
+            }, ct);
+            guests.Forget(existing.ShareCode);
+            return Results.NoContent();
         });
 
         // Removes the game from the server now (the keeper's phone keeps its own copy).

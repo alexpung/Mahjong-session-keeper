@@ -9,7 +9,7 @@ namespace MahjongSessionKeeper.App.Services;
 /// seconds while the page is in sight (the server answers "not modified" when nothing changed).
 /// Used by the guest page on phones and by the big-screen display.
 /// </summary>
-public sealed class TableWatcher(ApiClient api, IJSRuntime js) : IAsyncDisposable
+public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey = null) : IAsyncDisposable
 {
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30)];
 
@@ -21,6 +21,20 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js) : IAsyncDisposabl
     public string? Code { get; private set; }
 
     public GameSession? Session { get; private set; }
+
+    /// <summary>Which seats players have claimed from their phones.</summary>
+    public IReadOnlyList<bool> Taken { get; private set; } = [];
+
+    /// <summary>The seat this phone holds (with a guest key), or null.</summary>
+    public int? MySeat { get; private set; }
+
+    /// <summary>This phone's riichi is waiting for the scorekeeper's phone.</summary>
+    public bool RiichiSent { get; private set; }
+
+    private CancellationTokenSource? nap;
+
+    /// <summary>Asks again now, after this phone changed something.</summary>
+    public void Refresh() => nap?.Cancel();
     public DateTimeOffset? UpdatedAt { get; private set; }
 
     /// <summary>What went wrong, in English for <see cref="Lang"/>; null when all is well.</summary>
@@ -70,6 +84,9 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js) : IAsyncDisposabl
         UpdatedAt = null;
         etag = null;
         Loading = false;
+        Taken = [];
+        MySeat = null;
+        RiichiSent = false;
     }
 
     private async Task PollAsync(string code, TimeSpan every, CancellationToken ct)
@@ -86,13 +103,16 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js) : IAsyncDisposabl
                     await Task.Delay(TimeSpan.FromSeconds(2), ct);
                     continue;
                 }
-                var (table, tag) = await api.WatchAsync(code, etag, ct);
+                var (table, tag) = await api.WatchAsync(code, etag, guestKey, ct);
                 if (ct.IsCancellationRequested) return;
                 var changed = Problem is not null || Loading;
                 if (table is not null)
                 {
                     Session = table.Snapshot.ToSession();
                     UpdatedAt = table.UpdatedAt;
+                    Taken = table.Taken ?? [];
+                    MySeat = table.MySeat;
+                    RiichiSent = table.RiichiSent;
                     changed = true;
                 }
                 etag = tag;
@@ -136,13 +156,19 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js) : IAsyncDisposabl
                 return;
             }
 
+            nap = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {
-                await Task.Delay(wait, ct);
+                await Task.Delay(wait, nap.Token);
             }
             catch (OperationCanceledException)
             {
-                return;
+                if (ct.IsCancellationRequested) return;
+            }
+            finally
+            {
+                nap.Dispose();
+                nap = null;
             }
         }
     }

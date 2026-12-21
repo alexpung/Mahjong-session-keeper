@@ -17,8 +17,18 @@ public sealed record KeptSessionDto(Guid Id, DateTimeOffset UpdatedAt, DateTimeO
 /// <summary>What a save answers: the code guests watch with, and when the cloud copy expires.</summary>
 public sealed record SavedDto(string? ShareCode, DateTimeOffset ExpiresAt);
 
-/// <summary>A table as a guest sees it through its share code.</summary>
-public sealed record GuestTableDto(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt);
+/// <summary>
+/// A table as a guest sees it through its share code: which seats are claimed, the seat this phone holds, and
+/// whether its riichi is waiting for the scorekeeper's phone.
+/// </summary>
+public sealed record GuestTableDto(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
+    bool RiichiSent = false);
+
+/// <summary>A riichi declared from a player's phone, waiting to be recorded.</summary>
+public sealed record TableCallDto(Guid Id, int Seat, int Hand, DateTimeOffset At);
+
+/// <summary>The seats claimed at a table and the riichi calls waiting, as the scorekeeper's phone reads them.</summary>
+public sealed record TableStateDto(IReadOnlyList<bool> Taken, IReadOnlyList<TableCallDto> Calls);
 
 /// <summary>A call to the API failed; <see cref="Exception.Message"/> is fit to show.</summary>
 public sealed class ApiException(string message, HttpStatusCode? status = null) : Exception(message)
@@ -89,10 +99,11 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     /// The table behind a share code, without signing in. Returns null for the table when it hasn't changed
     /// since <paramref name="etag"/>. Throws with the status for an unknown code (404) or too many tries (429).
     /// </summary>
-    public async Task<(GuestTableDto? Table, string? ETag)> WatchAsync(string code, string? etag, CancellationToken ct = default)
+    public async Task<(GuestTableDto? Table, string? ETag)> WatchAsync(string code, string? etag, string? guestKey = null, CancellationToken ct = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"api/watch/{Uri.EscapeDataString(code)}");
         if (etag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        if (guestKey is not null) request.Headers.TryAddWithoutValidation(GuestKeyHeader, guestKey);
         HttpResponseMessage response;
         try
         {
@@ -109,6 +120,46 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
         if (response.StatusCode == HttpStatusCode.NotModified) return (null, etag);
         var table = await ReadAsync<GuestTableDto>(response, ct);
         return (table, response.Headers.ETag?.ToString());
+    }
+
+    private const string GuestKeyHeader = "X-Guest-Key";
+
+    /// <summary>Claims a seat at the table being watched (null leaves the one held). Throws with the reason when it's taken.</summary>
+    public Task ClaimSeatAsync(string code, int? seat, string guestKey, CancellationToken ct = default) =>
+        GuestSendAsync(new HttpRequestMessage(HttpMethod.Put, $"api/watch/{Uri.EscapeDataString(code)}/seat")
+        {
+            Content = JsonContent.Create(new { seat }, options: Json),
+        }, guestKey, ct);
+
+    /// <summary>Declares riichi for the seat this phone holds; the scorekeeper's phone records it.</summary>
+    public Task DeclareRiichiAsync(string code, string guestKey, CancellationToken ct = default) =>
+        GuestSendAsync(new HttpRequestMessage(HttpMethod.Post, $"api/watch/{Uri.EscapeDataString(code)}/riichi"), guestKey, ct);
+
+    /// <summary>The seats claimed from guests' phones and the riichi calls waiting, for the keeper.</summary>
+    public Task<TableStateDto> GetTableAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<TableStateDto>(new HttpRequestMessage(HttpMethod.Get, $"api/sessions/{id}/table"), ct);
+
+    /// <summary>Frees a claimed seat.</summary>
+    public Task FreeSeatAsync(Guid id, int seat, CancellationToken ct = default) =>
+        SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Delete, $"api/sessions/{id}/seats/{seat}"), ct);
+
+    private async Task GuestSendAsync(HttpRequestMessage request, string guestKey, CancellationToken ct)
+    {
+        request.Headers.TryAddWithoutValidation(GuestKeyHeader, guestKey);
+        HttpResponseMessage response;
+        try
+        {
+            response = await Http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiException("Can't reach the score server. Check the connection.");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiException("The score server took too long to answer.");
+        }
+        await ReadAsync<JsonElement>(response, ct);
     }
 
     private async Task<T> SendAsync<T>(HttpRequestMessage request, CancellationToken ct)
