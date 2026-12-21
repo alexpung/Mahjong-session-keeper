@@ -45,10 +45,20 @@
                         @if (example is not null)
                         {
                             <div class="guide-example" aria-label="@L.T("Example", "例子", "例")">
-                                @foreach (var group in Layout(example))
+                                @* The concealed tiles together, the winning tile apart to their right, then the melds. *@
+                                <span class="guide-set">
+                                    @foreach (var t in Rest(example))
+                                    {
+                                        <TileFace Tile="t" />
+                                    }
+                                </span>
+                                <span class="guide-set winning" title="@L.T("Winning tile")">
+                                    <TileFace Tile="example.WinningTile" />
+                                </span>
+                                @foreach (var meld in example.Melds)
                                 {
-                                    <span class="guide-set @(group.Meld is { } m ? m.Concealed ? "meld concealed" : "meld" : "")">
-                                        @foreach (var (t, faceDown) in group.Meld is { } meld ? MeldFaces.Of(meld) : group.Tiles.Select(t => (t, false)))
+                                    <span class="guide-set @(meld.Concealed ? "meld concealed" : "meld")">
+                                        @foreach (var (t, faceDown) in MeldFaces.Of(meld))
                                         {
                                             <TileFace Tile="t" FaceDown="faceDown" />
                                         }
@@ -100,14 +110,12 @@
         ? L.T($"{p.Value} per set", $"每組 {p.Value}", $"1組{p.Value}")
         : p.Value.ToString();
 
-    private sealed record Group(IReadOnlyList<Tile> Tiles, Meld? Meld = null);
-
-    /// <summary>The sample's concealed tiles in the sets the scorer reads, then its declared melds.</summary>
-    private static IEnumerable<Group> Layout(WinningHand hand)
+    /// <summary>The concealed tiles but the winning one, in order.</summary>
+    private static IEnumerable<Tile> Rest(WinningHand hand)
     {
-        var reading = ZungJungScorer.BestReading(hand, ZungJungSettings.Default);
-        var concealed = reading?.Groups.Select(g => new Group(g)) ?? [new Group([.. hand.ConcealedTiles.Order()])];
-        return concealed.Concat(hand.Melds.Select(m => new Group([.. m.Tiles], m)));
+        var rest = hand.ConcealedTiles.ToList();
+        rest.Remove(hand.WinningTile);
+        return rest.Order();
     }
 
     private static readonly (string Series, string English, string Chinese, string Japanese)[] Groups =
