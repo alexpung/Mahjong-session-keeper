@@ -16,12 +16,15 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     public const string Credit = "Voice: elevenlabs.io";
 
     /// <summary>A short breath between two calls (the clips themselves are trimmed tight).</summary>
-    private const int GapMs = 100;
+    private const int GapMs = 60;
 
     /// <summary>The most dora with a clip of its own ("ドラ13"); past it, "ドラたくさん".</summary>
     public const int MaxDoraCall = 13;
 
     private const string Folder = "audio/ja/";
+
+    /// <summary>Bumped when the clips change, so phones don't keep playing cached old ones.</summary>
+    private const string Version = "?v=3";
     private const string Riichi = "riichi";
 
     // Every yaku with a clip: the file is the name in lower case, words joined by "-".
@@ -47,7 +50,7 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
             var limit = value.Yakuman > 0 ? RiichiLimit.Yakuman : RiichiPoints.Limit(value, rules);
             if (limit != RiichiLimit.None) clips.Add(Folder + "limit-" + limit.ToString().ToLowerInvariant() + ".mp3");
         }
-        return clips;
+        return [.. clips.Select(c => c + Version)];
     }
 
     private static readonly HashSet<string> DoraNames = [RiichiYaku.Dora, RiichiYaku.UraDora, RiichiYaku.RedFive];
@@ -73,14 +76,14 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     }
 
     /// <summary>"リーチ！"</summary>
-    public Task<bool> PlayRiichiAsync() => PlayAsync([Folder + Riichi + ".mp3"], 0);
+    public Task<bool> PlayRiichiAsync() => PlayAsync([Folder + Riichi + ".mp3" + Version], 0);
 
     /// <summary>Fetches the riichi call ahead, so it plays the moment it is declared.</summary>
     public async Task PreloadRiichiAsync()
     {
         try
         {
-            await (await Module()).InvokeVoidAsync("preload", new[] { Folder + Riichi + ".mp3" });
+            await (await Module()).InvokeVoidAsync("preload", new[] { Folder + Riichi + ".mp3" + Version });
         }
         catch (JSException) { }
     }
