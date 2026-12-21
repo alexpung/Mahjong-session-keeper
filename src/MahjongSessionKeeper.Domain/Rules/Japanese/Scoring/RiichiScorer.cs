@@ -43,7 +43,13 @@ public static class RiichiScorer
             var score = ScoreReading(hand, reading, settings);
             if (best is null || Better(score, best)) best = score;
         }
-        return best ?? throw new ArgumentException("These tiles don't make a winning hand.", nameof(hand));
+        if (best is null) throw new ArgumentException("These tiles don't make a winning hand.", nameof(hand));
+
+        // Renhou is a mangan on its own: it doesn't add to other yaku or dora, so it counts only when worth more.
+        if (hand.Bonuses.HasFlag(RiichiBonus.Renhou) && settings.Renhou && best.BasePoints < 2000)
+            best = new RiichiScore([new(RiichiScore.YakuKind, RiichiYaku.Renhou.Name, 5)], new RiichiValue(5, 30), 2000, RiichiLimit.Mangan,
+                "Renhou is a mangan; it doesn't add to other yaku or dora.");
+        return best;
     }
 
     /// <summary>How the best reading groups the concealed tiles (null for Kokushi, or when the tiles don't win).</summary>
@@ -213,7 +219,7 @@ public static class RiichiScorer
         if (yakuman.Count > 0)
         {
             // Without stacking, one yakuman is the most a hand pays.
-            if (!settings.DoubleYakuman) yakuman = [.. yakuman.Take(1)];
+            if (!settings.StackYakuman) yakuman = [.. yakuman.OrderByDescending(y => y.Value).Take(1)];
             var count = yakuman.Sum(y => y.Value);
             return new RiichiScore(yakuman, new RiichiValue(0, 0, count), 8000 * count, RiichiLimit.Yakuman, null);
         }

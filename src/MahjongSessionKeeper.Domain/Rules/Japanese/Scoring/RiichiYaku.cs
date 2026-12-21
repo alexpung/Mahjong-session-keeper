@@ -49,6 +49,9 @@ public static class RiichiYaku
     public static readonly YakuInfo Ryanpeikou = new("Ryanpeikou", 3, 0);
     public static readonly YakuInfo Chinitsu = new("Chinitsu", 6, 5);
 
+    /// <summary>A mangan when the rules play it (EMA, WRC); it doesn't add to other yaku.</summary>
+    public static readonly YakuInfo Renhou = new("Renhou", 5, 0);
+
     // Yakuman
     public static readonly YakuInfo Kokushi = new("Kokushi Musou", 13, 0, 1);
     public static readonly YakuInfo Kokushi13 = new("Kokushi Musou 13-sided wait", 13, 0, 2);
@@ -77,7 +80,7 @@ public static class RiichiYaku
         Riichi, DoubleRiichi, Ippatsu, MenzenTsumo, Pinfu, Iipeikou, Tanyao, SeatWind, RoundWind,
         WhiteDragon, GreenDragon, RedDragon, Haitei, Houtei, Rinshan, Chankan,
         Chiitoitsu, SanshokuDoujun, Ittsu, Chanta, Toitoi, Sanankou, SanshokuDoukou, Sankantsu, Honroutou, Shousangen,
-        Honitsu, Junchan, Ryanpeikou, Chinitsu,
+        Honitsu, Junchan, Ryanpeikou, Chinitsu, Renhou,
         Kokushi, Kokushi13, Suuankou, SuuankouTanki, Daisangen, Shousuushii, Daisuushii, Tsuuiisou, Ryuuiisou,
         Chinroutou, Suukantsu, Chuuren, JunseiChuuren, Tenhou, Chiihou,
     ];

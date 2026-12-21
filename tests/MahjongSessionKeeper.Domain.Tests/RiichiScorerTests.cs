@@ -13,6 +13,7 @@ namespace MahjongSessionKeeper.Domain.Tests;
 public class RiichiScorerTests
 {
     private static readonly JapaneseSettings Rules = JapaneseSettings.Default;
+    private static readonly JapaneseSettings Doubles = JapaneseSettings.Default with { DoubleYakuman = true };
 
     private static RiichiScore Score(string concealed, string win, bool tsumo = false, Meld[]? melds = null,
         Wind seat = Wind.South, Wind round = Wind.East, RiichiCall riichi = RiichiCall.None, RiichiBonus bonus = RiichiBonus.None,
@@ -81,7 +82,7 @@ public class RiichiScorerTests
         Assert.Contains("Toitoi", Names(ron));
         var tsumo = Score("111m222p333s444s55z", "4s", tsumo: true);
         Assert.Equal(["Suuankou"], Names(tsumo));
-        var tanki = Score("111m222p333s444s5z5z", "5z");
+        var tanki = Score("111m222p333s444s5z5z", "5z", settings: Doubles);
         Assert.Equal(["Suuankou Tanki"], Names(tanki));
         Assert.Equal(16000, tanki.BasePoints);
     }
@@ -89,18 +90,23 @@ public class RiichiScorerTests
     [Fact]
     public void Yakuman_need_not_stack()
     {
-        var single = JapaneseSettings.Default with { DoubleYakuman = false };
-        Assert.Equal(8000, Score("111m222p333s444s5z5z", "5z", settings: single).BasePoints);
+        Assert.Equal(8000, Score("111m222p333s444s5z5z", "5z").BasePoints);
         // Daisuushii (double), tsuuiisou and suuankou tanki (double): five yakuman.
-        Assert.Equal(40000, Score("11122233344455z", "5z", tsumo: true).BasePoints);
+        Assert.Equal(40000, Score("11122233344455z", "5z", tsumo: true, settings: Doubles).BasePoints);
+        // Without doubles they are three single yakuman; without stacking only one counts.
+        Assert.Equal(24000, Score("11122233344455z", "5z", tsumo: true).BasePoints);
+        var noStack = JapaneseSettings.Default with { StackYakuman = false };
+        Assert.Equal(8000, Score("11122233344455z", "5z", tsumo: true, settings: noStack).BasePoints);
+        Assert.Equal(16000, Score("11122233344455z", "5z", tsumo: true, settings: noStack with { DoubleYakuman = true }).BasePoints);
     }
 
     [Fact]
     public void Nine_gates_and_thirteen_orphans()
     {
-        Assert.Equal(["Junsei Chuuren Poutou"], Names(Score("11123455678999m", "5m")));
+        Assert.Equal(["Junsei Chuuren Poutou"], Names(Score("11123455678999m", "5m", settings: Doubles)));
+        Assert.Equal(["Chuuren Poutou"], Names(Score("11123455678999m", "5m")));
         Assert.Equal(["Chuuren Poutou"], Names(Score("11123455678999m", "2m")));
-        Assert.Equal(["Kokushi Musou 13-sided wait"], Names(Score("19m19p19s12345677z", "7z")));
+        Assert.Equal(["Kokushi Musou 13-sided wait"], Names(Score("19m19p19s12345677z", "7z", settings: Doubles)));
         Assert.Equal(["Kokushi Musou"], Names(Score("19m19p19s12345677z", "1m")));
     }
 

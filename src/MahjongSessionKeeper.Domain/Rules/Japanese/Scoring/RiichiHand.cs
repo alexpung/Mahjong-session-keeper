@@ -28,6 +28,8 @@ public enum RiichiBonus
     RobbingKong = 8,
     /// <summary>Dealer self-draws on the initial deal (tenhou), or a non-dealer on their first, uninterrupted draw (chiihou).</summary>
     FirstDraw = 16,
+    /// <summary>A non-dealer won on a discard before their first draw, with no calls (renhou).</summary>
+    Renhou = 32,
 }
 
 /// <summary>Everything needed to score a riichi hand.</summary>
@@ -103,6 +105,8 @@ public sealed record RiichiHand(
         if (Bonuses.HasFlag(RiichiBonus.RobbingKong) && SelfDrawn) errors.Add("Robbing a kong needs a win on a discard.");
         if (Bonuses.HasFlag(RiichiBonus.FirstDraw) && (!SelfDrawn || Melds.Count > 0 || Riichi != RiichiCall.None))
             errors.Add("Tenhou and chiihou need a self-drawn win on the first draw, with no calls.");
+        if (Bonuses.HasFlag(RiichiBonus.Renhou) && (SelfDrawn || IsDealer || Melds.Count > 0 || Riichi != RiichiCall.None))
+            errors.Add("Renhou needs a non-dealer's win on a discard before their first draw, with no calls.");
         if (Dora.Count > MaxIndicators || Ura.Count > MaxIndicators) errors.Add($"There are at most {MaxIndicators} dora indicators.");
         if (Ura.Count > 0 && Riichi == RiichiCall.None) errors.Add("Ura dora count only after riichi.");
         if (RedFives < 0 || RedFives > AllTiles.Count(t => t.IsNumber && t.Rank == 5))

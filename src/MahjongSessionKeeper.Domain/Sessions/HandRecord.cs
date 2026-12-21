@@ -24,6 +24,8 @@ public abstract record HandRecord
 /// <param name="HanFu">Riichi: the han and fu (or yakuman) the hand scored. <paramref name="HandValue"/> is then the
 /// points the hand itself paid, without honba or riichi sticks.</param>
 /// <param name="Riichi">Riichi: the seats that declared riichi this hand (default when none did or for other rules).</param>
+/// <param name="SameDiscard">Riichi: another player also won on the discard of the hand before (double or triple ron);
+/// this record belongs to that hand.</param>
 public sealed record WinRecord(
     int Winner,
     bool SelfDrawn,
@@ -34,7 +36,8 @@ public sealed record WinRecord(
     DateTimeOffset At,
     WinDetails? Details = null,
     RiichiValue? HanFu = null,
-    ImmutableArray<bool> Riichi = default) : HandRecord(At)
+    ImmutableArray<bool> Riichi = default,
+    bool SameDiscard = false) : HandRecord(At)
 {
     public override ImmutableArray<int> Deltas => PaymentDeltas;
 

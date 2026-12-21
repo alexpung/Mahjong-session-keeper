@@ -1,5 +1,28 @@
 namespace MahjongSessionKeeper.Domain.Rules.Japanese;
 
+/// <summary>What happens when more than one player wins on the same discard.</summary>
+public enum MultipleRon
+{
+    /// <summary>Only the first player in turn order after the discarder wins (atamahane).</summary>
+    HeadBump,
+
+    /// <summary>Every player who calls ron wins; the riichi sticks on the table go to the first in turn order after the discarder.</summary>
+    AllWin,
+
+    /// <summary>As <see cref="AllWin"/>, but each winner who declared riichi takes their own stick back (EMA).</summary>
+    AllWinOwnSticksBack,
+}
+
+/// <summary>A named set of riichi rules to start from.</summary>
+public enum RiichiPreset
+{
+    Tenhou,
+    MahjongSoul,
+    MLeague,
+    Wrc,
+    Ema,
+}
+
 /// <summary>
 /// Session settings for Japanese (riichi) mahjong. The defaults follow common league rules: 25,000 points
 /// each, 30,000 returned, uma 10–20, open tanyao, red fives, no kiriage mangan, kazoe yakuman, the game
@@ -84,8 +107,40 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>13 han or more from ordinary yaku is a yakuman (kazoe); otherwise it stays sanbaiman.</summary>
     public bool KazoeYakuman { get; init; } = true;
 
-    /// <summary>Yakuman add up (two yakuman in one hand pay double), and the four special waits count double.</summary>
-    public bool DoubleYakuman { get; init; } = true;
+    /// <summary>The special waits count as double yakuman: 13-sided kokushi, suuankou tanki, junsei chuuren (and daisuushii).</summary>
+    public bool DoubleYakuman { get; init; }
+
+    /// <summary>Yakuman in one hand add up (daisangen and tsuuiisou pay double); otherwise one yakuman is the most.</summary>
+    public bool StackYakuman { get; init; } = true;
+
+    /// <summary>
+    /// The score that ends the extra round (<see cref="PlayOnUntilReturnScore"/>) and that a dealer in first place
+    /// needs for agari-yame then. Usually the same as the return score.
+    /// </summary>
+    public int TargetScore
+    {
+        get => targetScore ?? ReturnScore;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinStartingScore);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaxStartingScore);
+            targetScore = value;
+        }
+    }
+
+    private readonly int? targetScore;
+
+    /// <summary>What happens when more than one player wins on the same discard.</summary>
+    public MultipleRon MultipleRon { get; init; } = MultipleRon.AllWin;
+
+    /// <summary>Renhou: a non-dealer's ron before their first draw, with no calls, scores a mangan (it doesn't add to other yaku).</summary>
+    public bool Renhou { get; init; }
+
+    /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA); otherwise the seat that dealt first is ahead.</summary>
+    public bool SplitTies { get; init; }
+
+    /// <summary>Abortive draws (nine terminals, four winds, four riichi, four kans) are played.</summary>
+    public bool AbortiveDraws { get; init; } = true;
 
     /// <summary>A pair of a wind that is both the seat and the round wind is worth 4 fu rather than 2.</summary>
     public bool DoubleWindPairFourFu { get; init; }
@@ -122,5 +177,47 @@ public sealed record JapaneseSettings : RulesetSettings
         Length = new RoundLimit(EastSouth),
         StartingScore = DefaultStartingScore,
         AllowNegativeScores = false,
+    };
+
+    /// <summary>
+    /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC rules and the
+    /// usual summaries of the Tenhou, Mahjong Soul and M-League rules. Nagashi mangan (Tenhou, Mahjong Soul) isn't scored.
+    /// </summary>
+    public static JapaneseSettings For(RiichiPreset preset) => preset switch
+    {
+        RiichiPreset.Tenhou => Default with
+        {
+            UmaSmall = 10, UmaLarge = 20, RedFives = 3, KiriageMangan = false, KazoeYakuman = true, DoubleYakuman = false, StackYakuman = true,
+            DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true, AllowNegativeScores = false,
+            DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
+        },
+        RiichiPreset.MahjongSoul => Default with
+        {
+            ReturnScore = 25_000, TargetScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 3, KiriageMangan = false, KazoeYakuman = true,
+            DoubleYakuman = true, StackYakuman = true, DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true,
+            AllowNegativeScores = false, DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true,
+            Renhou = false, SplitTies = false,
+        },
+        RiichiPreset.MLeague => Default with
+        {
+            UmaSmall = 10, UmaLarge = 30, RedFives = 3, KiriageMangan = true, KazoeYakuman = false, DoubleYakuman = false, StackYakuman = false,
+            DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false, AllowNegativeScores = true,
+            DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
+        },
+        RiichiPreset.Wrc => Default with
+        {
+            StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = true,
+            DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false,
+            AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = false,
+            Renhou = true, SplitTies = false,
+        },
+        RiichiPreset.Ema => Default with
+        {
+            StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = false,
+            DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.AllWinOwnSticksBack,
+            AbortiveDraws = false, AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false,
+            LeftoverSticksToFirst = true, Renhou = true, SplitTies = true,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
     };
 }

@@ -122,8 +122,15 @@ public sealed record GameSession
         {
             var over = IsOver;
             var scores = Sum(over ? Adjustments : Adjustments.Where(a => !a.AtEnd)).ToArray();
-            if (over && Settings is JapaneseSettings { LeftoverSticksToFirst: true } && Pot > 0)
-                scores[FinalOrder(PlayScores)[0]] += Pot * JapaneseSettings.RiichiStick;
+            if (over && Settings is JapaneseSettings { LeftoverSticksToFirst: true } j && Pot > 0)
+            {
+                var play = PlayScores;
+                var first = j.SplitTies
+                    ? Enumerable.Range(0, PlayerCount).Where(seat => play[seat] == play.Max()).ToList()
+                    : [FinalOrder(play)[0]];
+                // Shared sticks are split, rounded down to 100.
+                foreach (var seat in first) scores[seat] += Pot * JapaneseSettings.RiichiStick / first.Count / 100 * 100;
+            }
             return [.. scores];
         }
     }
@@ -179,16 +186,39 @@ public sealed record GameSession
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Hands.Count);
         var position = new HandPosition(0, 0);
-        for (var i = 0; i < index; i++) position = Next(position, Hands[i]);
+        var i = 0;
+        while (i < index)
+        {
+            // A double or triple ron is one hand: its records move the game on together.
+            var last = GroupEnd(i);
+            if (last >= index) return position with { Pot = 0 }; // a later winner of the same discard
+            position = Next(position, Hands.Skip(i).Take(last - i + 1).ToList());
+            i = last + 1;
+        }
         return position;
     }
 
-    private HandPosition Next(HandPosition p, HandRecord hand)
+    /// <summary>The last record of the hand that record <paramref name="first"/> starts (more than one with a double ron).</summary>
+    private int GroupEnd(int first)
+    {
+        var last = first;
+        while (last + 1 < Hands.Count && Hands[last + 1] is WinRecord { SameDiscard: true }) last++;
+        return last;
+    }
+
+    /// <summary>The first record of the hand that record <paramref name="index"/> belongs to.</summary>
+    private int GroupStart(int index)
+    {
+        while (index > 0 && Hands[index] is WinRecord { SameDiscard: true }) index--;
+        return index;
+    }
+
+    private HandPosition Next(HandPosition p, IReadOnlyList<HandRecord> hand)
     {
         if (Settings is not JapaneseSettings) return Pass(p, 0, 0);
-        switch (hand)
+        switch (hand[0])
         {
-            case WinRecord w when w.Winner == p.Dealer:
+            case WinRecord when hand.OfType<WinRecord>().Any(w => w.Winner == p.Dealer):
                 return p with { Honba = p.Honba + 1, Pot = 0 };
             case WinRecord:
                 return Pass(p, 0, 0);
@@ -225,10 +255,13 @@ public sealed record GameSession
             var scores = Scores;
             var order = FinalOrder(scores);
             var points = new int[PlayerCount];
+            int Bonus(int place) => j.Uma[place] * 10 + (place == 0 ? j.Oka / 100 : 0);
             for (var place = 0; place < PlayerCount; place++)
             {
                 var seat = order[place];
-                points[seat] = (scores[seat] - j.ReturnScore) / 100 + j.Uma[place] * 10 + (place == 0 ? j.Oka / 100 : 0);
+                // Tied players share the uma (and oka) of the places they cover, when the rules say so.
+                var tied = j.SplitTies ? Enumerable.Range(0, PlayerCount).Where(p => scores[order[p]] == scores[seat]).ToList() : [place];
+                points[seat] = (scores[seat] - j.ReturnScore) / 100 + tied.Sum(Bonus) / tied.Count;
             }
             // Rounding to hundreds can leave the total off zero; first place takes up the difference.
             points[order[0]] -= points.Sum();
@@ -276,7 +309,7 @@ public sealed record GameSession
         if (Settings is not JapaneseSettings j)
             return position.Round >= r.Rounds ? $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played." : null;
 
-        var reached = scores.Any(s => s >= j.ReturnScore);
+        var reached = scores.Any(s => s >= j.TargetScore);
         if (position.Round >= r.Rounds && (!j.PlayOnUntilReturnScore || reached))
             return ((Wind)((position.Round - 1) % PlayerCount)) switch
             {
@@ -294,7 +327,7 @@ public sealed record GameSession
             PositionOf(Hands.Count - 1) is { Dealer: PlayerCount - 1 } before && before.Round == position.Round &&
             Hands[^1] is not DrawRecord { Abortive: true } &&
             FinalOrder(scores)[0] == position.Dealer && scores.Count(s => s == scores[position.Dealer]) == 1 &&
-            (!j.PlayOnUntilReturnScore || scores[position.Dealer] >= j.ReturnScore))
+            (!j.PlayOnUntilReturnScore || scores[position.Dealer] >= j.TargetScore))
             return "The dealer finished the last hand in first place.";
         return null;
     }
@@ -329,9 +362,8 @@ public sealed record GameSession
     /// </summary>
     /// <param name="discarder">The seat that dealt in, or null for tsumo.</param>
     public GameSession RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
-        DateTimeOffset now, WinDetails? details = null)
+        DateTimeOffset now, WinDetails? details = null, bool sameDiscard = false)
     {
-        EnsureInProgress();
         if (Settings is not JapaneseSettings j) throw new InvalidOperationException("Han and fu are for riichi rules.");
         ArgumentNullException.ThrowIfNull(value);
         CheckSeat(winner, nameof(winner));
@@ -342,6 +374,8 @@ public sealed record GameSession
         }
         var errors = value.Validate();
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(value));
+        if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details);
+        EnsureInProgress();
 
         var position = Position;
         var basePoints = RiichiPoints.BasePoints(value, j);
@@ -353,6 +387,67 @@ public sealed record GameSession
                 value, PendingRiichi.Any(r => r) ? PendingRiichi : default)),
             PendingRiichi = HandRecords.NoSeats,
         };
+    }
+
+    /// <summary>The winners of the last hand, when it was won on a discard: one, or more after a double ron.</summary>
+    public IReadOnlyList<WinRecord> LastRonWinners =>
+        Hands.Count == 0 || Hands[^1] is not WinRecord { Discarder: not null }
+            ? []
+            : [.. Hands.Skip(GroupStart(Hands.Count - 1)).Cast<WinRecord>()];
+
+    /// <summary>True when another player can still be added as a winner on the last hand's discard.</summary>
+    public bool CanAddRonWinner =>
+        Settings is JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } && EndedEarlyAt is null &&
+        LastRonWinners.Count is > 0 and < PlayerCount - 1;
+
+    /// <summary>
+    /// Another player won on the same discard as the last hand (double or triple ron). The discarder pays them
+    /// their hand and the honba too; the riichi sticks go to the winner first in turn order after the discarder
+    /// (under EMA rules each winner in riichi takes their own back).
+    /// </summary>
+    private GameSession AlsoWon(JapaneseSettings j, int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
+        DateTimeOffset now, WinDetails? details)
+    {
+        var group = LastRonWinners;
+        if (!CanAddRonWinner) throw new InvalidOperationException("No other player can win on that discard.");
+        if (discarder != group[0].Discarder) throw new ArgumentException("The discard was someone else's.", nameof(discarder));
+        if (group.Any(w => w.Winner == winner)) throw new ArgumentException("That player has already won this hand.", nameof(winner));
+
+        var start = GroupStart(Hands.Count - 1);
+        var position = PositionOf(start);
+        var riichi = group[0].RiichiSeats;
+        var basePoints = RiichiPoints.BasePoints(value, j);
+        var deltas = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer);
+        var honba = JapaneseSettings.HonbaRon * position.Honba;
+        deltas[discarder!.Value] -= honba;
+        deltas[winner] += honba;
+
+        var sticks = position.Pot + riichi.Count(r => r);
+        var before = Sticks(j, group.Select(w => w.Winner).ToList(), discarder.Value, riichi, sticks);
+        var after = Sticks(j, [.. group.Select(w => w.Winner), winner], discarder.Value, riichi, sticks);
+        for (var seat = 0; seat < PlayerCount; seat++) deltas[seat] += (after[seat] - before[seat]) * JapaneseSettings.RiichiStick;
+
+        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer)[winner];
+        return this with
+        {
+            Hands = Hands.Add(new WinRecord(winner, false, discarder, handValue, [.. deltas], [.. patterns], now, details, value,
+                default, SameDiscard: true)),
+        };
+    }
+
+    /// <summary>Who holds the riichi sticks of a hand won by these players on a discard.</summary>
+    private static int[] Sticks(JapaneseSettings j, IReadOnlyList<int> winners, int discarder, ImmutableArray<bool> riichi, int sticks)
+    {
+        var held = new int[PlayerCount];
+        var first = winners.OrderBy(w => (w - discarder + PlayerCount) % PlayerCount).First();
+        foreach (var w in winners)
+        {
+            if (w == first || j.MultipleRon != MultipleRon.AllWinOwnSticksBack || !riichi[w]) continue;
+            held[w]++;
+            sticks--;
+        }
+        held[first] += sticks;
+        return held;
     }
 
     /// <summary>Records a hand that nobody won. In riichi this is an exhaustive draw with nobody ready.</summary>
@@ -367,7 +462,8 @@ public sealed record GameSession
     /// <param name="tenpai">The seats that were ready, at an exhaustive draw.</param>
     public GameSession RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, DateTimeOffset now)
     {
-        if (Settings is not JapaneseSettings) throw new InvalidOperationException("Tenpai is for riichi rules.");
+        if (Settings is not JapaneseSettings jp) throw new InvalidOperationException("Tenpai is for riichi rules.");
+        if (abortive && !jp.AbortiveDraws) throw new InvalidOperationException("These rules have no abortive draws.");
         ArgumentNullException.ThrowIfNull(tenpai);
         if (tenpai.Count != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(tenpai));
         ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => t || PendingRiichi[seat])];
@@ -410,6 +506,7 @@ public sealed record GameSession
         if (Hands.Count == 0) return this with { EndedEarlyAt = null };
         var riichi = Hands[^1] switch
         {
+            WinRecord { SameDiscard: true } => PendingRiichi,
             WinRecord w => w.RiichiSeats,
             DrawRecord d => d.Riichi,
             _ => HandRecords.NoSeats,

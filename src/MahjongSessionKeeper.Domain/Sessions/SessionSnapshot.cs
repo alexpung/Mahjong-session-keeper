@@ -103,6 +103,11 @@ public sealed record SessionSnapshot
         for (var i = 0; i < session.Hands.Count; i++)
         {
             var hand = session.Hands[i];
+            if (hand is WinRecord { SameDiscard: true } also &&
+                (session.Settings is not JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } || i == 0 ||
+                 session.Hands[i - 1] is not WinRecord { Discarder: not null } before || before.Discarder != also.Discarder ||
+                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord).Count() > GameSession.PlayerCount - 1))
+                throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
             var expected = hand switch
             {
                 WinRecord => session.PositionOf(i).Pot * JapaneseSettings.RiichiStick,
@@ -161,6 +166,12 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DealerMayEndInLead { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PlayOnUntilReturnScore { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? LeftoverSticksToFirst { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? StackYakuman { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TargetScore { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MultipleRon? MultipleRon { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AbortiveDraws { get; init; }
 
     public static SettingsSnapshot From(RulesetSettings settings) => settings switch
     {
@@ -183,6 +194,12 @@ public sealed record SettingsSnapshot
             DealerMayEndInLead = j.DealerMayEndInLead,
             PlayOnUntilReturnScore = j.PlayOnUntilReturnScore,
             LeftoverSticksToFirst = j.LeftoverSticksToFirst,
+            StackYakuman = j.StackYakuman,
+            TargetScore = j.TargetScore == j.ReturnScore ? null : j.TargetScore,
+            MultipleRon = j.MultipleRon,
+            Renhou = j.Renhou,
+            SplitTies = j.SplitTies,
+            AbortiveDraws = j.AbortiveDraws,
         },
         ZungJungSettings zj => new SettingsSnapshot
         {
@@ -237,6 +254,12 @@ public sealed record SettingsSnapshot
                     DealerMayEndInLead = DealerMayEndInLead ?? JapaneseSettings.Default.DealerMayEndInLead,
                     PlayOnUntilReturnScore = PlayOnUntilReturnScore ?? JapaneseSettings.Default.PlayOnUntilReturnScore,
                     LeftoverSticksToFirst = LeftoverSticksToFirst ?? JapaneseSettings.Default.LeftoverSticksToFirst,
+                    StackYakuman = StackYakuman ?? JapaneseSettings.Default.StackYakuman,
+                    TargetScore = TargetScore ?? ReturnScore ?? JapaneseSettings.DefaultReturnScore,
+                    MultipleRon = Defined(MultipleRon ?? JapaneseSettings.Default.MultipleRon),
+                    Renhou = Renhou ?? JapaneseSettings.Default.Renhou,
+                    SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
+                    AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
                 },
                 _ => throw new FormatException($"Ruleset {Ruleset} isn't supported."),
             };
@@ -279,6 +302,9 @@ public sealed record HandSnapshot
     /// <summary>Riichi draws: seats that were ready.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Tenpai { get; init; }
 
+    /// <summary>Riichi: another winner on the same discard as the hand before (double or triple ron).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SameDiscard { get; init; }
+
     /// <summary>Riichi: an abortive draw.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Abortive { get; init; }
 
@@ -313,6 +339,7 @@ public sealed record HandSnapshot
             Fu = w.HanFu?.Fu,
             Yakuman = w.HanFu is { Yakuman: > 0 } v ? v.Yakuman : null,
             Riichi = Seats(w.RiichiSeats),
+            SameDiscard = w.SameDiscard,
         },
         DrawRecord d => new HandSnapshot
         {
@@ -356,7 +383,7 @@ public sealed record HandSnapshot
             if (hanFu.Validate().Count > 0) throw new FormatException($"{label}: the han and fu aren't valid.");
         }
         return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,
-            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default);
+            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard);
     }
 }
 
