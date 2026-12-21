@@ -137,9 +137,9 @@
     <label class="field">
         <span class="sub-label">@L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン")</span>
         <select value="@Form.MultipleRon" @onchange="e => Set(() => Form.MultipleRon = Enum.Parse<MultipleRon>((string)e.Value!))">
-            <option value="@MultipleRon.AllWin">@L.T("All win; the riichi sticks go to the first in turn", "全部和牌；立直棒歸下家起第一位", "全員和了・供託は上家取り")</option>
-            <option value="@MultipleRon.AllWinOwnSticksBack">@L.T("All win; each takes back their own riichi stick", "全部和牌；各自取回自己的立直棒", "全員和了・自分のリーチ棒は戻る")</option>
-            <option value="@MultipleRon.HeadBump">@L.T("Only the first in turn wins (head bump)", "只有下家起第一位和牌（截和）", "頭ハネ（1人のみ）")</option>
+            <option value="@MultipleRon.AllWin">@L.T("All win, sticks to the first in turn", "全部和牌，立直棒歸首位", "全員和了・供託は上家取り")</option>
+            <option value="@MultipleRon.AllWinOwnSticksBack">@L.T("All win, own riichi stick back", "全部和牌，取回自己的立直棒", "全員和了・自分のリーチ棒は戻る")</option>
+            <option value="@MultipleRon.HeadBump">@L.T("Head bump: first in turn only", "截和：只有首位和牌", "頭ハネ（1人のみ）")</option>
         </select>
     </label>
     <label class="choice">
