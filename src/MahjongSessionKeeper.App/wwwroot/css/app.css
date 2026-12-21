@@ -3191,3 +3191,14 @@ input[type=time] {
     border-color: var(--accent);
     border-style: solid;
 }
+
+/* The winning tile of a sample hand, set apart to the right of the concealed tiles. */
+.guide-set.winning {
+    margin-left: 0.5rem;
+}
+
+    .guide-set.winning .tile {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+        border-radius: 3px;
+    }
