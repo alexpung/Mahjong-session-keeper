@@ -137,7 +137,7 @@
                 break;
 
             case Step.Confirm:
-                <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record">
+                <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record" OnRedFivesFound="RedFivesFound">
                     <Options>
                         @if (s.Settings is JapaneseSettings jp)
                         {
@@ -368,6 +368,15 @@
         // The photo stays on this phone, to share at the end of the game.
         if (photo is { PhotoUrl.Length: > 0 } p) await Photos.SaveAsync(game.Id, hand, p.PhotoUrl);
         Nav.NavigateTo("session");
+    }
+
+    /// <summary>Red fives read from the photo count at once (up to the rules' number); the stepper can still change it.</summary>
+    private void RedFivesFound(int found)
+    {
+        if (Sessions.Current?.Settings is not JapaneseSettings j) return;
+        riichi.RedFivesFound = found;
+        riichi.RedFives = Math.Min(found, j.RedFives);
+        _ = InvokeAsync(StateHasChanged);
     }
 
     /// <summary>The winner's riichi as the hand says, so the stick is paid (or not) to match.</summary>

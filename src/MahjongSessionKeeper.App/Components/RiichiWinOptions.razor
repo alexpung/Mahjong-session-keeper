@@ -101,6 +101,10 @@
             <strong>@Context.RedFives</strong>
             <button type="button" class="stepper" disabled="@(Context.RedFives >= Settings.RedFives)" @onclick="() => Set(() => Context.RedFives++)">+</button>
         </div>
+        @if (Context.RedFivesFound is { } found)
+        {
+            <p class="hint small">@L.H($"Read from the photo: {found}. Change it if a red five was missed or misread.", $"相片中找到：{found} 張。如有遺漏或認錯，請修改。", $"写真から読み取り：{found}枚。見落としや誤読があれば直してください。")</p>
+        }
     }
 </section>
 

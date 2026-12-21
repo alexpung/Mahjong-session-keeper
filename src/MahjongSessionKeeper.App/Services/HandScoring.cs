@@ -85,6 +85,8 @@ public sealed class RiichiContext
     public List<Tile> Dora { get; } = [];
     public List<Tile> Ura { get; } = [];
     public int RedFives { get; set; }
+    /// <summary>Red fives the photo showed in the hand (labels 0m, 0p, 0s), or null without a photo.</summary>
+    public int? RedFivesFound { get; set; }
 }
 
 /// <summary>Riichi: yaku, han and fu, and the payments with honba and riichi sticks.</summary>

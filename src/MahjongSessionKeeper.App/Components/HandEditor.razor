@@ -223,6 +223,11 @@
     /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
     [Parameter] public DetectionResult? Photo { get; set; }
 
+    /// <summary>Told how many red fives the photo shows in the hand, once per photo.</summary>
+    [Parameter] public Action<int>? OnRedFivesFound { get; set; }
+
+    private const double RedFiveSure = 0.6;
+
     [Parameter] public EventCallback<HandOutcome> OnConfirm { get; set; }
 
     private enum PaletteMode { Add, Change, Winning }
@@ -315,6 +320,11 @@
         {
             winningId = setApartId = loaded[apart].Id;
         }
+
+        // Red fives: the model names them 0m, 0p and 0s. Counted where the tile is still a five after any guess, and
+        // only when sure: unsure "red fives" in Alex's photos were flower tiles, all red ink.
+        OnRedFivesFound?.Invoke(loaded.Count(t => t is { Tile: { IsNumber: true, Rank: 5 }, Box: { } box, FaceDown: false }
+            && detections[box] is { Label: ['0', _], Confidence: >= RedFiveSure }));
     }
 
     // When the photo was read: names the saved photo and its detections alike.
