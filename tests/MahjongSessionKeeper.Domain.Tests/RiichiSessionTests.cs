@@ -165,6 +165,7 @@ public class RiichiSessionTests
         // Ben 1,000 + 300; Ann (dealer) 1,500 + 300 and both sticks, as she sits first after Dan.
         Assert.Equal([28800, 25300, 25000, 20900], s.Scores.ToArray());
         Assert.Equal(2, s.LastRonWinners.Count);
+        Assert.Equal([3800, 300, 0, -4100], s.LastHandDeltas.ToArray()); // riichi sticks included
         // The dealer won, so she keeps the deal.
         Assert.Equal(new HandPosition(0, 0, Honba: 2), s.Position);
 

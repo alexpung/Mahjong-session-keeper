@@ -400,6 +400,19 @@ public sealed record GameSession
         return RecordRiichiWin(seat, null, new RiichiValue(5, 30), [Rules.Japanese.Scoring.RiichiYaku.NagashiMangan.Name], now);
     }
 
+    /// <summary>What the last hand changed for each seat: all its winners together after a double or triple ron.</summary>
+    public ImmutableArray<int> LastHandDeltas
+    {
+        get
+        {
+            if (Hands.Count == 0) return [0, 0, 0, 0];
+            var totals = new int[PlayerCount];
+            foreach (var hand in Hands.Skip(GroupStart(Hands.Count - 1)))
+                for (var seat = 0; seat < PlayerCount; seat++) totals[seat] += hand.Deltas[seat];
+            return [.. totals];
+        }
+    }
+
     /// <summary>The winners of the last hand, when it was won on a discard: one, or more after a double ron.</summary>
     public IReadOnlyList<WinRecord> LastRonWinners =>
         Hands.Count == 0 || Hands[^1] is not WinRecord { Discarder: not null }

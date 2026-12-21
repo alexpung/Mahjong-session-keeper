@@ -99,7 +99,7 @@
                 @for (var position = 0; position < GameSession.PlayerCount; position++)
                 {
                     var seat = (position + rotation) % GameSession.PlayerCount;
-                    var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
+                    var last = s.LastHandDeltas[seat];
                     var dealer = seat == s.DealerSeat && !s.IsOver;
                     <section class="big-seat pos-@position @(dealer ? "dealer" : "") @(LastWinner(s) == seat ? "winner" : "")">
                         <div class="big-seat-wind">

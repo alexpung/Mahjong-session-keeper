@@ -65,7 +65,7 @@
         <ol class="seats" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
-                var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
+                var last = s.LastHandDeltas[seat];
                 var inRiichi = Riichi && !s.IsOver && s.PendingRiichi[seat];
                 <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "")">
                     @if (!s.IsOver)
