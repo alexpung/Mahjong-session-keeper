@@ -52,6 +52,6 @@ public static class DemoTable
         var hand = new RiichiHand(Tile.ParseMany("234m345p66p678s23s4s"), [], Tile.Parse("4s"), selfDrawn, session.SeatWind(winner),
             session.Position.RoundWind, RiichiCall.Riichi, RiichiBonus.None, [Tile.Parse("5p")], [Tile.Parse("1m")], 1);
         var score = RiichiScorer.Score(hand, settings);
-        return session.RecordRiichiWin(winner, discarder, score.Value, score.Names, t0, WinDetails.From(hand, score));
+        return session.RecordRiichiWin(winner, discarder, score.Value, score.Names, t0, WinDetails.From(hand, score) with { RedFiveTiles = [Tile.Parse("5p")] });
     }
 }

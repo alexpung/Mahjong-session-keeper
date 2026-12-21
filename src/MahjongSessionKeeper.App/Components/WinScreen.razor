@@ -12,6 +12,7 @@
     var w = (WinRecord)Session.Hands[HandIndex];
     var d = w.Details;
     var tileIndex = 0;
+    var red = d is null ? null : new RedFivePool(d);
     // Without the tiles (patterns picked by hand), the points come from the pattern names.
     var scored = d is not null ? new HandScore(w.HandValue, d.Patterns, d.Note)
                  : Session.Settings is ZungJungSettings zj ? ZungJungPatterns.FromNames(w.Patterns, zj) : null;
@@ -101,7 +102,7 @@
                     <span class="win-group win-set">
                         @foreach (var t in reading.Groups[g])
                         {
-                            <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                            <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" Red="red!.Take(t)" /></span>
                         }
                     </span>
                 }
@@ -111,7 +112,7 @@
                 <span class="win-group">
                     @foreach (var t in d.RestOfHand)
                     {
-                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" Red="red!.Take(t)" /></span>
                     }
                 </span>
             }
@@ -120,7 +121,7 @@
                 <span class="win-group win-meld @(meld.Concealed ? "concealed" : "exposed")" title="@MeldLabel(meld)">
                     @foreach (var (t, faceDown) in MeldFaces.Of(meld))
                     {
-                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" FaceDown="faceDown" /></span>
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" FaceDown="faceDown" Red="!faceDown && red!.Take(t)" /></span>
                     }
                 </span>
             }
@@ -132,10 +133,10 @@
                     rest.Remove(d.WinningTile);
                     @foreach (var t in rest)
                     {
-                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" /></span>
+                        <span class="win-tile" style="--i:@(tileIndex++)"><TileFace Tile="t" Red="red!.Take(t)" /></span>
                     }
                 }
-                <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" /></span>
+                <span class="win-tile winning" style="--i:@(tileIndex + 2)" title="@L.T("Winning tile")"><TileFace Tile="d.WinningTile" Red="d.RedWinningTile" /></span>
             </span>
         </div>
     }

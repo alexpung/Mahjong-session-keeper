@@ -4,6 +4,7 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tiles
 
+@{ SyncRed(); }
 <div class="hand-editor">
     @if (Photo is { } photo && !string.IsNullOrEmpty(photo.PhotoUrl))
     {
@@ -45,7 +46,7 @@
                         aria-pressed="@selected.Contains(t.Id)"
                         aria-label="@TileLabel(t)"
                         @onclick="() => Toggle(t.Id)">
-                    <TileFace Tile="t.Tile" />
+                    <TileFace Tile="t.Tile" Red="t.Red" />
                     @if (t.Id == winningId)
                     {
                         <span class="tile-tag">@L.T("Win", "糊", "和")</span>
@@ -82,7 +83,8 @@
 
         @if (palette is not null)
         {
-            <TilePalette Title="@(palette switch { PaletteMode.Add => "Add a tile", PaletteMode.Winning => "Tile they won on", _ => "Change to" })" OnPick="PickTile" OnClose="() => palette = null" />
+            <TilePalette Title="@(palette switch { PaletteMode.Add => "Add a tile", PaletteMode.Winning => "Tile they won on", _ => "Change to" })" OnPick="t => PickTile(t, false)" OnClose="() => palette = null"
+                         RedFives="RedFiveLimit > 0" OnPickRed="t => PickTile(t, true)" />
         }
 
         @if (selected.Count > 0)
@@ -93,6 +95,12 @@
                     <button type="button" @onclick="() => OpenPalette(PaletteMode.Change)">@L.H("Change")</button>
                     <button type="button" @onclick="MarkWinning">@L.H("Winning tile")</button>
                     <button type="button" @onclick="RemoveSelected">@L.H("Remove")</button>
+                    @if (RedFiveLimit > 0 && tiles.FirstOrDefault(t => t.Id == selected.First()) is { Tile: { IsNumber: true, Rank: 5 } } five)
+                    {
+                        <button type="button" class="@(five.Red ? "" : "red-five")" @onclick="() => { five.Red = !five.Red; selected.Clear(); }">
+                            @(five.Red ? L.H("Not red", "不是赤五", "赤ではない") : L.H("Red five", "赤五", "赤ドラ"))
+                        </button>
+                    }
                 }
                 @if (MeldFromSelection() is { } meld)
                 {
@@ -137,9 +145,10 @@
                             @if (meld.Meld.Concealed)
                             {
                                 @* As laid on the table, whichever tiles the photo showed or were picked. *@
+                                var reds = meld.Source.Count(x => x.Red && !x.FaceDown);
                                 @foreach (var (tile, faceDown) in MeldFaces.Of(meld.Meld))
                                 {
-                                    <span class="meld-tile"><TileFace Tile="tile" FaceDown="faceDown" Small="true" /></span>
+                                    <span class="meld-tile"><TileFace Tile="tile" FaceDown="faceDown" Red="@(!faceDown && reds-- > 0)" Small="true" /></span>
                                 }
                             }
                             else
@@ -147,7 +156,7 @@
                                 @foreach (var source in meld.Source)
                                 {
                                     <span class="meld-tile @(source.Sideways ? "sideways" : "")">
-                                        <TileFace Tile="source.Tile" FaceDown="source.FaceDown" Small="true" />
+                                        <TileFace Tile="source.Tile" FaceDown="source.FaceDown" Red="source.Red" Small="true" />
                                     </span>
                                 }
                             }
@@ -223,8 +232,25 @@
     /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
     [Parameter] public DetectionResult? Photo { get; set; }
 
-    /// <summary>Told how many red fives the photo shows in the hand, once per photo.</summary>
-    [Parameter] public Action<int>? OnRedFivesFound { get; set; }
+    /// <summary>How many red fives the rules have (0: none, and no way to mark them).</summary>
+    [Parameter] public int RedFiveLimit { get; set; }
+
+    /// <summary>Told the red fives in the hand whenever they change: one entry per red tile, and whether the winning tile is one.</summary>
+    [Parameter] public Action<IReadOnlyList<Tile>, bool>? OnRedFives { get; set; }
+
+    private string lastRed = "";
+
+    /// <summary>Tells the page the red fives held now (before the score is worked out from them).</summary>
+    private void SyncRed()
+    {
+        var held = tiles.Concat(melds.SelectMany(m => m.Source)).Where(t => t is { Red: true, FaceDown: false, Tile: { IsNumber: true, Rank: 5 } }).ToList();
+        var red = held.Select(t => t.Tile!.Value).Order().ToList();
+        var winning = winningId is { } w && held.Any(t => t.Id == w);
+        var key = string.Join(",", red) + winning;
+        if (key == lastRed) return;
+        lastRed = key;
+        OnRedFives?.Invoke(red, winning);
+    }
 
     private const double RedFiveSure = 0.6;
 
@@ -241,6 +267,8 @@
         public bool Sideways { get; init; }
         /// <summary>A face-down end of a concealed kong: not a tile of the hand.</summary>
         public bool FaceDown { get; init; }
+        /// <summary>A red five (riichi): read so from the photo, picked from the red row, or marked.</summary>
+        public bool Red { get; set; }
     }
 
     private int foundCount;
@@ -321,10 +349,11 @@
             winningId = setApartId = loaded[apart].Id;
         }
 
-        // Red fives: the model names them 0m, 0p and 0s. Counted where the tile is still a five after any guess, and
-        // only when sure: unsure "red fives" in Alex's photos were flower tiles, all red ink.
-        OnRedFivesFound?.Invoke(loaded.Count(t => t is { Tile: { IsNumber: true, Rank: 5 }, Box: { } box, FaceDown: false }
-            && detections[box] is { Label: ['0', _], Confidence: >= RedFiveSure }));
+        // Red fives: the model names them 0m, 0p and 0s. Taken only when sure: unsure "red fives" in the test photos
+        // were flower tiles, all red ink. A tile guessed into something else than a five isn't drawn red.
+        if (RedFiveLimit > 0)
+            foreach (var t in loaded)
+                t.Red = t.Box is { } box && detections[box] is { Label: ['0', _], Confidence: >= RedFiveSure };
     }
 
     // When the photo was read: names the saved photo and its detections alike.
@@ -365,30 +394,31 @@
 
     private void OpenPalette(PaletteMode mode) => palette = mode;
 
-    private void PickTile(Tile tile)
+    private void PickTile(Tile tile, bool red)
     {
         if (palette == PaletteMode.Winning)
         {
-            AddWinning(tile);
+            AddWinning(tile, red);
         }
         else if (palette == PaletteMode.Change && selected.Count == 1)
         {
             var t = tiles.First(t => t.Id == selected.First());
             t.Tile = tile;
+            t.Red = red;
             t.NeedsReview = false;
             selected.Clear();
             palette = null;
         }
         else
         {
-            tiles.Add(new HandTile { Id = nextId++, Tile = tile }); // palette stays open for adding more
+            tiles.Add(new HandTile { Id = nextId++, Tile = tile, Red = red }); // palette stays open for adding more
         }
     }
 
     /// <summary>Adds the tile they won on (not in the photo) and marks it.</summary>
-    private void AddWinning(Tile tile)
+    private void AddWinning(Tile tile, bool red = false)
     {
-        var added = new HandTile { Id = nextId++, Tile = tile };
+        var added = new HandTile { Id = nextId++, Tile = tile, Red = red };
         tiles.Add(added);
         winningId = added.Id;
         selected.Clear();
@@ -482,7 +512,7 @@
     }
 
     private string TileLabel(HandTile t) =>
-        L.TileName(t.Tile) + (t.Id == winningId ? L.T(" (winning tile)", "（食糊的牌）", "（和了牌）") : "");
+        L.TileName(t.Tile) + (t is { Red: true, Tile: { IsNumber: true, Rank: 5 } } ? L.T(" (red)", "（赤）", "（赤）") : "") + (t.Id == winningId ? L.T(" (winning tile)", "（食糊的牌）", "（和了牌）") : "");
 
     private static string BoxStyle(DetectionBox b, DetectionResult photo) =>
         FormattableString.Invariant(

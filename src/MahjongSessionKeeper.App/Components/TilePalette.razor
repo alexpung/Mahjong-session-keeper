@@ -16,10 +16,24 @@
             }
         </div>
     }
+    @if (RedFives)
+    {
+        <div class="palette-row">
+            @foreach (var tile in Tile.All.Where(t => t.IsNumber && t.Rank == 5))
+            {
+                <button type="button" class="tile-button" aria-label="@(L.TileName(tile) + L.T(" (red)", "（赤）", "（赤）"))" @onclick="() => OnPickRed.InvokeAsync(tile)">
+                    <TileFace Tile="tile" Red="true" Small="true" />
+                </button>
+            }
+        </div>
+    }
 </div>
 
 @code {
     [Parameter] public string Title { get; set; } = "Choose a tile";
     [Parameter] public EventCallback<Tile> OnPick { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Riichi with red fives: a row of them under the rest.</summary>
+    [Parameter] public bool RedFives { get; set; }
+    [Parameter] public EventCallback<Tile> OnPickRed { get; set; }
 }

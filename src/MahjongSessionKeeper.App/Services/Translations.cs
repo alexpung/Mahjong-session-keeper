@@ -441,6 +441,7 @@ public static partial class Translations
         ("{0}: the winning hand has the wrong number of tiles.", "{0}：和牌的牌數不對。", "{0}：和了形の枚数が違います。"),
         ("{0}: the scoring patterns aren't valid.", "{0}：番種無效。", "{0}：役が正しくありません。"),
         ("{0}: the winning tile isn't in the hand.", "{0}：食糊的牌不在手牌中。", "{0}：和了牌が手牌にありません。"),
+        ("{0}: the red fives don't match the hand.", "{0}：赤五與手牌不符。", "{0}：赤ドラが手牌と合いません。"),
         ("{0}: a meld isn't valid.", "{0}：有一組上碰槓無效。", "{0}：正しくない副露があります。"),
         ("{0}: a chow can't start at {1}.", "{0}：吃牌不能由 {1} 開始。", "{0}：{1}から始まる順子はありません。"),
         ("{0}: only a kong can be concealed.", "{0}：只有槓可以是暗的。", "{0}：暗にできるのはカンだけです。"),

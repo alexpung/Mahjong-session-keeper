@@ -80,6 +80,9 @@ internal static class HandRecords
 /// <param name="Note">Explains a limit or Chicken Hand, if one applied.</param>
 /// <param name="DoraIndicators">Riichi: the dora indicators (default for other rules).</param>
 /// <param name="UraIndicators">Riichi: the ura-dora indicators, after riichi.</param>
+/// <param name="RedFiveTiles">Riichi: the red fives in the hand, one entry per red tile (as its plain five, so 5p twice
+/// for two red 5p). The winning tile is one of them when <paramref name="RedWinningTile"/>.</param>
+/// <param name="RedWinningTile">The tile they won on is a red five.</param>
 public sealed record WinDetails(
     ImmutableArray<Tile> ConcealedTiles,
     ImmutableArray<Meld> Melds,
@@ -87,7 +90,9 @@ public sealed record WinDetails(
     ImmutableArray<ScoredPattern> Patterns,
     string? Note,
     ImmutableArray<Tile> DoraIndicators = default,
-    ImmutableArray<Tile> UraIndicators = default)
+    ImmutableArray<Tile> UraIndicators = default,
+    ImmutableArray<Tile> RedFiveTiles = default,
+    bool RedWinningTile = false)
 {
     public static WinDetails From(WinningHand hand, HandScore score) =>
         new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Patterns], score.Note);
@@ -97,6 +102,7 @@ public sealed record WinDetails(
 
     public ImmutableArray<Tile> Dora => DoraIndicators.IsDefault ? [] : DoraIndicators;
     public ImmutableArray<Tile> Ura => UraIndicators.IsDefault ? [] : UraIndicators;
+    public ImmutableArray<Tile> RedFives => RedFiveTiles.IsDefault ? [] : RedFiveTiles;
 
     /// <summary>The concealed tiles without (one copy of) the winning tile, sorted for display.</summary>
     public IEnumerable<Tile> RestOfHand

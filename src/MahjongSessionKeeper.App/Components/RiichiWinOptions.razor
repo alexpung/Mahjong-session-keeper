@@ -95,16 +95,7 @@
     <p class="hint small">@L.H("Add the indicator tiles as they lie on the wall: the app counts the dora they point to.", "請照牌牆上的樣子加入指示牌，程式會計算所指的寶牌。", "王牌に表示されている牌を追加してください。ドラはアプリが数えます。")</p>
     @if (Settings.RedFives > 0)
     {
-        <div class="stepper-row">
-            <span class="sub-label">@L.H("Red fives in the hand", "手中的赤五", "手牌の赤ドラ")</span>
-            <button type="button" class="stepper" disabled="@(Context.RedFives == 0)" @onclick="() => Set(() => Context.RedFives--)">−</button>
-            <strong>@Context.RedFives</strong>
-            <button type="button" class="stepper" disabled="@(Context.RedFives >= Settings.RedFives)" @onclick="() => Set(() => Context.RedFives++)">+</button>
-        </div>
-        @if (Context.RedFivesFound is { } found)
-        {
-            <p class="hint small">@L.H($"Read from the photo: {found}. Change it if a red five was missed or misread.", $"相片中找到：{found} 張。如有遺漏或認錯，請修改。", $"写真から読み取り：{found}枚。見落としや誤読があれば直してください。")</p>
-        }
+        <p class="hint small">@L.H($"Red fives in the hand: {Context.RedFives}. To mark one, tap a five in the hand and then “Red five”.", $"手中的赤五：{Context.RedFives} 張。要標記，請按手牌中的五，再按「赤五」。", $"手牌の赤ドラ：{Context.RedFives}枚。手牌の5をタップして「赤ドラ」を押すと付けられます。")</p>
     }
 </section>
 

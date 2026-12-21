@@ -6,6 +6,7 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tiles
 @inject SessionState Sessions
 @inject NavigationManager Nav
 @inject PhotoStore Photos
@@ -137,7 +138,8 @@
                 break;
 
             case Step.Confirm:
-                <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record" OnRedFivesFound="RedFivesFound">
+                <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record"
+                            RedFiveLimit="@(s.Settings is JapaneseSettings red ? red.RedFives : 0)" OnRedFives="RedFives">
                     <Options>
                         @if (s.Settings is JapaneseSettings jp)
                         {
@@ -359,7 +361,8 @@
                 break;
             case ScoredRiichiHand { Score.IsValid: true } r:
                 if (!Also) SyncRiichi(r.Hand.Riichi != RiichiCall.None);
-                Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, r.Score.Value, r.Score.Names, WinDetails.From(r.Hand, r.Score),
+                Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, r.Score.Value, r.Score.Names,
+                    WinDetails.From(r.Hand, r.Score) with { RedFiveTiles = [.. riichi.RedTiles], RedWinningTile = riichi.RedWinning },
                     sameDiscard: Also);
                 break;
             default:
@@ -370,13 +373,14 @@
         Nav.NavigateTo("session");
     }
 
-    /// <summary>Red fives read from the photo count at once (up to the rules' number); the stepper can still change it.</summary>
-    private void RedFivesFound(int found)
+    /// <summary>The red fives marked in the hand: they count as dora (up to the rules' number).</summary>
+    private void RedFives(IReadOnlyList<Tile> red, bool winning)
     {
         if (Sessions.Current?.Settings is not JapaneseSettings j) return;
-        riichi.RedFivesFound = found;
-        riichi.RedFives = Math.Min(found, j.RedFives);
-        _ = InvokeAsync(StateHasChanged);
+        riichi.RedTiles.Clear();
+        riichi.RedTiles.AddRange(red);
+        riichi.RedWinning = winning;
+        riichi.RedFives = Math.Min(red.Count, j.RedFives);
     }
 
     /// <summary>The winner's riichi as the hand says, so the stick is paid (or not) to match.</summary>

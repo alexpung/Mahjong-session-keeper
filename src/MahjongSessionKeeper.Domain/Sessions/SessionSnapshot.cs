@@ -421,10 +421,17 @@ public sealed record WinDetailsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Dora { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Ura { get; init; }
 
+    /// <summary>Riichi: the red fives in the hand, written as plain fives ("5p"), one per red tile; left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Red { get; init; }
+    /// <summary>The tile they won on is one of the red fives.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool RedWinning { get; init; }
+
     public static WinDetailsSnapshot From(WinDetails d) => new()
     {
         Dora = d.Dora.Length == 0 ? null : [.. d.Dora.Select(t => t.ToString())],
         Ura = d.Ura.Length == 0 ? null : [.. d.Ura.Select(t => t.ToString())],
+        Red = d.RedFives.Length == 0 ? null : [.. d.RedFives.Select(t => t.ToString())],
+        RedWinning = d.RedWinningTile,
         Concealed = [.. d.ConcealedTiles.Select(t => t.ToString())],
         Melds = [.. d.Melds.Select(m => new MeldSnapshot(m.Kind, m.First.ToString(), m.Concealed))],
         WinningTile = d.WinningTile.ToString(),
@@ -459,9 +466,15 @@ public sealed record WinDetailsSnapshot
         }).ToList();
 
         if (Dora?.Count > 5 || Ura?.Count > 5) throw new FormatException($"{label}: there are at most 5 dora indicators.");
+        var red = Red?.Select(Parse).ToList() ?? [];
+        var held = concealed.Concat(melds.SelectMany(m => m.Tiles)).ToList();
+        if (red.Any(t => !t.IsNumber || t.Rank != 5 || red.Count(r => r == t) > held.Count(h => h == t)) ||
+            (RedWinning && !red.Contains(winning)))
+            throw new FormatException($"{label}: the red fives don't match the hand.");
         return new WinDetails([.. concealed], [.. melds], winning,
             [.. Patterns.Select(p => new ScoredPattern(p.Number ?? "", p.Name!, p.Value, p.Count))], Note,
-            Dora is null ? default : [.. Dora.Select(Parse)], Ura is null ? default : [.. Ura.Select(Parse)]);
+            Dora is null ? default : [.. Dora.Select(Parse)], Ura is null ? default : [.. Ura.Select(Parse)],
+            red.Count == 0 ? default : [.. red], RedWinning);
     }
 }
 

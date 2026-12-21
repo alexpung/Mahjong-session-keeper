@@ -3179,3 +3179,9 @@ input[type=time] {
     color: #fbb;
     background: rgba(220, 70, 70, 0.18);
 }
+
+/* Marks a selected five as a red five (riichi). */
+.selection-bar .red-five {
+    color: #ff8f8f;
+    border-color: #c94a4a;
+}

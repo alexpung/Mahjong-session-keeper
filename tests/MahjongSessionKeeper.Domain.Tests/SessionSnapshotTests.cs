@@ -83,6 +83,22 @@ public class SessionSnapshotTests
     }
 
     [Fact]
+    public void Red_fives_round_trip()
+    {
+        var session = WithHand();
+        var win = (WinRecord)session.Hands[0];
+        var five = MahjongSessionKeeper.Domain.Tiles.Tile.Parse("5s");
+        var red = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(3), T0)
+            .RecordWin(1, false, 2, win.HandValue, win.Patterns, T0, win.Details! with { RedFiveTiles = [five] });
+        var json = SessionSnapshot.From(red).ToJson();
+        Assert.Contains("\"red\"", json);
+        var after = ((WinRecord)SessionSnapshot.FromJson(json).ToSession().Hands[0]).Details!;
+        Assert.Equal([five], after.RedFives.ToArray());
+        Assert.False(after.RedWinningTile);
+        Assert.DoesNotContain("\"red\"", SessionSnapshot.From(session).ToJson());
+    }
+
+    [Fact]
     public void Win_without_a_hand_still_loads() =>
         Assert.Null(((WinRecord)SessionSnapshot.From(Played(ZungJungSettings.Default)).ToSession().Hands[0]).Details);
 
@@ -93,6 +109,10 @@ public class SessionSnapshotTests
         { "too few tiles", h => h with { Concealed = h.Concealed.Skip(1).ToList() } },
         { "chow from 8", h => h with { Melds = [new MeldSnapshot(MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.MeldKind.Chow, "8m", false)] } },
         { "concealed pung", h => h with { Melds = [new MeldSnapshot(MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.MeldKind.Pung, "5s", true)] } },
+        { "red six", h => h with { Red = ["6m"] } },
+        { "more red fives than fives", h => h with { Red = ["5s", "5s", "5s", "5s"] } },
+        { "red five not held", h => h with { Red = ["5m"] } },
+        { "red winning tile not red", h => h with { Red = ["5s"], RedWinning = true } },
         { "huge pattern name", h => h with { Patterns = [new PatternSnapshot("1", new string('x', 500), 5, 1)] } },
     };
 

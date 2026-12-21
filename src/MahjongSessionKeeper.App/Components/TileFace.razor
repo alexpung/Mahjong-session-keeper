@@ -1,13 +1,13 @@
 @using MahjongSessionKeeper.Domain.Tiles
 
 @* A mahjong tile: the tile body (front.svg) with the face drawn on top. Art: wwwroot/tiles/LICENSE.txt *@
-<span class="tile @(Small ? "small" : "") @(FaceDown ? "back" : Tile is null ? "unknown" : "")" role="img" aria-label="@(FaceDown ? L.T("Face down", "背面", "裏向き") : L.TileName(Tile))">
+<span class="tile @(Small ? "small" : "") @(FaceDown ? "back" : Tile is null ? "unknown" : "")" role="img" aria-label="@(FaceDown ? L.T("Face down", "背面", "裏向き") : L.TileName(Tile) + (IsRed ? L.T(" (red)", "（赤）", "（赤）") : ""))">
     @if (FaceDown)
     {
     }
     else if (Tile is { } t)
     {
-        <img src="tiles/@(t).svg" alt="" draggable="false" />
+        <img src="tiles/@(IsRed ? $"0{t.ToString()[1..]}" : t.ToString()).svg" alt="" draggable="false" />
     }
     else
     {
@@ -20,4 +20,8 @@
     [Parameter] public bool Small { get; set; }
     /// <summary>A tile lying face down: an end of a concealed kong.</summary>
     [Parameter] public bool FaceDown { get; set; }
+    /// <summary>A red five (riichi's aka dora): drawn red when the tile is a numbered five.</summary>
+    [Parameter] public bool Red { get; set; }
+
+    private bool IsRed => Red && Tile is { IsNumber: true, Rank: 5 };
 }
