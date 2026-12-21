@@ -15,8 +15,11 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     /// <summary>The credit the free plan asks for, shown wherever the voice plays.</summary>
     public const string Credit = "Voice: elevenlabs.io";
 
-    /// <summary>A pause between two calls, so each one lands.</summary>
-    private const int GapMs = 300;
+    /// <summary>A short breath between two calls (the clips themselves are trimmed tight).</summary>
+    private const int GapMs = 100;
+
+    /// <summary>The most dora with a clip of its own ("ドラ13"); past it, "ドラたくさん".</summary>
+    public const int MaxDoraCall = 13;
 
     private const string Folder = "audio/ja/";
     private const string Riichi = "riichi";
@@ -27,19 +30,33 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
 
     private IJSObjectReference? module;
 
-    /// <summary>The clips for a riichi win: its yaku in the order they are listed, then the limit. Empty otherwise.</summary>
+    /// <summary>
+    /// The clips for a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
+    /// and red fives: "ドラ3"), then the limit. Empty otherwise.
+    /// </summary>
     public static IReadOnlyList<string> ForWin(GameSession session, WinRecord win)
     {
         if (session.Settings is not JapaneseSettings rules) return [];
-        var names = win.Details?.Patterns.Where(p => p.Number != RiichiScore.DoraKind).Select(p => p.Name)
-                    ?? win.Patterns.Select(p => p.Split(" ×")[0]);
-        var clips = names.Where(Yaku.Contains).Distinct().Select(Clip).ToList();
+        var named = win.Details?.Patterns.Select(p => (p.Name, Count: p.Number == RiichiScore.DoraKind ? p.Count : 1)).ToList()
+                    ?? win.Patterns.Select(Parse).ToList();
+        var clips = named.Select(p => p.Name).Where(Yaku.Contains).Distinct().Select(Clip).ToList();
+        var dora = named.Where(p => DoraNames.Contains(p.Name)).Sum(p => p.Count);
+        if (dora > 0) clips.Add(Folder + "dora-" + (dora > MaxDoraCall ? "many" : dora.ToString(System.Globalization.CultureInfo.InvariantCulture)) + ".mp3");
         if (win.HanFu is { } value)
         {
             var limit = value.Yakuman > 0 ? RiichiLimit.Yakuman : RiichiPoints.Limit(value, rules);
             if (limit != RiichiLimit.None) clips.Add(Folder + "limit-" + limit.ToString().ToLowerInvariant() + ".mp3");
         }
         return clips;
+    }
+
+    private static readonly HashSet<string> DoraNames = [RiichiYaku.Dora, RiichiYaku.UraDora, RiichiYaku.RedFive];
+
+    /// <summary>A recorded name, "Dora ×2", as the name and how many.</summary>
+    private static (string Name, int Count) Parse(string recorded)
+    {
+        var parts = recorded.Split(" ×");
+        return (parts[0], parts.Length > 1 && int.TryParse(parts[1], out var n) ? n : 1);
     }
 
     private static string Clip(string yaku) => Folder + yaku switch
