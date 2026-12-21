@@ -47,6 +47,43 @@ public class DoraIndicatorTests
         Assert.DoesNotContain(hand, t => dora.Contains(t.DetectionIndex) || ura.Contains(t.DetectionIndex));
     }
 
+    /// <summary>
+    /// IMG_8828's hand with mocked indicators in place of its two tiles, at the photo's tile size (about 117×166),
+    /// laid as Alex lays them: rows of one to three tiles, the dora above the ura-dora, touching.
+    /// </summary>
+    [Theory]
+    [InlineData("3m", "7z", 1)]          // 2 tiles: left dora, right ura (one row)
+    [InlineData("3m9p", "7z1s", 2)]      // 4 tiles: two rows of two
+    [InlineData("3m9p4z", "7z1s5s", 3)]  // 6 tiles: two rows of three
+    public void Mocked_indicators_beside_a_real_hand(string dora, string ura, int perRow)
+    {
+        List<Detection> photo = [.. Photo8828.Where(d => d.Y > 400)]; // the hand row only
+        var top = Tile.ParseMany(dora);
+        var bottom = Tile.ParseMany(ura);
+        double x = 700, y = 250, w = 117, h = 166;
+        if (perRow == 1)
+        {
+            photo.Add(new(top[0].ToString(), 0.9, x, y, w, h));
+            photo.Add(new(bottom[0].ToString(), 0.9, x + w + 2, y + 3, w, h));
+        }
+        else
+        {
+            // the top row a little higher up the photo than the bottom one, and tiles boxed a little unevenly
+            for (var k = 0; k < perRow; k++)
+            {
+                photo.Add(new(top[k].ToString(), 0.9, x + k * (w + 2), y - 170 + k, w, h - 2));
+                photo.Add(new(bottom[k].ToString(), 0.9, x + k * (w + 2) + 3, y, w + 1, h));
+            }
+        }
+
+        var (doraFound, uraFound) = HandAssembler.FindIndicators(photo, 1200);
+        Assert.Equal(dora, Labels(photo, doraFound));
+        Assert.Equal(ura, Labels(photo, uraFound));
+        var hand = HandAssembler.Arrange(photo, out var strays, 1200, [.. doraFound, .. uraFound]);
+        Assert.Equal("4m0m6m3p3p4p4p0p0p8p8p", string.Concat(hand.Select(t => photo[t.DetectionIndex].Label)));
+        Assert.Empty(strays);
+    }
+
     [Fact]
     public void Two_rows_are_dora_on_top_and_ura_below()
     {
