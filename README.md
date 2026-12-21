@@ -45,7 +45,7 @@ One-time setup: **Settings → Pages → Build and deployment → Source: GitHub
 
 ## Credits
 
-- Japanese voice calls (riichi, the yaku, mangan and up), in `wwwroot/audio/ja`: generated with **elevenlabs.io** (ElevenLabs text to speech, voice "Sumomo", free plan: credit to elevenlabs.io, no commercial use). See `wwwroot/audio/CREDITS.md`.
+- Japanese voice calls (riichi, the yaku, the dora count, mangan and up), in `wwwroot/audio/ja`: generated with **elevenlabs.io** (ElevenLabs text to speech, voice "Sumomo", free plan: credit to elevenlabs.io, no commercial use). See `wwwroot/audio/CREDITS.md`.
 - Tile detection model: a YOLOv11 Small trained on Roboflow on CC BY 4.0 Roboflow Universe datasets and the owner's photos; Ultralytics YOLO, AGPL-3.0 (see `wwwroot/models/LICENSE-alex-riichi-yolo11s.txt`). Earlier versions used [Mahjong-YOLO](https://github.com/nikmomo/Mahjong-YOLO) by Shin Zhang (MIT).
 - Tile artwork: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) by FluffyStuff, public domain (CC0); the White Dragon frame is drawn for this app (see `wwwroot/tiles/LICENSE.txt`).
 - [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web), MIT licence.
