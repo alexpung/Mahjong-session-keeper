@@ -1,0 +1,223 @@
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* The riichi yaku at a glance, as the table plays them: what each one needs, its han (closed and open) and a
+   sample hand. Names and han come from the scorer's catalog; the sample hands are checked against the scorer
+   (RiichiYakuExampleTests). The table's rules change what is listed: open tanyao, renhou, nagashi mangan,
+   double yakuman, the limits and red fives. The wording here is this app's own. *@
+<div class="info-overlay" @onclick="Close">
+    <div class="info-panel pattern-guide" role="dialog" aria-modal="true" aria-label="@L.T("Yaku", "役種表", "役一覧")" @onclick:stopPropagation="true">
+        <header>
+            <h2>@L.H("Yaku", "役種表", "役一覧")</h2>
+            <button type="button" @onclick="Close">@L.H("Close")</button>
+        </header>
+
+        <nav class="guide-jump" aria-label="@L.T("Yaku groups", "役種分類", "役の分類")">
+            @foreach (var g in Groups)
+            {
+                <button type="button" @onclick="() => JumpTo(g.Id)">@L.H(g.English, g.Chinese, g.Japanese)</button>
+            }
+        </nav>
+
+        <ul class="guide-rules">
+            <li>@L.H("A winning hand needs at least one yaku. Dora, ura-dora and red fives add han but are not yaku.", "和牌最少要有一個役。寶牌、裏寶牌及赤五會加番，但不算役。", "和了には役が1つ以上必要です。ドラ・裏ドラ・赤ドラは翻を加えますが、役ではありません。")</li>
+            <li>@L.H("Yaku add up. Some yaku are worth less once the hand has called a tile (open), and some need a closed hand.", "各役可以相加。有些役副露後（鳴牌）會減番，有些只限門前。", "役は加算します。鳴くと翻が下がる役（食い下がり）や、門前限定の役があります。")</li>
+            <li>@L.H("Limits: 5 han is a mangan, 6–7 haneman, 8–10 baiman, 11–12 sanbaiman.", "滿貫：5 番；跳滿 6–7 番；倍滿 8–10 番；三倍滿 11–12 番。", "5翻で満貫、6〜7翻で跳満、8〜10翻で倍満、11〜12翻で三倍満。")</li>
+            <li>@(S.KazoeYakuman
+                ? L.H("13 han or more counts as a yakuman (kazoe yakuman).", "13 番或以上當役滿（累計役滿）。", "13翻以上は数え役満です。")
+                : L.H("13 han or more stays a sanbaiman at this table (no kazoe yakuman).", "此牌桌 13 番或以上仍是三倍滿（沒有累計役滿）。", "この卓では13翻以上も三倍満です（数え役満なし）。"))</li>
+            @if (S.KiriageMangan)
+            {
+                <li>@L.H("4 han 30 fu and 3 han 60 fu are rounded up to a mangan (kiriage mangan).", "4 番 30 符及 3 番 60 符當滿貫（切上滿貫）。", "4翻30符と3翻60符は満貫に切り上げます（切り上げ満貫）。")</li>
+            }
+            <li>@(S.StackYakuman
+                ? L.H("Yakuman add up: two of them make a double yakuman.", "役滿可以相加：兩個役滿當雙倍役滿。", "役満は複合します：2つで二倍役満です。")
+                : L.H("Yakuman don't add up at this table: only the highest counts.", "此牌桌役滿不相加，只計最高的一個。", "この卓では役満は複合せず、一番高いものだけを数えます。"))</li>
+            <li>@L.H("★ marks a yakuman.", "★ 為役滿。", "★は役満です。")</li>
+        </ul>
+
+        @foreach (var g in Groups)
+        {
+            var entries = Entries(g.Id).ToList();
+            if (entries.Count == 0) continue;
+            <section class="guide-group" id="guide-@g.Id">
+                <h3>@L.H(g.English, g.Chinese, g.Japanese)</h3>
+                @foreach (var e in entries)
+                {
+                    <article class="guide-pattern @(e.Yakuman ? "limit" : "")">
+                        <h4>
+                            <span class="guide-name">@L.H(e.Name)</span>
+                            <span class="guide-points">@e.Value</span>
+                        </h4>
+                        <p>@e.Description</p>
+                        @if (e.Example is { } example)
+                        {
+                            <div class="guide-example" aria-label="@L.T("Example", "例子", "例")">
+                                @foreach (var group in Layout(example))
+                                {
+                                    <span class="guide-set @(group.Meld is { } m ? m.Concealed ? "meld concealed" : "meld" : "")">
+                                        @foreach (var (t, faceDown) in group.Meld is { } meld ? MeldFaces.Of(meld) : group.Tiles.Select(t => (t, false)))
+                                        {
+                                            <TileFace Tile="t" FaceDown="faceDown" />
+                                        }
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </section>
+        }
+
+        <p class="guide-credit">@L.H("Han as commonly played in Japanese riichi mahjong; the table's own rules are applied above. The descriptions here are this app's own.", "番數按日本立直麻雀的常見規則，並已按此牌桌的設定調整。以上說明為本程式自行撰寫。", "翻数は一般的な日本のリーチ麻雀のもので、この卓のルールを反映しています。ここの説明はこのアプリ独自のものです。")</p>
+    </div>
+</div>
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    /// <summary>The table's rules; the defaults when not watching a riichi table.</summary>
+    [Parameter] public JapaneseSettings? Settings { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private JapaneseSettings S => Settings ?? JapaneseSettings.Default;
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private async Task JumpTo(string id)
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scroll.js");
+            await module.InvokeVoidAsync("scrollToId", $"guide-{id}");
+        }
+        catch (JSException)
+        {
+            // Not scrolled: the list is still there to scroll by hand.
+        }
+    }
+
+    private sealed record Entry(string Name, string Value, MarkupString Description, RiichiHand? Example, bool Yakuman = false);
+
+    private static readonly (string Id, string English, string Chinese, string Japanese)[] Groups =
+    [
+        ("1", "1 han", "1 番", "1翻"),
+        ("2", "2 han", "2 番", "2翻"),
+        ("3", "3 han and more", "3 番或以上", "3翻以上"),
+        ("mangan", "Mangan", "滿貫", "満貫"),
+        ("yakuman", "Yakuman", "役滿", "役満"),
+        ("dora", "Dora", "寶牌", "ドラ"),
+    ];
+
+    private IEnumerable<Entry> Entries(string group)
+    {
+        switch (group)
+        {
+            case "mangan":
+                if (S.Renhou) yield return Of(RiichiYaku.Renhou, L.T("Mangan", "滿貫", "満貫"));
+                if (S.NagashiMangan)
+                    yield return new Entry(RiichiYaku.NagashiMangan.Name, L.T("Mangan", "滿貫", "満貫"), S.NagashiAsWin
+                        ? L.H("At an exhaustive draw, a player whose discards are all 1s, 9s and honours, none of them called, is paid a mangan tsumo. At this table it counts as a win: with the honba and the riichi sticks, and the deal moves on.", "荒牌流局時，捨牌全是么九及字牌、而且沒有被人鳴走的玩家，收滿貫自摸的點數。此牌桌當作和牌：連本場及立直棒，並輪莊。", "荒牌流局のとき、捨て牌がすべて么九牌で一枚も鳴かれていない人は満貫ツモの点数を受け取ります。この卓では和了扱い：本場と供託も受け取り、親が流れます。")
+                        : L.H("At an exhaustive draw, a player whose discards are all 1s, 9s and honours, none of them called, is paid a mangan tsumo. At this table it counts as a draw: no noten payments, the sticks stay on the table and the dealer keeps the deal only if ready.", "荒牌流局時，捨牌全是么九及字牌、而且沒有被人鳴走的玩家，收滿貫自摸的點數。此牌桌當作流局：沒有不聽罰符，立直棒留在檯上，莊家聽牌才連莊。", "荒牌流局のとき、捨て牌がすべて么九牌で一枚も鳴かれていない人は満貫ツモの点数を受け取ります。この卓では流局扱い：ノーテン罰符はなく、供託は残り、親は聴牌のときだけ連荘します。"),
+                        null);
+                yield break;
+            case "yakuman":
+                foreach (var y in RiichiYaku.All.Where(y => y.IsYakuman)) yield return Of(y, Yakuman(y), yakuman: true);
+                yield break;
+            case "dora":
+                yield return new Entry(RiichiYaku.Dora, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H("Each tile in the hand that the dora indicator points to: the next tile of its suit (9 to 1), the next wind (East, South, West, North) or the next dragon (White, Green, Red).", "手牌中每張由寶牌指示牌指向的牌：同花色的下一張（九之後是一）、下一個風（東南西北）或下一個三元牌（白發中）。", "ドラ表示牌の次の牌（九の次は一、東南西北の順、白發中の順）が手牌に1枚あるごとに。"), null);
+                yield return new Entry(RiichiYaku.UraDora, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H("After riichi only: the tile under the dora indicator is turned over and counted the same way.", "只限立直後：翻開寶牌指示牌下面的牌，用同樣方法計算。", "リーチした場合のみ：ドラ表示牌の下の牌をめくり、同じように数えます。"), null);
+                if (S.RedFives > 0)
+                    yield return new Entry(RiichiYaku.RedFive, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H($"This table plays with {S.RedFives} red five{(S.RedFives == 1 ? "" : "s")}: each one in the hand is a dora.", $"此牌桌有 {S.RedFives} 張赤五：手中每張當一隻寶牌。", $"この卓の赤ドラは{S.RedFives}枚：手牌の1枚ごとにドラ1つです。"), null);
+                yield break;
+        }
+        var han = group switch { "1" => 1, "2" => 2, _ => 3 };
+        foreach (var y in RiichiYaku.All.Where(y => !y.IsYakuman && y != RiichiYaku.Renhou && (han == 3 ? y.ClosedHan >= 3 : y.ClosedHan == han)))
+            yield return Of(y, Han(y));
+    }
+
+    private Entry Of(YakuInfo y, string value, bool yakuman = false)
+    {
+        var (en, zh, ja) = Descriptions[y.Name];
+        return new Entry(y.Name, value, L.H(en, zh, ja), RiichiYakuExamples.For(y.Name), yakuman);
+    }
+
+    /// <summary>Han, closed and open, as this table plays it.</summary>
+    private string Han(YakuInfo y)
+    {
+        var open = y == RiichiYaku.Tanyao && !S.OpenTanyao ? 0 : y.OpenHan;
+        if (open == 0) return L.T($"{y.ClosedHan} han, closed only", $"{y.ClosedHan} 番（門前限定）", $"{y.ClosedHan}翻（門前限定）");
+        if (open == y.ClosedHan) return L.T($"{y.ClosedHan} han", $"{y.ClosedHan} 番", $"{y.ClosedHan}翻");
+        return L.T($"{y.ClosedHan} han, {open} open", $"{y.ClosedHan} 番（副露 {open} 番）", $"{y.ClosedHan}翻（鳴き{open}翻）");
+    }
+
+    private string Yakuman(YakuInfo y)
+    {
+        var doubled = y.Yakuman == 2 && S.DoubleYakuman;
+        var text = doubled ? L.T("Double yakuman", "雙倍役滿", "ダブル役満") : L.T("Yakuman", "役滿", "役満");
+        return y.OpenHan == 0 ? text + L.T(", closed only", "（門前限定）", "（門前限定）") : text;
+    }
+
+    private sealed record Group(IReadOnlyList<Tile> Tiles, Meld? Meld = null);
+
+    /// <summary>The sample's concealed tiles in the sets the scorer reads, then its declared melds.</summary>
+    private static IEnumerable<Group> Layout(RiichiHand hand)
+    {
+        var reading = RiichiScorer.BestReading(hand, RiichiYakuExamples.Settings);
+        var concealed = reading?.Groups.Select(g => new Group(g)) ?? [new Group([.. hand.ConcealedTiles.Order()])];
+        return concealed.Concat(hand.Melds.Select(m => new Group([.. m.Tiles], m)));
+    }
+
+    // The app's own short wording of each yaku's condition.
+    private static readonly Dictionary<string, (string English, string Chinese, string Japanese)> Descriptions = new()
+    {
+        ["Riichi"] = ("Declared ready with a closed hand, putting out a 1,000-point stick.", "門前聽牌時宣告立直，放出 1,000 點立直棒。", "門前で聴牌してリーチを宣言し、千点棒を供託する。"),
+        ["Double Riichi"] = ("Riichi declared on your very first discard, before any call. Counts instead of Riichi.", "在第一巡第一次打牌時立直，而且之前沒有人鳴牌。取代立直計算。", "第一打牌でリーチ（それまでに鳴きなし）。立直の代わりに数えます。"),
+        ["Ippatsu"] = ("Won within one go-around after declaring riichi, with no call by anyone in between.", "立直後一巡內和牌，期間沒有人鳴牌。", "リーチ後、誰も鳴かずに一巡以内に和了。"),
+        ["Menzen Tsumo"] = ("Self-drawn with a closed hand.", "門前自摸和牌。", "門前でツモ和了。"),
+        ["Pinfu"] = ("Closed hand of four chows and a pair that isn't a yakuhai, won on a two-sided wait.", "門前四組順子，雀頭不是役牌，兩面聽和牌。", "門前で順子4組、役牌でない雀頭、両面待ちで和了。"),
+        ["Iipeikou"] = ("Two identical chows (same suit, same numbers) in a closed hand.", "門前有兩組完全相同的順子。", "門前で同じ順子2組（同じ色・同じ数）。"),
+        ["Tanyao"] = ("Only number tiles from 2 to 8: no 1s, 9s or honours.", "全手只有二至八的數牌，沒有么九或字牌。", "二〜八の数牌だけ：一・九・字牌なし。"),
+        ["Seat Wind"] = ("A pung or kong of your own seat wind.", "自風的刻子或槓。", "自風の刻子（槓子）。"),
+        ["Round Wind"] = ("A pung or kong of the round's wind. With the same seat wind it counts twice.", "場風的刻子或槓。同時是自風便計兩次。", "場風の刻子（槓子）。自風と同じなら2回数えます。"),
+        ["White Dragon"] = ("A pung or kong of White Dragons.", "白板的刻子或槓。", "白の刻子（槓子）。"),
+        ["Green Dragon"] = ("A pung or kong of Green Dragons.", "青發的刻子或槓。", "發の刻子（槓子）。"),
+        ["Red Dragon"] = ("A pung or kong of Red Dragons.", "紅中的刻子或槓。", "中の刻子（槓子）。"),
+        ["Haitei"] = ("Self-drawn on the last tile of the wall.", "摸牌牆最後一張自摸。", "山の最後の牌でツモ和了。"),
+        ["Houtei"] = ("Won on the very last discard of the hand.", "食最後一張打出的牌。", "最後の捨て牌でロン和了。"),
+        ["Rinshan Kaihou"] = ("Self-drawn on the replacement tile after a kong.", "開槓後補牌自摸。", "カンの後の嶺上牌でツモ和了。"),
+        ["Chankan"] = ("Won on the tile another player adds to their pung to make a kong.", "食別家加槓的那張牌。", "他家が加槓した牌でロン和了。"),
+        ["Chiitoitsu"] = ("Seven different pairs, closed. Always 25 fu.", "門前七組不同的對子，固定 25 符。", "門前で異なる対子7組。符は25符固定。"),
+        ["Sanshoku Doujun"] = ("A chow of the same numbers in each of the three suits.", "三種花色各有一組同數的順子。", "3種類の数牌それぞれに同じ数の順子。"),
+        ["Ittsu"] = ("123, 456 and 789 of one suit.", "同一花色的 123、456、789。", "同じ色の123・456・789。"),
+        ["Chanta"] = ("Every set and the pair hold a 1, 9 or honour, with at least one chow and one honour.", "每組及雀頭都帶么九或字牌，最少一組順子及有字牌。", "すべての面子と雀頭に么九牌を含み、順子と字牌が少なくとも1つずつある。"),
+        ["Toitoi"] = ("Four pungs or kongs and a pair: no chows.", "四組刻子或槓加雀頭，沒有順子。", "刻子（槓子）4組と雀頭：順子なし。"),
+        ["Sanankou"] = ("Three pungs or kongs made from your own draws. A pung finished by the winning discard isn't concealed.", "三組自己摸成的刻子（或暗槓）。靠食出銃完成的刻子不算暗刻。", "自分でツモって揃えた刻子（暗槓）3組。ロンで完成した刻子は暗刻になりません。"),
+        ["Sanshoku Doukou"] = ("Pungs or kongs of one number in all three suits.", "三種花色同數的刻子或槓。", "3種類の数牌すべてに同じ数の刻子（槓子）。"),
+        ["Sankantsu"] = ("Three kongs, exposed or concealed.", "三組槓，明槓暗槓皆可。", "槓子3組（明槓・暗槓どちらでも）。"),
+        ["Honroutou"] = ("Only 1s, 9s and honours. Comes with Toitoi or Chiitoitsu.", "全手只有么九及字牌，必然兼計對對和或七對子。", "么九牌だけ。対々和か七対子と複合します。"),
+        ["Shousangen"] = ("Pungs or kongs of two dragons and a pair of the third (the two dragon pungs count as well).", "兩種三元牌成刻子（或槓），第三種作雀頭（兩組三元牌刻子另計役牌）。", "三元牌2種類の刻子（槓子）と残り1種類の雀頭（役牌2つも別に数えます）。"),
+        ["Honitsu"] = ("One number suit, plus honours.", "一種花色的數牌加字牌。", "数牌1種類と字牌だけ。"),
+        ["Junchan"] = ("Every set and the pair hold a 1 or 9, with no honours and at least one chow.", "每組及雀頭都帶么九數牌，沒有字牌，最少一組順子。", "すべての面子と雀頭に一か九を含み、字牌なし、順子が少なくとも1つ。"),
+        ["Ryanpeikou"] = ("Two different pairs of identical chows, closed. Counts instead of Chiitoitsu and Iipeikou.", "門前兩對不同的相同順子。取代七對子及一盃口。", "門前で一盃口が2つ。七対子・一盃口の代わりに数えます。"),
+        ["Chinitsu"] = ("Every tile from one number suit, with no honours.", "全手同一花色數牌，沒有字牌。", "全部が1種類の数牌で字牌なし。"),
+        ["Renhou"] = ("A non-dealer wins on a discard before their first draw, with no call made. A mangan, not added to other yaku.", "閒家在第一次摸牌前，於無人鳴牌時食糊。當滿貫，不與其他役相加。", "子が最初のツモの前に、鳴きなしでロン和了。満貫で、他の役とは複合しません。"),
+        ["Kokushi Musou"] = ("One each of every 1, 9, wind and dragon, plus a second of any of them.", "十三種么九及字牌各一張，再多一張成對。", "一・九・字牌13種を1枚ずつと、そのどれか1枚をもう1枚。"),
+        ["Kokushi Musou 13-sided wait"] = ("Kokushi waiting on all thirteen tiles: one of each, completed by any of them.", "國士無雙十三面聽：十三種各一張，和其中任何一張。", "13種1枚ずつの形から、どれでも和了る十三面待ち。"),
+        ["Suuankou"] = ("Four pungs or kongs from your own draws, the last completed by a self-draw.", "四組自己摸成的刻子（或暗槓），最後一組靠自摸完成。", "自分で揃えた刻子（暗槓）4組。最後の刻子はツモで完成。"),
+        ["Suuankou Tanki"] = ("Four concealed pungs or kongs, waiting on the pair.", "四組暗刻（或暗槓），單騎聽雀頭。", "暗刻（暗槓）4組で、雀頭の単騎待ち。"),
+        ["Daisangen"] = ("Pungs or kongs of all three dragons.", "三種三元牌都成刻子或槓。", "三元牌3種類すべての刻子（槓子）。"),
+        ["Shousuushii"] = ("Pungs or kongs of three winds and a pair of the fourth.", "三種風牌成刻子（或槓），第四種作雀頭。", "風牌3種類の刻子（槓子）と4種類目の雀頭。"),
+        ["Daisuushii"] = ("Pungs or kongs of all four winds.", "四種風牌都成刻子或槓。", "風牌4種類すべての刻子（槓子）。"),
+        ["Tsuuiisou"] = ("Every tile is a wind or a dragon.", "全手都是字牌。", "全部が字牌。"),
+        ["Ryuuiisou"] = ("Only green tiles: 2, 3, 4, 6 and 8 of bamboo and Green Dragons.", "全手只有綠色的牌：索子二三四六八及發。", "緑の牌だけ：索子の2・3・4・6・8と發。"),
+        ["Chinroutou"] = ("Only 1s and 9s.", "全手只有么九數牌。", "一と九の数牌だけ。"),
+        ["Suukantsu"] = ("Four kongs.", "四組槓。", "槓子4組。"),
+        ["Chuuren Poutou"] = ("1112345678999 of one suit held closed, plus any tile of that suit.", "門前持有同一花色 1112345678999，再加同色任何一張。", "門前で同じ色の1112345678999と、その色の牌もう1枚。"),
+        ["Junsei Chuuren Poutou"] = ("Chuuren Poutou waiting on all nine tiles: 1112345678999 before the winning tile.", "九蓮寶燈九面聽：和牌前持有 1112345678999。", "和了前が1112345678999の九面待ちの九蓮宝燈。"),
+        ["Tenhou"] = ("The dealer wins with the 14 tiles dealt.", "莊家起手十四張即和。", "親が配牌の14枚で和了。"),
+        ["Chiihou"] = ("A non-dealer self-draws a win on their first draw, with no call made before it.", "閒家第一次摸牌即自摸和牌，之前沒有人鳴牌。", "子が鳴きのない第一ツモで和了。"),
+    };
+}

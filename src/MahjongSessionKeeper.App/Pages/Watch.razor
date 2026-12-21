@@ -49,12 +49,19 @@
     }
     @if (showPatterns)
     {
-        <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
+        @if (game?.Settings is JapaneseSettings riichiRules)
+        {
+            <RiichiYakuGuide Settings="riichiRules" OnClose="() => showPatterns = false" />
+        }
+        else
+        {
+            <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
+        }
     }
     <header class="page-header">
         <KeeperBack />
         <div class="guest-tools">
-            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@L.H("Patterns", "番種表", "役一覧")</button>
+            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
             <LanguagePicker />
         </div>
         @if (game is { } current)
