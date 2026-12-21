@@ -104,9 +104,13 @@ public static class SessionText
     public static string Describe(Lang L, GameSession s, int index)
     {
         var hand = s.Hands[index];
-        var patterns = hand is WinRecord { Patterns.Length: > 0 } w
-            ? L.IsCjk ? $"（{HanFuPrefix(L, s, w, "：")}{Patterns(L, w, "、")}）" : $" ({HanFuPrefix(L, s, w, ": ")}{Patterns(L, w, ", ")})"
-            : "";
+        var patterns = hand switch
+        {
+            WinRecord { Patterns.Length: > 0 } w =>
+                L.IsCjk ? $"（{HanFuPrefix(L, s, w, "：")}{Patterns(L, w, "、")}）" : $" ({HanFuPrefix(L, s, w, ": ")}{Patterns(L, w, ", ")})",
+            WinRecord w when RiichiText.Of(L, s, w) is { } hanFu => L.IsCjk ? $"（{hanFu}）" : $" ({hanFu})",
+            _ => "",
+        };
         var colon = L.IsCjk ? "：" : ": ";
         return $"{L.Round(s, index)}{colon}{Outcome(L, s, hand)}{patterns}";
     }

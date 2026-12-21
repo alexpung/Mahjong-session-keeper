@@ -141,7 +141,7 @@
     }
 
     @* The patterns, as a lacquered scroll. *@
-    <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
+    <section class="win-patterns @(patterns.Count + (d is not null && d.Dora.Length > 0 ? 1 : 0) > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
         @for (var i = 0; i < patterns.Count; i++)
         {
             <p class="win-pattern" style="--p:@i">

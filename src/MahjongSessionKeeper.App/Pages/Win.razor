@@ -185,6 +185,7 @@
         Step.Discarder => ("Who discarded the winning tile?", "誰出銃？", "誰が放銃しましたか？"),
         Step.Entry => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
         Step.Capture => ($"Capture {s.Players[winner!.Value]}'s hand", $"拍攝 {s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌を撮影"),
+        Step.Patterns when s.Settings is JapaneseSettings => ($"{s.Players[winner!.Value]}'s han and fu", $"{s.Players[winner!.Value]} 的番數及符數", $"{s.Players[winner!.Value]}の翻と符"),
         Step.Patterns => ($"{s.Players[winner!.Value]}'s patterns", $"{s.Players[winner!.Value]} 的番種", $"{s.Players[winner!.Value]}の役"),
         _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
     };

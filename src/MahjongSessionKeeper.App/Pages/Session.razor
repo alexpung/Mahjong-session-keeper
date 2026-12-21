@@ -107,10 +107,6 @@
             }
         </ol>
 
-        @if (Riichi && !s.IsOver && RiichiText.Table(L, s.Position, s.Pot) is { Length: > 0 } table)
-        {
-            <p class="riichi-table" role="status">@table</p>
-        }
         @if (s.IsOver && s.Settings is JapaneseSettings ended)
         {
             <p class="hint small">@L.H($"Result: (points − {ended.ReturnScore:N0}) ÷ 1,000, plus uma {ended.UmaLarge}–{ended.UmaSmall} and oka {ended.Oka / 1000} for first.", $"結果：（點數 − {ended.ReturnScore:N0}）÷ 1,000，加順位點 {ended.UmaLarge}–{ended.UmaSmall}，頭名另加 {ended.Oka / 1000}。", $"結果：（持ち点 − {ended.ReturnScore:N0}）÷ 1,000 ＋ ウマ {ended.UmaSmall}-{ended.UmaLarge}、トップにオカ {ended.Oka / 1000}。")</p>
