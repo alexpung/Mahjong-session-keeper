@@ -211,6 +211,7 @@ public static partial class Translations
         ["The session has no id."] = new("牌局沒有編號。", "対局にIDがありません。"),
         ["The session has no hand list."] = new("牌局沒有牌局紀錄。", "対局に局の記録がありません。"),
         ["The screen turn must be 0 to 3."] = new("螢幕方向必須是 0 至 3。", "画面の向きは0〜3でなければなりません。"),
+        ["The win screen time must be 5 to 120 seconds."] = new("食糊畫面顯示時間必須是 5 至 120 秒。", "和了画面の表示時間は5〜120秒でなければなりません。"),
         ["The session has no settings."] = new("牌局沒有設定。", "対局に設定がありません。"),
         ["The session's end time doesn't fit its time limit."] = new("牌局的結束時間與時限不符。", "対局の終了時刻が制限時間と合いません。"),
         ["The session is empty."] = new("牌局是空的。", "対局が空です。"),
@@ -380,6 +381,7 @@ public static partial class Translations
     /// <summary>Messages with values in them. Each {n} matches any text and is carried over, itself translated.</summary>
     private static readonly (string English, string Chinese, string Japanese)[] Templates =
     [
+        ("The win screen shows for {0} to {1} seconds.", "食糊畫面顯示 {0} 至 {1} 秒。", "和了画面の表示時間は{0}〜{1}秒です。"),
         ("Enter starting points from {0} to {1}.", "請輸入 {0} 至 {1} 的起始點數。", "持ち点は{0}〜{1}で入力してください。"),
         ("Enter a return score from {0} to {1}.", "請輸入 {0} 至 {1} 的返點。", "返し点は{0}〜{1}で入力してください。"),
         ("Enter a target score from {0} to {1}.", "請輸入 {0} 至 {1} 的目標點數。", "目標点は{0}〜{1}で入力してください。"),
