@@ -60,10 +60,10 @@ public class SettingsTests
     }
 
     [Fact]
-    public void Only_Zung_Jung_is_available_for_now()
+    public void Both_rulesets_are_available()
     {
         Assert.True(Rulesets.Get(RulesetKind.ZungJung).IsAvailable);
-        Assert.False(Rulesets.Get(RulesetKind.Japanese).IsAvailable);
+        Assert.True(Rulesets.Get(RulesetKind.Japanese).IsAvailable);
     }
 
     [Fact]

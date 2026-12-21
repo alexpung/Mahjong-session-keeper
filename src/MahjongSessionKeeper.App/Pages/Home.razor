@@ -73,6 +73,10 @@
             {
                 <ZungJungSettingsEditor Form="zungJung" Changed="StateHasChanged" />
             }
+            else if (ruleset == RulesetKind.Japanese)
+            {
+                <JapaneseSettingsEditor Form="japanese" Changed="StateHasChanged" />
+            }
 
             <ErrorList Errors="SettingsErrors" />
 
@@ -117,6 +121,7 @@
     private Step step = Step.Settings;
     private RulesetKind? ruleset;
     private ZungJungForm zungJung = new();
+    private JapaneseForm japanese = new();
     private readonly string[] names = new string[GameSession.PlayerCount];
     private bool triedToStart;
     private List<GameListing.Row> saved = [];
@@ -172,6 +177,7 @@
     private IReadOnlyList<string> SettingsErrors => ruleset switch
     {
         RulesetKind.ZungJung => zungJung.Validate(),
+        RulesetKind.Japanese => japanese.Validate(),
         _ => [],
     };
 
@@ -193,6 +199,7 @@
         RulesetSettings settings = ruleset switch
         {
             RulesetKind.ZungJung => zungJung.ToSettings(),
+            RulesetKind.Japanese => japanese.ToSettings(),
             _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
         };
 

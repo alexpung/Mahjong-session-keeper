@@ -78,3 +78,20 @@ and dropped). In the app: full photos 13/13, close-ups 11/11, four kongs 3/3, 87
 (8743 is a side shot), hold-out 77/80 with flowers masked; about 3.8 s a photo in desktop Chromium. It
 barely knows flower tiles yet (reads them as 1s or 5m), so with flowers left in the photo the hold-out
 scores 56/80.
+
+## As riichi hands
+
+`RiichiCheck` reads each photo as the app does, then judges the hand with the riichi scorer (on a discard,
+seat South, round East, no riichi or dora; by tsumo when only that gives a yaku). It does the same with
+what the photo really shows, and a photo passes when both verdicts agree: a win with its han and fu, a
+complete hand with no yaku, a ready hand (13 tiles: each tile it waits on, judged the same way), or not a
+win. `riichi_oracle.py` checks the real hands' verdicts with the Python `mahjong` package.
+
+```sh
+dotnet run --project tools/model-eval/RiichiCheck -- /tmp/eval tools/model-eval/truth.json /tmp/verdicts.json
+python3 tools/model-eval/riichi_oracle.py /tmp/verdicts.json
+```
+
+2026-12-21, YOLOv11 Small: main set 23/23 verdicts agree; hold-out (69 photos on hand) 67/69. The two
+that differ (8770, 8773) show 14 tiles that aren't a win; the app's one-tile guess turns each into a win
+and marks the changed tile for review. The Python scorer agrees with every real-hand verdict.

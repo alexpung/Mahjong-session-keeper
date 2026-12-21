@@ -1,0 +1,90 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* A riichi win entered as its han and fu, without the tiles. *@
+<section class="hanfu-picker">
+    <label class="choice">
+        <input type="checkbox" checked="@yakuman" @onchange="() => yakuman = !yakuman" />
+        <span>@L.H("Yakuman", "役滿", "役満")</span>
+    </label>
+    @if (yakuman)
+    {
+        <label class="field">
+            <span class="sub-label">@L.H("How many yakuman", "幾倍役滿", "何倍役満")</span>
+            <select value="@yakumanCount" @onchange="e => yakumanCount = int.Parse((string)e.Value!)">
+                @for (var n = 1; n <= RiichiValue.MaxYakuman; n++)
+                {
+                    <option value="@n">@RiichiText.Yakuman(L, n)</option>
+                }
+            </select>
+        </label>
+    }
+    else
+    {
+        <label class="field">
+            <span class="sub-label">@L.H("Han (dora included)", "番數（包括寶牌）", "翻数（ドラ込み）")</span>
+            <select value="@han" @onchange="e => han = int.Parse((string)e.Value!)">
+                @for (var n = 1; n <= 13; n++)
+                {
+                    <option value="@n">@(n == 13 ? "13+" : n)</option>
+                }
+            </select>
+        </label>
+        @if (han < 5)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Fu", "符數", "符")</span>
+                <select value="@fu" @onchange="e => fu = int.Parse((string)e.Value!)">
+                    @foreach (var f in FuChoices)
+                    {
+                        <option value="@f">@f</option>
+                    }
+                </select>
+            </label>
+        }
+    }
+
+    @{ var value = Value; var errors = value.Validate(); }
+    @if (errors.Count > 0)
+    {
+        <ErrorList Errors="errors" />
+    }
+    else
+    {
+        var basePoints = RiichiPoints.BasePoints(value, Settings);
+        var position = Session.Position;
+        var riichi = Session.PendingRiichi.ToArray();
+        var deltas = RiichiPoints.WinDeltas(basePoints, Winner, Discarder, position.Dealer, position.Honba, riichi, position.Pot);
+        var points = RiichiPoints.HandPayments(basePoints, Winner, Discarder, position.Dealer)[Winner];
+        <div class="score-preview">
+            <h2>@L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点")</h2>
+            <p class="score-subtitle">@RiichiText.HanFu(L, value, Settings)</p>
+            <ul class="payments">
+                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                {
+                    <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span></li>
+                }
+            </ul>
+            <button type="button" class="primary" @onclick="() => OnConfirm.InvokeAsync(value)">@L.H("Record win")</button>
+        </div>
+    }
+    <p class="hint small">@L.H("Payments include the honba and the riichi sticks on the table. Mark the riichi on the scoreboard before recording.", "付款已包括本場及枱上的立直棒。請先在計分板標記立直。", "支払いには本場と供託リーチ棒が含まれます。リーチは記録の前にスコア画面で付けてください。")</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
+    [Parameter] public int Winner { get; set; }
+    [Parameter] public int? Discarder { get; set; }
+    [Parameter] public EventCallback<RiichiValue> OnConfirm { get; set; }
+
+    private static readonly int[] FuChoices = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+
+    private bool yakuman;
+    private int yakumanCount = 1;
+    private int han = 1;
+    private int fu = 30;
+
+    private RiichiValue Value => yakuman ? new RiichiValue(0, 0, yakumanCount) : new RiichiValue(han, han >= 5 ? 30 : fu);
+}

@@ -4,6 +4,8 @@
 @inject SessionState Sessions
 @inject SessionSync Sync
 @inject Account Account
+@inject TableCalls Calls
+@using MahjongSessionKeeper.Domain.Rules.Japanese
 
 @* The scorekeeper's Display control page, from the scoreboard's menu: the table code that guests and the
    big screen use, and the big screen's seats, turned from this phone. *@
@@ -31,6 +33,36 @@
         {
             <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
             <ScreenSeats />
+            @if (Sessions.Current is { Settings: JapaneseSettings, IsOver: false } game)
+            {
+                <section class="settings-group phone-seats">
+                    <h2>@L.H("Players' phones", "玩家手機", "プレイヤーのスマホ")</h2>
+                    <p class="hint small">@L.H("Players can open the table code on their phone, claim their seat and declare riichi from it. The stick shows here within a few seconds.", "玩家可在手機開啟牌桌代碼，認領座位並宣告立直。立直棒會在數秒內在這裏出現。", "プレイヤーはスマホで卓コードを開き、自分の席を選んでリーチを宣言できます。数秒でここにリーチ棒が表示されます。")</p>
+                    <ul>
+                        @for (var seat = 0; seat < Domain.Sessions.GameSession.PlayerCount; seat++)
+                        {
+                            var s = seat;
+                            var claimed = Calls.Taken.ElementAtOrDefault(s);
+                            <li>
+                                <span>@game.Players[s]</span>
+                                @if (claimed)
+                                {
+                                    <span class="phone-seat-on">@L.H("on a phone", "已用手機認領", "スマホで参加中")</span>
+                                    <button type="button" class="link" @onclick="() => Free(s)">@L.H("Free seat", "釋出座位", "席を解放")</button>
+                                }
+                                else
+                                {
+                                    <span class="hint small">@L.H("not claimed", "未認領", "未選択")</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (freeError is not null)
+                    {
+                        <p class="errors" role="alert">@L.H(freeError)</p>
+                    }
+                </section>
+            }
         }
         else
         {
@@ -44,7 +76,12 @@
     {
         Sync.Changed += OnChanged;
         Sessions.Changed += OnChanged;
+        Calls.Changed += OnChanged;
     }
+
+    private string? freeError;
+
+    private async Task Free(int seat) => freeError = await Calls.FreeSeatAsync(seat);
 
     private void OnChanged() => InvokeAsync(StateHasChanged);
 
@@ -54,5 +91,6 @@
     {
         Sync.Changed -= OnChanged;
         Sessions.Changed -= OnChanged;
+        Calls.Changed -= OnChanged;
     }
 }

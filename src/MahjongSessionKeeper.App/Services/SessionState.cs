@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 
 namespace MahjongSessionKeeper.App.Services;
@@ -41,6 +42,20 @@ public sealed class SessionState(TimeProvider clock)
         Current = Require().RecordWin(winner, selfDrawn, discarder, handValue, patterns, Now, details);
 
     public void RecordDraw() => Current = Require().RecordDraw(Now);
+
+    /// <summary>Records a riichi win from its han and fu.</summary>
+    public void RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns, WinDetails? details = null,
+        bool sameDiscard = false) =>
+        Current = Require().RecordRiichiWin(winner, discarder, value, patterns, Now, details, sameDiscard);
+
+    /// <summary>Records a riichi draw: who was ready, or an abortive draw.</summary>
+    public void RecordNagashiWin(int seat) => Current = Require().RecordNagashiWin(seat, Now);
+
+    public void RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, IReadOnlyList<bool>? nagashi = null) =>
+        Current = Require().RecordRiichiDraw(tenpai, abortive, Now, nagashi);
+
+    /// <summary>Declares riichi for a seat in the hand being played, or takes it back.</summary>
+    public void ToggleRiichi(int seat) => Current = Require().ToggleRiichi(seat);
 
     public void UndoLastHand() => Current = Require().UndoLastHand();
 

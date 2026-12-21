@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.Japanese
 @inject ApiClient Api
 @inject Account Account
 @inject NavigationManager Nav
@@ -87,11 +88,16 @@
             <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
         }
 
+        @if (demo is null && s.Settings is JapaneseSettings && !s.IsOver)
+        {
+            <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" OnClaim="Claim" OnRiichi="DeclareRiichi" />
+        }
+
         <ol class="seats" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
-                var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
-                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                var last = s.LastHandDeltas[seat];
+                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
                     @if (!s.IsOver)
                     {
                         <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -109,7 +115,11 @@
                     </span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
                         @s.Scores[seat].ToString("N0")
-                        @if (last != 0)
+                        @if (s.IsOver && s.FinalPoints is { } final)
+                        {
+                            <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
+                        }
+                        else if (last != 0)
                         {
                             <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
                         }
@@ -125,8 +135,12 @@
             {
                 @* A win opens the display's win screen, there to look at until tapped away. *@
                 <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
                     <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                    @if (RiichiText.Of(L, s, win) is { } hanFu)
+                    {
+                        <p class="guest-patterns">@hanFu</p>
+                    }
                     @if (win.Patterns.Length > 0)
                     {
                         <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
@@ -137,7 +151,7 @@
             else
             {
                 <section class="guest-last">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
                     <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
                 </section>
             }
@@ -196,11 +210,12 @@
 
     protected override void OnInitialized()
     {
-        watcher = new TableWatcher(Api, JS);
+        // The guest key (loaded at start-up) says which seat this phone claimed.
+        watcher = new TableWatcher(Api, JS, Account.GuestKey);
         watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
         if (DemoTable.Asked(Demo))
         {
-            demo = DemoTable.Win(selfDrawn: Demo == "selfdrawn");
+            demo = DemoTable.For(Demo);
             _ = AnnounceLater(demo);
         }
     }
@@ -277,6 +292,38 @@
         // The same address again doesn't navigate, so start straight away.
         if (code is null || code == ShareCode.Normalize(Code)) await watcher.StartAsync(typed, Every);
         else Nav.NavigateTo($"watch/{code}{Kept}");
+    }
+
+    /// <summary>Claims a seat (null leaves it). Returns an error to show, or null.</summary>
+    private async Task<string?> Claim(int? seat)
+    {
+        if (watcher.Code is not { } code) return null;
+        try
+        {
+            await Api.ClaimSeatAsync(code, seat, await Account.GuestKeyAsync());
+            watcher.Refresh();
+            return null;
+        }
+        catch (ApiException e)
+        {
+            watcher.Refresh();
+            return e.Message;
+        }
+    }
+
+    private async Task<string?> DeclareRiichi()
+    {
+        if (watcher.Code is not { } code) return null;
+        try
+        {
+            await Api.DeclareRiichiAsync(code, await Account.GuestKeyAsync());
+            watcher.Refresh();
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
     }
 
     private async Task Leave()

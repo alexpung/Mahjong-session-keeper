@@ -27,7 +27,7 @@
                         <select value="@(ShowCustom(r) ? CustomValue : r.Rounds.ToString())" @onchange="e => ChooseRounds((string?)e.Value)">
                             @for (var n = Session.FewestRounds; n <= RoundLimit.ListedRounds; n++)
                             {
-                                <option value="@n">@L.T(RoundLimit.Describe(n))</option>
+                                <option value="@n">@SessionText.Rounds(L, Session.Settings, n)</option>
                             }
                             <option value="@CustomValue">@L.T("Custom…", "自訂…", "指定…")</option>
                         </select>

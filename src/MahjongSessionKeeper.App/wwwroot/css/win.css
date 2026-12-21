@@ -1047,3 +1047,28 @@
     .win-alert::before { display: none; }
     .win-alert-timer { animation-duration: var(--seconds) !important; }
 }
+
+/* Riichi: scores of four or five digits in the pearl, and the dora indicators under the yaku. */
+.win-score.digits-4 .win-score-number { font-size: 12vmin; }
+.win-score.digits-5 .win-score-number { font-size: 9.5vmin; }
+.win-score-label.hanfu { text-transform: none; letter-spacing: 0.05em; }
+
+.win-dora {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8vmin;
+    margin: 0.6vmin 0 0;
+    font-size: 2.4vmin;
+    color: #ffdcae;
+    animation: win-tick 0.35s ease-out calc(var(--start) + var(--p) * 0.35s) both;
+}
+
+    .win-dora .tile { width: 3.4vmin; }
+
+@media (orientation: portrait) {
+    .win-score.digits-4 .win-score-number { font-size: 17vw; }
+    .win-score.digits-5 .win-score-number { font-size: 13.5vw; }
+    .win-dora { font-size: 3.4vw; }
+    .win-dora .tile { width: 6vw; }
+}

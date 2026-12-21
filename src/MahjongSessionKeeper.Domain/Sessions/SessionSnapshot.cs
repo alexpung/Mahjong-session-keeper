@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
 using MahjongSessionKeeper.Domain.Tiles;
@@ -40,6 +41,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AdjustmentSnapshot>? Adjustments { get; init; }
 
+    /// <summary>Riichi: the seats that have declared riichi in the hand being played; left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? Riichi { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -60,6 +65,7 @@ public sealed record SessionSnapshot
             EndsAt = session.EndsAt,
             ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
             Adjustments = session.Adjustments.Count == 0 ? null : [.. session.Adjustments.Select(AdjustmentSnapshot.From)],
+            Riichi = HandSnapshot.Seats(session.PendingRiichi),
         };
     }
 
@@ -80,7 +86,41 @@ public sealed record SessionSnapshot
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
         if (Adjustments?.Count > MaxAdjustments) throw new FormatException($"A session can have at most {MaxAdjustments} adjustments.");
         var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
-        return GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments);
+        if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
+            throw new FormatException("Riichi details are only for riichi rules.");
+        var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
+            HandSnapshot.Flags(Riichi, "The riichi seats"));
+        CheckSticks(session);
+        return session;
+    }
+
+    /// <summary>
+    /// A hand's payments add up to zero, except for riichi sticks: a draw leaves them on the table and a win
+    /// takes those left from earlier hands.
+    /// </summary>
+    private static void CheckSticks(GameSession session)
+    {
+        for (var i = 0; i < session.Hands.Count; i++)
+        {
+            var hand = session.Hands[i];
+            if (hand is WinRecord { SameDiscard: true } also &&
+                (session.Settings is not JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } || i == 0 ||
+                 session.Hands[i - 1] is not WinRecord { Discarder: not null } before || before.Discarder != also.Discarder ||
+                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord).Count() > GameSession.PlayerCount - 1))
+                throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
+            if (hand is DrawRecord { Nagashi: var n } nd && n.Any(x => x) &&
+                (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } ||
+                 !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, n, session.PositionOf(i).Dealer))))
+                throw new FormatException($"Hand {i + 1}: the nagashi mangan payments don't fit.");
+            var expected = hand switch
+            {
+                WinRecord => session.PositionOf(i).Pot * JapaneseSettings.RiichiStick,
+                DrawRecord d => -d.Riichi.Count(r => r) * JapaneseSettings.RiichiStick,
+                _ => 0,
+            };
+            if (hand.Deltas.Sum() != expected)
+                throw new FormatException($"Hand {i + 1}: the payments must be four numbers that add up to zero.");
+        }
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
@@ -117,8 +157,58 @@ public sealed record SettingsSnapshot
     public int? DiscardCap { get; init; }
     public ChickenHandRule? ChickenHand { get; init; }
 
+    // Riichi settings: left out for other rules.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? ReturnScore { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? UmaSmall { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? UmaLarge { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? RedFives { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? OpenTanyao { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? KiriageMangan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? KazoeYakuman { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DoubleYakuman { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DoubleWindPairFourFu { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? DealerMayEndInLead { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PlayOnUntilReturnScore { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? LeftoverSticksToFirst { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? StackYakuman { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TargetScore { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MultipleRon? MultipleRon { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AbortiveDraws { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiMangan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiAsWin { get; init; }
+
     public static SettingsSnapshot From(RulesetSettings settings) => settings switch
     {
+        JapaneseSettings j => new SettingsSnapshot
+        {
+            Ruleset = j.Kind,
+            StartingScore = j.StartingScore,
+            AllowNegativeScores = j.AllowNegativeScores,
+            Rounds = (j.Length as RoundLimit)?.Rounds,
+            TimeLimitMinutes = (j.Length as TimeLimit)?.Minutes,
+            ReturnScore = j.ReturnScore,
+            UmaSmall = j.UmaSmall,
+            UmaLarge = j.UmaLarge,
+            RedFives = j.RedFives,
+            OpenTanyao = j.OpenTanyao,
+            KiriageMangan = j.KiriageMangan,
+            KazoeYakuman = j.KazoeYakuman,
+            DoubleYakuman = j.DoubleYakuman,
+            DoubleWindPairFourFu = j.DoubleWindPairFourFu,
+            DealerMayEndInLead = j.DealerMayEndInLead,
+            PlayOnUntilReturnScore = j.PlayOnUntilReturnScore,
+            LeftoverSticksToFirst = j.LeftoverSticksToFirst,
+            StackYakuman = j.StackYakuman,
+            TargetScore = j.TargetScore == j.ReturnScore ? null : j.TargetScore,
+            MultipleRon = j.MultipleRon,
+            Renhou = j.Renhou,
+            SplitTies = j.SplitTies,
+            AbortiveDraws = j.AbortiveDraws,
+            NagashiMangan = j.NagashiMangan,
+            NagashiAsWin = j.NagashiAsWin,
+        },
         ZungJungSettings zj => new SettingsSnapshot
         {
             Ruleset = zj.Kind,
@@ -155,6 +245,32 @@ public sealed record SettingsSnapshot
                     DiscardCap = DiscardCap ?? ZungJungSettings.DefaultDiscardCap,
                     ChickenHand = Defined(ChickenHand ?? ChickenHandRule.OnePoint),
                 },
+                RulesetKind.Japanese => JapaneseSettings.Default with
+                {
+                    Length = length,
+                    StartingScore = StartingScore,
+                    AllowNegativeScores = AllowNegativeScores,
+                    ReturnScore = ReturnScore ?? JapaneseSettings.DefaultReturnScore,
+                    UmaSmall = UmaSmall ?? JapaneseSettings.Default.UmaSmall,
+                    UmaLarge = UmaLarge ?? JapaneseSettings.Default.UmaLarge,
+                    RedFives = RedFives ?? JapaneseSettings.Default.RedFives,
+                    OpenTanyao = OpenTanyao ?? JapaneseSettings.Default.OpenTanyao,
+                    KiriageMangan = KiriageMangan ?? JapaneseSettings.Default.KiriageMangan,
+                    KazoeYakuman = KazoeYakuman ?? JapaneseSettings.Default.KazoeYakuman,
+                    DoubleYakuman = DoubleYakuman ?? JapaneseSettings.Default.DoubleYakuman,
+                    DoubleWindPairFourFu = DoubleWindPairFourFu ?? JapaneseSettings.Default.DoubleWindPairFourFu,
+                    DealerMayEndInLead = DealerMayEndInLead ?? JapaneseSettings.Default.DealerMayEndInLead,
+                    PlayOnUntilReturnScore = PlayOnUntilReturnScore ?? JapaneseSettings.Default.PlayOnUntilReturnScore,
+                    LeftoverSticksToFirst = LeftoverSticksToFirst ?? JapaneseSettings.Default.LeftoverSticksToFirst,
+                    StackYakuman = StackYakuman ?? JapaneseSettings.Default.StackYakuman,
+                    TargetScore = TargetScore ?? ReturnScore ?? JapaneseSettings.DefaultReturnScore,
+                    MultipleRon = Defined(MultipleRon ?? JapaneseSettings.Default.MultipleRon),
+                    Renhou = Renhou ?? JapaneseSettings.Default.Renhou,
+                    SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
+                    AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
+                    NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
+                    NagashiAsWin = NagashiAsWin ?? JapaneseSettings.Default.NagashiAsWin,
+                },
                 _ => throw new FormatException($"Ruleset {Ruleset} isn't supported."),
             };
         }
@@ -171,8 +287,8 @@ public sealed record SettingsSnapshot
 /// <summary>One hand as plain data: a win when <see cref="Winner"/> is set, otherwise a draw.</summary>
 public sealed record HandSnapshot
 {
-    /// <summary>Far above any real hand (Zung Jung's limit is 320), low enough that totals can't overflow.</summary>
-    public const int MaxHandValue = 100_000;
+    /// <summary>Above any real hand (a dealer's six yakuman is 288,000), low enough that totals can't overflow.</summary>
+    public const int MaxHandValue = 400_000;
 
     public DateTimeOffset At { get; init; }
     public int? Winner { get; init; }
@@ -184,6 +300,41 @@ public sealed record HandSnapshot
 
     /// <summary>The winning hand, when it was captured or entered (older sessions don't have it).</summary>
     public WinDetailsSnapshot? Hand { get; init; }
+
+    // Riichi only; left out otherwise.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Han { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Fu { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Yakuman { get; init; }
+
+    /// <summary>Riichi: seats that declared riichi in this hand.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Riichi { get; init; }
+
+    /// <summary>Riichi draws: seats that were ready.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Tenpai { get; init; }
+
+    /// <summary>Riichi: another winner on the same discard as the hand before (double or triple ron).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SameDiscard { get; init; }
+
+    /// <summary>Riichi draws: seats paid a nagashi mangan.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Nagashi { get; init; }
+
+    /// <summary>Riichi: an abortive draw.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Abortive { get; init; }
+
+    /// <summary>Seats set in four flags, or null when none are.</summary>
+    internal static IReadOnlyList<int>? Seats(System.Collections.Immutable.ImmutableArray<bool> flags) =>
+        flags.IsDefaultOrEmpty || !flags.Any(f => f) ? null : [.. Enumerable.Range(0, flags.Length).Where(i => flags[i])];
+
+    internal static bool[] Flags(IReadOnlyList<int>? seats, string label)
+    {
+        var flags = new bool[GameSession.PlayerCount];
+        foreach (var seat in seats ?? [])
+        {
+            if (seat is < 0 or >= GameSession.PlayerCount || flags[seat]) throw new FormatException($"{label} must be different seats.");
+            flags[seat] = true;
+        }
+        return flags;
+    }
 
     public static HandSnapshot From(HandRecord hand) => hand switch
     {
@@ -197,27 +348,60 @@ public sealed record HandSnapshot
             Deltas = [.. w.PaymentDeltas],
             Patterns = [.. w.Patterns],
             Hand = w.Details is { } d ? WinDetailsSnapshot.From(d) : null,
+            Han = w.HanFu?.Han,
+            Fu = w.HanFu?.Fu,
+            Yakuman = w.HanFu is { Yakuman: > 0 } v ? v.Yakuman : null,
+            Riichi = Seats(w.RiichiSeats),
+            SameDiscard = w.SameDiscard,
         },
-        DrawRecord d => new HandSnapshot { At = d.FinishedAt },
+        DrawRecord d => new HandSnapshot
+        {
+            At = d.FinishedAt,
+            Deltas = d.Deltas.Any(x => x != 0) ? [.. d.Deltas] : null,
+            Riichi = Seats(d.Riichi),
+            Tenpai = Seats(d.Tenpai),
+            Nagashi = Seats(d.Nagashi),
+            Abortive = d.Abortive,
+        },
         _ => throw new NotSupportedException($"Unknown hand type {hand.GetType().Name}."),
     };
 
     internal HandRecord ToRecord(int index)
     {
-        if (Winner is null) return new DrawRecord(At);
-
         static bool IsSeat(int? s) => s is >= 0 and < GameSession.PlayerCount;
         var label = $"Hand {index + 1}";
+        var riichi = Flags(Riichi, label + ": the riichi seats");
+
+        if (Winner is null)
+        {
+            var tenpai = Flags(Tenpai, label + ": the ready seats");
+            var nagashi = Flags(Nagashi, label + ": the nagashi seats");
+            var deltas = Deltas is null ? new int[GameSession.PlayerCount] : Deltas.ToArray();
+            // Nagashi payments depend on the dealer: checked with the whole session (CheckSticks).
+            var fits = nagashi.Any(n => n)
+                ? !Abortive
+                : deltas.SequenceEqual(RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive));
+            if (!fits || (Abortive && tenpai.Any(t => t)) || riichi.Where((r, seat) => r && !tenpai[seat] && !Abortive).Any())
+                throw new FormatException($"{label}: the draw's payments don't fit who was ready.");
+            return new DrawRecord(At) { Tenpai = [.. tenpai], Riichi = [.. riichi], Abortive = Abortive, Nagashi = [.. nagashi], DrawDeltas = [.. deltas] };
+        }
+
         if (!IsSeat(Winner)) throw new FormatException($"{label}: the winner isn't a seat.");
         if (Discarder is not null && (!IsSeat(Discarder) || Discarder == Winner || SelfDrawn))
             throw new FormatException($"{label}: the discarder doesn't fit the win.");
         if (HandValue < 0) throw new FormatException($"{label}: the hand value is negative.");
         if (HandValue > MaxHandValue) throw new FormatException($"{label}: the hand value is too large.");
-        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs((long)d) > 4L * MaxHandValue) || Deltas.Sum() != 0)
+        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs((long)d) > 4L * MaxHandValue))
             throw new FormatException($"{label}: the payments must be four numbers that add up to zero.");
 
+        RiichiValue? hanFu = null;
+        if (Han is not null || Fu is not null || Yakuman is not null)
+        {
+            hanFu = new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0);
+            if (hanFu.Validate().Count > 0) throw new FormatException($"{label}: the han and fu aren't valid.");
+        }
         return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,
-            Hand?.ToDetails(label));
+            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard);
     }
 }
 
@@ -233,8 +417,14 @@ public sealed record WinDetailsSnapshot
     public IReadOnlyList<PatternSnapshot> Patterns { get; init; } = [];
     public string? Note { get; init; }
 
+    /// <summary>Riichi: dora and ura-dora indicators; left out otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Dora { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Ura { get; init; }
+
     public static WinDetailsSnapshot From(WinDetails d) => new()
     {
+        Dora = d.Dora.Length == 0 ? null : [.. d.Dora.Select(t => t.ToString())],
+        Ura = d.Ura.Length == 0 ? null : [.. d.Ura.Select(t => t.ToString())],
         Concealed = [.. d.ConcealedTiles.Select(t => t.ToString())],
         Melds = [.. d.Melds.Select(m => new MeldSnapshot(m.Kind, m.First.ToString(), m.Concealed))],
         WinningTile = d.WinningTile.ToString(),
@@ -268,8 +458,10 @@ public sealed record WinDetailsSnapshot
             return new Meld(m.Kind, first, m.Concealed);
         }).ToList();
 
+        if (Dora?.Count > 5 || Ura?.Count > 5) throw new FormatException($"{label}: there are at most 5 dora indicators.");
         return new WinDetails([.. concealed], [.. melds], winning,
-            [.. Patterns.Select(p => new ScoredPattern(p.Number ?? "", p.Name!, p.Value, p.Count))], Note);
+            [.. Patterns.Select(p => new ScoredPattern(p.Number ?? "", p.Name!, p.Value, p.Count))], Note,
+            Dora is null ? default : [.. Dora.Select(Parse)], Ura is null ? default : [.. Ura.Select(Parse)]);
     }
 }
 

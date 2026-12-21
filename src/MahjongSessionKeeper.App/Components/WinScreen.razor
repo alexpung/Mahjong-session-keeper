@@ -1,4 +1,6 @@
 @using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
@@ -13,13 +15,22 @@
     // Without the tiles (patterns picked by hand), the points come from the pattern names.
     var scored = d is not null ? new HandScore(w.HandValue, d.Patterns, d.Note)
                  : Session.Settings is ZungJungSettings zj ? ZungJungPatterns.FromNames(w.Patterns, zj) : null;
-    var patterns = scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (int?)p.Value)).ToList()
-                   ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (int?)null)).ToList();
+    var riichiRules = Session.Settings as JapaneseSettings;
+    var patterns = riichiRules is not null
+        ? (d?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Number == RiichiScore.DoraKind ? p.Count : 1, Value: (string?)HanLabel(p))).ToList()
+           ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList())
+        : scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (string?)p.Value.ToString())).ToList()
+          ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList();
+    var hanFu = RiichiText.Of(L, Session, w);
     var english = L.Mode == Language.English;
     // On a phone, the concealed tiles go in the sets the scorer counted (the reading worth most).
-    var reading = Sets && d is not null && Session.Settings is ZungJungSettings rules
-        ? ZungJungScorer.BestReading(new WinningHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind), rules)
-        : null;
+    var reading = !Sets || d is null ? null
+        : Session.Settings is ZungJungSettings rules
+            ? ZungJungScorer.BestReading(new WinningHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind), rules)
+        : riichiRules is not null
+            ? RiichiScorer.BestReading(new RiichiHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind,
+                Session.PositionOf(HandIndex).RoundWind), riichiRules)
+            : null;
     var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
     var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
 }
@@ -42,14 +53,14 @@
         <div class="win-call @(english ? "english" : "") @(english && w.SelfDrawn ? "long" : "")" aria-hidden="true">
             @if (english)
             {
-                <span class="win-call-big">@(w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
+                <span class="win-call-big">@(riichiRules is not null ? w.SelfDrawn ? "TSUMO" : "RON" : w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
             }
             else
             {
-                <span class="win-call-big" lang="@L.Tag">@(L.Mode == Language.Japanese ? w.SelfDrawn ? "ツモ" : "ロン" : w.SelfDrawn ? "自摸" : "食糊")</span>
+                <span class="win-call-big" lang="@L.Tag">@(L.Mode == Language.Japanese ? w.SelfDrawn ? "ツモ" : "ロン" : w.SelfDrawn ? "自摸" : riichiRules is not null ? "榮和" : "食糊")</span>
                 @if (L.Mode == Language.Both)
                 {
-                    <span class="win-call-small">@(w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
+                    <span class="win-call-small">@(riichiRules is not null ? w.SelfDrawn ? "TSUMO" : "RON" : w.SelfDrawn ? "SELF-DRAWN" : "WIN")</span>
                 }
             }
         </div>
@@ -130,7 +141,7 @@
     }
 
     @* The patterns, as a lacquered scroll. *@
-    <section class="win-patterns @(patterns.Count > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
+    <section class="win-patterns @(patterns.Count + (d is not null && d.Dora.Length > 0 ? 1 : 0) > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
         @for (var i = 0; i < patterns.Count; i++)
         {
             <p class="win-pattern" style="--p:@i">
@@ -144,6 +155,24 @@
         @if (scored?.Note is { } note)
         {
             <p class="win-note" style="--p:@patterns.Count">@L.H(note)</p>
+        }
+        @if (d is not null && d.Dora.Length > 0)
+        {
+            <p class="win-dora" style="--p:@(patterns.Count + 1)">
+                <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
+                @foreach (var t in d.Dora)
+                {
+                    <TileFace Tile="t" Small="true" />
+                }
+                @if (d.Ura.Length > 0)
+                {
+                    <span>@L.H("Ura", "裏", "裏")</span>
+                    @foreach (var t in d.Ura)
+                    {
+                        <TileFace Tile="t" Small="true" />
+                    }
+                }
+            </p>
         }
     </section>
 
@@ -160,12 +189,12 @@
     </section>
 
     @* The points, in the flaming pearl the dragons chase. *@
-    <div class="win-score" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
+    <div class="win-score @(w.HandValue >= 10000 ? "digits-5" : w.HandValue >= 1000 ? "digits-4" : "")" style="--target:@w.HandValue; --start:@(Inv(scoreStart))s">
         <div class="win-pearl" aria-hidden="true">
             <span class="win-pearl-flames"></span>
             <span class="win-pearl-body">
                 <span class="win-score-number"></span>
-                <span class="win-score-label">@L.H("Points", "分數", "点")</span>
+                <span class="win-score-label @(hanFu is null ? "" : "hanfu")">@(hanFu is not null ? hanFu : L.H("Points", "分數", "点"))</span>
             </span>
         </div>
         <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")</span>
@@ -192,8 +221,13 @@
 
     private ElementReference root;
 
-    /// <summary>The winner's seat wind in the hand they won (the dealer was seat HandIndex % 4).</summary>
-    private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - HandIndex % GameSession.PlayerCount + GameSession.PlayerCount) % GameSession.PlayerCount);
+    /// <summary>The winner's seat wind in the hand they won.</summary>
+    private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - Session.PositionOf(HandIndex).Dealer + GameSession.PlayerCount) % GameSession.PlayerCount);
+
+    /// <summary>A riichi yaku's worth: "2 han", "役満".</summary>
+    private string HanLabel(ScoredPattern p) => p.Number == RiichiScore.YakumanKind
+        ? RiichiText.Yakuman(L, p.Value)
+        : L.T($"{p.Value} han", $"{p.Value}番", $"{p.Value}翻");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
