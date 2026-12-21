@@ -33,10 +33,10 @@
         {
             case Step.Winner:
                 <div class="choices">
-                    @foreach (var seat in TurnOrder(s).Where(seat => !Also || CanAlsoWin(s, seat)))
+                    @foreach (var seat in TurnOrder(Scored(s)).Where(seat => !Also || CanAlsoWin(s, seat)))
                     {
                         <button type="button" class="choice-button" @onclick="() => PickWinner(seat)">
-                            <span class="seat-wind">@L.WindMark(s.SeatWind(seat))</span> @s.Players[seat]
+                            <span class="seat-wind">@L.WindMark(Scored(s).SeatWind(seat))</span> @s.Players[seat]
                         </button>
                     }
                 </div>
