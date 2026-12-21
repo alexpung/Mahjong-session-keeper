@@ -3,6 +3,18 @@
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 
 <fieldset class="settings-group">
+    <legend>@L.H("Rule preset", "規則預設", "ルールプリセット")</legend>
+    <div class="preset-row">
+        @foreach (var preset in Enum.GetValues<RiichiPreset>())
+        {
+            <button type="button" class="preset @(matching == preset ? "on" : "")" aria-pressed="@(matching == preset)"
+                    @onclick="() => Set(() => Form.Apply(preset))">@PresetName(preset)</button>
+        }
+    </div>
+    <p class="hint">@(matching is { } m ? PresetNote(m) : L.T("Custom rules. Pick a preset to start from one.", "自訂規則。可選一個預設作起點。", "カスタムルール。プリセットから始めることもできます。"))</p>
+</fieldset>
+
+<fieldset class="settings-group">
     <legend>@L.H("Game length", "對局長度", "対局の長さ")</legend>
     <label class="choice">
         <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Rounds && Form.Rounds == JapaneseSettings.EastSouth)"
@@ -37,6 +49,14 @@
             <input type="checkbox" checked="@Form.DealerMayEndInLead" @onchange="() => Set(() => Form.DealerMayEndInLead ^= true)" />
             <span>@L.H("The game ends when the last dealer wins or is ready while in first place", "最後一局莊家和牌或聽牌時排第一，對局結束", "オーラスの親がトップで和了・聴牌したら終了（アガリやめ）")</span>
         </label>
+        @if (Form.NeedsTarget)
+        {
+            <label class="field nested">
+                <span class="sub-label">@L.H("Score needed to finish (for the extra round and the dealer's early end)", "結束所需點數（延長及莊家提早結束時）", "終了に必要な点数（延長・アガリやめ）")</span>
+                <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
+                       value="@Form.TargetScore" @oninput="e => Set(() => Form.TargetScore = ParseInt(e.Value))" />
+            </label>
+        }
     }
 </fieldset>
 
@@ -61,6 +81,10 @@
                 <option value="@i">@(large == 0 ? L.T("None", "無", "なし") : UmaText(small, large))</option>
             }
         </select>
+    </label>
+    <label class="choice">
+        <input type="checkbox" checked="@Form.SplitTies" @onchange="() => Set(() => Form.SplitTies ^= true)" />
+        <span>@L.H("Players tied on points share the uma of their places", "同分玩家平分所佔名次的順位點", "同点者は順位ウマを分け合う")</span>
     </label>
     <label class="choice">
         <input type="checkbox" checked="@Form.LeftoverSticksToFirst" @onchange="() => Set(() => Form.LeftoverSticksToFirst ^= true)" />
@@ -96,7 +120,27 @@
     </label>
     <label class="choice">
         <input type="checkbox" checked="@Form.DoubleYakuman" @onchange="() => Set(() => Form.DoubleYakuman ^= true)" />
-        <span>@L.H("Double yakuman: yakuman add up, and the special waits count double", "雙倍役滿：役滿可疊加，特殊聽牌計雙倍", "ダブル役満あり（複合・特殊待ち）")</span>
+        <span>@L.H("The special waits count as double yakuman (13-sided kokushi, suuankou tanki, junsei chuuren)", "特殊聽牌計雙倍役滿（國士十三面、四暗刻單騎、純正九蓮）", "特殊待ちはダブル役満（国士十三面・四暗刻単騎・純正九蓮）")</span>
+    </label>
+    <label class="choice">
+        <input type="checkbox" checked="@Form.StackYakuman" @onchange="() => Set(() => Form.StackYakuman ^= true)" />
+        <span>@L.H("Yakuman in one hand add up", "同一手牌的役滿可疊加", "役満の複合あり")</span>
+    </label>
+    <label class="choice">
+        <input type="checkbox" checked="@Form.Renhou" @onchange="() => Set(() => Form.Renhou ^= true)" />
+        <span>@L.H("Renhou: a ron before your first draw is a mangan", "人和：第一次摸牌前榮和計滿貫", "人和あり（満貫）")</span>
+    </label>
+    <label class="choice">
+        <input type="checkbox" checked="@Form.AbortiveDraws" @onchange="() => Set(() => Form.AbortiveDraws ^= true)" />
+        <span>@L.H("Abortive draws (nine terminals, four winds, four riichi, four kans)", "途中流局（九種九牌、四風連打、四家立直、四槓散了）", "途中流局あり（九種九牌・四風連打・四家立直・四槓散了）")</span>
+    </label>
+    <label class="field">
+        <span class="sub-label">@L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン")</span>
+        <select value="@Form.MultipleRon" @onchange="e => Set(() => Form.MultipleRon = Enum.Parse<MultipleRon>((string)e.Value!))">
+            <option value="@MultipleRon.AllWin">@L.T("All win; the riichi sticks go to the first in turn", "全部和牌；立直棒歸下家起第一位", "全員和了・供託は上家取り")</option>
+            <option value="@MultipleRon.AllWinOwnSticksBack">@L.T("All win; each takes back their own riichi stick", "全部和牌；各自取回自己的立直棒", "全員和了・自分のリーチ棒は戻る")</option>
+            <option value="@MultipleRon.HeadBump">@L.T("Only the first in turn wins (head bump)", "只有下家起第一位和牌（截和）", "頭ハネ（1人のみ）")</option>
+        </select>
     </label>
     <label class="choice">
         <input type="checkbox" checked="@Form.DoubleWindPairFourFu" @onchange="() => Set(() => Form.DoubleWindPairFourFu ^= true)" />
@@ -110,11 +154,34 @@
     /// <summary>Raised after any value changes, so the parent can re-validate.</summary>
     [Parameter] public EventCallback Changed { get; set; }
 
+    private RiichiPreset? matching;
+
+    protected override void OnParametersSet() => matching = Form.Matching();
+
     private Task Set(Action change)
     {
         change();
+        matching = Form.Matching();
         return Changed.InvokeAsync();
     }
+
+    private string PresetName(RiichiPreset p) => p switch
+    {
+        RiichiPreset.Tenhou => L.T("Tenhou", "天鳳", "天鳳"),
+        RiichiPreset.MahjongSoul => L.T("Mahjong Soul", "雀魂", "雀魂"),
+        RiichiPreset.MLeague => L.T("M-League", "M聯賽", "Mリーグ"),
+        RiichiPreset.Wrc => L.T("WRC", "WRC", "WRC"),
+        _ => L.T("EMA", "EMA", "EMA"),
+    };
+
+    private string PresetNote(RiichiPreset p) => p switch
+    {
+        RiichiPreset.Tenhou => L.T("Tenhou: 25,000 start, 30,000 return, uma 10–20, three red fives. Nagashi mangan isn't scored here.", "天鳳：25,000 起始、30,000 返點、順位點 10–20、三隻赤五。本程式不計流局滿貫。", "天鳳：25,000点持ち30,000点返し、ウマ10–20、赤3枚。流し満貫は未対応です。"),
+        RiichiPreset.MahjongSoul => L.T("Mahjong Soul: 25,000 start, uma 5–15, no oka, three red fives, double yakuman. Nagashi mangan isn't scored here.", "雀魂：25,000 起始、順位點 5–15、無頭名獎勵、三隻赤五、雙倍役滿。本程式不計流局滿貫。", "雀魂：25,000点持ち、ウマ5–15、オカなし、赤3枚、ダブル役満あり。流し満貫は未対応です。"),
+        RiichiPreset.MLeague => L.T("M-League: 25,000 start, 30,000 return, uma 10–30, head bump, no abortive draws.", "M聯賽：25,000 起始、30,000 返點、順位點 10–30、截和、無途中流局。", "Mリーグ：25,000点持ち30,000点返し、ウマ10–30、頭ハネ、途中流局なし。"),
+        RiichiPreset.Wrc => L.T("WRC: 30,000 start, uma 5–15, no red fives, head bump, renhou, leftover sticks to nobody.", "WRC：30,000 起始、順位點 5–15、無赤五、截和、人和、剩餘立直棒不歸任何人。", "WRC：30,000点持ち、ウマ5–15、赤なし、頭ハネ、人和あり、供託は誰にも入らない。"),
+        _ => L.T("EMA: 30,000 start, uma 5–15, no red fives, kiriage, renhou, double ron, ties share uma.", "EMA：30,000 起始、順位點 5–15、無赤五、切上滿貫、人和、一炮多響、同分平分順位點。", "EMA：30,000点持ち、ウマ5–15、赤なし、切り上げ満貫、人和、ダブロンあり、同点はウマを分ける。"),
+    };
 
     /// <summary>"10–20 (+20, +10, −10, −20)".</summary>
     private static string UmaText(int small, int large) => $"{small}–{large}" + " (+" + large + ", +" + small + ", −" + small + ", −" + large + ")";

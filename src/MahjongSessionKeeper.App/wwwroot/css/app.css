@@ -2991,3 +2991,28 @@ input[type=time] {
 .big-riichi {
     color: #ff8a80 !important;
 }
+
+/* Riichi rule presets */
+.preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+    .preset-row .preset {
+        flex: 1 1 auto;
+        min-height: 2.5rem;
+        padding: 0.4rem 0.8rem;
+        border: 1px solid var(--surface-2);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--text);
+        font: inherit;
+        font-weight: 600;
+    }
+
+        .preset-row .preset.on {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+        }

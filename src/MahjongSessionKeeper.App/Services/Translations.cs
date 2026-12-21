@@ -374,6 +374,7 @@ public static partial class Translations
     [
         ("Enter starting points from {0} to {1}.", "請輸入 {0} 至 {1} 的起始點數。", "持ち点は{0}〜{1}で入力してください。"),
         ("Enter a return score from {0} to {1}.", "請輸入 {0} 至 {1} 的返點。", "返し点は{0}〜{1}で入力してください。"),
+        ("Enter a target score from {0} to {1}.", "請輸入 {0} 至 {1} 的目標點數。", "目標点は{0}〜{1}で入力してください。"),
         ("{0} must be different seats.", "{0}必須是不同的座位。", "{0}は別々の席でなければなりません。"),
         ("{0}: the draw's payments don't fit who was ready.", "{0}：流局的付款與聽牌的玩家不符。", "{0}：流局の支払いが聴牌者と合いません。"),
         ("{0}: the han and fu aren't valid.", "{0}：番數及符數無效。", "{0}：翻と符が正しくありません。"),

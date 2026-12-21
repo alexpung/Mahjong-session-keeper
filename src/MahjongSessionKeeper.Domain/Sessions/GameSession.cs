@@ -395,6 +395,17 @@ public sealed record GameSession
             ? []
             : [.. Hands.Skip(GroupStart(Hands.Count - 1)).Cast<WinRecord>()];
 
+    /// <summary>
+    /// The session as it stood when the last hand began, before its ron winners were recorded: the seat winds,
+    /// honba and riichi declarations another winner on the same discard is scored with.
+    /// </summary>
+    public GameSession BeforeLastRon()
+    {
+        if (LastRonWinners.Count == 0) throw new InvalidOperationException("No other player can win on that discard.");
+        var start = GroupStart(Hands.Count - 1);
+        return this with { Hands = Hands.RemoveRange(start, Hands.Count - start), PendingRiichi = ((WinRecord)Hands[start]).RiichiSeats };
+    }
+
     /// <summary>True when another player can still be added as a winner on the last hand's discard.</summary>
     public bool CanAddRonWinner =>
         Settings is JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } && EndedEarlyAt is null &&

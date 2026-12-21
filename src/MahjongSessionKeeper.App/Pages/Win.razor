@@ -14,7 +14,7 @@
 <PageTitle>@L.T("Declare winner") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
-    @if (Sessions.Current is not { IsOver: false } s)
+    @if (Sessions.Current is not { } s || (s.IsOver && !(Also && s.CanAddRonWinner)))
     {
         <header class="page-header">
             <h1>@L.H("No hand in progress")</h1>
@@ -26,14 +26,14 @@
         <header class="page-header with-back">
             <button type="button" class="link back" @onclick="Back">‹ @L.H(step == Step.Winner ? "Scores" : "Back")</button>
             <h1>@L.H(Title(s).En, Title(s).Zh, Title(s).Ja)</h1>
-            <p class="round-tag">@L.RoundMarkup(s.Position)</p>
+            <p class="round-tag">@L.RoundMarkup(Scored(s).Position)</p>
         </header>
 
         @switch (step)
         {
             case Step.Winner:
                 <div class="choices">
-                    @foreach (var seat in TurnOrder(s))
+                    @foreach (var seat in TurnOrder(s).Where(seat => !Also || CanAlsoWin(s, seat)))
                     {
                         <button type="button" class="choice-button" @onclick="() => PickWinner(seat)">
                             <span class="seat-wind">@L.WindMark(s.SeatWind(seat))</span> @s.Players[seat]
@@ -123,11 +123,11 @@
                 break;
 
             case Step.Confirm:
-                <HandEditor Session="s" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record">
+                <HandEditor Session="Scored(s)" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record">
                     <Options>
                         @if (s.Settings is JapaneseSettings jp)
                         {
-                            <RiichiWinOptions Context="riichi" Settings="jp" SelfDrawn="selfDrawn!.Value" Dealer="winner == s.DealerSeat" Changed="StateHasChanged" />
+                            <RiichiWinOptions Context="riichi" Settings="jp" SelfDrawn="selfDrawn!.Value" Dealer="winner == Scored(s).DealerSeat" Changed="StateHasChanged" />
                         }
                         else
                         {
@@ -150,7 +150,7 @@
             case Step.Patterns:
                 @if (s.Settings is JapaneseSettings japanese)
                 {
-                    <RiichiHanFuPicker Session="s" Settings="japanese" Winner="winner!.Value" Discarder="discarder" OnConfirm="RecordHanFu" />
+                    <RiichiHanFuPicker Session="Scored(s)" Settings="japanese" Winner="winner!.Value" Discarder="discarder" OnConfirm="RecordHanFu" />
                 }
                 else if (s.Settings is ZungJungSettings zjSettings)
                 {
@@ -163,6 +163,20 @@
 
 @code {
     private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns }
+
+    /// <summary>Adding another winner on the last hand's discard (double or triple ron).</summary>
+    [SupplyParameterFromQuery(Name = "also")] public int? AlsoQuery { get; set; }
+
+    private bool Also => AlsoQuery == 1 && Sessions.Current is { CanAddRonWinner: true };
+
+    /// <summary>The session the hand is scored in: for another winner on the same discard, as the hand began.</summary>
+    private GameSession Scored(GameSession s) => Also ? s.BeforeLastRon() : s;
+
+    private static bool CanAlsoWin(GameSession s, int seat)
+    {
+        var ron = s.LastRonWinners;
+        return seat != ron[0].Discarder && ron.All(w => w.Winner != seat);
+    }
 
     private Step step = Step.Winner;
     private int? winner;
@@ -196,7 +210,7 @@
     /// <summary>The ruleset's scoring for the hand editor.</summary>
     private HandScoring Scoring(GameSession s) => s.Settings switch
     {
-        JapaneseSettings j => new RiichiHandScoring(s, j, winner!.Value, selfDrawn == true ? null : discarder, riichi),
+        JapaneseSettings j => new RiichiHandScoring(Scored(s), j, winner!.Value, selfDrawn == true ? null : discarder, riichi),
         ZungJungSettings z => new ZungJungHandScoring(s, z, winner!.Value, selfDrawn!.Value, discarder,
             () => ZungJungBonuses.Fitting(bonuses, winner == s.DealerSeat, selfDrawn!.Value)),
         _ => throw new NotSupportedException(),
@@ -207,8 +221,16 @@
         winner = seat;
         step = Step.Method;
         // Riichi declared on the scoreboard carries over; the rest starts afresh.
-        riichi = new RiichiContext { Riichi = Sessions.Current!.Settings is JapaneseSettings && Sessions.Current.PendingRiichi[seat] ? RiichiCall.Riichi : RiichiCall.None };
+        var s = Scored(Sessions.Current!);
+        riichi = new RiichiContext { Riichi = s.Settings is JapaneseSettings && s.PendingRiichi[seat] ? RiichiCall.Riichi : RiichiCall.None };
         bonuses = WinBonus.None;
+        if (Also)
+        {
+            // Same discard as the winner before: a ron, from the same player.
+            selfDrawn = false;
+            discarder = Sessions.Current!.LastRonWinners[0].Discarder;
+            step = Step.Entry;
+        }
     }
 
     private void PickMethod(bool self)
@@ -262,7 +284,7 @@
             case Step.Winner: Nav.NavigateTo("session"); break;
             case Step.Method: step = Step.Winner; break;
             case Step.Discarder: step = Step.Method; break;
-            case Step.Entry: step = discarder is null ? Step.Method : Step.Discarder; break;
+            case Step.Entry: step = Also ? Step.Winner : discarder is null ? Step.Method : Step.Discarder; break;
             case Step.Capture: step = Step.Entry; break;
             case Step.Confirm: step = photo is not null && photoFromCamera ? Step.Capture : Step.Entry; break;
             case Step.Patterns: step = Step.Entry; break;
@@ -280,8 +302,9 @@
                     scored.Score.Patterns.Select(ZungJungPatterns.RecordedName), WinDetails.From(scored.Hand, scored.Score));
                 break;
             case ScoredRiichiHand { Score.IsValid: true } r:
-                SyncRiichi(r.Hand.Riichi != RiichiCall.None);
-                Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, r.Score.Value, r.Score.Names, WinDetails.From(r.Hand, r.Score));
+                if (!Also) SyncRiichi(r.Hand.Riichi != RiichiCall.None);
+                Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, r.Score.Value, r.Score.Names, WinDetails.From(r.Hand, r.Score),
+                    sameDiscard: Also);
                 break;
             default:
                 return;
@@ -308,7 +331,7 @@
     /// <summary>A riichi win entered as han and fu.</summary>
     private void RecordHanFu(RiichiValue value)
     {
-        Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, value, [], details: null);
+        Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, value, [], details: null, sameDiscard: Also);
         Nav.NavigateTo("session");
     }
 }

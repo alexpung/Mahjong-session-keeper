@@ -68,6 +68,10 @@ public static class SessionText
         WinRecord { HanFu: not null, SelfDrawn: true } w =>
             ($"{s.Players[w.Winner]} won {w.HandValue:N0} by tsumo", $"{s.Players[w.Winner]} 自摸 {w.HandValue:N0} 點",
              $"{s.Players[w.Winner]} ツモ {w.HandValue:N0}点"),
+        WinRecord { HanFu: not null, SameDiscard: true, Discarder: { } d } w =>
+            ($"{s.Players[w.Winner]} also won {w.HandValue:N0} on {s.Players[d]}'s discard",
+             $"{s.Players[w.Winner]} 同時和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",
+             $"{s.Players[w.Winner]} もロン {w.HandValue:N0}点（{s.Players[d]} 放銃）"),
         WinRecord { HanFu: not null, Discarder: { } d } w =>
             ($"{s.Players[w.Winner]} won {w.HandValue:N0} on {s.Players[d]}'s discard",
              $"{s.Players[w.Winner]} 和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",

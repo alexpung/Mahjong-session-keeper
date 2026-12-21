@@ -44,8 +44,9 @@ public sealed class SessionState(TimeProvider clock)
     public void RecordDraw() => Current = Require().RecordDraw(Now);
 
     /// <summary>Records a riichi win from its han and fu.</summary>
-    public void RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns, WinDetails? details = null) =>
-        Current = Require().RecordRiichiWin(winner, discarder, value, patterns, Now, details);
+    public void RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns, WinDetails? details = null,
+        bool sameDiscard = false) =>
+        Current = Require().RecordRiichiWin(winner, discarder, value, patterns, Now, details, sameDiscard);
 
     /// <summary>Records a riichi draw: who was ready, or an abortive draw.</summary>
     public void RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive) => Current = Require().RecordRiichiDraw(tenpai, abortive, Now);

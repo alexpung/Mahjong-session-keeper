@@ -132,7 +132,10 @@
                 }
                 <p class="hint small">@L.H("Those not ready pay 3,000 between them to those ready. The dealer keeps the deal when ready.", "不聽的玩家合共付 3,000 點給聽牌的玩家。莊家聽牌則連莊。", "ノーテンの人がテンパイの人へ合計3,000点を払います。親がテンパイなら連荘です。")</p>
                 <button type="button" class="primary" @onclick="RecordExhaustiveDraw">@L.H("Record draw", "記錄流局", "流局を記録")</button>
-                <button type="button" @onclick="RecordAbortiveDraw">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
+                @if (s.Settings is JapaneseSettings { AbortiveDraws: true })
+                {
+                    <button type="button" @onclick="RecordAbortiveDraw">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
+                }
                 <button type="button" class="link" @onclick="() => drawing = false">@L.H("Cancel")</button>
             </section>
         }
@@ -141,6 +144,11 @@
             @if (!s.IsOver)
             {
                 <a class="button primary" href="win">@L.H("Declare winner")</a>
+            }
+            @if (s.CanAddRonWinner)
+            {
+                var ron = s.LastRonWinners;
+                <a class="button" href="win?also=1">@L.H($"Someone else also won on {s.Players[ron[0].Discarder!.Value]}'s discard", $"{s.Players[ron[0].Discarder!.Value]} 的捨牌另有人和牌", $"{s.Players[ron[0].Discarder!.Value]}の捨て牌で他にも和了（ダブロン）")</a>
             }
             <div class="action-row">
                 @if (!s.IsOver)

@@ -47,6 +47,13 @@
             <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.RobbingKong)" @onchange="() => Toggle(RiichiBonus.RobbingKong)" />
             <span>@L.H("Chankan: won on a tile added to a pung", "搶槓：搶別人加槓的牌", "槍槓")</span>
         </label>
+        @if (Settings.Renhou && !Dealer && Closed && Context.Riichi == RiichiCall.None)
+        {
+            <label class="choice">
+                <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.Renhou)" @onchange="() => Toggle(RiichiBonus.Renhou)" />
+                <span>@L.H("Renhou: won on a discard before your first draw, with no calls", "人和：第一次摸牌前、無人鳴牌時榮和", "人和")</span>
+            </label>
+        }
     }
 </section>
 
@@ -126,7 +133,7 @@
         change();
         // Riichi gone: so are ippatsu and the ura dora.
         if (Context.Riichi == RiichiCall.None) Context.Bonuses &= ~RiichiBonus.Ippatsu;
-        if (Context.Riichi != RiichiCall.None) Context.Bonuses &= ~RiichiBonus.FirstDraw;
+        if (Context.Riichi != RiichiCall.None) Context.Bonuses &= ~(RiichiBonus.FirstDraw | RiichiBonus.Renhou);
         return Changed.InvokeAsync();
     }
 }
