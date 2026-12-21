@@ -21,6 +21,8 @@ builder.Services.AddSingleton<ApiClient>();
 builder.Services.AddSingleton<SessionSync>();
 builder.Services.AddSingleton<TableCalls>();
 builder.Services.AddSingleton<Lang>();
+builder.Services.AddSingleton<PointView>();
+builder.Services.AddSingleton<KeeperSeat>();
 
 var host = builder.Build();
 host.Services.GetRequiredService<SessionSync>(); // saves every change to the cloud under this phone's key

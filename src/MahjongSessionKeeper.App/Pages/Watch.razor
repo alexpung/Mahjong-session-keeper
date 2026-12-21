@@ -9,6 +9,7 @@
 @inject NavigationManager Nav
 @inject TimeProvider Clock
 @inject IJSRuntime JS
+@inject PointView Points
 
 <PageTitle>@L.T("Watch a table", "觀看牌局", "卓を観戦") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -93,10 +94,18 @@
             <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" OnClaim="Claim" OnRiichi="DeclareRiichi" />
         }
 
+        @if (!s.IsOver)
+        {
+            <div class="board-tools">
+                <button type="button" class="tool-chip" @onclick="() => Points.NextAsync(watcher.MySeat)">⇄ @PointModeLabel(Points.ShownMode(watcher.MySeat))</button>
+            </div>
+        }
+
         <ol class="seats" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.LastHandDeltas[seat];
+                var isGap = !s.IsOver && Points.IsGap(s, seat, watcher.MySeat);
                 <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
                     @if (!s.IsOver)
                     {
@@ -113,8 +122,8 @@
                             <small>@L.H("Dealer")</small>
                         }
                     </span>
-                    <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
-                        @s.Scores[seat].ToString("N0")
+                    <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
+                        @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, watcher.MySeat))
                         @if (s.IsOver && s.FinalPoints is { } final)
                         {
                             <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
@@ -207,6 +216,21 @@
 
     /// <summary>The pattern reference is open (watching a table or not).</summary>
     private bool showPatterns;
+
+    private MarkupString PointModeLabel(PointMode mode) => mode switch
+    {
+        PointMode.FromTop => L.H("Gap to top", "與第一名差距", "トップとの差"),
+        PointMode.FromMe => L.H("Gap to me", "與我差距", "自分との差"),
+        _ => L.H("Points", "點數", "点数"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Points.Changed += RefreshPoints;
+        await Points.LoadAsync();
+    }
+
+    private void RefreshPoints() => InvokeAsync(StateHasChanged);
 
     protected override void OnInitialized()
     {
@@ -342,6 +366,7 @@
     public ValueTask DisposeAsync()
     {
         alertTimer?.Dispose();
+        Points.Changed -= RefreshPoints;
         return watcher.DisposeAsync();
     }
 }

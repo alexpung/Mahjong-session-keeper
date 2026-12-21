@@ -8,6 +8,8 @@
 @inject NavigationManager Nav
 @inject SessionSync Sync
 @inject PhotoStore Photos
+@inject PointView Points
+@inject KeeperSeat Mine
 
 <PageTitle>@L.T("Scores", "分數", "点数") – @L.T("Mahjong Session Keeper")</PageTitle>
 
@@ -62,12 +64,38 @@
             <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
         }
 
+        @if (!s.IsOver)
+        {
+            <div class="board-tools">
+                <button type="button" class="tool-chip" aria-expanded="@pickingSeat" @onclick="() => { pickingSeat = !pickingSeat; seatError = null; }">
+                    @(Mine.Seat is { } me ? L.H($"You: {s.Players[me]}", $"你：{s.Players[me]}", $"自分：{s.Players[me]}") : L.H("Your seat?", "你的座位？", "自分の席？"))
+                </button>
+                <button type="button" class="tool-chip" @onclick="() => Points.NextAsync(Mine.Seat)">⇄ @PointModeLabel(Points.ShownMode(Mine.Seat))</button>
+            </div>
+            @if (pickingSeat)
+            {
+                <div class="seat-picker" role="group" aria-label="@L.T("Your seat", "你的座位", "あなたの席")">
+                    @foreach (var seat in Enumerable.Range(0, GameSession.PlayerCount))
+                    {
+                        <button type="button" class="tool-chip @(seat == Mine.Seat ? "on" : "")" @onclick="() => PickSeat(seat)">@s.Players[seat]</button>
+                    }
+                    <button type="button" class="tool-chip @(Mine.Seat is null ? "on" : "")" @onclick="() => PickSeat(null)">@L.H("Not playing", "沒有打牌", "打っていない")</button>
+                </div>
+                @if (seatError is not null)
+                {
+                    <p class="errors" role="alert">@L.H(seatError)</p>
+                }
+            }
+        }
+
         <ol class="seats" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.LastHandDeltas[seat];
                 var inRiichi = Riichi && !s.IsOver && s.PendingRiichi[seat];
-                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "")">
+                var mine = seat == Mine.Seat && !s.IsOver;
+                var isGap = !s.IsOver && Points.IsGap(s, seat, Mine.Seat);
+                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "") @(mine ? "mine" : "")">
                     @if (!s.IsOver)
                     {
                         <span class="seat-wind" title="@L.Seat(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -82,13 +110,17 @@
                         {
                             <small>@L.H("Dealer")</small>
                         }
+                        @if (mine)
+                        {
+                            <small class="you">@L.H("You", "你", "自分")</small>
+                        }
                         @if (!s.IsOver && s.EndDeductions[seat] is < 0 and var deduction)
                         {
                             <small class="end-deduction">@L.H($"{deduction:N0} at the end", $"終局 {deduction:N0}", $"終局時 {deduction:N0}")</small>
                         }
                     </span>
-                    <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
-                        @s.Scores[seat].ToString("N0")
+                    <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
+                        @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, Mine.Seat))
                         @if (s.IsOver && s.FinalPoints is { } final)
                         {
                             <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
@@ -100,8 +132,18 @@
                     </span>
                     @if (Riichi && !s.IsOver)
                     {
-                        <button type="button" class="riichi-toggle @(inRiichi ? "on" : "")" aria-pressed="@inRiichi"
-                                @onclick="() => Sessions.ToggleRiichi(seat)">@L.H("Riichi", "立直", "リーチ")</button>
+                        var asking = confirmRiichi == seat && confirmHand == s.Hands.Count;
+                        <button type="button" class="riichi-toggle @(inRiichi ? "on" : "") @(asking ? "asking" : "") @(mine ? "own" : "")" aria-pressed="@inRiichi"
+                                @onclick="() => TapRiichi(seat)">
+                            @if (asking)
+                            {
+                                @(inRiichi ? L.H("Take back?", "取消？", "取消？") : L.H("Sure?", "確定？", "確定？"))
+                            }
+                            else
+                            {
+                                @L.H("Riichi", "立直", "リーチ")
+                            }
+                        </button>
                     }
                 </li>
             }
@@ -213,6 +255,16 @@
         else confirmingEnd = true;
     }
 
+    protected override async Task OnInitializedAsync()
+    {
+        Points.Changed += Refresh;
+        Mine.Changed += Refresh;
+        await Points.LoadAsync();
+        await Mine.LoadAsync();
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+
     protected override void OnInitialized()
     {
         // Keep the time-limit display current.
@@ -220,7 +272,12 @@
             timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 
-    public void Dispose() => timer?.Dispose();
+    public void Dispose()
+    {
+        timer?.Dispose();
+        Points.Changed -= Refresh;
+        Mine.Changed -= Refresh;
+    }
 
     /// <summary>Seats in turn order starting from the dealer, so East is always on top.</summary>
     private static IEnumerable<int> SeatOrder(GameSession s) =>
@@ -229,6 +286,41 @@
             : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
 
     private bool Riichi => Sessions.Current?.Settings is JapaneseSettings;
+
+    private bool pickingSeat;
+    private string? seatError;
+    private int? confirmRiichi;
+    private int confirmHand;
+
+    /// <summary>
+    /// The keeper's own riichi goes on at one tap. Anyone else's (on or off) takes a second tap, so a stick isn't
+    /// put out or taken back for the wrong player by mistake.
+    /// </summary>
+    private void TapRiichi(int seat)
+    {
+        var s = Sessions.Current!;
+        if (seat == Mine.Seat || (confirmRiichi == seat && confirmHand == s.Hands.Count))
+        {
+            confirmRiichi = null;
+            Sessions.ToggleRiichi(seat);
+            return;
+        }
+        confirmRiichi = seat;
+        confirmHand = s.Hands.Count;
+    }
+
+    private async Task PickSeat(int? seat)
+    {
+        seatError = await Mine.SetAsync(seat);
+        if (seatError is null) pickingSeat = false;
+    }
+
+    private MarkupString PointModeLabel(PointMode mode) => mode switch
+    {
+        PointMode.FromTop => L.H("Gap to top", "與第一名差距", "トップとの差"),
+        PointMode.FromMe => L.H("Gap to me", "與我差距", "自分との差"),
+        _ => L.H("Points", "點數", "点数"),
+    };
     private bool drawing;
     private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
 

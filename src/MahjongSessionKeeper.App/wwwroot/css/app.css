@@ -3133,3 +3133,49 @@ input[type=time] {
     margin: 0 0 0.25rem;
     font-size: 1rem;
 }
+
+/* Scoreboard tools: the keeper's own seat and how the scores are shown (points, or gaps). */
+.board-tools,
+.seat-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0 0 0.5rem;
+}
+
+.board-tools {
+    justify-content: flex-end;
+}
+
+.tool-chip {
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--surface-2);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .tool-chip.on {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-text);
+    }
+
+.seat-score.gap {
+    color: var(--muted);
+    font-size: 0.95em;
+}
+
+.seat.mine .seat-name small.you {
+    color: var(--accent);
+}
+
+/* Someone else's riichi: a second tap confirms. */
+.riichi-toggle.asking {
+    border-color: #e66;
+    color: #fbb;
+    background: rgba(220, 70, 70, 0.18);
+}
