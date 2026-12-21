@@ -25,7 +25,7 @@
            ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList())
         : scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (string?)p.Value.ToString())).ToList()
           ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList();
-    var hanFu = RiichiText.Of(L, Session, w);
+    var hanFu = RiichiText.MarkupOf(L, Session, w);
     var english = L.Mode == Language.English;
     // On a phone, the concealed tiles go in the sets the scorer counted (the reading worth most).
     var reading = !Sets || d is null ? null
@@ -35,6 +35,13 @@
             ? RiichiScorer.BestReading(new RiichiHand(d.ConcealedTiles, d.Melds, d.WinningTile, w.SelfDrawn, WinnerWind,
                 Session.PositionOf(HandIndex).RoundWind), riichiRules)
             : null;
+    // The hand's length in tiles for the pedestal: the tiles, the winning one larger, and a gap between groups.
+    var tileCount = d is null ? 0 : d.ConcealedTiles.Count() + d.Melds.Sum(m => MeldFaces.Of(m).Count());
+    var groupCount = d is null ? 0 : reading?.Groups.Count ?? d.Melds.Count() + 2;
+    var handLength = tileCount * 1.04 + groupCount * 0.3 + 0.4;
+    var hasDora = d is not null && d.Dora.Length > 0;
+    var twoColumns = patterns.Count > 5;
+    var rows = (twoColumns ? (patterns.Count + 1) / 2 : patterns.Count) + (hasDora ? 1 : 0) + (scored?.Note is null ? 0 : 1);
     var patternStart = d is null ? 1.0 : 0.6 + 0.07 * 14 + 0.6;
     var scoreStart = patternStart + 0.35 * patterns.Count + 0.3;
 }
@@ -42,18 +49,15 @@
 <div class="win-screen @(w.SelfDrawn ? "self-drawn" : "on-discard") lang-@L.Mode.ToString().ToLowerInvariant()" role="dialog" aria-modal="true"
      aria-label="@SessionText.Outcome(L, Session, w)" tabindex="-1" @ref="root"
      @onclick="Close" @onkeydown="Close" style="--seconds:@(Seconds)s">
-    @* The scenery: gold leaf and clouds, light from behind the call, two dragons turned towards it, a fretwork frame. *@
-    <div class="win-rays" aria-hidden="true"></div>
-    <div class="win-scenery" aria-hidden="true">
-        <img class="win-dragon left" src="img/dragon.svg" alt="" />
-        <img class="win-dragon right" src="img/dragon.svg" alt="" />
-    </div>
-    <div class="win-sheen" aria-hidden="true"></div>
+    <div class="win-stage">
+    @* The scenery: the gold dragon frame and its pedestal (win.css), light behind the winner. *@
     <div class="win-frame" aria-hidden="true"></div>
+    <div class="win-glow" aria-hidden="true"></div>
+    <div class="win-sheen" aria-hidden="true"></div>
     <div class="win-flash" aria-hidden="true"></div>
 
     <header class="win-top">
-        @* The call, as a seal stamped on the gold. *@
+        @* The call, as a seal stamped on the lacquer. *@
         <div class="win-call @(english ? "english" : "") @(english && w.SelfDrawn ? "long" : "")" aria-hidden="true">
             @if (english)
             {
@@ -69,7 +73,7 @@
             }
         </div>
         <div class="win-who">
-            <p class="win-winner">
+            <p class="win-winner @(Session.Players[w.Winner].Length > 10 ? "long-name" : "")">
                 <span class="win-wind @(english ? "word" : "")">@(english ? WinnerWind.ToString() : Lang.WindChar(WinnerWind))</span>
                 <span class="win-name">@Session.Players[w.Winner]</span>
             </p>
@@ -96,7 +100,7 @@
 
     @if (d is not null)
     {
-        <div class="win-hand @(reading is null ? "" : "sets")" aria-label="@L.T("Winning hand")">
+        <div class="win-hand @(reading is null ? "" : "sets")" style="--tiles:@(Inv(handLength))" aria-label="@L.T("Winning hand")">
             @if (reading is not null)
             {
                 @for (var g = 0; g < reading.Groups.Count; g++)
@@ -144,8 +148,8 @@
         </div>
     }
 
-    @* The patterns, as a lacquered scroll. *@
-    <section class="win-patterns @(patterns.Count + (d is not null && d.Dora.Length > 0 ? 1 : 0) > 6 ? "two-columns" : "")" style="--start:@(Inv(patternStart))s" aria-label="@L.T("Patterns", "番種", "役")">
+    @* The patterns, on a lacquer panel. *@
+    <section class="win-patterns @(twoColumns ? "two-columns" : "")" style="--start:@(Inv(patternStart))s; --rows:@(Math.Max(rows, 1))" aria-label="@L.T("Patterns", "番種", "役")">
         @for (var i = 0; i < patterns.Count; i++)
         {
             <p class="win-pattern" style="--p:@i">
@@ -160,7 +164,7 @@
         {
             <p class="win-note" style="--p:@patterns.Count">@L.H(note)</p>
         }
-        @if (d is not null && d.Dora.Length > 0)
+        @if (d is not null && hasDora)
         {
             <p class="win-dora" style="--p:@(patterns.Count + 1)">
                 <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
@@ -198,7 +202,14 @@
             <span class="win-pearl-flames"></span>
             <span class="win-pearl-body">
                 <span class="win-score-number">@w.HandValue.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>
-                <span class="win-score-label @(hanFu is null ? "" : "hanfu")">@(hanFu is not null ? hanFu : L.H("Points", "分數", "点"))</span>
+                <span class="win-score-label @(hanFu is null ? "" : "hanfu")">@if (hanFu is not null)
+                {
+                    @hanFu
+                }
+                else
+                {
+                    @L.H("Points", "分數", "点")
+                }</span>
             </span>
         </div>
         <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")</span>
@@ -209,13 +220,15 @@
         <p class="win-voice-credit">@VoiceCalls.Credit</p>
     }
 
+    @if (Seconds <= 0)
+    {
+        <p class="win-dismiss" style="--start:@(Inv(scoreStart + 1.4))s">@L.H("Tap anywhere to close", "按任何地方關閉", "どこかをタップして閉じる")</p>
+    }
+    </div>
+
     @if (Seconds > 0)
     {
         <div class="win-timer" aria-hidden="true"></div>
-    }
-    else
-    {
-        <p class="win-dismiss" style="--start:@(Inv(scoreStart + 1.4))s">@L.H("Tap anywhere to close", "按任何地方關閉", "どこかをタップして閉じる")</p>
     }
 </div>
 
@@ -237,9 +250,10 @@
     /// <summary>The winner's seat wind in the hand they won.</summary>
     private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - Session.PositionOf(HandIndex).Dealer + GameSession.PlayerCount) % GameSession.PlayerCount);
 
-    /// <summary>A riichi yaku's worth: "2 han", "役満".</summary>
+    /// <summary>A riichi yaku's worth: "2 han", "役満". With both languages, just the short Chinese, to leave room for the names.</summary>
     private string HanLabel(ScoredPattern p) => p.Number == RiichiScore.YakumanKind
-        ? RiichiText.Yakuman(L, p.Value)
+        ? RiichiText.Yakuman(L, p.Value, shortest: true)
+        : L.Mode == Language.Both ? $"{p.Value}番"
         : L.T($"{p.Value} han", $"{p.Value}番", $"{p.Value}翻");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

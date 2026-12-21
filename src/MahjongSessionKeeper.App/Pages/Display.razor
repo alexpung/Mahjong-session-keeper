@@ -20,6 +20,8 @@
 <PageTitle>@L.T("Display", "大螢幕", "大画面") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <div class="display lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
+    @* Fetches the win screen's picture ahead of the first win, so it's there when the seal lands. *@
+    <img src="img/win/stage.webp" alt="" hidden />
     @if (celebration is { } c)
     {
         <WinScreen @key="c" Session="c.Session" HandIndex="c.Index" Seconds="c.Session.Announcement.Seconds" Voice="c.Session.Announcement.Voice"
