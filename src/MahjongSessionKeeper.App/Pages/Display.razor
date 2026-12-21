@@ -95,7 +95,8 @@
             </div>
         }
 
-            <div class="table-layout">
+            @* Riichi scores (25,000) are twice as long as Zung Jung ones: smaller, so they stay inside the seats. *@
+            <div class="table-layout @(s.Scores.Any(v => v.ToString("N0").Length >= 6) ? "long-scores" : "")">
                 @for (var position = 0; position < GameSession.PlayerCount; position++)
                 {
                     var seat = (position + rotation) % GameSession.PlayerCount;

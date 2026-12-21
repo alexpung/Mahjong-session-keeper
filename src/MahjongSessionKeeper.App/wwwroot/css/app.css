@@ -3217,3 +3217,12 @@ input[type=time] {
         transform: rotate(-90deg);
         margin-bottom: calc(var(--w) * -1 / 6);
     }
+
+/* Scores of six characters or more (riichi's 25,000): smaller, to stay inside the seat. */
+.table-layout.long-scores .big-seat-wind {
+    font-size: 8.5vmin;
+}
+
+.table-layout.long-scores .big-seat-score {
+    font-size: 6.4vmin;
+}
