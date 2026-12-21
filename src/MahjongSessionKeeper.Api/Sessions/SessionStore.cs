@@ -13,13 +13,29 @@ namespace MahjongSessionKeeper.Api.Sessions;
 /// besides the names typed in for the game.
 /// </summary>
 public sealed record SessionDocument(Guid Id, string? OwnerKeyHash, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
-    string? ShareCode = null, int? Ttl = null)
+    string? ShareCode = null, int? Ttl = null, IReadOnlyList<string?>? Seats = null, IReadOnlyList<TableCall>? Calls = null)
 {
+    /// <summary>Who holds each seat: the hash of the guest key of the phone that claimed it (see <see cref="TableSeats"/>), or null.</summary>
+    public string? SeatHolder(int seat) => Seats is { } s && seat >= 0 && seat < s.Count ? s[seat] : null;
+
+    /// <summary>The seat this guest key holds, or null.</summary>
+    public int? SeatOf(string? guestHash)
+    {
+        if (guestHash is null || Seats is null) return null;
+        for (var i = 0; i < Seats.Count; i++)
+            if (Seats[i] == guestHash) return i;
+        return null;
+    }
+
     /// <summary>When the database removes it (or would, were time to live off on the container).</summary>
     public DateTimeOffset ExpiresAt => UpdatedAt.AddSeconds(Ttl ?? 0);
 
     public bool IsExpired(DateTimeOffset now) => Ttl is null || now >= ExpiresAt;
 }
+
+/// <summary>A riichi a player declared from their own phone, for the scorekeeper's phone to put on the table.</summary>
+/// <param name="Hand">How many hands had been recorded when it was declared: it counts only in that hand.</param>
+public sealed record TableCall(Guid Id, int Seat, int Hand, DateTimeOffset At);
 
 public interface ISessionStore
 {

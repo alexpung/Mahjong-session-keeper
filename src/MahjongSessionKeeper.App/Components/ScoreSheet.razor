@@ -32,7 +32,7 @@
                         var win = hand as WinRecord;
                         <tr class="@(win is null ? "draw" : "")">
                             <th scope="row" class="sheet-hand">
-                                <span class="sheet-round">@L.RoundMarkup(index)</span>
+                                <span class="sheet-round">@L.RoundMarkup(Session, index)</span>
                             </th>
                             @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                             {
@@ -43,7 +43,7 @@
                             <td class="sheet-show">
                                 @if (win is not null && OnShowHand.HasDelegate)
                                 {
-                                    <button type="button" aria-label="@L.T($"Win screen for {L.Round(index)}", $"{L.Round(index)} 的食糊畫面", $"{L.Round(index)}の和了画面")"
+                                    <button type="button" aria-label="@L.T($"Win screen for {L.Round(Session, index)}", $"{L.Round(Session, index)} 的食糊畫面", $"{L.Round(Session, index)}の和了画面")"
                                             @onclick="() => OnShowHand.InvokeAsync(index)">▶</button>
                                 }
                                 else if (win is null)
@@ -52,9 +52,9 @@
                                 }
                             </td>
                         </tr>
-                        @if ((index + 1) % SubtotalHands == 0)
+                        @if (Session.PositionOf(index + 1).Round / 2 > Session.PositionOf(index).Round / 2)
                         {
-                            var first = index + 1 - SubtotalHands;
+                            var first = BlockStart(index);
                             <tr class="sheet-subtotal">
                                 <th scope="row" class="sheet-hand">@SubtotalLabel(first, index)<small>@L.H("Subtotal", "小計", "小計")</small></th>
                                 @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
@@ -113,8 +113,14 @@
     /// <summary>The penalties and corrections in the scores now: deductions kept for the end count once it is over.</summary>
     private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => !a.AtEnd || Session.IsOver);
 
-    /// <summary>A subtotal row closes every two rounds of hands: East and South, then West and North.</summary>
-    private const int SubtotalHands = 2 * RoundLimit.HandsPerRound;
+    /// <summary>The first hand of the two rounds (East and South, then West and North) that hand <paramref name="last"/> closes.</summary>
+    private int BlockStart(int last)
+    {
+        var block = Session.PositionOf(last).Round / 2;
+        var first = last;
+        while (first > 0 && Session.PositionOf(first - 1).Round / 2 == block) first--;
+        return first;
+    }
 
     private int BlockSum(int first, int last, int seat)
     {
@@ -130,6 +136,5 @@
         return L.H($"{from}–\u200B{to}", $"{Lang.WindChar(from)}{Lang.WindChar(to)}圈", $"{Lang.WindChar(from)}{Lang.WindChar(to)}場");
     }
 
-    private static Wind RoundWind(int index) =>
-        (Wind)(index / RoundLimit.HandsPerRound % GameSession.PlayerCount);
+    private Wind RoundWind(int index) => Session.PositionOf(index).RoundWind;
 }

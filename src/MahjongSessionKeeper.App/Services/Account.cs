@@ -37,6 +37,7 @@ public sealed class Account(ApiOptions options, IJSRuntime js)
         {
             Key ??= KeeperKey.New(); // storage blocked (private browsing): a key for this visit only
         }
+        await GuestKeyAsync();
         Changed?.Invoke();
     }
 
@@ -52,5 +53,32 @@ public sealed class Account(ApiOptions options, IJSRuntime js)
         catch (JSException) { }
         Changed?.Invoke();
         return null;
+    }
+
+    private const string GuestStorageKey = "msk.guest";
+
+    /// <summary>
+    /// This phone's guest key: proves which seat it claimed at a table it watches. Separate from the keeper key,
+    /// so a seat claim never shows the keeper key to the server for someone else's game.
+    /// </summary>
+    public string? GuestKey { get; private set; }
+
+    public async Task<string> GuestKeyAsync()
+    {
+        if (GuestKey is not null) return GuestKey;
+        try
+        {
+            GuestKey = KeeperKey.Normalize(await js.InvokeAsync<string?>("localStorage.getItem", GuestStorageKey));
+            if (GuestKey is null)
+            {
+                GuestKey = KeeperKey.New();
+                await js.InvokeVoidAsync("localStorage.setItem", GuestStorageKey, GuestKey);
+            }
+        }
+        catch (JSException)
+        {
+            GuestKey ??= KeeperKey.New();
+        }
+        return GuestKey;
     }
 }

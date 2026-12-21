@@ -1,0 +1,261 @@
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Domain.Tests;
+
+public class RiichiSessionTests
+{
+    private static readonly string[] Names = ["Ann", "Ben", "Cat", "Dan"];
+    private static readonly DateTimeOffset T0 = DateTimeOffset.UnixEpoch;
+    private static readonly bool[] Nobody = [false, false, false, false];
+
+    private static GameSession New(JapaneseSettings? settings = null) =>
+        GameSession.Start(settings ?? JapaneseSettings.Default, Names, new Random(1), T0);
+
+    private static GameSession Win(GameSession s, int winner, int? discarder, int han = 1, int fu = 30) =>
+        s.RecordRiichiWin(winner, discarder, new RiichiValue(han, fu), ["Riichi"], T0);
+
+    [Fact]
+    public void Everyone_starts_at_25000_in_East_1()
+    {
+        var s = New();
+        Assert.Equal([25000, 25000, 25000, 25000], s.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 0), s.Position);
+    }
+
+    [Fact]
+    public void Dealer_keeps_the_deal_after_winning_and_honba_adds_300()
+    {
+        var s = Win(New(), 0, 1, han: 2); // dealer 2 han 30 fu ron: 2,900
+        Assert.Equal(new HandPosition(0, 0, Honba: 1), s.Position);
+        Assert.Equal([27900, 22100, 25000, 25000], s.Scores.ToArray());
+
+        s = Win(s, 2, 1); // 1,000 + 300 honba; the deal passes, honba back to 0
+        Assert.Equal([27900, 20800, 26300, 25000], s.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 1), s.Position);
+    }
+
+    [Fact]
+    public void Riichi_sticks_go_to_the_next_winner()
+    {
+        var s = New().ToggleRiichi(1).ToggleRiichi(3);
+        Assert.Equal(2, s.Pot);
+        Assert.Equal([25000, 24000, 25000, 24000], s.Scores.ToArray());
+
+        // Exhaustive draw: Ben and Dan ready (in riichi), Ann the dealer not: the deal passes, honba 1, sticks stay.
+        s = s.RecordRiichiDraw(Nobody, abortive: false, T0);
+        Assert.Equal([23500, 25500, 23500, 25500], s.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 1, Honba: 1, Pot: 2), s.Position);
+
+        // Cat wins by tsumo 1 han 30 fu: 300/500 + 100 honba each, and the two sticks.
+        s = s.RecordRiichiWin(2, null, new RiichiValue(1, 30), ["Menzen Tsumo"], T0);
+        Assert.Equal([23100, 24900, 26900, 25100], s.Scores.ToArray());
+        Assert.Equal(0, s.Pot);
+        Assert.Equal(100000, s.Scores.Sum());
+    }
+
+    [Fact]
+    public void Undo_puts_the_riichi_back()
+    {
+        var s = New().ToggleRiichi(2);
+        var after = s.RecordDraw(T0);
+        Assert.False(after.PendingRiichi[2]);
+        Assert.True(after.UndoLastHand().PendingRiichi[2]);
+    }
+
+    [Fact]
+    public void Abortive_draw_keeps_the_dealer()
+    {
+        var s = New().RecordRiichiDraw(Nobody, abortive: true, T0);
+        Assert.Equal(new HandPosition(0, 0, Honba: 1), s.Position);
+        Assert.Equal([25000, 25000, 25000, 25000], s.Scores.ToArray());
+    }
+
+    [Fact]
+    public void East_only_game_ends_after_four_dealers_with_uma_and_oka()
+    {
+        var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly) });
+        s = Win(s, 1, 0, han: 4); // 7,700 from Ann
+        s = Win(s, 2, 3);
+        s = Win(s, 3, 1);
+        Assert.False(s.IsOver);
+        s = Win(s, 1, 2); // Dan (seat 3) is dealer; Ben wins: the deal passes the end of East
+        Assert.True(s.IsOver);
+        Assert.Equal("The East round is over.", s.EndReason);
+
+        var points = s.FinalPoints!.Value;
+        Assert.Equal(0, points.Sum());
+        var first = s.Placings[0];
+        Assert.Equal(1, first);
+        // (score − 30,000) / 1,000 + 20 uma + 20 oka
+        Assert.Equal((s.Scores[1] - 30000) / 100 + 200 + 200, points[1]);
+    }
+
+    [Fact]
+    public void Below_zero_ends_the_game()
+    {
+        var s = Win(New(), 0, 1, han: 13); // dealer yakuman: 48,000
+        Assert.True(s.IsOver);
+        Assert.Equal("A player's score went below zero.", s.EndReason);
+    }
+
+    [Fact]
+    public void Dealer_in_first_place_ends_the_last_hand()
+    {
+        var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly) });
+        s = Win(s, 1, 0); s = Win(s, 2, 0); s = Win(s, 3, 0);
+        Assert.Equal(3, s.DealerSeat);
+        s = Win(s, 3, 0, han: 4); // the dealer wins and leads
+        Assert.True(s.IsOver);
+        Assert.Equal("The dealer finished the last hand in first place.", s.EndReason);
+
+        var on = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly), DealerMayEndInLead = false });
+        on = Win(on, 1, 0); on = Win(on, 2, 0); on = Win(on, 3, 0); on = Win(on, 3, 0, han: 4);
+        Assert.False(on.IsOver);
+    }
+
+    [Fact]
+    public void Leftover_sticks_go_to_first_place()
+    {
+        var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly), DealerMayEndInLead = false });
+        s = Win(s, 1, 0, han: 3); s = Win(s, 2, 0); s = Win(s, 3, 0);
+        s = s.ToggleRiichi(2).RecordRiichiDraw([false, false, true, false], abortive: false, T0);
+        Assert.True(s.IsOver);
+        Assert.Equal(100000, s.Scores.Sum());
+    }
+
+    [Fact]
+    public void Riichi_sessions_survive_a_snapshot()
+    {
+        var s = New().ToggleRiichi(1);
+        s = s.RecordRiichiDraw([true, false, false, false], abortive: false, T0);
+        s = s.RecordRiichiWin(1, 0, new RiichiValue(3, 40), ["Riichi", "Dora ×2"], T0).ToggleRiichi(3);
+        var json = SessionSnapshot.From(s).ToJson();
+        var back = SessionSnapshot.FromJson(json).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.Equal(s.Position, back.Position);
+        Assert.True(back.PendingRiichi[3]);
+        Assert.Equal(new RiichiValue(3, 40), ((WinRecord)back.Hands[1]).HanFu);
+        Assert.IsType<JapaneseSettings>(back.Settings);
+    }
+
+    [Fact]
+    public void A_snapshot_with_wrong_sticks_is_rejected()
+    {
+        var s = New().ToggleRiichi(1).RecordRiichiDraw(Nobody, abortive: false, T0);
+        var snap = SessionSnapshot.From(s);
+        var bad = snap with { Hands = [snap.Hands[0] with { Riichi = null }] };
+        Assert.Throws<FormatException>(() => bad.ToSession());
+    }
+
+    private static GameSession DoubleRon(JapaneseSettings settings)
+    {
+        // An abortive draw first, for one honba; Ben and Dan in riichi; Dan deals in to Ben and then to Ann.
+        var s = New(settings).RecordRiichiDraw(Nobody, abortive: true, T0).ToggleRiichi(1).ToggleRiichi(3);
+        s = Win(s, 1, 3);
+        Assert.True(s.CanAddRonWinner);
+        return s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+    }
+
+    [Fact]
+    public void Double_ron_pays_both_and_the_sticks_go_to_the_first_in_turn()
+    {
+        var s = DoubleRon(JapaneseSettings.Default);
+        // Ben 1,000 + 300; Ann (dealer) 1,500 + 300 and both sticks, as she sits first after Dan.
+        Assert.Equal([28800, 25300, 25000, 20900], s.Scores.ToArray());
+        Assert.Equal(2, s.LastRonWinners.Count);
+        Assert.Equal([3800, 300, 0, -4100], s.LastHandDeltas.ToArray()); // riichi sticks included
+        // The dealer won, so she keeps the deal.
+        Assert.Equal(new HandPosition(0, 0, Honba: 2), s.Position);
+
+        var undone = s.UndoLastHand();
+        Assert.Equal([25000, 27300, 25000, 22700], undone.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Under_ema_rules_each_winner_takes_back_their_own_stick()
+    {
+        var s = DoubleRon(JapaneseSettings.Default with { MultipleRon = MultipleRon.AllWinOwnSticksBack });
+        Assert.Equal([27800, 26300, 25000, 20900], s.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Head_bump_rules_allow_one_winner()
+    {
+        var s = Win(New(JapaneseSettings.Default with { MultipleRon = MultipleRon.HeadBump }), 1, 3);
+        Assert.False(s.CanAddRonWinner);
+        Assert.Throws<InvalidOperationException>(() =>
+            s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true));
+    }
+
+    [Fact]
+    public void Double_ron_survives_a_snapshot()
+    {
+        var s = DoubleRon(JapaneseSettings.Default);
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.Equal(s.Position, back.Position);
+        Assert.True(((WinRecord)back.Hands[^1]).SameDiscard);
+
+        var ema = JapaneseSettings.For(RiichiPreset.Ema);
+        var e = New(ema);
+        var eback = SessionSnapshot.FromJson(SessionSnapshot.From(e).ToJson()).ToSession();
+        Assert.Equal(ema.ToString(), eback.Settings.ToString());
+    }
+
+    [Fact]
+    public void Abortive_draws_can_be_turned_off()
+    {
+        var s = New(JapaneseSettings.Default with { AbortiveDraws = false });
+        Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, abortive: true, T0));
+    }
+
+    [Fact]
+    public void Tied_players_share_their_uma_under_ema_rules()
+    {
+        var s = New(JapaneseSettings.For(RiichiPreset.Ema));
+        s = Win(s, 1, 2); // Ben 31,000, Cat 29,000; Ben deals next
+        s = Win(s, 3, 2); // Dan 31,000, Cat 28,000
+        Assert.Equal([30000, 31000, 28000, 31000], s.Scores.ToArray());
+        // Ben and Dan split 15 + 5 uma; Ann third, Cat fourth.
+        Assert.Equal([-50, 110, -170, 110], s.FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void Nagashi_mangan_pays_a_mangan_tsumo_and_counts_as_a_draw()
+    {
+        // Ann deals; Ben in riichi; Cai makes nagashi mangan; only Ben is ready.
+        var s = New().ToggleRiichi(1);
+        s = s.RecordRiichiDraw(Nobody, abortive: false, T0, nagashi: [false, false, true, false]);
+        // Cai: 4,000 from the dealer, 2,000 from each other; no noten payments; Ben's stick stays on the table.
+        Assert.Equal([21000, 22000, 33000, 23000], s.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 1, Honba: 1, Pot: 1), s.Position);
+
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.True(((DrawRecord)back.Hands[0]).Nagashi[2]);
+
+        var snap = SessionSnapshot.From(s);
+        var forged = snap with { Hands = [snap.Hands[0] with { Deltas = [-2000, -3000, 6000, -2000] }] };
+        Assert.Throws<FormatException>(() => forged.ToSession());
+
+        var ema = New(JapaneseSettings.For(RiichiPreset.Ema));
+        Assert.Throws<InvalidOperationException>(() => ema.RecordRiichiDraw(Nobody, abortive: false, T0, nagashi: [true, false, false, false]));
+    }
+
+    [Fact]
+    public void Nagashi_mangan_can_count_as_a_win()
+    {
+        var rules = JapaneseSettings.Default with { NagashiAsWin = true };
+        // One honba first (abortive draw); Ben in riichi; Cai makes nagashi mangan.
+        var s = New(rules).RecordRiichiDraw(Nobody, abortive: true, T0).ToggleRiichi(1);
+        s = s.RecordNagashiWin(2, T0);
+        // 4,000 from the dealer and 2,000 from each other, 100 honba from each, and Ben's stick.
+        Assert.Equal([20900, 21900, 34300, 22900], s.Scores.ToArray());
+        // A win by a non-dealer: the deal passes and the honba go back to 0.
+        Assert.Equal(new HandPosition(0, 1), s.Position);
+        Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, false, T0, nagashi: [true, false, false, false]));
+        Assert.Throws<InvalidOperationException>(() => New().RecordNagashiWin(2, T0));
+    }
+}

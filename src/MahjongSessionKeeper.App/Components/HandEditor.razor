@@ -1,6 +1,5 @@
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Recognition
-@using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tiles
@@ -67,12 +66,13 @@
             <div class="wait-picker">
                 <h3>@(SelfDrawn ? L.H("One tile short. Add the tile they drew:", "差一隻牌。加入摸到的牌：", "1枚足りません。ツモった牌を追加：") : L.H("Which tile did they win on?", "食邊隻牌？", "どの牌で和了りましたか？"))</h3>
                 <div class="wait-tiles">
-                    @foreach (var (tile, points) in waits)
+                    @foreach (var (tile, value) in waits)
                     {
-                        <button type="button" class="wait-tile" aria-label="@(L.TileName(tile) + (points is { } v ? L.T($", {v} points", $"，{v} 分", $"、{v}点") : ""))"
+                        var shown = value is { } v ? L.T(v.En, v.Zh, v.Ja) : "–";
+                        <button type="button" class="wait-tile" aria-label="@(L.TileName(tile) + (value is null ? "" : L.T(", ", "，", "、") + shown))"
                                 @onclick="() => AddWinning(tile)">
                             <TileFace Tile="tile" Small="true" />
-                            <small>@(points is { } p ? L.T($"{p} pt", $"{p} 分", $"{p}点") : "–")</small>
+                            <small>@shown</small>
                         </button>
                     }
                     <button type="button" class="link" @onclick="() => OpenPalette(PaletteMode.Winning)">@L.H("Other tile", "其他牌", "他の牌")</button>
@@ -170,39 +170,33 @@
         </section>
     }
 
-    <section>
-        <h2>@L.H("Special wins")</h2>
-        @foreach (var (bonus, label) in AvailableBonuses())
-        {
-            <label class="choice">
-                <input type="checkbox" checked="@bonuses.HasFlag(bonus)" @onchange="() => ToggleBonus(bonus)" />
-                <span>@L.H(label)</span>
-            </label>
-        }
-    </section>
+    @Options
 
     <section class="score-preview" aria-live="polite">
-        @{ var (errors, scored) = Evaluate(); var score = scored?.Score; }
+        @{ var (errors, outcome) = Evaluate(); }
         @if (errors.Count > 0)
         {
             <ErrorList Errors="errors" />
         }
-        else if (score is not null)
+        else if (outcome is not null)
         {
-            <h2>@(score.Value is { } v ? L.H($"{v} point{(v == 1 ? "" : "s")}", $"{v} 分", $"{v}点") : L.H("Not a valid win"))</h2>
+            <h2>@L.H(outcome.Title.En, outcome.Title.Zh, outcome.Title.Ja)</h2>
+            @if (outcome.Subtitle is { } subtitle)
+            {
+                <p class="score-subtitle">@subtitle(L)</p>
+            }
             <ul class="patterns">
-                @foreach (var p in score.Patterns)
+                @foreach (var p in outcome.Lines)
                 {
-                    <li><span>@L.H(p.Name)@(p.Count > 1 ? $" ×{p.Count}" : "")</span><span>@p.Value</span></li>
+                    <li><span>@L.H(p.Name)@(p.Count > 1 ? $" ×{p.Count}" : "")</span><span>@L.H(p.En, p.Zh, p.Ja)</span></li>
                 }
             </ul>
-            @if (score.Note is not null)
+            @if (outcome.Note is not null)
             {
-                <p class="hint small">@L.H(score.Note)</p>
+                <p class="hint small">@L.H(outcome.Note)</p>
             }
-            @if (score.Value is { } value)
+            @if (outcome.Deltas is { } deltas)
             {
-                var deltas = Session.Settings.Payout(value, Winner, SelfDrawn ? null : Discarder);
                 <ul class="payments">
                     @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                     {
@@ -212,21 +206,24 @@
             }
         }
 
-        <button type="button" class="primary" disabled="@(score?.Value is null)" @onclick="() => OnConfirm.InvokeAsync(scored!)">@L.H("Record win")</button>
+        <button type="button" class="primary" disabled="@(outcome?.Allowed != true)" @onclick="() => OnConfirm.InvokeAsync(outcome!)">@L.H("Record win")</button>
     </section>
 </div>
 
 @code {
     [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
-    [Parameter, EditorRequired] public ZungJungSettings Settings { get; set; } = default!;
-    [Parameter] public int Winner { get; set; }
+
+    /// <summary>The ruleset's scoring.</summary>
+    [Parameter, EditorRequired] public HandScoring Scoring { get; set; } = default!;
     [Parameter] public bool SelfDrawn { get; set; }
-    [Parameter] public int? Discarder { get; set; }
+
+    /// <summary>The ruleset's questions about how the hand was won (special wins, riichi, dora), above the score.</summary>
+    [Parameter] public RenderFragment? Options { get; set; }
 
     /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
     [Parameter] public DetectionResult? Photo { get; set; }
 
-    [Parameter] public EventCallback<ScoredHand> OnConfirm { get; set; }
+    [Parameter] public EventCallback<HandOutcome> OnConfirm { get; set; }
 
     private enum PaletteMode { Add, Change, Winning }
 
@@ -255,7 +252,6 @@
 
     /// <summary>The tile laid apart from the rest in the photo, taken as the winning tile when the hand was loaded.</summary>
     private int? setApartId;
-    private WinBonus bonuses;
     private PaletteMode? palette;
 
     /// <summary>
@@ -393,15 +389,13 @@
     /// When the hand is one tile short (as after a win on a discard, which stays on the table), the
     /// tiles that would complete it, each with the points it would score. Empty otherwise.
     /// </summary>
-    private IReadOnlyList<(Tile Tile, int? Points)> Waits()
+    private IReadOnlyList<(Tile Tile, (string En, string Zh, string Ja)? Value)> Waits()
     {
         if (tiles.Count != 13 - 3 * melds.Count || tiles.Any(t => t.Tile is null)) return [];
         var concealed = tiles.Select(t => t.Tile!.Value).ToList();
         var declared = melds.Select(m => m.Meld).ToList();
-        var seat = Session.SeatWind(Winner);
-        var bonus = bonuses & AvailableBonuses().Aggregate(WinBonus.None, (acc, b) => acc | b.Item1);
-        return ZungJungScorer.WinningTiles(concealed, declared, SelfDrawn, seat)
-            .Select(t => (t, ZungJungScorer.Score(new WinningHand([.. concealed, t], declared, t, SelfDrawn, seat, bonus), Settings).Value))
+        return Scoring.WinningTiles(concealed, declared)
+            .Select(t => (t, Scoring.Score([.. concealed, t], declared, t) is { Allowed: true } o ? o.Short : ((string, string, string)?)null))
             .ToList();
     }
 
@@ -449,40 +443,18 @@
         melds.RemoveAt(index);
     }
 
-    private void ToggleBonus(WinBonus bonus) => bonuses ^= bonus;
-
-    private IEnumerable<(WinBonus, string)> AvailableBonuses()
-    {
-        var dealer = Session.SeatWind(Winner) == Wind.East;
-        if (SelfDrawn)
-        {
-            yield return (WinBonus.FinalDraw, "Final Draw: won on the last tile of the wall");
-            yield return (WinBonus.WinOnKong, "Win on Kong: won on a kong replacement tile");
-            if (dealer) yield return (WinBonus.BlessingOfHeaven, "Blessing of Heaven: dealer won on the initial deal");
-        }
-        else
-        {
-            yield return (WinBonus.FinalDiscard, "Final Discard: won on the last discard");
-            yield return (WinBonus.RobbingKong, "Robbing a Kong");
-            if (!dealer) yield return (WinBonus.BlessingOfEarth, "Blessing of Earth: won on the dealer's first discard");
-        }
-    }
-
     /// <summary>Checks the hand and scores it when it is complete.</summary>
-    private (IReadOnlyList<string> Errors, ScoredHand? Scored) Evaluate()
+    private (IReadOnlyList<string> Errors, HandOutcome? Outcome) Evaluate()
     {
         if (tiles.Any(t => t.Tile is null))
             return (["Some tiles weren't recognised (shown as ?). Select each one and change or remove it."], null);
 
         var concealed = tiles.Select(t => t.Tile!.Value).ToList();
         var declared = melds.Select(m => m.Meld).ToList();
-        var seat = Session.SeatWind(Winner);
-        var bonus = bonuses & AvailableBonuses().Aggregate(WinBonus.None, (acc, b) => acc | b.Item1);
 
         // Count problems first: they are the most common after a photo.
-        var shape = new WinningHand(concealed, declared, concealed.FirstOrDefault(), SelfDrawn, seat, bonus);
-        var countErrors = shape.Validate().Where(e => !e.Contains("winning tile")).ToList();
         if (concealed.Count == 0) return (["Add the tiles in the hand, or capture a photo."], null);
+        var countErrors = Scoring.Problems(concealed, declared);
         if (countErrors.Count > 0 && Waits().Count > 0)
             return ([SelfDrawn ? "One tile short: add the tile they drew, above." : "Tap the tile they won on, above."], null);
         if (countErrors.Count > 0) return (countErrors, null);
@@ -491,22 +463,12 @@
         if (winningId is { } w)
             candidates = [tiles.First(t => t.Id == w).Tile!.Value];
         else if (SelfDrawn)
-            candidates = concealed.Distinct(); // only matters for Nine Gates: take the best
+            candidates = concealed.Distinct(); // only matters for some hands: take the best
         else
             return (["Select the tile they won on and tap “Winning tile”."], null);
 
-        ScoredHand? best = null;
-        foreach (var winning in candidates)
-        {
-            var hand = shape with { WinningTile = winning };
-            if (!ZungJungScorer.IsComplete(hand)) continue;
-            var score = ZungJungScorer.Score(hand, Settings);
-            if (best is null || (score.Value ?? -1) > (best.Score.Value ?? -1)) best = new ScoredHand(hand, score);
-        }
-
-        return best is null
-            ? (["These tiles don't form a winning hand (4 sets and a pair, Seven Pairs or Thirteen Terminals). Check for missing or wrong tiles, and mark declared melds."], null)
-            : ([], best);
+        var best = candidates.Select(c => Scoring.Score(concealed, declared, c)).Where(o => o is not null).MaxBy(o => o!.Rank);
+        return best is null ? ([Scoring.NotAWin], null) : ([], best);
     }
 
     private string TileLabel(HandTile t) =>

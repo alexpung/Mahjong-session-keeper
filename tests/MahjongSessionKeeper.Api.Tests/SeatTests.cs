@@ -1,0 +1,118 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using MahjongSessionKeeper.Api.Sessions;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Api.Tests;
+
+/// <summary>Players claim their seat on the guest page and declare riichi from their own phone, and only for their seat.</summary>
+public sealed class SeatTests : IDisposable
+{
+    private readonly ApiFactory factory = new();
+
+    public void Dispose() => factory.Dispose();
+
+    private static GameSession Riichi() =>
+        GameSession.Start(JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(1), DateTimeOffset.UtcNow);
+
+    private async Task<(GameSession Session, string Code, HttpClient Keeper)> Shared(GameSession session)
+    {
+        var keeper = factory.Keeper();
+        var saved = await keeper.PutAsJsonAsync($"/api/sessions/{session.Id}", SessionSnapshot.From(session), SessionSnapshot.JsonOptions);
+        saved.EnsureSuccessStatusCode();
+        var code = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shareCode").GetString()!;
+        return (session, code, keeper);
+    }
+
+    private HttpClient Guest()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(TableSeats.Header, KeeperKeys.New());
+        return client;
+    }
+
+    private static Task<HttpResponseMessage> Claim(HttpClient guest, string code, int? seat) =>
+        guest.PutAsJsonAsync($"/api/watch/{code}/seat", new SeatClaim(seat));
+
+    private static async Task<JsonElement> Watch(HttpClient guest, string code) =>
+        await guest.GetFromJsonAsync<JsonElement>($"/api/watch/{code}");
+
+    [Fact]
+    public async Task A_seat_can_be_claimed_by_one_phone_only()
+    {
+        var (_, code, _) = await Shared(Riichi());
+        var ann = Guest();
+        var ben = Guest();
+
+        Assert.Equal(HttpStatusCode.OK, (await Claim(ann, code, 0)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Claim(ben, code, 0)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Claim(ben, code, 1)).StatusCode);
+
+        var seen = await Watch(ann, code);
+        Assert.Equal(0, seen.GetProperty("mySeat").GetInt32());
+        Assert.Equal([true, true, false, false], seen.GetProperty("taken").EnumerateArray().Select(e => e.GetBoolean()));
+
+        // Moving to another seat lets the first one go.
+        Assert.Equal(HttpStatusCode.OK, (await Claim(ann, code, 2)).StatusCode);
+        Assert.Equal([false, true, true, false], (await Watch(ann, code)).GetProperty("taken").EnumerateArray().Select(e => e.GetBoolean()));
+    }
+
+    [Fact]
+    public async Task Riichi_needs_a_claimed_seat_and_is_only_for_it()
+    {
+        var (session, code, keeper) = await Shared(Riichi());
+        var ann = Guest();
+        var nobody = Guest();
+        var bare = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await bare.PostAsync($"/api/watch/{code}/riichi", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nobody.PostAsync($"/api/watch/{code}/riichi", null)).StatusCode);
+
+        await Claim(ann, code, 2);
+        Assert.Equal(HttpStatusCode.OK, (await ann.PostAsync($"/api/watch/{code}/riichi", null)).StatusCode);
+        Assert.True((await Watch(ann, code)).GetProperty("riichiSent").GetBoolean());
+
+        var table = await keeper.GetFromJsonAsync<TableState>($"/api/sessions/{session.Id}/table", SessionSnapshot.JsonOptions);
+        var call = Assert.Single(table!.Calls);
+        Assert.Equal(2, call.Seat);
+        Assert.Equal(0, call.Hand);
+
+        // The keeper records it: the call is done with.
+        var after = session.ToggleRiichi(2);
+        (await keeper.PutAsJsonAsync($"/api/sessions/{session.Id}", SessionSnapshot.From(after), SessionSnapshot.JsonOptions)).EnsureSuccessStatusCode();
+        table = await keeper.GetFromJsonAsync<TableState>($"/api/sessions/{session.Id}/table", SessionSnapshot.JsonOptions);
+        Assert.Empty(table!.Calls);
+    }
+
+    [Fact]
+    public async Task The_keeper_can_free_a_seat_and_a_new_code_frees_them_all()
+    {
+        var (session, code, keeper) = await Shared(Riichi());
+        var ann = Guest();
+        await Claim(ann, code, 1);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await keeper.DeleteAsync($"/api/sessions/{session.Id}/seats/1")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await Watch(ann, code)).GetProperty("mySeat").ValueKind);
+
+        await Claim(ann, code, 1);
+        var other = factory.Keeper();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/api/sessions/{session.Id}/seats/1")).StatusCode);
+
+        var renewed = await keeper.PostAsync($"/api/sessions/{session.Id}/share-code", null);
+        var newCode = (await renewed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("shareCode").GetString()!;
+        Assert.All((await Watch(ann, newCode)).GetProperty("taken").EnumerateArray(), e => Assert.False(e.GetBoolean()));
+    }
+
+    [Fact]
+    public async Task No_riichi_under_other_rules()
+    {
+        var zj = GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(1), DateTimeOffset.UtcNow);
+        var (_, code, _) = await Shared(zj);
+        var ann = Guest();
+        await Claim(ann, code, 0);
+        Assert.Equal(HttpStatusCode.Conflict, (await ann.PostAsync($"/api/watch/{code}/riichi", null)).StatusCode);
+    }
+}

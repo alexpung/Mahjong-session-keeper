@@ -1,0 +1,143 @@
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
+using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tiles;
+
+namespace MahjongSessionKeeper.App.Services;
+
+/// <summary>One line of a score: a pattern or yaku and what it is worth ("40", "2 han").</summary>
+public sealed record OutcomeLine(string Name, int Count, string En, string Zh, string Ja);
+
+/// <summary>How a hand scored, ready to show, with the ruleset's own result to record.</summary>
+/// <param name="Allowed">False when the hand can't be declared (a Chicken Hand not allowed, no yaku).</param>
+/// <param name="Rank">Orders readings: the highest is the one counted.</param>
+/// <param name="Short">The value in a few characters, for the list of waits ("40 pt", "7,700").</param>
+/// <param name="Deltas">What each seat pays or gets, when allowed.</param>
+/// <param name="Result">A <see cref="ScoredHand"/> or a <see cref="ScoredRiichiHand"/>.</param>
+/// <param name="Subtitle">Riichi: the han and fu, or the limit.</param>
+public sealed record HandOutcome(bool Allowed, long Rank, (string En, string Zh, string Ja) Title, IReadOnlyList<OutcomeLine> Lines,
+    string? Note, int[]? Deltas, (string En, string Zh, string Ja) Short, object Result)
+{
+    public Func<Lang, string>? Subtitle { get; init; }
+}
+
+/// <summary>The ruleset's side of the hand editor: what makes a hand complete and what it scores.</summary>
+public abstract class HandScoring
+{
+    /// <summary>Problems with the hand's shape, other than the winning tile; empty when it can be scored.</summary>
+    public abstract IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds);
+
+    /// <summary>The tiles that complete a hand one tile short.</summary>
+    public abstract IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds);
+
+    /// <summary>The score with this winning tile, or null when the tiles don't make a winning hand.</summary>
+    public abstract HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning);
+
+    /// <summary>Shown when the tiles don't form a winning hand.</summary>
+    public abstract string NotAWin { get; }
+
+    protected static IReadOnlyList<string> WithoutWinningTile(IReadOnlyList<string> errors) =>
+        [.. errors.Where(e => !e.Contains("winning tile"))];
+}
+
+/// <summary>Zung Jung: patterns and points.</summary>
+public sealed class ZungJungHandScoring(GameSession session, ZungJungSettings settings, int winner, bool selfDrawn, int? discarder,
+    Func<WinBonus> bonuses) : HandScoring
+{
+    private Wind Seat => session.SeatWind(winner);
+
+    private WinningHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning) =>
+        new(concealed, melds, winning, selfDrawn, Seat, bonuses());
+
+    public override IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault()).Validate());
+
+    public override IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        ZungJungScorer.WinningTiles(concealed, melds, selfDrawn, Seat);
+
+    public override HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning)
+    {
+        var hand = Hand(concealed, melds, winning);
+        if (!ZungJungScorer.IsComplete(hand)) return null;
+        var score = ZungJungScorer.Score(hand, settings);
+        var v = score.Value;
+        return new HandOutcome(
+            v is not null, v ?? -1,
+            v is { } p ? ($"{p} point{(p == 1 ? "" : "s")}", $"{p} 分", $"{p}点") : ("Not a valid win", "不是有效的食糊", "和了として認められません"),
+            [.. score.Patterns.Select(x => new OutcomeLine(x.Name, x.Count, $"{x.Value}", $"{x.Value}", $"{x.Value}"))],
+            score.Note,
+            v is { } value ? settings.Payout(value, winner, selfDrawn ? null : discarder) : null,
+            v is { } s ? ($"{s} pt", $"{s} 分", $"{s}点") : ("–", "–", "–"),
+            new ScoredHand(hand, score));
+    }
+
+    public override string NotAWin =>
+        "These tiles don't form a winning hand (4 sets and a pair, Seven Pairs or Thirteen Terminals). Check for missing or wrong tiles, and mark declared melds.";
+}
+
+/// <summary>What the scorekeeper tells the riichi scorer besides the tiles.</summary>
+public sealed class RiichiContext
+{
+    public RiichiCall Riichi { get; set; }
+    public RiichiBonus Bonuses { get; set; }
+    public List<Tile> Dora { get; } = [];
+    public List<Tile> Ura { get; } = [];
+    public int RedFives { get; set; }
+}
+
+/// <summary>Riichi: yaku, han and fu, and the payments with honba and riichi sticks.</summary>
+public sealed class RiichiHandScoring(GameSession session, JapaneseSettings settings, int winner, int? discarder, RiichiContext context) : HandScoring
+{
+    private bool SelfDrawn => discarder is null;
+
+    /// <summary>The bonuses ticked, less renhou where it can't apply (it is offered only when it can, but melds come later).</summary>
+    private RiichiBonus Bonuses(IReadOnlyList<Meld> melds) =>
+        !settings.Renhou || SelfDrawn || melds.Count > 0 || winner == session.DealerSeat ? context.Bonuses & ~RiichiBonus.Renhou : context.Bonuses;
+
+    public RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning) =>
+        new(concealed, melds, winning, SelfDrawn, session.SeatWind(winner), session.Position.RoundWind, context.Riichi, Bonuses(melds),
+            [.. context.Dora], context.Riichi == RiichiCall.None ? [] : [.. context.Ura], context.RedFives);
+
+    public override IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault()).Validate()
+            .Where(e => !e.StartsWith("The hand doesn't hold", StringComparison.Ordinal)).ToList());
+
+    public override IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        RiichiScorer.WinningTiles(concealed, melds);
+
+    public override HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning)
+    {
+        var hand = Hand(concealed, melds, winning);
+        // Red fives can't be more than the fives held; the stepper may still be above that for a moment.
+        var fives = hand.AllTiles.Count(t => t.IsNumber && t.Rank == 5);
+        if (hand.RedFives > fives) hand = hand with { RedFives = fives };
+        if (hand.Validate().Count > 0 || !RiichiScorer.IsComplete(hand)) return null;
+        var score = RiichiScorer.Score(hand, settings);
+        var position = session.Position;
+        var riichi = session.PendingRiichi.ToArray();
+        riichi[winner] = context.Riichi != RiichiCall.None;
+        var deltas = score.IsValid
+            ? RiichiPoints.WinDeltas(score.BasePoints, winner, discarder, position.Dealer, position.Honba, riichi, position.Pot)
+            : null;
+        var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer)[winner] : 0;
+        var lines = score.Yaku.Select(y => y.Number switch
+        {
+            RiichiScore.YakumanKind => new OutcomeLine(y.Name, 1, y.Value == 1 ? "Yakuman" : "Double yakuman", y.Value == 1 ? "役滿" : "雙倍役滿", y.Value == 1 ? "役満" : "ダブル役満"),
+            _ => new OutcomeLine(y.Name, y.Number == RiichiScore.DoraKind ? y.Count : 1, $"{y.Value} han", $"{y.Value}番", $"{y.Value}翻"),
+        }).ToList();
+        return new HandOutcome(
+            score.IsValid, score.IsValid ? score.BasePoints * 100L + score.Value.Han : -1,
+            score.IsValid ? ($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点") : ("No yaku", "無役", "役なし"),
+            lines, score.Note, deltas,
+            score.IsValid ? ($"{points:N0}", $"{points:N0}", $"{points:N0}") : ("–", "–", "–"),
+            new ScoredRiichiHand(hand, score))
+        {
+            Subtitle = score.IsValid ? L => RiichiText.HanFu(L, score.Value, settings) : null,
+        };
+    }
+
+    public override string NotAWin =>
+        "These tiles don't form a winning hand (4 sets and a pair, Seven Pairs or Thirteen Orphans). Check for missing or wrong tiles, and mark declared melds.";
+}

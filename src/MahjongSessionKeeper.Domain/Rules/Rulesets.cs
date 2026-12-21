@@ -10,7 +10,7 @@ public static class Rulesets
     public static IReadOnlyList<RulesetInfo> All { get; } =
     [
         new(RulesetKind.ZungJung, "Zung Jung", IsAvailable: true),
-        new(RulesetKind.Japanese, "Japanese (Riichi)", IsAvailable: false),
+        new(RulesetKind.Japanese, "Japanese (Riichi)", IsAvailable: true),
     ];
 
     public static RulesetInfo Get(RulesetKind kind) => All.Single(r => r.Kind == kind);

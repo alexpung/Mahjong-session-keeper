@@ -1,0 +1,102 @@
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+
+namespace MahjongSessionKeeper.App.Services;
+
+/// <summary>
+/// On the scorekeeper's phone: picks up riichi that players declared from their own phones (from the seat they
+/// claimed on the guest page) and puts the stick on the table, as if the keeper had tapped Riichi. Asks the server
+/// every few seconds while a riichi game is being played and shared. A call counts only in the hand it was made in,
+/// and once: the keeper can still take a riichi back.
+/// </summary>
+public sealed class TableCalls
+{
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(4);
+
+    private readonly SessionState sessions;
+    private readonly SessionSync sync;
+    private readonly Account account;
+    private readonly ApiClient api;
+    private readonly HashSet<Guid> handled = [];
+
+    public TableCalls(SessionState sessions, SessionSync sync, Account account, ApiClient api)
+    {
+        this.sessions = sessions;
+        this.sync = sync;
+        this.account = account;
+        this.api = api;
+        _ = RunAsync();
+    }
+
+    /// <summary>Which seats players have claimed from their phones, for the current game.</summary>
+    public IReadOnlyList<bool> Taken { get; private set; } = [];
+
+    private Guid? takenFor;
+
+    public event Action? Changed;
+
+    /// <summary>Frees a seat claimed by mistake. Returns an error to show, or null.</summary>
+    public async Task<string?> FreeSeatAsync(int seat)
+    {
+        if (sessions.Current is not { } current) return null;
+        try
+        {
+            await api.FreeSeatAsync(current.Id, seat);
+            await CheckAsync();
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        while (true)
+        {
+            await Task.Delay(Every);
+            try
+            {
+                await CheckAsync();
+            }
+            catch (ApiException)
+            {
+                // Offline or busy: try again next time.
+            }
+        }
+    }
+
+    private async Task CheckAsync()
+    {
+        if (account.Key is null || sync.ShareCode is null || sessions.Current is not { Settings: JapaneseSettings, IsOver: false } current)
+        {
+            if (Taken.Count > 0) Set([], null);
+            return;
+        }
+        var table = await api.GetTableAsync(current.Id);
+        if (!table.Taken.SequenceEqual(Taken) || takenFor != current.Id) Set(table.Taken, current.Id);
+
+        foreach (var call in table.Calls)
+        {
+            if (!handled.Add(call.Id)) continue;
+            // The game may have moved on while the call was on its way.
+            if (sessions.Current is not { IsOver: false } now || now.Id != current.Id || now.Hands.Count != call.Hand) continue;
+            if (call.Seat is < 0 or >= Domain.Sessions.GameSession.PlayerCount || now.PendingRiichi[call.Seat]) continue;
+            try
+            {
+                sessions.ToggleRiichi(call.Seat);
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+            {
+                // Not possible now (for one, too few points): the keeper sees no stick and can sort it out.
+            }
+        }
+    }
+
+    private void Set(IReadOnlyList<bool> taken, Guid? id)
+    {
+        Taken = taken;
+        takenFor = id;
+        Changed?.Invoke();
+    }
+}

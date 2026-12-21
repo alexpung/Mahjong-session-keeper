@@ -19,10 +19,12 @@ builder.Services.AddSingleton<Detector>();
 builder.Services.AddSingleton<Account>();
 builder.Services.AddSingleton<ApiClient>();
 builder.Services.AddSingleton<SessionSync>();
+builder.Services.AddSingleton<TableCalls>();
 builder.Services.AddSingleton<Lang>();
 
 var host = builder.Build();
 host.Services.GetRequiredService<SessionSync>(); // saves every change to the cloud under this phone's key
+host.Services.GetRequiredService<TableCalls>(); // riichi declared from players' phones
 await host.Services.GetRequiredService<Lang>().InitializeAsync();
 await host.Services.GetRequiredService<GameStore>().InitializeAsync();
 await host.Services.GetRequiredService<Account>().InitializeAsync();

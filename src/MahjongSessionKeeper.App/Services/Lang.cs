@@ -137,18 +137,21 @@ public sealed class Lang(IJSRuntime js)
     /// <summary>A seat's wind as a word: "East seat", 東家, 東家.</summary>
     public string Seat(Wind wind) => T($"{wind} seat", $"{WindChar(wind)}家", $"{WindChar(wind)}家");
 
-    /// <summary>"East 1" / 東一局 / 東1局: the round's wind and the hand within it, for hand <paramref name="index"/> (0-based).</summary>
-    public string Round(int index) => T(RoundEnglish(index), RoundChinese(index), RoundJapanese(index));
+    /// <summary>"East 1" / 東一局 / 東1局: the round's wind and the hand within it, with the honba in riichi ("East 2, 1 honba" / 東二局 1本場).</summary>
+    public string Round(HandPosition p) => T(RoundEnglish(p), RoundChinese(p), RoundJapanese(p));
 
-    public MarkupString RoundMarkup(int index) => H(RoundEnglish(index), RoundChinese(index), RoundJapanese(index));
+    public MarkupString RoundMarkup(HandPosition p) => H(RoundEnglish(p), RoundChinese(p), RoundJapanese(p));
 
-    private static Wind RoundWind(int index) => (Wind)(index / GameSession.PlayerCount % GameSession.PlayerCount);
+    /// <summary>Hand <paramref name="index"/> (0-based) of a session, as <see cref="Round(HandPosition)"/>.</summary>
+    public string Round(GameSession s, int index) => Round(s.PositionOf(index));
 
-    private static string RoundEnglish(int index) => $"{RoundWind(index)} {index % GameSession.PlayerCount + 1}";
+    public MarkupString RoundMarkup(GameSession s, int index) => RoundMarkup(s.PositionOf(index));
 
-    private static string RoundChinese(int index) => $"{WindChar(RoundWind(index))}{"一二三四"[index % GameSession.PlayerCount]}局";
+    private static string RoundEnglish(HandPosition p) => $"{p.RoundWind} {p.Dealer + 1}{(p.Honba > 0 ? $", {p.Honba} honba" : "")}";
 
-    private static string RoundJapanese(int index) => $"{WindChar(RoundWind(index))}{index % GameSession.PlayerCount + 1}局";
+    private static string RoundChinese(HandPosition p) => $"{WindChar(p.RoundWind)}{"一二三四"[p.Dealer]}局{(p.Honba > 0 ? $" {p.Honba}本場" : "")}";
+
+    private static string RoundJapanese(HandPosition p) => $"{WindChar(p.RoundWind)}{p.Dealer + 1}局{(p.Honba > 0 ? $" {p.Honba}本場" : "")}";
 
     public string TileName(Tile? tile) =>
         tile is not { } t ? T("Unknown tile", "未知的牌", "不明な牌") : T(t.Name, TileChinese(t), TileJapanese(t));

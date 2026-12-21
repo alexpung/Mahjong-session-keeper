@@ -76,6 +76,10 @@ jobs:
               fs.writeFileSync("index.html", out);
             ' "$REPO_NAME"
           fi
+          # Stylesheets keep their names from build to build, and phones (Safari above all) may keep an old copy
+          # after a deploy: a version on each link makes them fetch the new one.
+          sed -i -E "s#href=\"((css|lib/noto-sans-jp)/[a-z-]+\.css)\"#href=\"\1?v=${GITHUB_SHA::12}\"#g" index.html
+          grep -q "css/app.css?v=" index.html || { echo "stylesheet version failed"; exit 1; }
           # Pages can't send headers, so the Content Security Policy goes in a meta tag.
           node "$GITHUB_WORKSPACE/tools/pages/add-csp.mjs" . "$API_BASE_URL"
           # The edited page must be served as is, not an older compressed copy.
