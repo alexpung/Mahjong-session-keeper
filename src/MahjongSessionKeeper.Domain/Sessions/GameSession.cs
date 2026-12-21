@@ -389,6 +389,17 @@ public sealed record GameSession
         };
     }
 
+    /// <summary>
+    /// Nagashi mangan under rules that count it as a win: a mangan tsumo for that player, with the honba and the
+    /// riichi sticks, and the deal moving on as after any win.
+    /// </summary>
+    public GameSession RecordNagashiWin(int seat, DateTimeOffset now)
+    {
+        if (Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: true })
+            throw new InvalidOperationException("These rules count nagashi mangan as a draw.");
+        return RecordRiichiWin(seat, null, new RiichiValue(5, 30), [Rules.Japanese.Scoring.RiichiYaku.NagashiMangan.Name], now);
+    }
+
     /// <summary>The winners of the last hand, when it was won on a discard: one, or more after a double ron.</summary>
     public IReadOnlyList<WinRecord> LastRonWinners =>
         Hands.Count == 0 || Hands[^1] is not WinRecord { Discarder: not null }
@@ -483,7 +494,7 @@ public sealed record GameSession
         if (tenpai.Count != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(tenpai));
         ImmutableArray<bool> paid = nagashi is null ? HandRecords.NoSeats : [.. nagashi];
         if (paid.Length != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(nagashi));
-        if (paid.Any(n => n) && (abortive || !jp.NagashiMangan))
+        if (paid.Any(n => n) && (abortive || !jp.NagashiMangan || jp.NagashiAsWin))
             throw new InvalidOperationException("Nagashi mangan needs an exhaustive draw, under rules that have it.");
         ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => t || PendingRiichi[seat])];
         return RecordDrawRecord(new DrawRecord(now)

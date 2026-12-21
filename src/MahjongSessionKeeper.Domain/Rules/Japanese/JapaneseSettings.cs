@@ -145,6 +145,12 @@ public sealed record JapaneseSettings : RulesetSettings
     /// </summary>
     public bool NagashiMangan { get; init; } = true;
 
+    /// <summary>
+    /// Nagashi mangan counts as a mangan tsumo win (the honba and the riichi sticks go to the player, and the deal
+    /// moves on as after a win), rather than as a draw paid a mangan (Tenhou).
+    /// </summary>
+    public bool NagashiAsWin { get; init; }
+
     /// <summary>Abortive draws (nine terminals, four winds, four riichi, four kans) are played.</summary>
     public bool AbortiveDraws { get; init; } = true;
 
@@ -210,7 +216,7 @@ public sealed record JapaneseSettings : RulesetSettings
             UmaSmall = 10, UmaLarge = 30, RedFives = 3, KiriageMangan = true, KazoeYakuman = false, DoubleYakuman = false, StackYakuman = false,
             DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false, AllowNegativeScores = true,
             DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
-            NagashiMangan = true,
+            NagashiMangan = true, NagashiAsWin = true,
         },
         RiichiPreset.Wrc => Default with
         {

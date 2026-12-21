@@ -109,7 +109,7 @@ public sealed record SessionSnapshot
                  also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord).Count() > GameSession.PlayerCount - 1))
                 throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
             if (hand is DrawRecord { Nagashi: var n } nd && n.Any(x => x) &&
-                (session.Settings is not JapaneseSettings { NagashiMangan: true } ||
+                (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } ||
                  !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, n, session.PositionOf(i).Dealer))))
                 throw new FormatException($"Hand {i + 1}: the nagashi mangan payments don't fit.");
             var expected = hand switch
@@ -177,6 +177,7 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AbortiveDraws { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiMangan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiAsWin { get; init; }
 
     public static SettingsSnapshot From(RulesetSettings settings) => settings switch
     {
@@ -206,6 +207,7 @@ public sealed record SettingsSnapshot
             SplitTies = j.SplitTies,
             AbortiveDraws = j.AbortiveDraws,
             NagashiMangan = j.NagashiMangan,
+            NagashiAsWin = j.NagashiAsWin,
         },
         ZungJungSettings zj => new SettingsSnapshot
         {
@@ -267,6 +269,7 @@ public sealed record SettingsSnapshot
                     SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
                     NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
+                    NagashiAsWin = NagashiAsWin ?? JapaneseSettings.Default.NagashiAsWin,
                 },
                 _ => throw new FormatException($"Ruleset {Ruleset} isn't supported."),
             };

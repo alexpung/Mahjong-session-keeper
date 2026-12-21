@@ -52,6 +52,9 @@ public static class RiichiYaku
     /// <summary>A mangan when the rules play it (EMA, WRC); it doesn't add to other yaku.</summary>
     public static readonly YakuInfo Renhou = new("Renhou", 5, 0);
 
+    /// <summary>Nagashi mangan, when the rules count it as a win: recorded as a mangan tsumo.</summary>
+    public static readonly YakuInfo NagashiMangan = new("Nagashi Mangan", 5, 0);
+
     // Yakuman
     public static readonly YakuInfo Kokushi = new("Kokushi Musou", 13, 0, 1);
     public static readonly YakuInfo Kokushi13 = new("Kokushi Musou 13-sided wait", 13, 0, 2);

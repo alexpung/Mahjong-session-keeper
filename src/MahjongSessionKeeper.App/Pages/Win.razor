@@ -102,7 +102,14 @@
                         {
                             <button type="button" class="choice-button" @onclick="StartNagashi">
                                 <span>@L.H("Nagashi mangan", "流局滿貫", "流し満貫")</span>
-                                <small>@L.H("At an exhaustive draw: every discard a terminal or honour, none called. Paid as a mangan tsumo; the hand still counts as a draw.", "荒牌流局時：所有捨牌皆為么九字牌，且無被鳴。按滿貫自摸收分；本局仍當流局。", "荒牌流局時、捨て牌が全て么九牌で鳴かれていない。満貫ツモ扱いで支払い、局は流局扱いです。")</small>
+                                @if (s.Settings is JapaneseSettings { NagashiAsWin: true })
+                                {
+                                    <small>@L.H("At an exhaustive draw: every discard a terminal or honour, none called. Counts as a mangan tsumo win, with the honba and riichi sticks.", "荒牌流局時：所有捨牌皆為么九字牌，且無被鳴。當滿貫自摸和牌，連本場及立直棒。", "荒牌流局時、捨て牌が全て么九牌で鳴かれていない。満貫ツモ和了扱いで、積み棒と供託も受け取ります。")</small>
+                                }
+                                else
+                                {
+                                    <small>@L.H("At an exhaustive draw: every discard a terminal or honour, none called. Paid as a mangan tsumo; the hand still counts as a draw.", "荒牌流局時：所有捨牌皆為么九字牌，且無被鳴。按滿貫自摸收分；本局仍當流局。", "荒牌流局時、捨て牌が全て么九牌で鳴かれていない。満貫ツモ扱いで支払い、局は流局扱いです。")</small>
+                                }
                             </button>
                         }
                     }
@@ -191,6 +198,13 @@
 
     private void StartNagashi()
     {
+        // As a win there is nothing more to ask; as a draw, who was ready decides the deal.
+        if (Sessions.Current!.Settings is JapaneseSettings { NagashiAsWin: true })
+        {
+            Sessions.RecordNagashiWin(winner!.Value);
+            Nav.NavigateTo("session");
+            return;
+        }
         Array.Clear(nagashiTenpai);
         step = Step.Nagashi;
     }

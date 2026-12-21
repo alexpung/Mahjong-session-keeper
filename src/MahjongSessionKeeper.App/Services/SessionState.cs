@@ -49,6 +49,8 @@ public sealed class SessionState(TimeProvider clock)
         Current = Require().RecordRiichiWin(winner, discarder, value, patterns, Now, details, sameDiscard);
 
     /// <summary>Records a riichi draw: who was ready, or an abortive draw.</summary>
+    public void RecordNagashiWin(int seat) => Current = Require().RecordNagashiWin(seat, Now);
+
     public void RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, IReadOnlyList<bool>? nagashi = null) =>
         Current = Require().RecordRiichiDraw(tenpai, abortive, Now, nagashi);
 

@@ -130,9 +130,13 @@
         <input type="checkbox" checked="@Form.Renhou" @onchange="() => Set(() => Form.Renhou ^= true)" />
         <span>@L.H("Renhou: a ron before your first draw is a mangan", "人和：第一次摸牌前榮和計滿貫", "人和あり（満貫）")</span>
     </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.NagashiMangan" @onchange="() => Set(() => Form.NagashiMangan ^= true)" />
-        <span>@L.H("Nagashi mangan: at a draw, all discards terminals and honours, none called, pays a mangan", "流局滿貫：流局時所有捨牌皆為么九字牌且無被鳴，計滿貫", "流し満貫あり")</span>
+    <label class="field">
+        <span class="sub-label">@L.H("Nagashi mangan (at a draw, all discards terminals and honours, none called)", "流局滿貫（流局時所有捨牌皆為么九字牌且無被鳴）", "流し満貫（流局時、捨て牌が全て么九牌で鳴かれていない）")</span>
+        <select value="@NagashiChoice" @onchange="e => Set(() => SetNagashi((string)e.Value!))">
+            <option value="draw">@L.T("Counts as a draw, paid a mangan (Tenhou)", "當流局，收滿貫（天鳳）", "流局扱い・満貫払い（天鳳）")</option>
+            <option value="win">@L.T("Counts as a mangan tsumo win", "當滿貫自摸和牌", "満貫ツモ和了扱い")</option>
+            <option value="off">@L.T("Not played", "不採用", "なし")</option>
+        </select>
     </label>
     <label class="choice">
         <input type="checkbox" checked="@Form.AbortiveDraws" @onchange="() => Set(() => Form.AbortiveDraws ^= true)" />
@@ -160,6 +164,14 @@
 
     private RiichiPreset? matching;
 
+    private string NagashiChoice => !Form.NagashiMangan ? "off" : Form.NagashiAsWin ? "win" : "draw";
+
+    private void SetNagashi(string choice)
+    {
+        Form.NagashiMangan = choice != "off";
+        Form.NagashiAsWin = choice == "win";
+    }
+
     protected override void OnParametersSet() => matching = Form.Matching();
 
     private Task Set(Action change)
@@ -182,7 +194,7 @@
     {
         RiichiPreset.Tenhou => L.T("Tenhou: 25,000 start, 30,000 return, uma 10–20, three red fives. Nagashi mangan counts.", "天鳳：25,000 起始、30,000 返點、順位點 10–20、三隻赤五。計流局滿貫。", "天鳳：25,000点持ち30,000点返し、ウマ10–20、赤3枚。流し満貫あり。"),
         RiichiPreset.MahjongSoul => L.T("Mahjong Soul: 25,000 start, uma 5–15, no oka, three red fives, double yakuman. Nagashi mangan counts.", "雀魂：25,000 起始、順位點 5–15、無頭名獎勵、三隻赤五、雙倍役滿。計流局滿貫。", "雀魂：25,000点持ち、ウマ5–15、オカなし、赤3枚、ダブル役満あり。流し満貫あり。"),
-        RiichiPreset.MLeague => L.T("M-League: 25,000 start, 30,000 return, uma 10–30, head bump, no abortive draws.", "M聯賽：25,000 起始、30,000 返點、順位點 10–30、截和、無途中流局。", "Mリーグ：25,000点持ち30,000点返し、ウマ10–30、頭ハネ、途中流局なし。"),
+        RiichiPreset.MLeague => L.T("M-League: 25,000 start, 30,000 return, uma 10–30, head bump, no abortive draws, nagashi mangan as a win.", "M聯賽：25,000 起始、30,000 返點、順位點 10–30、截和、無途中流局、流局滿貫當和牌。", "Mリーグ：25,000点持ち30,000点返し、ウマ10–30、頭ハネ、途中流局なし、流し満貫は和了扱い。"),
         RiichiPreset.Wrc => L.T("WRC: 30,000 start, uma 5–15, no red fives, head bump, renhou, leftover sticks to nobody.", "WRC：30,000 起始、順位點 5–15、無赤五、截和、人和、剩餘立直棒不歸任何人。", "WRC：30,000点持ち、ウマ5–15、赤なし、頭ハネ、人和あり、供託は誰にも入らない。"),
         _ => L.T("EMA: 30,000 start, uma 5–15, no red fives, kiriage, renhou, double ron, ties share uma.", "EMA：30,000 起始、順位點 5–15、無赤五、切上滿貫、人和、一炮多響、同分平分順位點。", "EMA：30,000点持ち、ウマ5–15、赤なし、切り上げ満貫、人和、ダブロンあり、同点はウマを分ける。"),
     };

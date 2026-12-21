@@ -242,4 +242,19 @@ public class RiichiSessionTests
         var ema = New(JapaneseSettings.For(RiichiPreset.Ema));
         Assert.Throws<InvalidOperationException>(() => ema.RecordRiichiDraw(Nobody, abortive: false, T0, nagashi: [true, false, false, false]));
     }
+
+    [Fact]
+    public void Nagashi_mangan_can_count_as_a_win()
+    {
+        var rules = JapaneseSettings.Default with { NagashiAsWin = true };
+        // One honba first (abortive draw); Ben in riichi; Cai makes nagashi mangan.
+        var s = New(rules).RecordRiichiDraw(Nobody, abortive: true, T0).ToggleRiichi(1);
+        s = s.RecordNagashiWin(2, T0);
+        // 4,000 from the dealer and 2,000 from each other, 100 honba from each, and Ben's stick.
+        Assert.Equal([20900, 21900, 34300, 22900], s.Scores.ToArray());
+        // A win by a non-dealer: the deal passes and the honba go back to 0.
+        Assert.Equal(new HandPosition(0, 1), s.Position);
+        Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, false, T0, nagashi: [true, false, false, false]));
+        Assert.Throws<InvalidOperationException>(() => New().RecordNagashiWin(2, T0));
+    }
 }
