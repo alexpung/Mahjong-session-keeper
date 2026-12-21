@@ -91,7 +91,7 @@
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
-                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "")">
                     @if (!s.IsOver)
                     {
                         <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -109,7 +109,11 @@
                     </span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
                         @s.Scores[seat].ToString("N0")
-                        @if (last != 0)
+                        @if (s.IsOver && s.FinalPoints is { } final)
+                        {
+                            <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
+                        }
+                        else if (last != 0)
                         {
                             <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
                         }
@@ -125,8 +129,12 @@
             {
                 @* A win opens the display's win screen, there to look at until tapped away. *@
                 <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
                     <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                    @if (RiichiText.Of(L, s, win) is { } hanFu)
+                    {
+                        <p class="guest-patterns">@hanFu</p>
+                    }
                     @if (win.Patterns.Length > 0)
                     {
                         <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
@@ -137,7 +145,7 @@
             else
             {
                 <section class="guest-last">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s.Hands.Count - 1)</p>
+                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
                     <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
                 </section>
             }
@@ -200,7 +208,7 @@
         watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
         if (DemoTable.Asked(Demo))
         {
-            demo = DemoTable.Win(selfDrawn: Demo == "selfdrawn");
+            demo = DemoTable.For(Demo);
             _ = AnnounceLater(demo);
         }
     }

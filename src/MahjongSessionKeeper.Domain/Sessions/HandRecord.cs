@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
 using MahjongSessionKeeper.Domain.Tiles;
 
@@ -20,6 +21,9 @@ public abstract record HandRecord
 /// <param name="SelfDrawn">True when the winner drew the winning tile.</param>
 /// <param name="Patterns">Scoring patterns, for display (may be empty when the value was entered by hand).</param>
 /// <param name="Details">The winning hand and how it scored, when known (for the big-screen display).</param>
+/// <param name="HanFu">Riichi: the han and fu (or yakuman) the hand scored. <paramref name="HandValue"/> is then the
+/// points the hand itself paid, without honba or riichi sticks.</param>
+/// <param name="Riichi">Riichi: the seats that declared riichi this hand (default when none did or for other rules).</param>
 public sealed record WinRecord(
     int Winner,
     bool SelfDrawn,
@@ -28,30 +32,65 @@ public sealed record WinRecord(
     ImmutableArray<int> PaymentDeltas,
     ImmutableArray<string> Patterns,
     DateTimeOffset At,
-    WinDetails? Details = null) : HandRecord(At)
+    WinDetails? Details = null,
+    RiichiValue? HanFu = null,
+    ImmutableArray<bool> Riichi = default) : HandRecord(At)
 {
     public override ImmutableArray<int> Deltas => PaymentDeltas;
+
+    /// <summary>The seats that declared riichi this hand, as four flags.</summary>
+    public ImmutableArray<bool> RiichiSeats => Riichi.IsDefaultOrEmpty ? HandRecords.NoSeats : Riichi;
 }
 
-/// <summary>A hand nobody won (wall exhausted).</summary>
+/// <summary>
+/// A hand nobody won. In riichi, an exhaustive draw records who was ready (tenpai) and pays the noten
+/// penalty; an abortive draw (four winds, nine terminals and the like) pays nothing.
+/// </summary>
 public sealed record DrawRecord(DateTimeOffset At) : HandRecord(At)
 {
-    public override ImmutableArray<int> Deltas { get; } = [0, 0, 0, 0];
+    /// <summary>Riichi: the seats that were ready at an exhaustive draw.</summary>
+    public ImmutableArray<bool> Tenpai { get; init; } = HandRecords.NoSeats;
+
+    /// <summary>Riichi: the seats that declared riichi this hand.</summary>
+    public ImmutableArray<bool> Riichi { get; init; } = HandRecords.NoSeats;
+
+    /// <summary>Riichi: an abortive draw, where the dealer keeps the deal and nobody pays.</summary>
+    public bool Abortive { get; init; }
+
+    /// <summary>Noten payments and riichi sticks; all zero for other rules.</summary>
+    public ImmutableArray<int> DrawDeltas { get; init; } = [0, 0, 0, 0];
+
+    public override ImmutableArray<int> Deltas => DrawDeltas;
+}
+
+internal static class HandRecords
+{
+    public static readonly ImmutableArray<bool> NoSeats = [false, false, false, false];
 }
 
 /// <summary>The tiles of a winning hand and the patterns it scored.</summary>
 /// <param name="ConcealedTiles">Tiles not in a declared meld, including the winning tile.</param>
 /// <param name="Melds">Declared melds: exposed sets and concealed kongs.</param>
 /// <param name="Note">Explains a limit or Chicken Hand, if one applied.</param>
+/// <param name="DoraIndicators">Riichi: the dora indicators (default for other rules).</param>
+/// <param name="UraIndicators">Riichi: the ura-dora indicators, after riichi.</param>
 public sealed record WinDetails(
     ImmutableArray<Tile> ConcealedTiles,
     ImmutableArray<Meld> Melds,
     Tile WinningTile,
     ImmutableArray<ScoredPattern> Patterns,
-    string? Note)
+    string? Note,
+    ImmutableArray<Tile> DoraIndicators = default,
+    ImmutableArray<Tile> UraIndicators = default)
 {
     public static WinDetails From(WinningHand hand, HandScore score) =>
         new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Patterns], score.Note);
+
+    public static WinDetails From(Rules.Japanese.Scoring.RiichiHand hand, Rules.Japanese.Scoring.RiichiScore score) =>
+        new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Yaku], score.Note, [.. hand.Dora], [.. hand.Ura]);
+
+    public ImmutableArray<Tile> Dora => DoraIndicators.IsDefault ? [] : DoraIndicators;
+    public ImmutableArray<Tile> Ura => UraIndicators.IsDefault ? [] : UraIndicators;
 
     /// <summary>The concealed tiles without (one copy of) the winning tile, sorted for display.</summary>
     public IEnumerable<Tile> RestOfHand

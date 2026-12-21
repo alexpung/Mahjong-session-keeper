@@ -1,0 +1,41 @@
+@using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+
+<section>
+    <h2>@L.H("Special wins")</h2>
+    @foreach (var (bonus, label) in Available(Dealer, SelfDrawn))
+    {
+        <label class="choice">
+            <input type="checkbox" checked="@Value.HasFlag(bonus)" @onchange="() => ValueChanged.InvokeAsync(Value ^ bonus)" />
+            <span>@L.H(label)</span>
+        </label>
+    }
+</section>
+
+@code {
+    [Parameter] public WinBonus Value { get; set; }
+    [Parameter] public EventCallback<WinBonus> ValueChanged { get; set; }
+    [Parameter] public bool SelfDrawn { get; set; }
+    [Parameter] public bool Dealer { get; set; }
+
+    /// <summary>The special wins that fit a self-draw or a discard, and the dealer or not.</summary>
+    public static IEnumerable<(WinBonus, string)> Available(bool dealer, bool selfDrawn)
+    {
+        if (selfDrawn)
+        {
+            yield return (WinBonus.FinalDraw, "Final Draw: won on the last tile of the wall");
+            yield return (WinBonus.WinOnKong, "Win on Kong: won on a kong replacement tile");
+            if (dealer) yield return (WinBonus.BlessingOfHeaven, "Blessing of Heaven: dealer won on the initial deal");
+        }
+        else
+        {
+            yield return (WinBonus.FinalDiscard, "Final Discard: won on the last discard");
+            yield return (WinBonus.RobbingKong, "Robbing a Kong");
+            if (!dealer) yield return (WinBonus.BlessingOfEarth, "Blessing of Earth: won on the dealer's first discard");
+        }
+    }
+
+    /// <summary>The bonuses that are ticked and fit.</summary>
+    public static WinBonus Fitting(WinBonus bonuses, bool dealer, bool selfDrawn) =>
+        bonuses & Available(dealer, selfDrawn).Aggregate(WinBonus.None, (acc, b) => acc | b.Item1);
+}

@@ -52,7 +52,7 @@
                 {
                     var hand = Session.Hands[i];
                     <li>
-                        <span class="round">@L.RoundMarkup(i)</span>
+                        <span class="round">@L.RoundMarkup(Session, i)</span>
                         @if (hand is WinRecord w)
                         {
                             <span class="who">@Session.Players[w.Winner]</span>
@@ -98,7 +98,7 @@
             <p class="info-biggest">
                 @L.H("Biggest hand", "最大一局", "最高の手") ·
                 <strong>@Session.Players[big.Hand.Winner] @big.Hand.HandValue</strong> ·
-                <span class="round">@L.RoundMarkup(big.Index)</span>
+                <span class="round">@L.RoundMarkup(Session, big.Index)</span>
             </p>
         }
     </section>

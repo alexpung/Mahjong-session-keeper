@@ -1,5 +1,8 @@
 @page "/win"
 @using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
@@ -18,16 +21,12 @@
             <p><a href="session">@L.H("Back to the scores")</a></p>
         </header>
     }
-    else if (s.Settings is not ZungJungSettings zj)
-    {
-        <p>@L.H("This ruleset doesn't support scoring yet.")</p>
-    }
     else
     {
         <header class="page-header with-back">
             <button type="button" class="link back" @onclick="Back">‹ @L.H(step == Step.Winner ? "Scores" : "Back")</button>
             <h1>@L.H(Title(s).En, Title(s).Zh, Title(s).Ja)</h1>
-            <p class="round-tag">@L.RoundMarkup(s.HandNumber)</p>
+            <p class="round-tag">@L.RoundMarkup(s.Position)</p>
         </header>
 
         @switch (step)
@@ -45,13 +44,28 @@
 
             case Step.Method:
                 <div class="choices">
-                    <button type="button" class="choice-button" @onclick="() => PickMethod(true)">@L.H("Self-drawn")</button>
-                    <button type="button" class="choice-button" @onclick="() => PickMethod(false)">@L.H("On a discard")</button>
+                    @if (s.Settings is JapaneseSettings)
+                    {
+                        <button type="button" class="choice-button" @onclick="() => PickMethod(true)">@L.H("Tsumo (self-drawn)", "自摸", "ツモ")</button>
+                        <button type="button" class="choice-button" @onclick="() => PickMethod(false)">@L.H("Ron (on a discard)", "榮和（食出銃）", "ロン")</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="choice-button" @onclick="() => PickMethod(true)">@L.H("Self-drawn")</button>
+                        <button type="button" class="choice-button" @onclick="() => PickMethod(false)">@L.H("On a discard")</button>
+                    }
                 </div>
                 break;
 
             case Step.Discarder:
-                <p class="hint">@L.H($"The discarder pays more on hands over {zj.DiscardCap} points.", $"牌值超過 {zj.DiscardCap} 分時，出銃者多付。", $"{zj.DiscardCap}点を超える手では、放銃者が多く支払います。")</p>
+                @if (s.Settings is ZungJungSettings zj)
+                {
+                    <p class="hint">@L.H($"The discarder pays more on hands over {zj.DiscardCap} points.", $"牌值超過 {zj.DiscardCap} 分時，出銃者多付。", $"{zj.DiscardCap}点を超える手では、放銃者が多く支払います。")</p>
+                }
+                else
+                {
+                    <p class="hint">@L.H("The discarder pays the whole hand.", "放銃者付全數。", "放銃者が全額を支払います。")</p>
+                }
                 <div class="choices">
                     @foreach (var seat in TurnOrder(s).Where(seat => seat != winner))
                     {
@@ -78,10 +92,20 @@
                         <span>@L.H("Enter tiles by hand")</span>
                         <small>@L.H("Tap the tiles in from a list.", "從牌表逐隻點選。", "一覧から牌を1枚ずつタップします。")</small>
                     </button>
-                    <button type="button" class="choice-button" @onclick="() => step = Step.Patterns">
-                        <span>@L.H("Pick the patterns", "只選番種", "役だけ選ぶ")</span>
-                        <small>@L.H("No tiles: choose the patterns and the points add up.", "不用輸入牌：選番種，自動計分。", "牌の入力なし：役を選ぶと点数が計算されます。")</small>
-                    </button>
+                    @if (s.Settings is JapaneseSettings)
+                    {
+                        <button type="button" class="choice-button" @onclick="() => step = Step.Patterns">
+                            <span>@L.H("Enter the han and fu", "只輸入番數及符數", "翻数と符を入力")</span>
+                            <small>@L.H("No tiles: the points come from the table.", "不用輸入牌：按點數表計分。", "牌の入力なし：点数表から計算します。")</small>
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="choice-button" @onclick="() => step = Step.Patterns">
+                            <span>@L.H("Pick the patterns", "只選番種", "役だけ選ぶ")</span>
+                            <small>@L.H("No tiles: choose the patterns and the points add up.", "不用輸入牌：選番種，自動計分。", "牌の入力なし：役を選ぶと点数が計算されます。")</small>
+                        </button>
+                    }
                 </div>
                 @if (reading)
                 {
@@ -99,8 +123,18 @@
                 break;
 
             case Step.Confirm:
-                <HandEditor Session="s" Settings="zj" Winner="winner!.Value" SelfDrawn="selfDrawn!.Value" Discarder="discarder"
-                            Photo="photo" OnConfirm="Record" />
+                <HandEditor Session="s" Scoring="Scoring(s)" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record">
+                    <Options>
+                        @if (s.Settings is JapaneseSettings jp)
+                        {
+                            <RiichiWinOptions Context="riichi" Settings="jp" SelfDrawn="selfDrawn!.Value" Dealer="winner == s.DealerSeat" Changed="StateHasChanged" />
+                        }
+                        else
+                        {
+                            <ZungJungBonuses @bind-Value="bonuses" SelfDrawn="selfDrawn!.Value" Dealer="winner == s.DealerSeat" />
+                        }
+                    </Options>
+                </HandEditor>
                 <div class="actions">
                     @if (photo is not null && !photoFromCamera)
                     {
@@ -114,7 +148,14 @@
                 break;
 
             case Step.Patterns:
-                <PatternPicker Settings="zj" SelfDrawn="selfDrawn!.Value" OnConfirm="RecordPatterns" />
+                @if (s.Settings is JapaneseSettings japanese)
+                {
+                    <RiichiHanFuPicker Session="s" Settings="japanese" Winner="winner!.Value" Discarder="discarder" OnConfirm="RecordHanFu" />
+                }
+                else if (s.Settings is ZungJungSettings zjSettings)
+                {
+                    <PatternPicker Settings="zjSettings" SelfDrawn="selfDrawn!.Value" OnConfirm="RecordPatterns" />
+                }
                 break;
         }
     }
@@ -148,10 +189,25 @@
         _ => ($"{s.Players[winner!.Value]}'s hand", $"{s.Players[winner!.Value]} 的牌", $"{s.Players[winner!.Value]}の手牌"),
     };
 
+    private WinBonus bonuses;
+    private RiichiContext riichi = new();
+
+    /// <summary>The ruleset's scoring for the hand editor.</summary>
+    private HandScoring Scoring(GameSession s) => s.Settings switch
+    {
+        JapaneseSettings j => new RiichiHandScoring(s, j, winner!.Value, selfDrawn == true ? null : discarder, riichi),
+        ZungJungSettings z => new ZungJungHandScoring(s, z, winner!.Value, selfDrawn!.Value, discarder,
+            () => ZungJungBonuses.Fitting(bonuses, winner == s.DealerSeat, selfDrawn!.Value)),
+        _ => throw new NotSupportedException(),
+    };
+
     private void PickWinner(int seat)
     {
         winner = seat;
         step = Step.Method;
+        // Riichi declared on the scoreboard carries over; the rest starts afresh.
+        riichi = new RiichiContext { Riichi = Sessions.Current!.Settings is JapaneseSettings && Sessions.Current.PendingRiichi[seat] ? RiichiCall.Riichi : RiichiCall.None };
+        bonuses = WinBonus.None;
     }
 
     private void PickMethod(bool self)
@@ -212,17 +268,32 @@
         }
     }
 
-    private async Task Record(ScoredHand scored)
+    private async Task Record(HandOutcome outcome)
     {
-        var score = scored.Score;
-        if (score.Value is not { } value) return;
-        var patterns = score.Patterns.Select(ZungJungPatterns.RecordedName);
         var game = Sessions.Current!;
         var hand = game.Hands.Count;
-        Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, patterns, WinDetails.From(scored.Hand, score));
+        switch (outcome.Result)
+        {
+            case ScoredHand { Score.Value: { } value } scored:
+                Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value,
+                    scored.Score.Patterns.Select(ZungJungPatterns.RecordedName), WinDetails.From(scored.Hand, scored.Score));
+                break;
+            case ScoredRiichiHand { Score.IsValid: true } r:
+                SyncRiichi(r.Hand.Riichi != RiichiCall.None);
+                Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, r.Score.Value, r.Score.Names, WinDetails.From(r.Hand, r.Score));
+                break;
+            default:
+                return;
+        }
         // The photo stays on this phone, to share at the end of the game.
         if (photo is { PhotoUrl.Length: > 0 } p) await Photos.SaveAsync(game.Id, hand, p.PhotoUrl);
         Nav.NavigateTo("session");
+    }
+
+    /// <summary>The winner's riichi as the hand says, so the stick is paid (or not) to match.</summary>
+    private void SyncRiichi(bool declared)
+    {
+        if (Sessions.Current!.PendingRiichi[winner!.Value] != declared) Sessions.ToggleRiichi(winner.Value);
     }
 
     /// <summary>A win scored from picked patterns: no tiles, so no details for the display's hand.</summary>
@@ -230,6 +301,13 @@
     {
         if (score.Value is not { } value) return;
         Sessions.RecordWin(winner!.Value, selfDrawn!.Value, discarder, value, score.Patterns.Select(ZungJungPatterns.RecordedName), details: null);
+        Nav.NavigateTo("session");
+    }
+
+    /// <summary>A riichi win entered as han and fu.</summary>
+    private void RecordHanFu(RiichiValue value)
+    {
+        Sessions.RecordRiichiWin(winner!.Value, selfDrawn == true ? null : discarder, value, [], details: null);
         Nav.NavigateTo("session");
     }
 }

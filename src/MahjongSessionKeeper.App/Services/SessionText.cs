@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Components;
 
@@ -9,13 +10,28 @@ public static class SessionText
 {
     /// <summary>The current hand as "East 1" / 東一局 / 東1局, or "Final scores" once the session is over.</summary>
     public static MarkupString Round(Lang L, GameSession s) =>
-        s.IsOver ? L.H("Final scores", "終局", "終局") : L.RoundMarkup(s.HandNumber);
+        s.IsOver ? L.H("Final scores", "終局", "終局") : L.RoundMarkup(s.Position);
 
     /// <summary>How far through the session: "Hand 6 of 16", "25 min left".</summary>
     public static string Progress(Lang L, GameSession s, DateTimeOffset now)
     {
         var played = s.HandNumber;
         var n = played + (s.IsOver ? 0 : 1);
+        if (s.Settings is JapaneseSettings)
+        {
+            var game = s.Settings.Length switch
+            {
+                RoundLimit { Rounds: JapaneseSettings.EastOnly } => L.T("East round only", "東風戰", "東風戦"),
+                RoundLimit { Rounds: JapaneseSettings.EastSouth } => L.T("East and South", "東南戰", "東南戦"),
+                RoundLimit r => L.T($"{r.Rounds} rounds", $"{r.Rounds} 圈", $"{r.Rounds}場"),
+                _ => "",
+            };
+            var table = s.IsOver ? "" : RiichiText.Table(L, s.Position with { Honba = 0 }, s.Pot);
+            var time = s.Deadline is { } end && !s.IsOver
+                ? end <= now ? L.T("time is up", "時間已到", "時間切れ") : L.T($"{(int)Math.Ceiling((end - now).TotalMinutes)} min left", $"尚餘 {(int)Math.Ceiling((end - now).TotalMinutes)} 分鐘", $"残り{(int)Math.Ceiling((end - now).TotalMinutes)}分")
+                : "";
+            return string.Join(" · ", new[] { game, time, table }.Where(t => t.Length > 0));
+        }
         switch (s.Settings.Length)
         {
             case RoundLimit r:
@@ -49,6 +65,17 @@ public static class SessionText
 
     private static (string En, string Zh, string Ja) OutcomeText(GameSession s, HandRecord hand) => hand switch
     {
+        WinRecord { HanFu: not null, SelfDrawn: true } w =>
+            ($"{s.Players[w.Winner]} won {w.HandValue:N0} by tsumo", $"{s.Players[w.Winner]} 自摸 {w.HandValue:N0} 點",
+             $"{s.Players[w.Winner]} ツモ {w.HandValue:N0}点"),
+        WinRecord { HanFu: not null, Discarder: { } d } w =>
+            ($"{s.Players[w.Winner]} won {w.HandValue:N0} on {s.Players[d]}'s discard",
+             $"{s.Players[w.Winner]} 和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",
+             $"{s.Players[w.Winner]} ロン {w.HandValue:N0}点（{s.Players[d]} 放銃）"),
+        DrawRecord { Abortive: true } => ("Abortive draw", "途中流局", "途中流局"),
+        DrawRecord d when s.Settings is JapaneseSettings => d.Tenpai.Any(t => t)
+            ? ($"Draw: {Names(s, d.Tenpai)} ready", $"流局：{Names(s, d.Tenpai)} 聽牌", $"流局：{Names(s, d.Tenpai)} 聴牌")
+            : ("Draw: nobody ready", "流局：全員不聽", "流局：全員ノーテン"),
         WinRecord { SelfDrawn: true } w =>
             ($"{s.Players[w.Winner]} won {w.HandValue} by self-draw", $"{s.Players[w.Winner]} 自摸 {w.HandValue} 分",
              $"{s.Players[w.Winner]} ツモ {w.HandValue}点"),
@@ -61,6 +88,9 @@ public static class SessionText
              $"{s.Players[w.Winner]} ロン {w.HandValue}点"),
         _ => ("Draw", "流局", "流局"),
     };
+
+    private static string Names(GameSession s, IReadOnlyList<bool> seats) =>
+        string.Join(", ", Enumerable.Range(0, GameSession.PlayerCount).Where(i => seats[i]).Select(i => s.Players[i]));
 
     /// <summary>The patterns of a won hand in the current language.</summary>
     public static string Patterns(Lang L, WinRecord w, string separator) =>
@@ -75,11 +105,27 @@ public static class SessionText
     {
         var hand = s.Hands[index];
         var patterns = hand is WinRecord { Patterns.Length: > 0 } w
-            ? L.IsCjk ? $"（{Patterns(L, w, "、")}）" : $" ({Patterns(L, w, ", ")})"
+            ? L.IsCjk ? $"（{HanFuPrefix(L, s, w, "：")}{Patterns(L, w, "、")}）" : $" ({HanFuPrefix(L, s, w, ": ")}{Patterns(L, w, ", ")})"
             : "";
         var colon = L.IsCjk ? "：" : ": ";
-        return $"{L.Round(index)}{colon}{Outcome(L, s, hand)}{patterns}";
+        return $"{L.Round(s, index)}{colon}{Outcome(L, s, hand)}{patterns}";
     }
 
-    public static int Rank(GameSession s, int seat) => s.Scores.Count(other => other > s.Scores[seat]) + 1;
+    private static string HanFuPrefix(Lang L, GameSession s, WinRecord w, string separator) =>
+        RiichiText.Of(L, s, w) is { } hanFu ? hanFu + separator : "";
+
+    /// <summary>A length in rounds: "2 rounds (8 hands)", or in riichi "East and South".</summary>
+    public static string Rounds(Lang L, RulesetSettings settings, int rounds) => settings is JapaneseSettings
+        ? rounds switch
+        {
+            JapaneseSettings.EastOnly => L.T("East round only", "東風戰", "東風戦"),
+            JapaneseSettings.EastSouth => L.T("East and South", "東南戰", "東南戦"),
+            _ => L.T($"{rounds} rounds", $"{rounds} 圈", $"{rounds}場"),
+        }
+        : L.T(RoundLimit.Describe(rounds));
+
+    /// <summary>A seat's place: in riichi a tie goes by seat order, as the uma does; otherwise tied players share it.</summary>
+    public static int Rank(GameSession s, int seat) => s.Settings is JapaneseSettings
+        ? s.Placings.ToList().IndexOf(seat) + 1
+        : s.Scores.Count(other => other > s.Scores[seat]) + 1;
 }

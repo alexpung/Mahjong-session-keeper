@@ -1,0 +1,132 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* How a riichi hand was won: riichi, the one-off yaku, dora indicators and red fives. *@
+<section class="riichi-options">
+    <h2>@L.H("Riichi and special wins", "立直及特殊和牌", "リーチ・偶然役")</h2>
+    <label class="choice">
+        <input type="checkbox" checked="@(Context.Riichi != RiichiCall.None)" disabled="@(!Closed)"
+               @onchange="() => Set(() => Context.Riichi = Context.Riichi == RiichiCall.None ? RiichiCall.Riichi : RiichiCall.None)" />
+        <span>@L.H("Riichi", "立直", "リーチ")</span>
+    </label>
+    @if (Context.Riichi != RiichiCall.None)
+    {
+        <label class="choice nested">
+            <input type="checkbox" checked="@(Context.Riichi == RiichiCall.DoubleRiichi)"
+                   @onchange="() => Set(() => Context.Riichi = Context.Riichi == RiichiCall.DoubleRiichi ? RiichiCall.Riichi : RiichiCall.DoubleRiichi)" />
+            <span>@L.H("Double riichi: declared on the first turn", "雙立直：第一巡立直", "ダブルリーチ（第一打で宣言）")</span>
+        </label>
+        <label class="choice nested">
+            <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.Ippatsu)" @onchange="() => Toggle(RiichiBonus.Ippatsu)" />
+            <span>@L.H("Ippatsu: won within a turn of riichi", "一發：立直後一巡內和牌", "一発")</span>
+        </label>
+    }
+    <label class="choice">
+        <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.LastTile)" @onchange="() => Toggle(RiichiBonus.LastTile)" />
+        <span>@(SelfDrawn ? L.H("Haitei: won on the last tile of the wall", "海底摸月：摸最後一隻牌和牌", "海底摸月") : L.H("Houtei: won on the last discard", "河底撈魚：和最後一隻打出的牌", "河底撈魚"))</span>
+    </label>
+    @if (SelfDrawn)
+    {
+        <label class="choice">
+            <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.AfterKong)" @onchange="() => Toggle(RiichiBonus.AfterKong)" />
+            <span>@L.H("Rinshan: won on a kong replacement tile", "嶺上開花：槓後補牌和牌", "嶺上開花")</span>
+        </label>
+        @if (Context.Riichi == RiichiCall.None)
+        {
+            <label class="choice">
+                <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.FirstDraw)" @onchange="() => Toggle(RiichiBonus.FirstDraw)" />
+                <span>@(Dealer ? L.H("Tenhou: the dealer won on the initial deal", "天和：莊家配牌即和", "天和") : L.H("Chiihou: won on the first draw, with no calls", "地和：第一巡自摸和牌", "地和"))</span>
+            </label>
+        }
+    }
+    else
+    {
+        <label class="choice">
+            <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.RobbingKong)" @onchange="() => Toggle(RiichiBonus.RobbingKong)" />
+            <span>@L.H("Chankan: won on a tile added to a pung", "搶槓：搶別人加槓的牌", "槍槓")</span>
+        </label>
+    }
+</section>
+
+<section class="riichi-options">
+    <h2>@L.H("Dora", "寶牌", "ドラ")</h2>
+    <div class="dora-row">
+        <span class="sub-label">@L.H("Indicators", "指示牌", "表示牌")</span>
+        @foreach (var (tile, i) in Context.Dora.Select((t, i) => (t, i)))
+        {
+            <button type="button" class="tile-button" aria-label="@L.T($"Remove {L.TileName(tile)}", $"移除{L.TileName(tile)}", $"{L.TileName(tile)}を外す")" @onclick="() => Set(() => Context.Dora.RemoveAt(i))">
+                <TileFace Tile="tile" Small="true" />
+            </button>
+        }
+        @if (Context.Dora.Count < RiichiHand.MaxIndicators)
+        {
+            <button type="button" class="tile-button add" aria-label="@L.T("Add a dora indicator", "加入寶牌指示牌", "ドラ表示牌を追加")" @onclick="() => picking = Picking.Dora">+</button>
+        }
+    </div>
+    @if (Context.Riichi != RiichiCall.None)
+    {
+        <div class="dora-row">
+            <span class="sub-label">@L.H("Ura dora", "裏寶牌", "裏ドラ")</span>
+            @foreach (var (tile, i) in Context.Ura.Select((t, i) => (t, i)))
+            {
+                <button type="button" class="tile-button" aria-label="@L.T($"Remove {L.TileName(tile)}", $"移除{L.TileName(tile)}", $"{L.TileName(tile)}を外す")" @onclick="() => Set(() => Context.Ura.RemoveAt(i))">
+                    <TileFace Tile="tile" Small="true" />
+                </button>
+            }
+            @if (Context.Ura.Count < RiichiHand.MaxIndicators)
+            {
+                <button type="button" class="tile-button add" aria-label="@L.T("Add an ura-dora indicator", "加入裏寶牌指示牌", "裏ドラ表示牌を追加")" @onclick="() => picking = Picking.Ura">+</button>
+            }
+        </div>
+    }
+    @if (picking is { } p)
+    {
+        <TilePalette Title="@(p == Picking.Dora ? "Dora indicator" : "Ura-dora indicator")" OnPick="Pick" OnClose="() => picking = null" />
+    }
+    <p class="hint small">@L.H("Add the indicator tiles as they lie on the wall: the app counts the dora they point to.", "請照牌牆上的樣子加入指示牌，程式會計算所指的寶牌。", "王牌に表示されている牌を追加してください。ドラはアプリが数えます。")</p>
+    @if (Settings.RedFives > 0)
+    {
+        <div class="stepper-row">
+            <span class="sub-label">@L.H("Red fives in the hand", "手中的赤五", "手牌の赤ドラ")</span>
+            <button type="button" class="stepper" disabled="@(Context.RedFives == 0)" @onclick="() => Set(() => Context.RedFives--)">−</button>
+            <strong>@Context.RedFives</strong>
+            <button type="button" class="stepper" disabled="@(Context.RedFives >= Settings.RedFives)" @onclick="() => Set(() => Context.RedFives++)">+</button>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public RiichiContext Context { get; set; } = default!;
+    [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
+    [Parameter] public bool SelfDrawn { get; set; }
+    [Parameter] public bool Dealer { get; set; }
+
+    /// <summary>False once the hand has an open meld: riichi is then impossible.</summary>
+    [Parameter] public bool Closed { get; set; } = true;
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private enum Picking { Dora, Ura }
+
+    private Picking? picking;
+
+    private Task Toggle(RiichiBonus bonus) => Set(() => Context.Bonuses ^= bonus);
+
+    private Task Pick(Tile tile)
+    {
+        var list = picking == Picking.Ura ? Context.Ura : Context.Dora;
+        picking = null;
+        return list.Count < RiichiHand.MaxIndicators ? Set(() => list.Add(tile)) : Task.CompletedTask;
+    }
+
+    private Task Set(Action change)
+    {
+        change();
+        // Riichi gone: so are ippatsu and the ura dora.
+        if (Context.Riichi == RiichiCall.None) Context.Bonuses &= ~RiichiBonus.Ippatsu;
+        if (Context.Riichi != RiichiCall.None) Context.Bonuses &= ~RiichiBonus.FirstDraw;
+        return Changed.InvokeAsync();
+    }
+}

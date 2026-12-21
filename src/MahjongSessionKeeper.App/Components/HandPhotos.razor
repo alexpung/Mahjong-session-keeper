@@ -99,8 +99,8 @@
             : w.Discarder is { } d ? L.T($"On {Session.Players[d]}'s discard", $"{Session.Players[d]} 出銃", $"ロン（{Session.Players[d]} 放銃）") : L.T("On a discard", "食出銃", "ロン");
         var patterns = string.Join(L.T(", ", "、", "、"), w.Patterns.Select(p => L.T(p)));
         var title = $"{winner} · {L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")}";
-        var detail = string.Join(" · ", new[] { L.Round(hand), how, patterns }.Where(t => t.Length > 0));
-        var name = Safe($"{hand + 1:00} {L.Round(hand)} - {winner} - {w.HandValue}") + ".jpg";
+        var detail = string.Join(" · ", new[] { L.Round(Session, hand), how, patterns }.Where(t => t.Length > 0));
+        var name = Safe($"{hand + 1:00} {L.Round(Session, hand)} - {winner} - {w.HandValue}") + ".jpg";
         return new PhotoItem(hand, Safe(winner), name, title, detail);
     }
 

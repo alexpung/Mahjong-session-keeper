@@ -2896,3 +2896,98 @@ input[type=time] {
     margin-top: 1.5rem;
     text-align: center;
 }
+
+/* ---- Riichi ---- */
+
+.seat:has(.riichi-toggle) {
+    grid-template-columns: 2.6rem minmax(0, 1fr) auto auto;
+}
+
+.riichi-toggle {
+    padding: 0.35rem 0.55rem;
+    border-radius: 8px;
+    border: 1px solid var(--surface-2);
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+    .riichi-toggle.on {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-text);
+    }
+
+.seat.in-riichi .seat-name::after {
+    content: "";
+    display: block;
+    width: 3.2rem;
+    height: 0.35rem;
+    margin-top: 0.25rem;
+    border-radius: 0.2rem;
+    background: linear-gradient(90deg, #f4f1e8 0 44%, #d33 44% 56%, #f4f1e8 56%);
+}
+
+.riichi-table {
+    margin: -0.4rem 0 0.8rem;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.draw-panel {
+    margin: 0 0 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+    .draw-panel h2 {
+        margin: 0;
+        font-size: 1.05rem;
+    }
+
+.riichi-options .dora-row,
+.stepper-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.4rem 0;
+}
+
+    .riichi-options .dora-row .sub-label,
+    .stepper-row .sub-label {
+        min-width: 7rem;
+    }
+
+    .riichi-options .dora-row .tile-button {
+        width: 2.4rem;
+    }
+
+.stepper {
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 8px;
+    font-size: 1.2rem;
+}
+
+.score-subtitle {
+    margin: -0.3rem 0 0.5rem;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.hanfu-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.big-riichi {
+    color: #ff8a80 !important;
+}

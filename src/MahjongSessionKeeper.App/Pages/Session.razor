@@ -2,6 +2,7 @@
 @implements IDisposable
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 @inject NavigationManager Nav
@@ -65,7 +66,8 @@
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.Hands.Count > 0 ? s.Hands[^1].Deltas[seat] : 0;
-                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                var inRiichi = Riichi && !s.IsOver && s.PendingRiichi[seat];
+                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(inRiichi ? "in-riichi" : "")">
                     @if (!s.IsOver)
                     {
                         <span class="seat-wind" title="@L.Seat(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -87,18 +89,56 @@
                     </span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
                         @s.Scores[seat].ToString("N0")
-                        @if (last != 0)
+                        @if (s.IsOver && s.FinalPoints is { } final)
+                        {
+                            <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
+                        }
+                        else if (last != 0)
                         {
                             <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
                         }
                     </span>
+                    @if (Riichi && !s.IsOver)
+                    {
+                        <button type="button" class="riichi-toggle @(inRiichi ? "on" : "")" aria-pressed="@inRiichi"
+                                @onclick="() => Sessions.ToggleRiichi(seat)">@L.H("Riichi", "立直", "リーチ")</button>
+                    }
                 </li>
             }
         </ol>
 
+        @if (Riichi && !s.IsOver && RiichiText.Table(L, s.Position, s.Pot) is { Length: > 0 } table)
+        {
+            <p class="riichi-table" role="status">@table</p>
+        }
+        @if (s.IsOver && s.Settings is JapaneseSettings ended)
+        {
+            <p class="hint small">@L.H($"Result: (points − {ended.ReturnScore:N0}) ÷ 1,000, plus uma {ended.UmaLarge}–{ended.UmaSmall} and oka {ended.Oka / 1000} for first.", $"結果：（點數 − {ended.ReturnScore:N0}）÷ 1,000，加順位點 {ended.UmaLarge}–{ended.UmaSmall}，頭名另加 {ended.Oka / 1000}。", $"結果：（持ち点 − {ended.ReturnScore:N0}）÷ 1,000 ＋ ウマ {ended.UmaSmall}-{ended.UmaLarge}、トップにオカ {ended.Oka / 1000}。")</p>
+        }
+
         @if (s.Hands.Count == 0)
         {
             <p class="hint">@L.H("Seats were drawn at random. Listed in turn order: the dealer (East) plays first.")</p>
+        }
+
+        @if (drawing && !s.IsOver)
+        {
+            <section class="draw-panel" aria-label="@L.T("Draw", "流局", "流局")">
+                <h2>@L.H("Who was ready (tenpai)?", "邊個聽牌？", "聴牌したのは？")</h2>
+                @for (var i = 0; i < GameSession.PlayerCount; i++)
+                {
+                    var seat = (s.DealerSeat + i) % GameSession.PlayerCount;
+                    <label class="choice">
+                        <input type="checkbox" checked="@(tenpai[seat] || s.PendingRiichi[seat])" disabled="@s.PendingRiichi[seat]"
+                               @onchange="() => tenpai[seat] = !tenpai[seat]" />
+                        <span>@s.Players[seat]@(s.PendingRiichi[seat] ? L.T(" (riichi)", "（立直）", "（リーチ）") : "")</span>
+                    </label>
+                }
+                <p class="hint small">@L.H("Those not ready pay 3,000 between them to those ready. The dealer keeps the deal when ready.", "不聽的玩家合共付 3,000 點給聽牌的玩家。莊家聽牌則連莊。", "ノーテンの人がテンパイの人へ合計3,000点を払います。親がテンパイなら連荘です。")</p>
+                <button type="button" class="primary" @onclick="RecordExhaustiveDraw">@L.H("Record draw", "記錄流局", "流局を記録")</button>
+                <button type="button" @onclick="RecordAbortiveDraw">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
+                <button type="button" class="link" @onclick="() => drawing = false">@L.H("Cancel")</button>
+            </section>
         }
 
         <div class="actions">
@@ -184,7 +224,33 @@
             ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
             : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
 
-    private void Draw() => Sessions.RecordDraw();
+    private bool Riichi => Sessions.Current?.Settings is JapaneseSettings;
+    private bool drawing;
+    private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
+
+    /// <summary>A draw: in riichi, first ask who was ready.</summary>
+    private void Draw()
+    {
+        if (!Riichi)
+        {
+            Sessions.RecordDraw();
+            return;
+        }
+        Array.Clear(tenpai);
+        drawing = true;
+    }
+
+    private void RecordExhaustiveDraw()
+    {
+        drawing = false;
+        Sessions.RecordRiichiDraw([.. tenpai], abortive: false);
+    }
+
+    private void RecordAbortiveDraw()
+    {
+        drawing = false;
+        Sessions.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true);
+    }
 
     private async Task Undo()
     {

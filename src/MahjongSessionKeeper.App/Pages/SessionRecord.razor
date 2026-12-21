@@ -49,7 +49,7 @@
                     @foreach (var a in s.Adjustments)
                     {
                         <li>
-                            <span class="adjust-when">@(a.AfterHand == 0 ? L.T("Before the first hand", "第一局前", "第1局の前") : L.T($"After {L.Round(a.AfterHand - 1)}", $"{L.Round(a.AfterHand - 1)}後", $"{L.Round(a.AfterHand - 1)}の後")):</span>
+                            <span class="adjust-when">@(a.AfterHand == 0 ? L.T("Before the first hand", "第一局前", "第1局の前") : L.T($"After {L.Round(s, a.AfterHand - 1)}", $"{L.Round(s, a.AfterHand - 1)}後", $"{L.Round(s, a.AfterHand - 1)}の後")):</span>
                             @AdjustmentText.Describe(L, s, a)
                         </li>
                     }

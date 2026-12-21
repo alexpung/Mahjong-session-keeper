@@ -1,7 +1,18 @@
 using System.Collections.Immutable;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 
 namespace MahjongSessionKeeper.Domain.Sessions;
+
+/// <summary>Where a hand sits in the game.</summary>
+/// <param name="Round">Zero-based round: 0 East, 1 South, 2 West, 3 North, then East again.</param>
+/// <param name="Dealer">The dealer's seat; it is also the hand's number in the round (East 1 is seat 0 dealing).</param>
+/// <param name="Honba">Riichi: the honba (repeat) counter.</param>
+/// <param name="Pot">Riichi: riichi sticks left on the table from earlier hands.</param>
+public readonly record struct HandPosition(int Round, int Dealer, int Honba = 0, int Pot = 0)
+{
+    public Wind RoundWind => (Wind)(Round % GameSession.PlayerCount);
+}
 
 /// <summary>
 /// A session: its settings, the players by seat, and every hand played so far.
@@ -51,6 +62,9 @@ public sealed record GameSession
 
     public RulesetKind Ruleset => Settings.Kind;
 
+    /// <summary>Riichi: the seats that have declared riichi in the hand being played (their sticks are on the table).</summary>
+    public ImmutableArray<bool> PendingRiichi { get; private init; } = HandRecords.NoSeats;
+
     /// <summary>
     /// Starts a session, seating the players in random order.
     /// </summary>
@@ -70,11 +84,12 @@ public sealed record GameSession
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
-        DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null) =>
+        DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
             Adjustments = [.. adjustments ?? []],
+            PendingRiichi = pendingRiichi is null ? HandRecords.NoSeats : [.. pendingRiichi],
         };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
@@ -101,7 +116,17 @@ public sealed record GameSession
     /// Current score of each seat. Deductions kept for the end (<see cref="PointAdjustment.AtEnd"/>) count
     /// once the session is over.
     /// </summary>
-    public ImmutableArray<int> Scores => Sum(IsOver ? Adjustments : Adjustments.Where(a => !a.AtEnd));
+    public ImmutableArray<int> Scores
+    {
+        get
+        {
+            var over = IsOver;
+            var scores = Sum(over ? Adjustments : Adjustments.Where(a => !a.AtEnd)).ToArray();
+            if (over && Settings is JapaneseSettings { LeftoverSticksToFirst: true } && Pot > 0)
+                scores[FinalOrder(PlayScores)[0]] += Pot * JapaneseSettings.RiichiStick;
+            return [.. scores];
+        }
+    }
 
     /// <summary>Points each seat will lose when the session ends (zero or negative).</summary>
     public ImmutableArray<int> EndDeductions
@@ -125,19 +150,91 @@ public sealed record GameSession
         foreach (var deltas in Hands.Select(h => h.Deltas).Concat(adjustments.Select(a => a.Deltas)))
             for (var seat = 0; seat < PlayerCount; seat++)
                 scores[seat] += deltas[seat];
+        // Riichi sticks put out in the hand being played.
+        for (var seat = 0; seat < PlayerCount; seat++)
+            if (PendingRiichi[seat]) scores[seat] -= JapaneseSettings.RiichiStick;
         return [.. scores];
     }
 
-    /// <summary>
-    /// Zero-based number of the hand being played now. Zung Jung passes the deal after every hand,
-    /// so the dealer is simply the next seat each hand.
-    /// </summary>
+    /// <summary>Seats from first place to last; a tie goes to the seat that dealt first (seat order).</summary>
+    private static int[] FinalOrder(ImmutableArray<int> scores) =>
+        [.. Enumerable.Range(0, PlayerCount).OrderByDescending(seat => scores[seat]).ThenBy(seat => seat)];
+
+    /// <summary>Seats from first place to last, as the final result counts them (ties in seat order).</summary>
+    public IReadOnlyList<int> Placings => FinalOrder(Scores);
+
+    /// <summary>Zero-based number of the hand being played now: how many hands have been played.</summary>
     public int HandNumber => Hands.Count;
 
-    /// <summary>Zero-based round; every player deals once per round.</summary>
-    public int RoundNumber => HandNumber / PlayerCount;
+    /// <summary>Where the hand being played sits: round, dealer, honba and riichi sticks.</summary>
+    public HandPosition Position => PositionOf(Hands.Count);
 
-    public int DealerSeat => HandNumber % PlayerCount;
+    /// <summary>
+    /// Where hand <paramref name="index"/> was (or is) played. Zung Jung passes the deal after every hand. In
+    /// riichi the dealer keeps the deal after winning, or after being ready at an exhaustive draw, and after an
+    /// abortive draw; the honba counter rises after a dealer win or any draw and resets after a non-dealer win.
+    /// </summary>
+    public HandPosition PositionOf(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Hands.Count);
+        var position = new HandPosition(0, 0);
+        for (var i = 0; i < index; i++) position = Next(position, Hands[i]);
+        return position;
+    }
+
+    private HandPosition Next(HandPosition p, HandRecord hand)
+    {
+        if (Settings is not JapaneseSettings) return Pass(p, 0, 0);
+        switch (hand)
+        {
+            case WinRecord w when w.Winner == p.Dealer:
+                return p with { Honba = p.Honba + 1, Pot = 0 };
+            case WinRecord:
+                return Pass(p, 0, 0);
+            case DrawRecord d:
+                var pot = p.Pot + d.Riichi.Count(r => r);
+                return d.Abortive || d.Tenpai[p.Dealer]
+                    ? p with { Honba = p.Honba + 1, Pot = pot }
+                    : Pass(p, p.Honba + 1, pot);
+            default:
+                return Pass(p, 0, 0);
+        }
+    }
+
+    private static HandPosition Pass(HandPosition p, int honba, int pot) =>
+        p.Dealer == PlayerCount - 1 ? new(p.Round + 1, 0, honba, pot) : new(p.Round, p.Dealer + 1, honba, pot);
+
+    /// <summary>Zero-based round; every player deals at least once per round.</summary>
+    public int RoundNumber => Position.Round;
+
+    public int DealerSeat => Position.Dealer;
+
+    /// <summary>Riichi sticks on the table: those left from earlier hands and those declared this hand.</summary>
+    public int Pot => Position.Pot + PendingRiichi.Count(r => r);
+
+    /// <summary>
+    /// Final result points for riichi, in tenths (523 is +52.3): (score − return score) / 1,000, plus the uma for
+    /// the player's place, plus the oka for first. Null for other rules.
+    /// </summary>
+    public ImmutableArray<int>? FinalPoints
+    {
+        get
+        {
+            if (Settings is not JapaneseSettings j) return null;
+            var scores = Scores;
+            var order = FinalOrder(scores);
+            var points = new int[PlayerCount];
+            for (var place = 0; place < PlayerCount; place++)
+            {
+                var seat = order[place];
+                points[seat] = (scores[seat] - j.ReturnScore) / 100 + j.Uma[place] * 10 + (place == 0 ? j.Oka / 100 : 0);
+            }
+            // Rounding to hundreds can leave the total off zero; first place takes up the difference.
+            points[order[0]] -= points.Sum();
+            return [.. points];
+        }
+    }
 
     /// <summary>Seat wind of a seat in the current hand (the dealer is East).</summary>
     public Wind SeatWind(int seat) => (Wind)((seat - DealerSeat + PlayerCount) % PlayerCount);
@@ -161,8 +258,8 @@ public sealed record GameSession
         {
             if (!Settings.AllowNegativeScores && PlayScores.Any(s => s < 0))
                 return "A player's score went below zero.";
-            if (Settings.Length is RoundLimit r && HandNumber >= r.TotalHands)
-                return $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played.";
+            if (Settings.Length is RoundLimit r && RoundsOver(r, PlayScores) is { } roundsReason)
+                return roundsReason;
             if (Deadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
                 return "The time limit has passed.";
             if (EndedEarlyAt is not null)
@@ -172,6 +269,35 @@ public sealed record GameSession
     }
 
     public bool IsOver => EndReason is not null;
+
+    private string? RoundsOver(RoundLimit r, ImmutableArray<int> scores)
+    {
+        var position = Position;
+        if (Settings is not JapaneseSettings j)
+            return position.Round >= r.Rounds ? $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played." : null;
+
+        var reached = scores.Any(s => s >= j.ReturnScore);
+        if (position.Round >= r.Rounds && (!j.PlayOnUntilReturnScore || reached))
+            return ((Wind)((position.Round - 1) % PlayerCount)) switch
+            {
+                Wind.East => "The East round is over.",
+                Wind.South => "The South round is over.",
+                Wind.West => "The West round is over.",
+                _ => "The North round is over.",
+            };
+        if (position.Round >= r.Rounds + 1)
+            return "The extra round has been played.";
+
+        // Agari-yame: the dealer of the last hand kept the deal while in first place.
+        var lastHand = position.Round == r.Rounds - 1 || (position.Round >= r.Rounds && j.PlayOnUntilReturnScore);
+        if (j.DealerMayEndInLead && lastHand && position.Dealer == PlayerCount - 1 && Hands.Count > 0 &&
+            PositionOf(Hands.Count - 1) is { Dealer: PlayerCount - 1 } before && before.Round == position.Round &&
+            Hands[^1] is not DrawRecord { Abortive: true } &&
+            FinalOrder(scores)[0] == position.Dealer && scores.Count(s => s == scores[position.Dealer]) == 1 &&
+            (!j.PlayOnUntilReturnScore || scores[position.Dealer] >= j.ReturnScore))
+            return "The dealer finished the last hand in first place.";
+        return null;
+    }
 
     /// <summary>True when the time limit has passed but the hand in progress may still be finished.</summary>
     public bool IsLastHand(DateTimeOffset now) => !IsOver && Deadline is { } d && now >= d;
@@ -188,6 +314,8 @@ public sealed record GameSession
         if (!selfDrawn && discarder is null && Settings.PaymentDependsOnDiscarder)
             throw new ArgumentException("These rules need to know who discarded the winning tile.", nameof(discarder));
 
+        if (Settings is JapaneseSettings) throw new InvalidOperationException("Record a riichi win with its han and fu.");
+
         var deltas = Settings.Payout(handValue, winner, selfDrawn ? null : discarder);
         return this with
         {
@@ -195,17 +323,99 @@ public sealed record GameSession
         };
     }
 
-    /// <summary>Records a hand that nobody won.</summary>
-    public GameSession RecordDraw(DateTimeOffset now)
+    /// <summary>
+    /// Records a riichi win: the hand's payments for its han and fu, the honba, the riichi sticks declared this
+    /// hand and those left on the table, which all go to the winner.
+    /// </summary>
+    /// <param name="discarder">The seat that dealt in, or null for tsumo.</param>
+    public GameSession RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
+        DateTimeOffset now, WinDetails? details = null)
     {
         EnsureInProgress();
-        return this with { Hands = Hands.Add(new DrawRecord(now)) };
+        if (Settings is not JapaneseSettings j) throw new InvalidOperationException("Han and fu are for riichi rules.");
+        ArgumentNullException.ThrowIfNull(value);
+        CheckSeat(winner, nameof(winner));
+        if (discarder is { } d)
+        {
+            CheckSeat(d, nameof(discarder));
+            if (d == winner) throw new ArgumentException("The winner cannot also be the discarder.", nameof(discarder));
+        }
+        var errors = value.Validate();
+        if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(value));
+
+        var position = Position;
+        var basePoints = RiichiPoints.BasePoints(value, j);
+        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer)[winner];
+        var deltas = RiichiPoints.WinDeltas(basePoints, winner, discarder, position.Dealer, position.Honba, PendingRiichi, position.Pot);
+        return this with
+        {
+            Hands = Hands.Add(new WinRecord(winner, discarder is null, discarder, handValue, [.. deltas], [.. patterns], now, details,
+                value, PendingRiichi.Any(r => r) ? PendingRiichi : default)),
+            PendingRiichi = HandRecords.NoSeats,
+        };
     }
 
-    /// <summary>Removes the most recent hand.</summary>
-    /// <summary>Undoes the last hand; a session ended early is open again.</summary>
-    public GameSession UndoLastHand() =>
-        Hands.Count == 0 ? this with { EndedEarlyAt = null } : this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null };
+    /// <summary>Records a hand that nobody won. In riichi this is an exhaustive draw with nobody ready.</summary>
+    public GameSession RecordDraw(DateTimeOffset now) =>
+        Settings is JapaneseSettings ? RecordRiichiDraw(PendingRiichi, abortive: false, now) : RecordDrawRecord(new DrawRecord(now));
+
+    /// <summary>
+    /// Records a riichi draw. At an exhaustive draw the players not ready pay 3,000 between them to those ready
+    /// (players who declared riichi count as ready); at an abortive draw nobody pays. The riichi sticks stay on
+    /// the table for the next win.
+    /// </summary>
+    /// <param name="tenpai">The seats that were ready, at an exhaustive draw.</param>
+    public GameSession RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, DateTimeOffset now)
+    {
+        if (Settings is not JapaneseSettings) throw new InvalidOperationException("Tenpai is for riichi rules.");
+        ArgumentNullException.ThrowIfNull(tenpai);
+        if (tenpai.Count != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(tenpai));
+        ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => t || PendingRiichi[seat])];
+        return RecordDrawRecord(new DrawRecord(now)
+        {
+            Tenpai = ready,
+            Riichi = PendingRiichi,
+            Abortive = abortive,
+            DrawDeltas = [.. RiichiPoints.DrawDeltas(ready, PendingRiichi, !abortive)],
+        });
+    }
+
+    private GameSession RecordDrawRecord(DrawRecord draw)
+    {
+        EnsureInProgress();
+        return this with { Hands = Hands.Add(draw), PendingRiichi = HandRecords.NoSeats };
+    }
+
+    /// <summary>Riichi: declares riichi for a seat in the hand being played (its 1,000 stick goes on the table), or takes it back.</summary>
+    public GameSession ToggleRiichi(int seat)
+    {
+        EnsureInProgress();
+        if (Settings is not JapaneseSettings) throw new InvalidOperationException("Riichi is for riichi rules.");
+        CheckSeat(seat, nameof(seat));
+        return this with { PendingRiichi = PendingRiichi.SetItem(seat, !PendingRiichi[seat]) };
+    }
+
+    private static void CheckSeat(int seat, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seat, name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(seat, PlayerCount, name);
+    }
+
+    /// <summary>
+    /// Undoes the last hand; a session ended early is open again. In riichi, the riichi declared in the undone
+    /// hand are declared again, as the hand is played over.
+    /// </summary>
+    public GameSession UndoLastHand()
+    {
+        if (Hands.Count == 0) return this with { EndedEarlyAt = null };
+        var riichi = Hands[^1] switch
+        {
+            WinRecord w => w.RiichiSeats,
+            DrawRecord d => d.Riichi,
+            _ => HandRecords.NoSeats,
+        };
+        return this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null, PendingRiichi = riichi };
+    }
 
     /// <summary>Turns the big-screen layout by a quarter per step (negative turns back).</summary>
     public GameSession TurnScreen(int steps) =>
