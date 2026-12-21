@@ -4,8 +4,8 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
 
-@* How a win is announced at the table, set from the scorekeeper's phone: the big screen and the guests'
-   phones follow within a few seconds. *@
+@* How a win is announced at the table, set from the scorekeeper's phone: the big screen follows within a few
+   seconds. Guests' phones only use the voice setting, when a guest opens a hand to review it. *@
 @if (Sessions.Current is { } s)
 {
     var a = s.Announcement;
@@ -13,7 +13,7 @@
         <h2>@L.H("Win announcement", "食糊宣告", "和了の告知")</h2>
         <label class="choice">
             <input type="checkbox" checked="@a.Show" @onchange="() => Set(a with { Show = !a.Show })" />
-            <span>@L.H("Show the winning hand on the big screen and pop it up on guests' phones", "在大螢幕顯示食糊牌，並在觀眾手機彈出通知", "和了の手牌を大画面に表示し、観戦者のスマホに通知する")</span>
+            <span>@L.H("Show the winning hand on the big screen", "在大螢幕顯示食糊牌", "和了の手牌を大画面に表示する")</span>
         </label>
         <div class="announce-seconds @(a.Show ? "" : "off")">
             <span>@L.H("Show it for", "顯示", "表示時間")</span>
