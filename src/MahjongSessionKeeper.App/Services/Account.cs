@@ -37,6 +37,7 @@ public sealed class Account(ApiOptions options, IJSRuntime js)
         {
             Key ??= KeeperKey.New(); // storage blocked (private browsing): a key for this visit only
         }
+        await GuestKeyAsync();
         Changed?.Invoke();
     }
 

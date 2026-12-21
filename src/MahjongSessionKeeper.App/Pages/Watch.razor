@@ -208,10 +208,10 @@
     /// <summary>The pattern reference is open (watching a table or not).</summary>
     private bool showPatterns;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
-        // The guest key says which seat this phone claimed; a phone that only watches never sends a claim.
-        watcher = new TableWatcher(Api, JS, Account.IsConfigured ? await Account.GuestKeyAsync() : null);
+        // The guest key (loaded at start-up) says which seat this phone claimed.
+        watcher = new TableWatcher(Api, JS, Account.GuestKey);
         watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
         if (DemoTable.Asked(Demo))
         {

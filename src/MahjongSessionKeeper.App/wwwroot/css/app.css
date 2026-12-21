@@ -3127,3 +3127,8 @@ input[type=time] {
 .phone-seat-on {
     color: var(--accent);
 }
+
+.phone-seats h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+}
