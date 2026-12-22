@@ -19,6 +19,8 @@
         <p>@L.H(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
     </header>
 
+    <p class="guide-link"><a class="button" href="guide">@L.H("New here? Read the user guide", "第一次使用？請看使用說明", "初めての方へ：使い方") ›</a></p>
+
     @if (Sessions.Current is { IsOver: false })
     {
         <p class="notice">@L.H("A session is in progress.") <a href="session">@L.H("Return to it")</a></p>

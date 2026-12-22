@@ -1,0 +1,231 @@
+@page "/guide"
+@using MahjongSessionKeeper.Domain.Tiles
+@inject Account Account
+@inject IJSRuntime JS
+
+@* How to use the app, for the scorekeeper, the players and the people watching. Linked from the home page.
+   Buttons are named here as they read on screen in each language: change both together. *@
+
+<PageTitle>@L.T("User guide", "使用說明", "使い方") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page user-guide">
+    <header class="page-header with-back">
+        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <h1>@L.H("User guide", "使用說明", "使い方")</h1>
+        <p>@L.H("One phone keeps the score. Everyone else can follow on their own phone or on a big screen.", "一部手機負責記分，其他人可用自己的手機或大螢幕觀看。", "1台のスマホで点数を記録し、他の人は自分のスマホや大画面で見られます。")</p>
+    </header>
+
+    <nav class="guide-jump" aria-label="@L.T("Contents", "目錄", "目次")">
+        @foreach (var (id, en, zh, ja) in Sections.Where(s => Account.IsConfigured || !s.Id.StartsWith("share")))
+        {
+            <button type="button" @onclick="() => JumpTo(id)">@L.H(en, zh, ja)</button>
+        }
+    </nav>
+
+    <section id="guide-start">
+        <h2>@Heading("start")</h2>
+        <ol>
+            <li>@L.H("On the home page, choose the ruleset: Zung Jung or Japanese (Riichi). For riichi, a preset such as Tenhou, M-League or EMA fills in the rules for you.", "在主頁選擇規則：中庸麻雀或日本麻雀（立直）。日本麻雀可選天鳳、M聯賽、EMA 等預設，自動填好規則。", "ホームでルールを選びます：中庸麻雀か日本麻雀（リーチ）。日本麻雀は天鳳・Mリーグ・EMAなどのプリセットでルールをまとめて設定できます。")</li>
+            <li>@L.H("Check the length, the starting points and the other options, then tap “Next: players”.", "檢查牌局長度、起始分數及其他選項，再按「下一步：玩家」。", "対局の長さ、持ち点などを確認し、「次へ：プレイヤー」をタップします。")</li>
+            <li>@L.H("Type the four names and tap “Start session”. Seats are drawn at random, and the scoreboard shows who sits where, East first.", "輸入四個名字，按「開始牌局」。座位隨機抽出，計分板會顯示各人的座位，由東家開始。", "4人の名前を入力して「対局を始める」をタップします。席はランダムに決まり、スコアボードに東家から順に表示されます。")</li>
+        </ol>
+    </section>
+
+    <section id="guide-win">
+        <h2>@Heading("win")</h2>
+        <ol>
+            <li>@L.H("Tap “Declare winner”, then the player who won.", "按「食糊」，再選食糊的玩家。", "「和了」をタップし、和了った人を選びます。")</li>
+            <li>@L.H("Say whether it was self-drawn or on a discard. The app asks who discarded when the payment depends on it.", "選擇自摸或食出銃。如付款因出銃者而異，程式會再問誰出銃。", "ツモかロンかを選びます。支払いに関係する場合は、放銃者も選びます。")</li>
+            <li>@L.H("Enter the hand in one of these ways:", "用以下其中一種方法輸入牌：", "次のどれかの方法で手牌を入力します：")
+                <ul>
+                    <li>@L.H("Take a photo, or choose one already on the phone. The app reads the tiles.", "拍照，或選擇手機內的相片，由程式辨認牌。", "写真を撮るか、スマホにある写真を選びます。牌はアプリが読み取ります。")</li>
+                    <li>@L.H("Enter the tiles by hand.", "手動輸入牌。", "牌を手で入力します。")</li>
+                    <li>@L.H("Skip the tiles: pick the patterns (Zung Jung) or enter the han and fu (riichi).", "不輸入牌：只選番種（中庸麻雀），或只輸入番數及符數（日本麻雀）。", "牌を入力せずに、役だけ選ぶ（中庸麻雀）か、翻数と符を入力します（日本麻雀）。")</li>
+                </ul>
+            </li>
+            <li>@L.H("Check the tiles, the winning tile and any special win, such as winning on the last tile. The app can't see those from a photo.", "檢查牌、食糊的牌及特殊和牌（例如海底）。特殊和牌無法從相片看出，請自行勾選。", "牌、和了牌、海底などの偶然役を確認します。偶然役は写真ではわからないので、自分で選んでください。")</li>
+            <li>@L.H("Look over the points and who pays, then tap “Record win”.", "核對分數及各人的收付，再按「記錄食糊」。", "点数と支払いを確認し、「和了を記録」をタップします。")</li>
+        </ol>
+        <p>@L.H("Nobody won? Tap “Draw (no winner)”. Recorded something wrong? “Undo last hand” takes it back.", "無人食糊？按「流局」。記錯了？按「撤銷上一局」即可取消。", "誰も和了らなかった時は「流局」。間違えて記録した時は「前の局を取り消す」で戻せます。")</p>
+    </section>
+
+    <section id="guide-photo">
+        <h2>@Heading("photo")</h2>
+        <p>@L.H("Lay the winning hand out like this, then hold the phone sideways and fill the picture with it.", "把食糊的牌照以下方式擺好，再打橫手機，讓牌填滿畫面。", "和了った手牌をこのように並べ、スマホを横向きにして画面いっぱいに写します。")</p>
+        <figure class="user-guide-figure">
+            <div class="guide-example">
+                <span class="guide-set">
+                    @foreach (var t in Hand)
+                    {
+                        <TileFace Tile="t" />
+                    }
+                </span>
+                <span class="guide-set winning"><TileFace Tile="WinningTile" /></span>
+                <span class="guide-set meld">
+                    <span class="guide-turned"><TileFace Tile="Called" /></span>
+                    <TileFace Tile="Called" />
+                    <TileFace Tile="Called" />
+                </span>
+            </div>
+            <figcaption>@L.H("The hand in one row, the winning tile a little apart (outlined here), then the called tiles.", "手牌排成一行，食糊的牌稍為分開（圖中加框），旁邊是上碰槓的牌。", "手牌を一列に、和了牌は少し離し（枠付き）、その横に副露を置きます。")</figcaption>
+        </figure>
+        <ul>
+            <li>@L.H("Called sets: turn one tile sideways and leave a small gap between sets. Put them beside the hand or just above it.", "上碰槓：把其中一隻牌打橫，每組之間留少許空隙，放在手牌旁邊或緊貼上方。", "副露：1枚を横向きにし、組の間を少し空けて、手牌の横かすぐ上に置きます。")</li>
+            <li>
+                @L.H("Concealed kong: turn the two end tiles face down.", "暗槓：把兩端的牌反轉蓋上。", "暗槓：両端の2枚を裏返します。")
+                <div class="guide-example">
+                    <span class="guide-set meld concealed">
+                        <TileFace FaceDown="true" />
+                        <TileFace Tile="Kong" />
+                        <TileFace Tile="Kong" />
+                        <TileFace FaceDown="true" />
+                    </span>
+                </div>
+            </li>
+            <li>
+                @L.H("Riichi dora indicators can go in the same photo, well away from the hand: dora on the left and ura dora on the right. With more than one of each, put the dora in a row and the ura dora in a row below.", "日本麻雀的寶牌指示牌可一同拍攝，但要與手牌明顯分開：左邊寶牌，右邊裏寶牌。如各有多於一隻，寶牌排上行，裏寶牌排下行。", "日本麻雀のドラ表示牌も、手牌からはっきり離せば一緒に写せます。左がドラ、右が裏ドラです。複数ある時は、上の段にドラ、下の段に裏ドラを並べます。")
+                <div class="guide-example">
+                    <span class="guide-set">
+                        <TileFace Tile="Dora" />
+                        <TileFace Tile="Ura" />
+                    </span>
+                </div>
+            </li>
+            <li>@L.H("Keep discards and the wall out of the picture where you can, and avoid glare on the tiles.", "盡量不要拍到捨牌和牌牆，並避免牌面反光。", "捨て牌や山はなるべく写さず、牌の反射も避けてください。")</li>
+        </ul>
+        <h3>@L.H("Fixing what it read", "更正辨認結果", "読み取りを直す")</h3>
+        <ul>
+            <li>@L.H("Tiles outlined in red are unclear, so check those first.", "紅框的牌不夠清晰，請先檢查。", "赤い枠の牌は不確かなので、先に確認してください。")</li>
+            <li>@L.H("Tap a tile, then “Change”, “Remove” or “Winning tile”. Tap + to add a missing one.", "按一隻牌，再按「更改」、「移除」或「食糊的牌」。如有遺漏，按 + 加入。", "牌をタップして「変更」「削除」「和了牌」を選びます。足りない牌は + で追加します。")</li>
+            <li>@L.H("Select three or four tiles to make a called set. If a set was found by mistake, tap “Undo” beside it.", "選取三或四隻牌可組成上碰槓。如誤認了一組，按旁邊的「撤銷」。", "3〜4枚を選ぶと副露にできます。間違って副露と判定された時は、横の「元に戻す」をタップします。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-riichi">
+        <h2>@Heading("riichi")</h2>
+        <ul>
+            <li>@L.H("When someone declares riichi, tap “Riichi” beside their name, then tap again to confirm. The 1,000 stick is counted for you.", "有人立直時，按名字旁的「立直」，再按一次確定。程式會自動計算 1,000 點立直棒。", "誰かがリーチしたら、名前の横の「リーチ」をタップし、もう一度タップして確定します。1,000点棒は自動で計算されます。")</li>
+            <li>@L.H("Playing as well as keeping score? Tap “Your seat?” and pick your name: your own riichi then takes one tap.", "你一邊記分一邊打牌？按「你的座位？」並選自己的名字，之後自己立直只需按一次。", "記録しながら打つ場合は「自分の席？」で自分の名前を選ぶと、自分のリーチは1回のタップで済みます。")</li>
+            <li>@L.H("At a draw, tick who was ready (tenpai). The app works out the payments, the honba and whether the dealer stays.", "流局時，勾選聽牌的玩家。程式會計算罰符、本場數及是否連莊。", "流局時はテンパイの人にチェックを入れます。ノーテン罰符、本場、連荘はアプリが計算します。")</li>
+            <li>@L.H("Two winners on one discard? Record the first, then tap “Someone else also won” on the scoreboard. The button shows when your rules allow it.", "一炮多響？先記錄第一位，再在計分板按「另有人和牌」的按鈕。規則容許時才會顯示。", "ダブロンの時は、1人目を記録してからスコアボードの「他にも和了（ダブロン）」のボタンをタップします。ルールで認めている場合に表示されます。")</li>
+            <li>@L.H("Add the dora indicators as they lie on the wall. The app counts the dora they point to.", "照牌牆上的樣子加入寶牌指示牌，程式會計算所指的寶牌。", "ドラ表示牌は、表示されている牌をそのまま追加します。ドラはアプリが数えます。")</li>
+        </ul>
+    </section>
+
+    @if (Account.IsConfigured)
+    {
+        <section id="guide-share-phone">
+            <h2>@Heading("share-phone")</h2>
+            <ol>
+                <li>@L.H("The scorekeeper opens “Menu”, then “Display control”, and reads out the table code.", "記分者開啟「選單」→「大螢幕控制」，讀出牌桌代碼。", "記録係が「メニュー」→「大画面の操作」を開き、卓コードを伝えます。")</li>
+                <li>
+                    @L.H("The others open this page and type the code:", "其他人開啟以下頁面並輸入代碼：", "他の人は次のページを開いてコードを入力します：")
+                    <a href="watch?view=phone">@L.H("Watch a table", "觀看牌局", "卓を観戦")</a>
+                </li>
+            </ol>
+            <ul>
+                <li>@L.H("The scores follow by themselves. Tap the last hand to see the winning tiles.", "分數會自動更新。按「上一局」可查看食糊的牌。", "点数は自動で更新されます。直前の局をタップすると、和了った手牌が見られます。")</li>
+                <li>@L.H("“Patterns” (or “Yaku” at a riichi table) lists what scores, with sample hands.", "「番種表」（日本麻雀為「役種表」）列出計分的牌型及例子。", "「役一覧」では、役と手牌の例を確認できます。")</li>
+                <li>@L.H("At a riichi table, players can tap their own name and declare riichi from their phone.", "日本麻雀的玩家可按自己的名字，用手機宣告立直。", "日本麻雀では、プレイヤーが自分の名前をタップすると、スマホからリーチを宣言できます。")</li>
+                <li>@L.H("Someone with the code can't change the scores.", "持有代碼的人不能更改分數。", "コードを知っていても、点数は変更できません。")</li>
+            </ul>
+        </section>
+
+        <section id="guide-share-screen">
+            <h2>@Heading("share-screen")</h2>
+            <ol>
+                <li>
+                    @L.H("On a computer or TV browser, open this page and type the table code:", "在電腦或電視的瀏覽器開啟以下頁面，輸入牌桌代碼：", "パソコンやテレビのブラウザで次のページを開き、卓コードを入力します：")
+                    <a href="display">@L.H("Big-screen display")</a>
+                </li>
+                <li>@L.H("Choose “Full screen”, then “Rotate seats” until each name faces its player. The scorekeeper can also turn it from “Display control”.", "按「全螢幕」，再按「轉動座位」，直至每個名字對着該玩家。記分者亦可在「大螢幕控制」轉動。", "「全画面」を選び、名前が本人の方を向くまで「席を回す」を押します。記録係は「大画面の操作」からも回せます。")</li>
+            </ol>
+            <p>@L.H("Each win fills the screen for a while. In “Display control” the scorekeeper sets how long, or turns it off. Riichi tables can also have the yaku called out in Japanese: click the screen once to allow sound.", "每次食糊，大螢幕會顯示食糊畫面一段時間。記分者可在「大螢幕控制」設定時間或關閉。日本麻雀還可用日語讀出役種：先按一下螢幕以容許播放聲音。", "和了のたびに、和了画面がしばらく表示されます。表示時間やオン・オフは記録係が「大画面の操作」で設定します。日本麻雀では役の読み上げもできます。音を出すには画面を一度クリックしてください。")</p>
+        </section>
+    }
+
+    <section id="guide-change">
+        <h2>@Heading("change")</h2>
+        <p>@L.H("Open “Menu” at the top of the scoreboard.", "開啟計分板上方的「選單」。", "スコアボード上部の「メニュー」を開きます。")</p>
+        <ul>
+            <li>@L.H("“Adjust session”: make the session longer or shorter, or give a penalty or point correction.", "「調整牌局」：延長或縮短牌局，或者罰分及更正分數。", "「対局の調整」：対局を延ばす・短くする、罰符や点数の修正をする。")</li>
+            <li>@L.H("“Session record”: every hand and penalty so far.", "「對局紀錄」：至今每一局及罰分。", "「対局の記録」：これまでの全局と罰符。")</li>
+            <li>@L.H("“End session now”: stop early. Tap it twice.", "「現在結束牌局」：提早結束，需按兩次。", "「今すぐ対局を終える」：途中で終了します。2回タップしてください。")</li>
+        </ul>
+        <p>@L.H("The ⇄ button on the scoreboard switches between points and the gap to first place, or to you once you have picked your seat.", "計分板上的 ⇄ 按鈕可切換顯示分數、與第一名的差距，或與你的差距（需先選座位）。", "スコアボードの ⇄ ボタンで、点数、トップとの差、自分との差（席を選んだ場合）を切り替えられます。")</p>
+    </section>
+
+    <section id="guide-after">
+        <h2>@Heading("after")</h2>
+        <ul>
+            <li>@L.H("Every game is saved on the phone. If the page closes, open the home page and carry on where you left off.", "每場牌局都儲存在手機上。如頁面關閉了，開啟主頁即可繼續。", "対局はすべてスマホに保存されます。ページを閉じてしまっても、ホームから続きができます。")</li>
+            <li>@L.H("When a session ends, you can share or download the photos of the winning hands. “Past games” on the home page has them later too.", "牌局結束後，可分享或下載食糊的相片。之後亦可在主頁的「過往牌局」找到。", "対局が終わると、和了の写真を共有・ダウンロードできます。後からでもホームの「過去の対局」で見られます。")</li>
+            @if (Account.IsConfigured)
+            {
+                <li>@L.H("A copy without the photos is kept in the cloud for 60 days after the last change. To see your games on another phone, type in your key, shown at the bottom of the home page. Keep the key private: it lets anyone change your games.", "雲端亦會保留一份副本（不包括相片），直至最後更改後 60 天。要在另一部手機查看牌局，請輸入主頁底部的密鑰。請勿公開密鑰：任何人有密鑰都可更改你的牌局。", "写真を除くコピーが、最後の変更から60日間クラウドに保存されます。別のスマホで対局を見るには、ホームの下にあるパスキーを入力します。パスキーがあれば誰でも対局を変更できるので、他の人には教えないでください。")</li>
+            }
+            <li>@L.H("On an iPhone, add this site to your Home Screen (Share → Add to Home Screen) so the phone keeps your games and photos.", "在 iPhone 上，請把本網站加到主畫面（分享 → 加至主畫面），手機便會保留你的牌局和相片。", "iPhone では、このサイトをホーム画面に追加すると（共有 → ホーム画面に追加）、対局や写真がスマホに残ります。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-help">
+        <h2>@Heading("help")</h2>
+        <dl>
+            <dt>@L.H("The camera doesn't open", "相機無法開啟", "カメラが開かない")</dt>
+            <dd>@L.H("Allow the camera for this site in the browser's settings, or use “Choose a photo” instead.", "在瀏覽器設定中容許本網站使用相機，或改用「選擇相片」。", "ブラウザの設定でこのサイトのカメラを許可するか、「写真を選ぶ」を使ってください。")</dd>
+            <dt>@L.H("The first photo is slow", "第一張相片很慢", "最初の写真に時間がかかる")</dt>
+            <dd>@L.H("The app downloads its tile reader the first time, about 25 MB. Use Wi-Fi if you can.", "程式首次使用時會下載辨認牌的模型，約 25 MB。建議使用 Wi-Fi。", "初回は牌の認識モデル（約25 MB）をダウンロードします。できればWi-Fiをお使いください。")</dd>
+            <dt>@L.H("“Record win” can't be tapped", "無法按「記錄食糊」", "「和了を記録」が押せない")</dt>
+            <dd>@L.H("The message above the button says why: usually a missing tile, no winning tile marked, or a hand your rules don't allow.", "按鈕上方會說明原因：通常是欠了牌、未標示食糊的牌，或規則不容許該牌型。", "ボタンの上に理由が表示されます。牌が足りない、和了牌が未選択、ルールで和了れない手、などが主な原因です。")</dd>
+            @if (Account.IsConfigured)
+            {
+                <dt>@L.H("The scores aren't reaching the others", "其他人看不到最新分數", "他の人の画面が更新されない")</dt>
+                <dd>@L.H("Look under the scoreboard's title. If it says “Not saved”, check the connection and tap “Try again”. The scores are still safe on the phone.", "查看計分板標題下方。如顯示「未儲存」，請檢查網絡再按「再試」。分數仍安全儲存在手機上。", "スコアボードのタイトルの下を見てください。「未保存」と出ていたら、通信を確認して「もう一度」をタップします。点数はスマホに残っています。")</dd>
+            }
+        </dl>
+    </section>
+
+    <p class="user-guide-end"><a class="button primary" href="">@L.H("Go to the home page", "前往主頁", "ホームへ")</a></p>
+</main>
+
+@code {
+    private static readonly (string Id, string English, string Chinese, string Japanese)[] Sections =
+    [
+        ("start", "Start a session", "開始牌局", "対局を始める"),
+        ("win", "Record a hand", "記錄每一局", "局を記録する"),
+        ("photo", "Photograph the hand", "拍攝牌", "手牌を撮影する"),
+        ("riichi", "Riichi tables", "日本麻雀", "日本麻雀の卓"),
+        ("share-phone", "Follow on a phone", "用手機觀看", "スマホで見る"),
+        ("share-screen", "Show on a big screen", "在大螢幕顯示", "大画面に映す"),
+        ("change", "Change the session", "更改牌局", "対局を変更する"),
+        ("after", "Saved games and photos", "已儲存的牌局及相片", "保存した対局と写真"),
+        ("help", "If something goes wrong", "遇到問題", "困った時は"),
+    ];
+
+    // The sample layout: 234m 567p 34s 88s waiting on 2s or 5s, won on 5s, with a called pung of Red Dragons.
+    private static readonly Tile[] Hand = [.. new[] { "2m", "3m", "4m", "5p", "6p", "7p", "3s", "4s", "8s", "8s" }.Select(Tile.Parse)];
+    private static readonly Tile WinningTile = Tile.Parse("5s");
+    private static readonly Tile Called = Tile.Parse("7z");
+    private static readonly Tile Kong = Tile.Parse("9p");
+    private static readonly Tile Dora = Tile.Parse("1m");
+    private static readonly Tile Ura = Tile.Parse("6s");
+
+    private MarkupString Heading(string id)
+    {
+        var (_, en, zh, ja) = Sections.First(s => s.Id == id);
+        return L.H(en, zh, ja);
+    }
+
+    private async Task JumpTo(string id)
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scroll.js");
+            await module.InvokeVoidAsync("scrollToId", $"guide-{id}");
+        }
+        catch (JSException)
+        {
+            // Not scrolled: the page is still there to scroll by hand.
+        }
+    }
+}

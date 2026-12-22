@@ -2929,6 +2929,80 @@ input[type=time] {
     text-align: center;
 }
 
+/* ---- User guide ---- */
+
+.guide-link {
+    margin: 0 0 1.25rem;
+}
+
+    /* Two languages can take two lines: one box, not a broken pill. */
+    .guide-link .button {
+        display: inline-block;
+    }
+
+.user-guide section {
+    scroll-margin-top: 1rem;
+}
+
+.user-guide h2 {
+    margin: 2rem 0 0.5rem;
+    color: var(--accent);
+    font-size: 1.2rem;
+}
+
+.user-guide h3 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1rem;
+}
+
+.user-guide ol, .user-guide ul {
+    margin: 0 0 0.75rem;
+    padding-left: 1.4rem;
+}
+
+.user-guide li {
+    margin-bottom: 0.55rem;
+}
+
+    .user-guide li ul {
+        margin: 0.5rem 0 0;
+    }
+
+.user-guide-figure {
+    margin: 0 0 1rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+    /* The whole sample hand on one line, on a phone too. */
+    .user-guide-figure .guide-set .tile {
+        width: min(1.5rem, 4.7vw);
+    }
+
+    .user-guide-figure .guide-turned {
+        --w: min(1.5rem, 4.7vw);
+    }
+
+    .user-guide-figure figcaption {
+        margin-top: 0.6rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+    }
+
+.user-guide dt {
+    font-weight: 600;
+}
+
+.user-guide dd {
+    margin: 0.15rem 0 0.9rem;
+    color: var(--muted);
+}
+
+.user-guide-end {
+    margin-top: 2rem;
+}
+
 /* ---- Riichi ---- */
 
 .seat.with-riichi {
