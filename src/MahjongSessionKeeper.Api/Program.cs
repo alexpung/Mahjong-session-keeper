@@ -1,8 +1,10 @@
 using MahjongSessionKeeper.Api.Hosting;
+using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Api.Tournaments;
 using MahjongSessionKeeper.Domain.Sessions;
 using System.IO.Compression;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.ResponseCompression;
 
@@ -33,10 +35,10 @@ else
     builder.Services.AddSingleton<ISessionStore, FileSessionStore>();
 }
 
+var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOptions>()?.AllowedOrigins ?? "")
+    .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
-    var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOptions>()?.AllowedOrigins ?? "")
-        .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header, TableSeats.Header,
             TournamentEndpoints.JudgeHeader, TournamentEndpoints.HaveHeader).AllowAnyMethod()
         .WithExposedHeaders("ETag", "Retry-After")
@@ -58,6 +60,10 @@ builder.Services.AddGuestAccess(builder.Configuration);
 builder.Services.AddKeeperAccess(builder.Configuration);
 builder.Services.AddTournaments(builder.Configuration, cosmos.IsConfigured);
 
+// Pages only ever send a code or a key.
+builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024);
+builder.Services.AddSingleton<LiveSignals>();
+
 var app = builder.Build();
 
 app.Logger.LogInformation("Games are kept in {Store}", cosmos.IsConfigured
@@ -73,12 +79,24 @@ app.Use((http, next) =>
 });
 app.UseCors();
 app.UseRateLimiter();
+// CORS doesn't cover WebSockets, so other sites' pages are turned away here.
+app.Use((http, next) =>
+{
+    if (http.Request.Path.StartsWithSegments(LiveHub.Path) && http.Request.Headers.Origin.ToString() is { Length: > 0 } origin
+        && !origins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+    {
+        http.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    }
+    return next(http);
+});
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapSessionEndpoints();
 app.MapGuestEndpoints();
 app.MapTableSeats();
 app.MapTournamentEndpoints();
+app.MapHub<LiveHub>(LiveHub.Path, o => o.Transports = HttpTransportType.WebSockets).RequireRateLimiting(GuestEndpoints.RateLimitPolicy);
 
 app.Run();
 

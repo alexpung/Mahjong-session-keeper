@@ -4,18 +4,26 @@ using Microsoft.JSInterop;
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// Keeps asking the server for something while the page is in sight: a tournament, for its players, its organizer
-/// or the big screen. The server answers without content while nothing has changed.
+/// Keeps up with something on the server while the page is in sight: a tournament, for its players, its organizer
+/// or the big screen. It asks when the live connection says there is news, and every few seconds without one. The
+/// server answers without content when nothing has changed.
 /// </summary>
+/// <param name="every">How often to ask without a live connection.</param>
+/// <param name="follow">Follows it over the live connection, once it is known to exist.</param>
+/// <param name="canWait">News about this table (0: no table in particular) may wait a moment, to be fetched together with what follows.</param>
 /// <param name="ask">Asks for it, given the tag of the copy held; null when that is still right.</param>
 /// <param name="serverTime">The server's time in an answer, for clocks that agree across the hall.</param>
 public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, CancellationToken, Task<(T? Value, string? ETag)>> ask,
-    Func<T, DateTimeOffset> serverTime) : IAsyncDisposable where T : class
+    Func<T, DateTimeOffset> serverTime, Func<T, Action<int>, Live.Following> follow, Func<int, bool>? canWait = null) : IAsyncDisposable where T : class
 {
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(20)];
 
     private CancellationTokenSource? polling;
-    private CancellationTokenSource? nap;
+    private static readonly TimeSpan Together = TimeSpan.FromSeconds(3);
+
+    private readonly Wake wake = new();
+    private Live.Following? following;
+    private bool gathering;
     private IJSObjectReference? visibility;
     private string? etag;
     private int answers;
@@ -42,7 +50,21 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
     }
 
     /// <summary>Asks again now, after this phone changed something.</summary>
-    public void Refresh() => nap?.Cancel();
+    public void Refresh() => wake.Poke();
+
+    private void OnNews(int table)
+    {
+        if (table == Live.Missed || canWait?.Invoke(table) != true) wake.Poke();
+        else if (!gathering) _ = GatherAsync();
+    }
+
+    private async Task GatherAsync()
+    {
+        gathering = true;
+        await Task.Delay(Together);
+        gathering = false;
+        wake.Poke();
+    }
 
     /// <summary>Takes an answer that came with a change, without waiting to ask for it.</summary>
     public void Take(T value)
@@ -78,6 +100,8 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
                 var (value, tag) = await ask(etag, ct);
                 if (ct.IsCancellationRequested) return;
                 failures = 0;
+                if (following is null && value is not null) following = follow(value, OnNews);
+                wait = following?.IsLive == true ? Live.Anyway : every;
                 // A change made meanwhile brought a newer copy: this answer is from before it.
                 if (asked == answers)
                 {
@@ -98,6 +122,7 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
             {
                 var before = Value;
                 (Gone, Value, Problem) = (true, null, "No tournament has that code. Check it with the organizer.");
+                following?.Dispose();
                 Changed?.Invoke(before);
                 return;
             }
@@ -108,19 +133,13 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
                 Changed?.Invoke(Value);
             }
 
-            nap = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {
-                await Task.Delay(wait, nap.Token);
+                await wake.WaitAsync(wait, ct);
             }
             catch (OperationCanceledException)
             {
-                if (ct.IsCancellationRequested) return;
-            }
-            finally
-            {
-                nap.Dispose();
-                nap = null;
+                return;
             }
         }
     }
@@ -140,6 +159,7 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
 
     public async ValueTask DisposeAsync()
     {
+        following?.Dispose();
         if (polling is not null)
         {
             await polling.CancelAsync();

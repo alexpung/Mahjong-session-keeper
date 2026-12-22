@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -66,7 +67,7 @@ public static class SessionEndpoints
         });
 
         group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, ITurnstile turnstile, SessionLocks locks, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, LiveSignals live, KeeperGuard limits, ITurnstile turnstile, SessionLocks locks, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (snapshot.Id != id) return Results.Problem("The game's id doesn't match the address.", statusCode: 400);
@@ -103,13 +104,16 @@ public static class SessionEndpoints
             var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60,
                 existing?.Seats, TableSeats.Waiting(existing?.Calls, snapshot));
             await store.SaveAsync(document, ct);
-            guests.Forget(shareCode);
+            guests.Changed(document);
+            live.TableChanged(id);
+            // The keeper's phone still holds what was just dropped, such as answers at a draw that was cancelled.
+            if (document.Calls?.Count != existing?.Calls?.Count) live.CallsChanged(id);
             return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
         }).WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
 
         // A new share code, for when the old one has gone further than it should: the old one stops working at once.
         group.MapPost("/{id:guid}/share-code", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, LiveSignals live, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (!limits.TryRead()) return Busy(http);
@@ -120,6 +124,8 @@ public static class SessionEndpoints
             var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow(), Seats = null, Calls = null };
             await store.SaveAsync(document, ct);
             guests.Forget(existing.ShareCode);
+            live.TableChanged(id);
+            live.CallsChanged(id);
             return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
         });
 
@@ -135,7 +141,7 @@ public static class SessionEndpoints
 
         // Frees a seat claimed by mistake (or by the wrong phone).
         group.MapDelete("/{id:guid}/seats/{seat:int}", async (Guid id, int seat, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, LiveSignals live, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (seat is < 0 or >= GameSession.PlayerCount) return Results.Problem("There is no such seat.", statusCode: 400);
@@ -145,19 +151,21 @@ public static class SessionEndpoints
             if (existing.SeatHolder(seat) is null) return Results.NoContent();
 
             var seats = Enumerable.Range(0, GameSession.PlayerCount).Select(i => i == seat ? null : existing.SeatHolder(i)).ToArray();
-            await store.SaveAsync(existing with
+            var document = existing with
             {
                 Seats = seats,
                 Calls = existing.Calls?.Where(c => c.Seat != seat).ToList() is { Count: > 0 } left ? left : null,
                 UpdatedAt = clock.GetUtcNow(),
-            }, ct);
-            guests.Forget(existing.ShareCode);
+            };
+            await store.SaveAsync(document, ct);
+            guests.Changed(document);
+            live.TableChanged(id);
             return Results.NoContent();
         });
 
         // Removes the game from the server now (the keeper's phone keeps its own copy).
         group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, LiveSignals live, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (!limits.TryRead()) return Busy(http);
@@ -166,6 +174,7 @@ public static class SessionEndpoints
 
             await store.DeleteAsync(id, ct);
             guests.Forget(existing.ShareCode);
+            live.TableChanged(id);
             return Results.NoContent();
         });
     }

@@ -1,3 +1,4 @@
+using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Mvc;
@@ -138,7 +139,7 @@ public static class TableSeats
 
     /// <summary>A guest's request that changes something: finds the table by its code, one change at a time, and saves it.</summary>
     public sealed class Guest(IHttpContextAccessor accessor, ISessionStore store, GuestGuard guard, SessionLocks locks,
-        IOptions<GuestOptions> options, TimeProvider clock, ILogger<GuestGuard> log)
+        IOptions<GuestOptions> options, TimeProvider clock, ILogger<GuestGuard> log, LiveSignals live)
     {
         public DateTimeOffset Now => clock.GetUtcNow();
 
@@ -159,8 +160,11 @@ public static class TableSeats
             var (changed, answer) = change(document, key);
             if (changed is not null)
             {
-                await store.SaveAsync(changed with { UpdatedAt = Now }, ct);
-                guard.Forget(changed.ShareCode);
+                changed = changed with { UpdatedAt = Now };
+                await store.SaveAsync(changed, ct);
+                guard.Changed(changed);
+                live.TableChanged(changed.Id);
+                live.CallsChanged(changed.Id);
             }
             return answer;
         }

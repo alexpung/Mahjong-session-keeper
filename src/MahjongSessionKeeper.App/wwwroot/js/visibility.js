@@ -12,3 +12,10 @@ export function isBigScreen() {
 export function isSmallScreen() {
     return window.matchMedia("(max-width: 700px), (max-height: 500px)").matches;
 }
+
+// Says when the page comes back into sight, or the phone back online.
+export function whenInSight(page) {
+    const tell = () => { if (!document.hidden) page.invokeMethodAsync("InSight"); };
+    document.addEventListener("visibilitychange", tell);
+    window.addEventListener("online", tell);
+}

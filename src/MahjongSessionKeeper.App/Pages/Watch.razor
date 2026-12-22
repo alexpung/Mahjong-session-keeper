@@ -5,6 +5,7 @@
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @inject ApiClient Api
+@inject Live Live
 @inject Account Account
 @inject NavigationManager Nav
 @inject TimeProvider Clock
@@ -230,7 +231,7 @@
     protected override void OnInitialized()
     {
         // The guest key (loaded at start-up) says which seat this phone claimed.
-        watcher = new TableWatcher(Api, JS, Account.GuestKey);
+        watcher = new TableWatcher(Api, Live, JS, Account.GuestKey);
         watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
         if (DemoTable.Asked(Demo)) demo = DemoTable.For(Demo);
     }

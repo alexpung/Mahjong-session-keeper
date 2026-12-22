@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
@@ -13,9 +14,10 @@ public sealed class TournamentOptions
 
     /// <summary>
     /// Requests one address may make in a minute. Everyone in the hall is often behind one address, and each phone
-    /// asks every 4 seconds: this covers 160 players, their judges and the screens.
+    /// asks when a table's score changes, or every 4 seconds without a live connection: this covers 160 players, their
+    /// judges and the screens.
     /// </summary>
-    public int RequestsPerMinute { get; set; } = 3000;
+    public int RequestsPerMinute { get; set; } = 6000;
 
     /// <summary>Wrong codes one address may try before new codes from it are refused for a while: a whole hall types them in.</summary>
     public int FailedCodesAllowed { get; set; } = 100;
@@ -40,6 +42,7 @@ public sealed class TournamentService : IDisposable
     private readonly ISessionStore games;
     private readonly SessionLocks tableLocks;
     private readonly GuestGuard guests;
+    private readonly LiveSignals live;
     private readonly TimeProvider clock;
     private readonly SessionLocks locks = new();
     private readonly GuestGuard guard;
@@ -50,10 +53,10 @@ public sealed class TournamentService : IDisposable
 
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
-    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests,
+    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live,
         IOptions<TournamentOptions> options, TimeProvider clock)
     {
-        (this.store, this.games, this.tableLocks, this.guests, this.clock) = (store, games, tableLocks, guests, clock);
+        (this.store, this.games, this.tableLocks, this.guests, this.live, this.clock) = (store, games, tableLocks, guests, live, clock);
         // The same protection guests' table codes have, with room for a hall.
         guard = new GuestGuard(Options.Create(new GuestOptions
         {
@@ -321,6 +324,7 @@ public sealed class TournamentService : IDisposable
         foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table, ct);
         await store.DeleteAsync(id, ct);
         cache.Remove(id);
+        live.TournamentChanged(id);
         return true;
     }
 
@@ -330,6 +334,7 @@ public sealed class TournamentService : IDisposable
         await games.DeleteAsync(table.SessionId, ct);
         cache.Remove(("table", table.SessionId));
         guests.Forget(table.Code);
+        live.TableChanged(table.SessionId);
     }
 
     /// <summary>A phone's part of the tournament: an entry made, or taken over with the player's own code.</summary>
@@ -364,20 +369,24 @@ public sealed class TournamentService : IDisposable
         var table = Table(await GetAsync(tournament, ct));
         if (table.SessionId != id || await GetTableAsync(id, ct) is not { } document) throw new InvalidOperationException("The table has moved on since. Look at it again.");
         var changed = change(document, table);
-        if (!ReferenceEquals(changed, document)) await SaveTableAsync(changed with { UpdatedAt = Now }, ct);
+        if (ReferenceEquals(changed, document)) return;
+        await SaveTableAsync(changed with { UpdatedAt = Now }, ct);
+        live.TournamentChanged(tournament, table.Number);
     }
 
     private async Task SaveAsync(TournamentDocument document, CancellationToken ct)
     {
         await store.SaveAsync(document, ct);
         lock (cache) Remember(document);
+        live.TournamentChanged(document.Id);
     }
 
     private async Task SaveTableAsync(SessionDocument table, CancellationToken ct)
     {
         await games.SaveAsync(table, ct);
         lock (cache) RememberTable(table);
-        guests.Forget(table.ShareCode);
+        guests.Changed(table);
+        live.TableChanged(table.Id);
     }
 
     public void Dispose()

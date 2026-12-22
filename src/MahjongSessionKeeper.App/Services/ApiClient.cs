@@ -109,7 +109,7 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     public async Task<(GuestTableDto? Table, string? ETag)> WatchAsync(string code, string? etag, string? guestKey = null, CancellationToken ct = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"api/watch/{Uri.EscapeDataString(code)}");
-        if (etag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        if (etag is not null) request.Headers.TryAddWithoutValidation(HaveHeader, etag);
         if (guestKey is not null) request.Headers.TryAddWithoutValidation(GuestKeyHeader, guestKey);
         HttpResponseMessage response;
         try
@@ -124,7 +124,7 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
         {
             throw new ApiException("The score server took too long to answer.");
         }
-        if (response.StatusCode == HttpStatusCode.NotModified) return (null, etag);
+        if (response.StatusCode == HttpStatusCode.NoContent) return (null, etag);
         var table = await ReadAsync<GuestTableDto>(response, ct);
         return (table, response.Headers.ETag?.ToString());
     }

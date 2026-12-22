@@ -5,6 +5,7 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject ApiClient Api
+@inject Live Live
 @inject IJSRuntime JS
 
 @if (watcher.Session is not { } s)
@@ -199,7 +200,7 @@ else
 
     protected override void OnInitialized()
     {
-        watcher = new TableWatcher(Api, JS);
+        watcher = new TableWatcher(Api, Live, JS);
         watcher.Changed += _ => InvokeAsync(() =>
         {
             // The table moved on: a question about the hand before is off.

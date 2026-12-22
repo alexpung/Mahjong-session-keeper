@@ -8,6 +8,7 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tiles
 @inject ApiClient Api
+@inject Live Live
 @inject Account Account
 @inject NavigationManager Nav
 @inject TimeProvider Clock
@@ -216,7 +217,7 @@
 
     protected override void OnInitialized()
     {
-        watcher = new TableWatcher(Api, JS);
+        watcher = new TableWatcher(Api, Live, JS);
         watcher.Changed += before => InvokeAsync(() => OnTableChanged(before));
         // The centre's "min left" moves on even when the table doesn't.
         clockTimer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
