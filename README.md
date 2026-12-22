@@ -45,6 +45,10 @@ Run the tests with `dotnet test`. Browsers allow camera access only on `https://
 
 One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
+## Version
+
+The bottom of the app's pages and menus shows the version and the date it was built. The version is `<Version>` in `src/MahjongSessionKeeper.App/MahjongSessionKeeper.App.csproj`; the build fills in the date. Every change to `src` raises the version (how much: see [CLAUDE.md](CLAUDE.md)), and pull requests that forget it fail their check.
+
 ## Credits
 
 - Japanese voice calls (riichi, the yaku, the dora count, mangan and up), in `wwwroot/audio/ja`: generated with **elevenlabs.io** (ElevenLabs text to speech, voice "Sumomo", free plan: credit to elevenlabs.io, no commercial use). See `wwwroot/audio/CREDITS.md`.
