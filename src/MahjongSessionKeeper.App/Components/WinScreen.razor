@@ -26,6 +26,8 @@
         : scored?.Patterns.Select(p => (Name: L.H(p.Name), Count: p.Count, Value: (string?)p.Value.ToString())).ToList()
           ?? w.Patterns.Select(p => (Name: L.H(p), Count: 1, Value: (string?)null)).ToList();
     var worth = RiichiText.WorthOf(Session, w);
+    // The rarest hands get rainbow points: a yakuman, or a Zung Jung hand of 320 or more.
+    var rainbow = worth?.IsYakuman ?? (Session.Settings is ZungJungSettings && w.HandValue >= RainbowPoints);
     var english = L.Mode == Language.English;
     // On a phone, the concealed tiles go in the sets the scorer counted (the reading worth most).
     var reading = !Sets || d is null ? null
@@ -192,7 +194,7 @@
     }
 
     @* The points in gold lettering; at a riichi table the han and fu stand before them in white, a limit hand's
-       name in gold, a yakuman and its points in rainbow colours. *@
+       name in gold, a yakuman and its points in rainbow colours (at a Zung Jung table, points from 320). *@
     <div class="win-score" style="--start:@(Inv(scoreStart))s">
         @if (worth is not null)
         {
@@ -215,7 +217,7 @@
                 }
             </p>
         }
-        <GoldNumber Value="w.HandValue" Rainbow="worth?.IsYakuman ?? false"
+        <GoldNumber Value="w.HandValue" Rainbow="rainbow"
                     Unit="@(L.Mode switch { Language.English => "PTS", Language.Japanese => "点", Language.Both => "分PTS", _ => "分" })" />
         <span class="visually-hidden">@L.T($"{w.HandValue} points", $"{w.HandValue} 分", $"{w.HandValue}点")</span>
     </div>
@@ -262,6 +264,9 @@
     [Parameter] public bool Voice { get; set; }
     /// <summary>The browser kept the voice off: nothing on the page has been tapped yet.</summary>
     [Parameter] public EventCallback OnMuted { get; set; }
+
+    /// <summary>A Zung Jung hand worth this much or more has its points in rainbow colours.</summary>
+    private const int RainbowPoints = 320;
 
     private ElementReference root;
 
