@@ -90,8 +90,8 @@ of outgoing data.
 moment something changes. The free plan takes only 5 such connections; every other phone asks every few seconds instead,
 so everything works, a little later and with more traffic. **B1** (about $12 a month, or $0.40 a day) takes far more than
 a tournament needs and is always on. To change over: in the Azure portal open the App Service plan > **Scale up** > B1,
-then in the web app's **Configuration** (General settings) check that **Web sockets** and **Always on** are on. Or deploy
-with `-p sku=B1`, which sets all three. Deploying again without `sku=B1` moves the plan back to F1.
+then in the web app's **Settings** > **Configuration** > **General settings** turn **Always on** on. WebSockets need no
+setting: they are always on for Linux apps. Or deploy with `-p sku=B1`, which does both. Deploying again without `sku=B1` moves the plan back to F1.
 
 A 40-player, 6-round tournament with every phone on its page all day sends about 80 MB in some 90,000 requests with live
 updates, and about 155 MB in 350,000 without, so don't run one on the free plan.
