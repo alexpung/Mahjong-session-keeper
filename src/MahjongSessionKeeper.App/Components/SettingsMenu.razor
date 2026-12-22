@@ -1,0 +1,17 @@
+@* A small button for the top of a page in use. The languages are behind it: chosen once, they needn't take a line
+   of a phone's screen. *@
+
+<div class="keeper-menu">
+    <button type="button" class="menu-button settings-button" aria-haspopup="true" aria-expanded="@open" aria-label="@L.T("Settings", "設定", "設定")" title="@L.T("Settings", "設定", "設定")" @onclick="() => open = !open">⚙&#xFE0E;</button>
+    @if (open)
+    {
+        <div class="menu-backdrop" @onclick="() => open = false"></div>
+        <div class="menu-list">
+            <LanguageMenuItem />
+        </div>
+    }
+</div>
+
+@code {
+    private bool open;
+}

@@ -40,13 +40,15 @@
             }
         }
         <header class="page-header with-back">
-            <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
-            <div class="guest-tools">
-                @if (view is not null)
-                {
-                    <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
-                }
-                <LanguagePicker />
+            <div class="header-row">
+                <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+                <div class="guest-tools">
+                    @if (view is not null)
+                    {
+                        <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                    }
+                    <SettingsMenu />
+                </div>
             </div>
             @if (view is { } head)
             {

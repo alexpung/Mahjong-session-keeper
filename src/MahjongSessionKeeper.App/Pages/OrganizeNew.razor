@@ -12,15 +12,17 @@
 
 <main class="page tournament">
     <header class="page-header with-back">
-        @if (Title is { })
-        {
-            <a class="back" href="organize/new">‹ @L.H("New tournament", "新比賽", "新しい大会")</a>
-        }
-        else
-        {
-            <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
-        }
-        <LanguagePicker />
+        <div class="header-row">
+            @if (Title is { })
+            {
+                <a class="back" href="organize/new">‹ @L.H("New tournament", "新比賽", "新しい大会")</a>
+            }
+            else
+            {
+                <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+            }
+            <SettingsMenu />
+        </div>
         <h1>@(Title ?? L.H("New tournament", "新比賽", "新しい大会"))</h1>
     </header>
 

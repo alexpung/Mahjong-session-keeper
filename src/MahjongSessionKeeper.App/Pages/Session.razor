@@ -37,6 +37,7 @@
                             <button type="button" aria-haspopup="dialog" @onclick="OpenAdjust">@L.H("Adjust session", "調整牌局", "対局の調整")</button>
                             <a href="session/display">@L.H("Display control", "大螢幕控制", "大画面の操作")</a>
                             <a href="session/record">@L.H("Session record", "對局紀錄", "対局の記録")</a>
+                            <LanguageMenuItem />
                             @if (!s.IsOver)
                             {
                                 <button type="button" class="menu-end" @onclick="ConfirmEnd">@L.H(confirmingEnd ? EndWarning : "End session now")</button>

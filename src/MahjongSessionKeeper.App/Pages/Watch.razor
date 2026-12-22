@@ -42,7 +42,14 @@
             <KeeperBack />
             <div class="guest-tools">
                 <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
-                <LanguagePicker />
+                @if (game is null)
+                {
+                    <LanguagePicker />
+                }
+                else
+                {
+                    <SettingsMenu />
+                }
             </div>
             @if (game is { } current)
             {
