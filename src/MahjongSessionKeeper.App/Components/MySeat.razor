@@ -87,6 +87,10 @@
         {
             <button type="button" class="button primary my-seat-riichi" @onclick="() => confirming = true">@L.H("Riichi", "立直", "リーチ")</button>
         }
+        @if (WinLost)
+        {
+            <p class="my-seat-state on" role="alert">@L.H("Your win wasn't recorded, or it was undone. Check with the scorekeeper.", "你的食糊未有記錄，或已被撤銷。請向記分者查詢。", "あなたの和了は記録されなかったか、取り消されました。記録係に確認してください。")</p>
+        }
         @if (WinSent)
         {
             <p class="my-seat-state">@L.H("Win sent. The scores change once the scorekeeper's phone picks it up.", "已送出食糊。記分手機收到後，分數便會更新。", "和了を送りました。記録係のスマホが受け取ると点数に反映されます。")</p>
@@ -129,6 +133,9 @@
 
     /// <summary>This phone's win is waiting to be recorded.</summary>
     [Parameter] public bool WinSent { get; set; }
+
+    /// <summary>This phone's win was dropped without being recorded.</summary>
+    [Parameter] public bool WinLost { get; set; }
 
     /// <summary>What this phone answered at the draw being called; null before it has.</summary>
     [Parameter] public bool? TenpaiSent { get; set; }

@@ -180,6 +180,18 @@ public sealed class SeatTests : IDisposable
         await Win(cai, code, 0, Ron);
         await Save(keeper, Ron.ApplyTo(session, 1, 0, DateTimeOffset.UtcNow));
         Assert.Equal(2, Assert.Single(await Calls(keeper, session)).Seat);
+        Assert.DoesNotContain("Parameter", await (await Win(ben, code, 0, Ron)).Content.ReadAsStringAsync()); // sent again
+    }
+
+    [Fact]
+    public async Task A_win_that_clashes_with_the_recorded_one_stops_waiting()
+    {
+        var (session, code, keeper) = await Shared(Riichi().LetPlayersDeclare(true));
+        var cai = Guest();
+        await Claim(cai, code, 2);
+        await Win(cai, code, 0, Ron with { Discarder = 3 });
+        await Save(keeper, Ron.ApplyTo(session, 1, 0, DateTimeOffset.UtcNow));
+        Assert.Empty(await Calls(keeper, session));
     }
 
     [Fact]

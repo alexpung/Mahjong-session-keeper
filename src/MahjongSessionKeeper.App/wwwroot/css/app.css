@@ -1542,6 +1542,7 @@ label.button {
         background: transparent;
         color: var(--muted);
         font-size: 0.85rem;
+        white-space: nowrap;
     }
 
         .language-picker button.selected {
@@ -1554,6 +1555,18 @@ label.button {
     display: flex;
     width: fit-content;
     margin-left: auto;
+}
+
+/* Beside the pattern button on a narrow phone, the languages move to a line of their own. */
+.guest-tools {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 26rem) {
+    .language-picker button {
+        padding-inline: 0.5rem;
+        font-size: 0.8rem;
+    }
 }
 
 .display-message .language-picker {

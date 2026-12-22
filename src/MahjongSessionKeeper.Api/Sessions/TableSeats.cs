@@ -48,8 +48,7 @@ public static class TableSeats
         {
             TableCallKind.Riichi => c.Hand == session.Hands.Count && !session.PendingRiichi[c.Seat],
             TableCallKind.Tenpai => c.Hand == session.Hands.Count && session.PlayersDeclare && session.DrawCalled,
-            TableCallKind.Win => session.PlayersDeclare && (c.Hand == session.Hands.Count ||
-                (session.IsLastRonHand(c.Hand) && session.LastRonWinners.All(w => w.Winner != c.Seat))),
+            TableCallKind.Win => session.PlayersDeclare && c.Win?.CanStillCount(session, c.Seat, c.Hand) == true,
             _ => false,
         }).ToList();
         return left.Count > 0 ? left : null;

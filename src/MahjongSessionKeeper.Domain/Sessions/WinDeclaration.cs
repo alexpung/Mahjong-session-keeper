@@ -28,6 +28,14 @@ public sealed record WinDeclaration
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Riichi { get; init; }
 
     /// <summary>
+    /// Whether the win could still be recorded once this session is saved: its hand is being played, or was won on
+    /// the same discard and another player may win on it.
+    /// </summary>
+    public bool CanStillCount(GameSession session, int seat, int hand) =>
+        hand == session.Hands.Count ||
+        (session.IsLastRonHand(hand) && !SelfDrawn && Discarder == session.LastRonWinners[0].Discarder && session.LastRonWinners.All(w => w.Winner != seat));
+
+    /// <summary>
     /// Records the win for <paramref name="seat"/>. It counts for the hand it was declared in: the one being
     /// played, or the last one when that was won on the same discard and the rules allow another winner.
     /// </summary>
@@ -41,6 +49,8 @@ public sealed record WinDeclaration
         if (hand != session.Hands.Count && !also) throw new InvalidOperationException("That hand is already over.");
         if (also && (SelfDrawn || Discarder != session.LastRonWinners[0].Discarder))
             throw new InvalidOperationException("That hand is already over.");
+        if (also && session.LastRonWinners.Any(w => w.Winner == seat))
+            throw new InvalidOperationException("That player has already won this hand.");
 
         try
         {
@@ -65,7 +75,9 @@ public sealed record WinDeclaration
         }
         catch (ArgumentException e)
         {
-            throw new FormatException(e.Message, e);
+            // The exception's own message ends with the parameter's name, which means nothing to a player.
+            var note = e.Message.IndexOf(" (Parameter '", StringComparison.Ordinal);
+            throw new FormatException(note < 0 ? e.Message : e.Message[..note], e);
         }
     }
 }

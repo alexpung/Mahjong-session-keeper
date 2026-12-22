@@ -79,7 +79,7 @@
             @if (demo is null && (s.IsOver ? s.PlayersDeclare && s.CanAddRonWinner && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
             {
                 <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi"
-                        WinSent="watcher.WinSent" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />
+                        WinSent="watcher.WinSent" WinLost="@(lostAt == s.Hands.Count)" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />
             }
 
             @if (!s.IsOver)
@@ -227,6 +227,13 @@
     private async Task OnTableChanged(GameSession? before)
     {
         var now = watcher.Session;
+        // A win that stopped waiting without being this player's: someone else's was recorded first, or it didn't fit.
+        if (winWaiting && !watcher.WinSent && now is not null && watcher.MySeat is { } me)
+        {
+            var won = now.Hands.Skip(now.LastHandStart).OfType<WinRecord>().Any(w => w.Winner == me);
+            if (!won) lostAt = now.Hands.Count;
+        }
+        winWaiting = watcher.WinSent;
         if (before is null && now is { Settings: JapaneseSettings, Announcement.Voice: true }) await Voice.PreloadRiichiAsync();
         // Wins are not pushed to guests' phones: the big screen announces them, and a guest opens a hand to review it.
         StateHasChanged();
@@ -317,9 +324,15 @@
 
     private Declaring? declaring;
 
+    /// <summary>This phone's win was waiting for the scorekeeper's phone, as of the last answer.</summary>
+    private bool winWaiting;
+
+    /// <summary>The number of hands recorded when this phone's win was dropped unrecorded; the notice goes with the next hand.</summary>
+    private int? lostAt;
+
     private void StartWin(GameSession s, bool also)
     {
-        if (watcher.MySeat is { } seat) declaring = new Declaring(s, seat, also);
+        if (watcher.MySeat is { } seat) (declaring, lostAt) = (new Declaring(s, seat, also), null);
     }
 
     private async Task<string?> SendWin(WinEntry.Entered entered)
@@ -330,7 +343,11 @@
         return problem;
     }
 
-    private Task<string?> TakeBackWin() => Send(Api.TakeBackWinAsync);
+    private Task<string?> TakeBackWin()
+    {
+        winWaiting = false; // gone because they asked
+        return Send(Api.TakeBackWinAsync);
+    }
 
     private Task<string?> DeclareTenpai(bool ready) =>
         game is { } s ? Send((code, key) => Api.DeclareTenpaiAsync(code, s.Hands.Count, ready, key)) : Task.FromResult<string?>(null);
