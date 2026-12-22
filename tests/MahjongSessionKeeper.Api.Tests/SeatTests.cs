@@ -115,4 +115,104 @@ public sealed class SeatTests : IDisposable
         await Claim(ann, code, 0);
         Assert.Equal(HttpStatusCode.Conflict, (await ann.PostAsync($"/api/watch/{code}/riichi", null)).StatusCode);
     }
+
+    private static Task<HttpResponseMessage> Win(HttpClient guest, string code, int hand, WinDeclaration win) =>
+        guest.PostAsJsonAsync($"/api/watch/{code}/win", new WinCall(hand, win), SessionSnapshot.JsonOptions);
+
+    private static Task<HttpResponseMessage> Tenpai(HttpClient guest, string code, int hand, bool ready) =>
+        guest.PostAsJsonAsync($"/api/watch/{code}/tenpai", new TenpaiCall(hand, ready));
+
+    private static async Task Save(HttpClient keeper, GameSession session) =>
+        (await keeper.PutAsJsonAsync($"/api/sessions/{session.Id}", SessionSnapshot.From(session), SessionSnapshot.JsonOptions)).EnsureSuccessStatusCode();
+
+    private static async Task<IReadOnlyList<TableCall>> Calls(HttpClient keeper, GameSession session) =>
+        (await keeper.GetFromJsonAsync<TableState>($"/api/sessions/{session.Id}/table", SessionSnapshot.JsonOptions))!.Calls;
+
+    private static readonly WinDeclaration Ron = new() { Discarder = 0, Han = 2, Fu = 30 };
+
+    [Fact]
+    public async Task A_win_needs_the_setting_and_a_claimed_seat()
+    {
+        var (session, code, keeper) = await Shared(Riichi());
+        var ben = Guest();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Win(ben, code, 0, Ron)).StatusCode);
+        await Claim(ben, code, 1);
+        Assert.Equal(HttpStatusCode.Conflict, (await Win(ben, code, 0, Ron)).StatusCode);
+
+        session = session.LetPlayersDeclare(true);
+        await Save(keeper, session);
+        Assert.Equal(HttpStatusCode.OK, (await Win(ben, code, 0, Ron)).StatusCode);
+        Assert.True((await Watch(ben, code)).GetProperty("winSent").GetBoolean());
+        var call = Assert.Single(await Calls(keeper, session));
+        Assert.Equal((TableCallKind.Win, 1, 0), (call.Kind, call.Seat, call.Hand));
+
+        await Save(keeper, call.Win!.ApplyTo(session, call.Seat, call.Hand, DateTimeOffset.UtcNow));
+        Assert.Empty(await Calls(keeper, session));
+        Assert.False((await Watch(ben, code)).GetProperty("winSent").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_bad_or_late_win_is_refused_and_a_waiting_one_can_be_taken_back()
+    {
+        var (session, code, keeper) = await Shared(Riichi().LetPlayersDeclare(true));
+        var ben = Guest();
+        await Claim(ben, code, 1);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Win(ben, code, 0, Ron with { Discarder = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Win(ben, code, 0, Ron with { Patterns = [new string('x', 500)] })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ben.PostAsJsonAsync($"/api/watch/{code}/win", new { hand = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Win(ben, code, 5, Ron)).StatusCode);
+
+        await Win(ben, code, 0, Ron);
+        Assert.Equal(HttpStatusCode.NoContent, (await ben.DeleteAsync($"/api/watch/{code}/win")).StatusCode);
+        Assert.Empty(await Calls(keeper, session));
+    }
+
+    [Fact]
+    public async Task A_second_ron_waits_through_the_first_being_recorded()
+    {
+        var (session, code, keeper) = await Shared((GameSession.Start(JapaneseSettings.Default with { MultipleRon = MultipleRon.AllWin },
+            ["Ann", "Ben", "Cai", "Dee"], new Random(1), DateTimeOffset.UtcNow)).LetPlayersDeclare(true));
+        var ben = Guest();
+        var cai = Guest();
+        await Claim(ben, code, 1);
+        await Claim(cai, code, 2);
+        await Win(ben, code, 0, Ron);
+        await Win(cai, code, 0, Ron);
+        await Save(keeper, Ron.ApplyTo(session, 1, 0, DateTimeOffset.UtcNow));
+        Assert.Equal(2, Assert.Single(await Calls(keeper, session)).Seat);
+        Assert.DoesNotContain("Parameter", await (await Win(ben, code, 0, Ron)).Content.ReadAsStringAsync()); // sent again
+    }
+
+    [Fact]
+    public async Task A_win_that_clashes_with_the_recorded_one_stops_waiting()
+    {
+        var (session, code, keeper) = await Shared(Riichi().LetPlayersDeclare(true));
+        var cai = Guest();
+        await Claim(cai, code, 2);
+        await Win(cai, code, 0, Ron with { Discarder = 3 });
+        await Save(keeper, Ron.ApplyTo(session, 1, 0, DateTimeOffset.UtcNow));
+        Assert.Empty(await Calls(keeper, session));
+    }
+
+    [Fact]
+    public async Task Everyone_can_answer_at_once_when_a_draw_is_called()
+    {
+        var (session, code, keeper) = await Shared(Riichi().LetPlayersDeclare(true));
+        var guests = Enumerable.Range(0, 4).Select(_ => Guest()).ToArray();
+        for (var i = 0; i < 4; i++) await Claim(guests[i], code, i);
+        Assert.Equal(HttpStatusCode.Conflict, (await Tenpai(guests[0], code, 0, true)).StatusCode); // no draw yet
+
+        await Save(keeper, session.CallDraw(true));
+        var answers = await Task.WhenAll(guests.Select((g, i) => Tenpai(g, code, 0, i % 2 == 0)));
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.OK, a.StatusCode));
+        Assert.Equal([true, false, true, false], (await Calls(keeper, session)).OrderBy(c => c.Seat).Select(c => c.Ready));
+
+        // Changed their mind; only they see their own answer.
+        await Tenpai(guests[1], code, 0, true);
+        Assert.True((await Watch(guests[1], code)).GetProperty("tenpaiSent").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, (await Watch(Guest(), code)).GetProperty("tenpaiSent").ValueKind);
+
+        await Save(keeper, session); // the keeper cancels the draw
+        Assert.Empty(await Calls(keeper, session));
+    }
 }

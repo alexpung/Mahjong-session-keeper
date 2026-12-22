@@ -1542,6 +1542,7 @@ label.button {
         background: transparent;
         color: var(--muted);
         font-size: 0.85rem;
+        white-space: nowrap;
     }
 
         .language-picker button.selected {
@@ -1554,6 +1555,18 @@ label.button {
     display: flex;
     width: fit-content;
     margin-left: auto;
+}
+
+/* Beside the pattern button on a narrow phone, the languages move to a line of their own. */
+.guest-tools {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 26rem) {
+    .language-picker button {
+        padding-inline: 0.5rem;
+        font-size: 0.8rem;
+    }
 }
 
 .display-message .language-picker {
@@ -3196,6 +3209,37 @@ input[type=time] {
     width: 100%;
     margin-top: 0.6rem;
     font-size: 1.2rem;
+}
+
+.my-seat-win,
+.my-seat-also {
+    width: 100%;
+    margin-top: 0.6rem;
+}
+
+.my-seat-win {
+    font-size: 1.2rem;
+}
+
+.my-seat-voice {
+    margin-top: 0.6rem;
+}
+
+.tenpai-answer {
+    margin-left: auto;
+    color: var(--muted);
+}
+
+    .tenpai-answer.in {
+        color: var(--accent);
+        font-weight: 600;
+    }
+
+.player-win {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
 }
 
 .my-seat-actions {

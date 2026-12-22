@@ -19,15 +19,18 @@ public sealed record SavedDto(string? ShareCode, DateTimeOffset ExpiresAt);
 
 /// <summary>
 /// A table as a guest sees it through its share code: which seats are claimed, the seat this phone holds, and
-/// whether its riichi is waiting for the scorekeeper's phone.
+/// whether its riichi or win is waiting for the scorekeeper's phone, and its answer (ready or not) at a draw.
 /// </summary>
 public sealed record GuestTableDto(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
-    bool RiichiSent = false);
+    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null);
 
-/// <summary>A riichi declared from a player's phone, waiting to be recorded.</summary>
-public sealed record TableCallDto(Guid Id, int Seat, int Hand, DateTimeOffset At);
+public enum TableCallKind { Riichi, Win, Tenpai }
 
-/// <summary>The seats claimed at a table and the riichi calls waiting, as the scorekeeper's phone reads them.</summary>
+/// <summary>A riichi, a win or an answer at a draw, declared from a player's phone and waiting to be recorded.</summary>
+public sealed record TableCallDto(Guid Id, int Seat, int Hand, DateTimeOffset At, TableCallKind Kind = TableCallKind.Riichi,
+    WinDeclaration? Win = null, bool Ready = false);
+
+/// <summary>The seats claimed at a table and what players declared, as the scorekeeper's phone reads them.</summary>
 public sealed record TableStateDto(IReadOnlyList<bool> Taken, IReadOnlyList<TableCallDto> Calls);
 
 /// <summary>A call to the API failed; <see cref="Exception.Message"/> is fit to show.</summary>
@@ -135,7 +138,25 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     public Task DeclareRiichiAsync(string code, string guestKey, CancellationToken ct = default) =>
         GuestSendAsync(new HttpRequestMessage(HttpMethod.Post, $"api/watch/{Uri.EscapeDataString(code)}/riichi"), guestKey, ct);
 
-    /// <summary>The seats claimed from guests' phones and the riichi calls waiting, for the keeper.</summary>
+    /// <summary>Declares a win for the seat this phone holds, in the hand with this number; the scorekeeper's phone records it.</summary>
+    public Task DeclareWinAsync(string code, int hand, WinDeclaration win, string guestKey, CancellationToken ct = default) =>
+        GuestSendAsync(new HttpRequestMessage(HttpMethod.Post, $"api/watch/{Uri.EscapeDataString(code)}/win")
+        {
+            Content = JsonContent.Create(new { hand, win }, options: Json),
+        }, guestKey, ct);
+
+    /// <summary>Takes a declared win back, while the scorekeeper's phone hasn't recorded it.</summary>
+    public Task TakeBackWinAsync(string code, string guestKey, CancellationToken ct = default) =>
+        GuestSendAsync(new HttpRequestMessage(HttpMethod.Delete, $"api/watch/{Uri.EscapeDataString(code)}/win"), guestKey, ct);
+
+    /// <summary>Says whether the player was ready, at the draw being called.</summary>
+    public Task DeclareTenpaiAsync(string code, int hand, bool ready, string guestKey, CancellationToken ct = default) =>
+        GuestSendAsync(new HttpRequestMessage(HttpMethod.Post, $"api/watch/{Uri.EscapeDataString(code)}/tenpai")
+        {
+            Content = JsonContent.Create(new { hand, ready }, options: Json),
+        }, guestKey, ct);
+
+    /// <summary>The seats claimed from guests' phones and what players declared, for the keeper.</summary>
     public Task<TableStateDto> GetTableAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<TableStateDto>(new HttpRequestMessage(HttpMethod.Get, $"api/sessions/{id}/table"), ct);
 

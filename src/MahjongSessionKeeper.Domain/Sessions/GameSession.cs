@@ -63,6 +63,15 @@ public sealed record GameSession
     /// <summary>How wins are announced on the big screen and the guests' phones; set from the scorekeeper's phone.</summary>
     public WinAnnouncement Announcement { get; private init; } = WinAnnouncement.Default;
 
+    /// <summary>
+    /// True: players who claimed their seat from the guest page may declare their own win, and whether they were
+    /// ready after a draw, from their phone. Chosen with the rules; the scorekeeper may change it during play.
+    /// </summary>
+    public bool PlayersDeclare { get; private init; }
+
+    /// <summary>Riichi: the scorekeeper called an exhaustive draw and is asking who was ready; over once the draw is recorded.</summary>
+    public bool DrawCalled { get; private init; }
+
     public RulesetKind Ruleset => Settings.Kind;
 
     /// <summary>Riichi: the seats that have declared riichi in the hand being played (their sticks are on the table).</summary>
@@ -88,13 +97,15 @@ public sealed record GameSession
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
         DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null,
-        WinAnnouncement? announcement = null) =>
+        WinAnnouncement? announcement = null, bool playersDeclare = false, bool drawCalled = false) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
             Adjustments = [.. adjustments ?? []],
             PendingRiichi = pendingRiichi is null ? HandRecords.NoSeats : [.. pendingRiichi],
             Announcement = announcement ?? WinAnnouncement.Default,
+            PlayersDeclare = playersDeclare,
+            DrawCalled = drawCalled,
         };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
@@ -391,6 +402,7 @@ public sealed record GameSession
             Hands = Hands.Add(new WinRecord(winner, discarder is null, discarder, handValue, [.. deltas], [.. patterns], now, details,
                 value, PendingRiichi.Any(r => r) ? PendingRiichi : default)),
             PendingRiichi = HandRecords.NoSeats,
+            DrawCalled = false,
         };
     }
 
@@ -441,9 +453,19 @@ public sealed record GameSession
         LastRonWinners.Count is > 0 and < PlayerCount - 1;
 
     /// <summary>
+    /// True when <paramref name="hand"/> (the number of hands recorded before it) is the last hand, won on a
+    /// discard that another player can still win on too.
+    /// </summary>
+    public bool IsLastRonHand(int hand) => CanAddRonWinner && hand == GroupStart(Hands.Count - 1);
+
+    /// <summary>The number the hand just played had while it was being played: see <see cref="IsLastRonHand"/>.</summary>
+    public int LastHandStart => Hands.Count == 0 ? 0 : GroupStart(Hands.Count - 1);
+
+    /// <summary>
     /// Another player won on the same discard as the last hand (double or triple ron). The discarder pays them
-    /// their hand and the honba too; the riichi sticks go to the winner first in turn order after the discarder
-    /// (under EMA rules each winner in riichi takes their own back).
+    /// their hand too. The honba and the riichi sticks go to the winner first in turn order after the discarder,
+    /// whoever was recorded first; under EMA rules every winner is paid the honba, and each winner in riichi
+    /// takes their own stick back.
     /// </summary>
     private GameSession AlsoWon(JapaneseSettings j, int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
         DateTimeOffset now, WinDetails? details)
@@ -458,13 +480,20 @@ public sealed record GameSession
         var riichi = group[0].RiichiSeats;
         var basePoints = RiichiPoints.BasePoints(value, j);
         var deltas = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer);
+        List<int> earlier = [.. group.Select(w => w.Winner)];
+        List<int> all = [.. earlier, winner];
+
+        // Who gets the honba and the sticks depends on all the winners: move what this one changes.
         var honba = JapaneseSettings.HonbaRon * position.Honba;
-        deltas[discarder!.Value] -= honba;
-        deltas[winner] += honba;
+        var honbaBefore = HonbaWinners(j, earlier, discarder!.Value);
+        var honbaAfter = HonbaWinners(j, all, discarder.Value);
+        foreach (var seat in honbaBefore) deltas[seat] -= honba;
+        foreach (var seat in honbaAfter) deltas[seat] += honba;
+        deltas[discarder.Value] -= honba * (honbaAfter.Count - honbaBefore.Count);
 
         var sticks = position.Pot + riichi.Count(r => r);
-        var before = Sticks(j, group.Select(w => w.Winner).ToList(), discarder.Value, riichi, sticks);
-        var after = Sticks(j, [.. group.Select(w => w.Winner), winner], discarder.Value, riichi, sticks);
+        var before = Sticks(j, earlier, discarder.Value, riichi, sticks);
+        var after = Sticks(j, all, discarder.Value, riichi, sticks);
         for (var seat = 0; seat < PlayerCount; seat++) deltas[seat] += (after[seat] - before[seat]) * JapaneseSettings.RiichiStick;
 
         var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer)[winner];
@@ -475,11 +504,36 @@ public sealed record GameSession
         };
     }
 
+    /// <summary>The winners who are paid the honba: the first in turn after the discarder, or all under EMA rules.</summary>
+    private static IReadOnlyList<int> HonbaWinners(JapaneseSettings j, IReadOnlyList<int> winners, int discarder) =>
+        j.MultipleRon == MultipleRon.AllWinOwnSticksBack ? winners : [FirstInTurn(winners, discarder)];
+
+    private static int FirstInTurn(IReadOnlyList<int> winners, int discarder) =>
+        winners.MinBy(w => (w - discarder + PlayerCount) % PlayerCount);
+
+    /// <summary>
+    /// Puts out (or takes back) a seat's riichi in the last hand, won on a discard, and works its payments out
+    /// again: for a second winner whose riichi wasn't on the table when the first was recorded.
+    /// </summary>
+    internal GameSession WithLastRonRiichi(int seat, bool declared)
+    {
+        var group = LastRonWinners;
+        if (group[0].RiichiSeats[seat] == declared) return this;
+        var again = BeforeLastRon().ToggleRiichi(seat);
+        for (var i = 0; i < group.Count; i++)
+        {
+            var w = group[i];
+            again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0);
+        }
+        // What has already happened in the hand after it stays.
+        return again with { PendingRiichi = PendingRiichi, DrawCalled = DrawCalled };
+    }
+
     /// <summary>Who holds the riichi sticks of a hand won by these players on a discard.</summary>
     private static int[] Sticks(JapaneseSettings j, IReadOnlyList<int> winners, int discarder, ImmutableArray<bool> riichi, int sticks)
     {
         var held = new int[PlayerCount];
-        var first = winners.OrderBy(w => (w - discarder + PlayerCount) % PlayerCount).First();
+        var first = FirstInTurn(winners, discarder);
         foreach (var w in winners)
         {
             if (w == first || j.MultipleRon != MultipleRon.AllWinOwnSticksBack || !riichi[w]) continue;
@@ -528,7 +582,7 @@ public sealed record GameSession
     private GameSession RecordDrawRecord(DrawRecord draw)
     {
         EnsureInProgress();
-        return this with { Hands = Hands.Add(draw), PendingRiichi = HandRecords.NoSeats };
+        return this with { Hands = Hands.Add(draw), PendingRiichi = HandRecords.NoSeats, DrawCalled = false };
     }
 
     /// <summary>Riichi: declares riichi for a seat in the hand being played (its 1,000 stick goes on the table), or takes it back.</summary>
@@ -539,6 +593,17 @@ public sealed record GameSession
         CheckSeat(seat, nameof(seat));
         return this with { PendingRiichi = PendingRiichi.SetItem(seat, !PendingRiichi[seat]) };
     }
+
+    /// <summary>Riichi: calls an exhaustive draw, to ask who was ready before recording it, or takes that back.</summary>
+    public GameSession CallDraw(bool called)
+    {
+        if (called) EnsureInProgress();
+        if (called && Settings is not JapaneseSettings) throw new InvalidOperationException("Tenpai is for riichi rules.");
+        return this with { DrawCalled = called };
+    }
+
+    /// <summary>Lets seated players declare their own wins and tenpai from their phones, or stops that.</summary>
+    public GameSession LetPlayersDeclare(bool allow) => this with { PlayersDeclare = allow };
 
     private static void CheckSeat(int seat, string name)
     {
@@ -578,7 +643,7 @@ public sealed record GameSession
     }
 
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
-    public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now };
+    public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now, DrawCalled = false };
 
     // ---- Penalties and corrections ----
 

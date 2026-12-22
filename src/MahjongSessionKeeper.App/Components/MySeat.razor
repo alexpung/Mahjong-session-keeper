@@ -1,11 +1,24 @@
+@using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Sessions
 
-@* On a player's phone: claim the seat they sit in, then declare riichi for it (and only it). *@
+@* On a player's phone: claim the seat they sit in, then declare riichi for it (and only it) and, where the
+   scorekeeper allows it, their own win and whether they were ready at a draw. *@
 <section class="my-seat" aria-label="@L.T("Your seat", "你的座位", "あなたの席")">
     @if (Seat is not { } mine || choosing)
     {
         <h2>@L.H("Playing at this table?", "你在這桌打牌嗎？", "この卓で打っていますか？")</h2>
-        <p class="hint small">@L.H("Tap your name. You can then declare riichi from this phone, for your seat only.", "按你的名字，之後便可用這部手機為自己的座位宣告立直。", "自分の名前をタップすると、このスマホから自分の席のリーチを宣言できます。")</p>
+        @if (!Session.PlayersDeclare)
+        {
+            <p class="hint small">@L.H("Tap your name. You can then declare riichi from this phone, for your seat only.", "按你的名字，之後便可用這部手機為自己的座位宣告立直。", "自分の名前をタップすると、このスマホから自分の席のリーチを宣言できます。")</p>
+        }
+        else if (Riichi)
+        {
+            <p class="hint small">@L.H("Tap your name. You can then declare your riichi, your win and your tenpai at a draw from this phone.", "按你的名字，之後便可用這部手機宣告自己的立直、和牌，以及流局時的聽牌。", "自分の名前をタップすると、このスマホから自分のリーチ・和了・流局時のテンパイを宣言できます。")</p>
+        }
+        else
+        {
+            <p class="hint small">@L.H("Tap your name. You can then declare your own win from this phone.", "按你的名字，之後便可用這部手機宣告自己食糊。", "自分の名前をタップすると、このスマホから自分の和了を宣言できます。")</p>
+        }
         <div class="my-seat-choices">
             @foreach (var seat in Enumerable.Range(0, GameSession.PlayerCount))
             {
@@ -31,7 +44,30 @@
             <p>@L.H($"You're {Session.Players[mine]}.", $"你是 {Session.Players[mine]}。", $"あなたは{Session.Players[mine]}さんです。")</p>
             <button type="button" class="link" @onclick="() => { choosing = true; confirming = false; }">@L.H("Change seat", "換座位", "席を変更")</button>
         </div>
-        @if (Session.PendingRiichi[mine])
+        @if (Asking)
+        {
+            @* The scorekeeper called a draw: were you ready? *@
+            @if (Session.PendingRiichi[mine])
+            {
+                <p class="my-seat-state on">@L.H("The hand is a draw. You're in riichi, so you count as ready.", "流局。你已立直，當作聽牌。", "流局です。リーチ中なのでテンパイ扱いです。")</p>
+            }
+            else
+            {
+                <p class="my-seat-state on">@L.H("The hand is a draw. Were you ready (tenpai)?", "流局。你有聽牌嗎？", "流局です。テンパイですか？")</p>
+                <div class="my-seat-actions my-seat-tenpai">
+                    <button type="button" class="button @(TenpaiSent == true ? "primary" : "")" aria-pressed="@(TenpaiSent == true)" disabled="@busy" @onclick="() => TenpaiAsync(true)">@L.H("Tenpai", "聽牌", "テンパイ")</button>
+                    <button type="button" class="button @(TenpaiSent == false ? "primary" : "")" aria-pressed="@(TenpaiSent == false)" disabled="@busy" @onclick="() => TenpaiAsync(false)">@L.H("Not ready (noten)", "沒有聽牌", "ノーテン")</button>
+                </div>
+                @if (TenpaiSent is not null)
+                {
+                    <p class="hint small">@L.H("Sent. You can change it until the scorekeeper records the draw.", "已送出。記分者記錄流局前仍可更改。", "送りました。記録係が流局を記録するまで変更できます。")</p>
+                }
+            }
+        }
+        else if (!Riichi || Session.IsOver || WinSent)
+        {
+        }
+        else if (Session.PendingRiichi[mine])
         {
             <p class="my-seat-state on">@L.H("You're in riichi.", "你已立直。", "リーチ中です。")</p>
         }
@@ -51,7 +87,28 @@
         {
             <button type="button" class="button primary my-seat-riichi" @onclick="() => confirming = true">@L.H("Riichi", "立直", "リーチ")</button>
         }
-        @if (Voice)
+        @if (WinLost)
+        {
+            <p class="my-seat-state on" role="alert">@L.H("Your win wasn't recorded, or it was undone. Check with the scorekeeper.", "你的食糊未有記錄，或已被撤銷。請向記分者查詢。", "あなたの和了は記録されなかったか、取り消されました。記録係に確認してください。")</p>
+        }
+        @if (WinSent)
+        {
+            <p class="my-seat-state">@L.H("Win sent. The scores change once the scorekeeper's phone picks it up.", "已送出食糊。記分手機收到後，分數便會更新。", "和了を送りました。記録係のスマホが受け取ると点数に反映されます。")</p>
+            <button type="button" class="link" disabled="@busy" @onclick="TakeBackAsync">@L.H("Take it back", "收回", "取り消す")</button>
+        }
+        else if (Session.PlayersDeclare && !confirming)
+        {
+            @if (!Session.IsOver && !Asking)
+            {
+                <button type="button" class="button my-seat-win" @onclick="() => OnWin.InvokeAsync(false)">@L.H("I won", "我食糊", "和了")</button>
+            }
+            @if (Session.CanAddRonWinner && Session.LastRonWinners is var ron && ron[0].Discarder != mine && ron.All(w => w.Winner != mine))
+            {
+                var from = Session.Players[ron[0].Discarder!.Value];
+                <button type="button" class="button my-seat-also" @onclick="() => OnWin.InvokeAsync(true)">@L.H($"I also won on {from}'s discard", $"我也和了 {from} 的捨牌", $"{from}の捨て牌で自分も和了")</button>
+            }
+        }
+        @if (Voice && Riichi)
         {
             <p class="hint small my-seat-voice">@L.H("Riichi is called out on this phone.", "宣告立直時，這部手機會讀出「立直」。", "リーチはこのスマホで読み上げます。") @Services.VoiceCalls.Credit</p>
         }
@@ -73,6 +130,23 @@
     /// <summary>Claims a seat, or leaves with null; answers an error to show, or null.</summary>
     [Parameter, EditorRequired] public Func<int?, Task<string?>> OnClaim { get; set; } = default!;
     [Parameter, EditorRequired] public Func<Task<string?>> OnRiichi { get; set; } = default!;
+
+    /// <summary>This phone's win is waiting to be recorded.</summary>
+    [Parameter] public bool WinSent { get; set; }
+
+    /// <summary>This phone's win was dropped without being recorded.</summary>
+    [Parameter] public bool WinLost { get; set; }
+
+    /// <summary>What this phone answered at the draw being called; null before it has.</summary>
+    [Parameter] public bool? TenpaiSent { get; set; }
+
+    /// <summary>The player won: true when on the last hand's discard, after someone else did.</summary>
+    [Parameter] public EventCallback<bool> OnWin { get; set; }
+    [Parameter] public Func<Task<string?>>? OnTakeBack { get; set; }
+    [Parameter] public Func<bool, Task<string?>>? OnTenpai { get; set; }
+
+    private bool Riichi => Session.Settings is JapaneseSettings;
+    private bool Asking => Session is { PlayersDeclare: true, DrawCalled: true, IsOver: false };
 
     private bool choosing;
     private bool confirming;
@@ -104,5 +178,21 @@
         error = await OnRiichi();
         busy = false;
         confirming = false;
+    }
+
+    private async Task TenpaiAsync(bool ready)
+    {
+        if (OnTenpai is null) return;
+        busy = true;
+        error = await OnTenpai(ready);
+        busy = false;
+    }
+
+    private async Task TakeBackAsync()
+    {
+        if (OnTakeBack is null) return;
+        busy = true;
+        error = await OnTakeBack();
+        busy = false;
     }
 }

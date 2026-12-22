@@ -162,10 +162,10 @@ public class RiichiSessionTests
     public void Double_ron_pays_both_and_the_sticks_go_to_the_first_in_turn()
     {
         var s = DoubleRon(JapaneseSettings.Default);
-        // Ben 1,000 + 300; Ann (dealer) 1,500 + 300 and both sticks, as she sits first after Dan.
-        Assert.Equal([28800, 25300, 25000, 20900], s.Scores.ToArray());
+        // Ben 1,000; Ann (dealer) 1,500 with the honba (300) and both sticks, as she sits first after Dan.
+        Assert.Equal([28800, 25000, 25000, 21200], s.Scores.ToArray());
         Assert.Equal(2, s.LastRonWinners.Count);
-        Assert.Equal([3800, 300, 0, -4100], s.LastHandDeltas.ToArray()); // riichi sticks included
+        Assert.Equal([3800, 0, 0, -3800], s.LastHandDeltas.ToArray()); // riichi sticks included
         // The dealer won, so she keeps the deal.
         Assert.Equal(new HandPosition(0, 0, Honba: 2), s.Position);
 
@@ -174,7 +174,7 @@ public class RiichiSessionTests
     }
 
     [Fact]
-    public void Under_ema_rules_each_winner_takes_back_their_own_stick()
+    public void Under_ema_rules_each_winner_is_paid_the_honba_and_takes_back_their_own_stick()
     {
         var s = DoubleRon(JapaneseSettings.Default with { MultipleRon = MultipleRon.AllWinOwnSticksBack });
         Assert.Equal([27800, 26300, 25000, 20900], s.Scores.ToArray());

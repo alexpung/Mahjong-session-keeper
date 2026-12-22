@@ -13,6 +13,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = SessionEndpo
 builder.Services.Configure<CorsOptions>(builder.Configuration.GetSection(CorsOptions.Section));
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.Section));
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<SessionLocks>();
 
 // Games go to Cosmos DB when it's configured, otherwise to JSON files (local runs and tests).
 builder.Services.Configure<CosmosOptions>(builder.Configuration.GetSection(CosmosOptions.Section));

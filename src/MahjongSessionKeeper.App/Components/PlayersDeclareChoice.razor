@@ -1,0 +1,21 @@
+@* The choice to let seated players declare from their phones: among the game settings, and in Display control. *@
+<label class="choice">
+    <input type="checkbox" checked="@Value" @onchange="() => ValueChanged.InvokeAsync(!Value)" />
+    @if (Riichi)
+    {
+        <span>@L.H("Players can declare their own win, and tenpai after a draw", "玩家可自行宣告和牌，並在流局後宣告聽牌", "プレイヤーが自分の和了と、流局時のテンパイを宣言できる")</span>
+    }
+    else
+    {
+        <span>@L.H("Players can declare their own win", "玩家可自行宣告食糊", "プレイヤーが自分の和了を宣言できる")</span>
+    }
+</label>
+<p class="hint small">@L.H("For players who open the table code on their phone and claim their seat. Their wins are recorded on this phone straight away; you can undo them.", "適用於在手機開啟牌桌代碼並認領座位的玩家。他們宣告的食糊會即時記錄在這部手機，你可以撤銷。", "スマホで卓コードを開き、自分の席を選んだプレイヤーが対象です。宣言した和了はすぐにこのスマホに記録され、取り消すこともできます。")</p>
+
+@code {
+    [Parameter] public bool Value { get; set; }
+    [Parameter] public EventCallback<bool> ValueChanged { get; set; }
+
+    /// <summary>Riichi rules: there is tenpai to declare too.</summary>
+    [Parameter] public bool Riichi { get; set; }
+}

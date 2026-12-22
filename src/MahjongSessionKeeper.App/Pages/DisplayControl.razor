@@ -34,11 +34,17 @@
             <ShareCodePanel Code="@shareCode" OnChange="ChangeCode" />
             <ScreenSeats />
             <WinAnnouncementSettings />
-            @if (Sessions.Current is { Settings: JapaneseSettings, IsOver: false } game)
+            @if (Sessions.Current is { IsOver: false } game)
             {
                 <section class="settings-group phone-seats">
                     <h2>@L.H("Players' phones", "玩家手機", "プレイヤーのスマホ")</h2>
-                    <p class="hint small">@L.H("Players can open the table code on their phone, claim their seat and declare riichi from it. The stick shows here within a few seconds.", "玩家可在手機開啟牌桌代碼，認領座位並宣告立直。立直棒會在數秒內在這裏出現。", "プレイヤーはスマホで卓コードを開き、自分の席を選んでリーチを宣言できます。数秒でここにリーチ棒が表示されます。")</p>
+                    <PlayersDeclareChoice Value="game.PlayersDeclare" ValueChanged="Sessions.LetPlayersDeclare" Riichi="game.Settings is JapaneseSettings" />
+                    @if (game.Settings is JapaneseSettings)
+                    {
+                        <p class="hint small">@L.H("Players can open the table code on their phone, claim their seat and declare riichi from it. The stick shows here within a few seconds.", "玩家可在手機開啟牌桌代碼，認領座位並宣告立直。立直棒會在數秒內在這裏出現。", "プレイヤーはスマホで卓コードを開き、自分の席を選んでリーチを宣言できます。数秒でここにリーチ棒が表示されます。")</p>
+                    }
+                    @if (game.PlayersDeclare || game.Settings is JapaneseSettings)
+                    {
                     <ul>
                         @for (var seat = 0; seat < Domain.Sessions.GameSession.PlayerCount; seat++)
                         {
@@ -58,6 +64,7 @@
                             </li>
                         }
                     </ul>
+                    }
                     @if (freeError is not null)
                     {
                         <p class="errors" role="alert">@L.H(freeError)</p>

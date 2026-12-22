@@ -32,10 +32,11 @@ public sealed class GuestOptions
 
 /// <summary>
 /// What a guest sees: the table, without who keeps it or the session's id; which seats are claimed, the seat this
-/// phone holds, and whether its riichi is waiting for the scorekeeper's phone.
+/// phone holds, whether its riichi or its win is waiting for the scorekeeper's phone, and what it answered (ready
+/// or not) at the draw being called. What other players sent isn't shown.
 /// </summary>
 public sealed record GuestTable(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
-    bool RiichiSent = false);
+    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null);
 
 /// <summary>
 /// Protects the one endpoint that needs no sign-in. Besides the per-address rate limit
@@ -128,6 +129,8 @@ public static class GuestEndpoints
     {
         services.Configure<GuestOptions>(configuration.GetSection(GuestOptions.Section));
         services.AddSingleton<GuestGuard>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<TableSeats.Guest>();
         var perMinute = configuration.GetSection(GuestOptions.Section).Get<GuestOptions>()?.RequestsPerMinute ?? new GuestOptions().RequestsPerMinute;
         services.AddRateLimiter(o =>
         {
@@ -166,9 +169,13 @@ public static class GuestEndpoints
 
             // A stand-in id, the same for every guest of this code: the real one stays with signed-in users.
             var mine = document.SeatOf(TableSeats.GuestOf(http));
-            var sent = mine is { } seat && document.Calls?.Any(c => c.Seat == seat && c.Hand == (document.Snapshot.Hands?.Count ?? 0)) == true;
+            var calls = (document.Calls ?? []).Where(c => c.Seat == mine).ToList();
+            var hands = document.Snapshot.Hands?.Count ?? 0;
             return Results.Ok(new GuestTable(document.Snapshot with { Id = GuestId(document.ShareCode!) }, document.UpdatedAt,
-                TableSeats.Taken(document), mine, sent));
+                TableSeats.Taken(document), mine,
+                RiichiSent: calls.Any(c => c.Kind == TableCallKind.Riichi && c.Hand == hands),
+                WinSent: calls.Any(c => c.Kind == TableCallKind.Win),
+                TenpaiSent: calls.LastOrDefault(c => c.Kind == TableCallKind.Tenpai && c.Hand == hands)?.Ready));
         }).RequireRateLimiting(RateLimitPolicy);
     }
 

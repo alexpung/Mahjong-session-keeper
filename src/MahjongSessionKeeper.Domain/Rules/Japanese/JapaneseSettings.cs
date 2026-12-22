@@ -6,10 +6,10 @@ public enum MultipleRon
     /// <summary>Only the first player in turn order after the discarder wins (atamahane).</summary>
     HeadBump,
 
-    /// <summary>Every player who calls ron wins; the riichi sticks on the table go to the first in turn order after the discarder.</summary>
+    /// <summary>Every player who calls ron wins; the honba and the riichi sticks go to the first in turn order after the discarder (Tenhou).</summary>
     AllWin,
 
-    /// <summary>As <see cref="AllWin"/>, but each winner who declared riichi takes their own stick back (EMA).</summary>
+    /// <summary>Every winner is paid the honba and takes their own riichi stick back; other sticks go to the first in turn order (EMA).</summary>
     AllWinOwnSticksBack,
 }
 

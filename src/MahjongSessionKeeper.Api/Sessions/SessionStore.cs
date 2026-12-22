@@ -33,9 +33,20 @@ public sealed record SessionDocument(Guid Id, string? OwnerKeyHash, DateTimeOffs
     public bool IsExpired(DateTimeOffset now) => Ttl is null || now >= ExpiresAt;
 }
 
-/// <summary>A riichi a player declared from their own phone, for the scorekeeper's phone to put on the table.</summary>
+/// <summary>What a player's phone declares.</summary>
+public enum TableCallKind
+{
+    Riichi,
+    /// <summary>A win, with the hand and its score (<see cref="TableCall.Win"/>).</summary>
+    Win,
+    /// <summary>Ready or not at a draw the scorekeeper called (<see cref="TableCall.Ready"/>).</summary>
+    Tenpai,
+}
+
+/// <summary>Something a player declared from their own phone, for the scorekeeper's phone to record.</summary>
 /// <param name="Hand">How many hands had been recorded when it was declared: it counts only in that hand.</param>
-public sealed record TableCall(Guid Id, int Seat, int Hand, DateTimeOffset At);
+public sealed record TableCall(Guid Id, int Seat, int Hand, DateTimeOffset At, TableCallKind Kind = TableCallKind.Riichi,
+    WinDeclaration? Win = null, bool Ready = false);
 
 public interface ISessionStore
 {

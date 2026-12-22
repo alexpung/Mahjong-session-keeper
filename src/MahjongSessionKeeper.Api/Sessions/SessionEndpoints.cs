@@ -66,7 +66,7 @@ public static class SessionEndpoints
         });
 
         group.MapPut("/{id:guid}", async (Guid id, [FromBody] SessionSnapshot snapshot, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, ITurnstile turnstile, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, ITurnstile turnstile, SessionLocks locks, IOptions<KeeperOptions> options, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (snapshot.Id != id) return Results.Problem("The game's id doesn't match the address.", statusCode: 400);
@@ -93,9 +93,13 @@ public static class SessionEndpoints
                     return Busy(http);
             }
 
+            // A player's phone may have declared something since: read the game again, now that nobody else changes it.
+            using var turn = await locks.EnterAsync(id, ct);
+            if (existing is not null) existing = await store.GetAsync(id, ct);
+
             // The share code is the server's: kept from the saved game, or made for a new one.
             var shareCode = existing?.ShareCode ?? await NewShareCodeAsync(store, ct);
-            // Seats claimed from the guest page stay; riichi calls stay until recorded or their hand is over.
+            // Seats claimed from the guest page stay; what players declared stays until recorded or their hand is over.
             var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60,
                 existing?.Seats, TableSeats.Waiting(existing?.Calls, snapshot));
             await store.SaveAsync(document, ct);
@@ -105,10 +109,11 @@ public static class SessionEndpoints
 
         // A new share code, for when the old one has gone further than it should: the old one stops working at once.
         group.MapPost("/{id:guid}/share-code", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (!limits.TryRead()) return Busy(http);
+            using var turn = await locks.EnterAsync(id, ct);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
 
             // Guests with the old code lose their seats too.
@@ -118,7 +123,7 @@ public static class SessionEndpoints
             return Results.Ok(new { document.UpdatedAt, document.ExpiresAt, document.ShareCode });
         });
 
-        // The seats claimed from guests' phones and the riichi calls waiting to be recorded.
+        // The seats claimed from guests' phones and what players declared, waiting to be recorded.
         group.MapGet("/{id:guid}/table", async (Guid id, HttpContext http, ISessionStore store, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
@@ -130,11 +135,12 @@ public static class SessionEndpoints
 
         // Frees a seat claimed by mistake (or by the wrong phone).
         group.MapDelete("/{id:guid}/seats/{seat:int}", async (Guid id, int seat, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (seat is < 0 or >= GameSession.PlayerCount) return Results.Problem("There is no such seat.", statusCode: 400);
             if (!limits.TryRead()) return Busy(http);
+            using var turn = await locks.EnterAsync(id, ct);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
             if (existing.SeatHolder(seat) is null) return Results.NoContent();
 
@@ -151,10 +157,11 @@ public static class SessionEndpoints
 
         // Removes the game from the server now (the keeper's phone keeps its own copy).
         group.MapDelete("/{id:guid}", async (Guid id, HttpContext http, ISessionStore store,
-            GuestGuard guests, KeeperGuard limits, TimeProvider clock, CancellationToken ct) =>
+            GuestGuard guests, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             if (!limits.TryRead()) return Busy(http);
+            using var turn = await locks.EnterAsync(id, ct);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NoContent();
 
             await store.DeleteAsync(id, ct);
@@ -193,7 +200,7 @@ public static class SessionEndpoints
     }
 
     /// <summary>Why a snapshot can't be saved, or null when it's fine.</summary>
-    private static string? Problem(SessionSnapshot snapshot)
+    internal static string? Problem(SessionSnapshot snapshot)
     {
         if (snapshot.Hands is { Count: > MaxHands }) return $"A session can have at most {MaxHands} hands.";
         if (snapshot.Hands?.Any(h => h?.Patterns is { } p && (p.Count > MaxPatterns || p.Any(x => x is null || x.Length > MaxPatternLength))) == true)

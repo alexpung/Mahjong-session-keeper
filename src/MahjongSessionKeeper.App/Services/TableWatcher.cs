@@ -31,6 +31,12 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
     /// <summary>This phone's riichi is waiting for the scorekeeper's phone.</summary>
     public bool RiichiSent { get; private set; }
 
+    /// <summary>This phone's win is waiting for the scorekeeper's phone.</summary>
+    public bool WinSent { get; private set; }
+
+    /// <summary>What this phone answered at the draw being called: ready or not; null before it has.</summary>
+    public bool? TenpaiSent { get; private set; }
+
     private CancellationTokenSource? nap;
 
     /// <summary>Asks again now, after this phone changed something.</summary>
@@ -87,6 +93,8 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
         Taken = [];
         MySeat = null;
         RiichiSent = false;
+        WinSent = false;
+        TenpaiSent = null;
     }
 
     private async Task PollAsync(string code, TimeSpan every, CancellationToken ct)
@@ -113,6 +121,8 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
                     Taken = table.Taken ?? [];
                     MySeat = table.MySeat;
                     RiichiSent = table.RiichiSent;
+                    WinSent = table.WinSent;
+                    TenpaiSent = table.TenpaiSent;
                     changed = true;
                 }
                 etag = tag;

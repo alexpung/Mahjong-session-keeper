@@ -80,6 +80,14 @@
                 <JapaneseSettingsEditor Form="japanese" Changed="StateHasChanged" />
             }
 
+            @if (ruleset is RulesetKind.ZungJung or RulesetKind.Japanese && Account.IsConfigured)
+            {
+                <fieldset class="settings-group">
+                    <legend>@L.H("Players' phones", "玩家手機", "プレイヤーのスマホ")</legend>
+                    <PlayersDeclareChoice @bind-Value="playersDeclare" Riichi="ruleset == RulesetKind.Japanese" />
+                </fieldset>
+            }
+
             <ErrorList Errors="SettingsErrors" />
 
             <button type="submit" class="primary" disabled="@(!CanContinue)">@L.H("Next: players")</button>
@@ -125,6 +133,7 @@
     private ZungJungForm zungJung = new();
     private JapaneseForm japanese = new();
     private readonly string[] names = new string[GameSession.PlayerCount];
+    private bool playersDeclare;
     private bool triedToStart;
     private List<GameListing.Row> saved = [];
     private List<string> resumeErrors = [];
@@ -205,7 +214,7 @@
             _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
         };
 
-        Sessions.Start(settings, names);
+        Sessions.Start(settings, names, playersDeclare && Account.IsConfigured);
         Nav.NavigateTo("session");
     }
 }
