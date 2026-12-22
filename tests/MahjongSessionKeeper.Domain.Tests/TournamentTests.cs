@@ -369,4 +369,50 @@ public sealed class TournamentTests
         foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] } })
             Assert.Throws<InvalidOperationException>(() => t.ChangeSchedule(bad));
     }
+
+    // ---- Big hands ----
+
+    private static GameSession Riichi(params (int Winner, RiichiValue Value)[] wins)
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default with { DealerMayEndInLead = false }, ["A", "B", "C", "D"], T0);
+        foreach (var (winner, value) in wins) s = s.RecordRiichiWin(winner, (winner + 1) % 4, value, [], T0);
+        return s;
+    }
+
+    [Fact]
+    public void Riichi_hands_rank_by_limit_before_the_dealers_extra_pay()
+    {
+        // A dealer's haneman (18,000) against a baiman (16,000), a small hand and a mangan.
+        var big = BigHands.Of(Riichi((0, new(6, 30)), (1, new(8, 30)), (2, new(1, 30)), (3, new(5, 30))));
+        Assert.Equal([1, 0, 3, 2], big.Select(h => h.Hand));
+        Assert.Equal([true, true, true, false], big.Select(h => h.Big));
+        Assert.Equal(18000, big[1].Points);
+    }
+
+    [Fact]
+    public void Hands_are_shown_when_the_organizer_wants_them()
+    {
+        var random = new Random(1);
+        var t = Make(4, Rules(TournamentFormat.RoundRobin) with { Rounds = 2 }).PairNextRound(random, Code).StartRound(T0);
+        var game = Riichi((1, new(8, 30)), (2, new(1, 30)));
+        IReadOnlyList<TableHand> Live(TournamentTable _) => BigHands.Of(game);
+        Tournament Finish(Tournament x) => x.FinishRound(new Dictionary<int, TableResult> { [1] = TableResult.Of(game) }, T0);
+
+        Assert.Empty(t.HandsToShow(Live)); // off during rounds unless chosen
+        var playing = t.ChangeShowcase(new() { DuringRounds = true });
+        var shown = Assert.Single(playing.HandsToShow(Live)); // the small hand isn't
+        Assert.Equal((1, 1, 0, t.Current!.Tables[0].Seats[1], 16000), (shown.Round, shown.Table, shown.Hand, shown.Player, shown.Points));
+
+        t = Finish(t);
+        Assert.Single(t.HandsToShow(_ => []));
+        Assert.Empty(t.ChangeShowcase(new() { DuringBreaks = false }).HandsToShow(_ => []));
+        Assert.Null(t.Public().Rounds[0].Tables[0].Result!.BigHands);
+        t = t.PairNextRound(random, Code);
+        Assert.Empty(t.HandsToShow(_ => [])); // the pairing matters more
+        t = Finish(t.StartRound(T0));
+        Assert.Equal([16000, 16000, 1000], t.HandsToShow(_ => []).Select(h => h.Points)); // over: the biggest of all rounds, big or not
+        Assert.Single(t.ChangeShowcase(new() { AtEnd = 1 }).HandsToShow(_ => []));
+        Assert.Empty(t.ChangeShowcase(new() { AtEnd = 0 }).HandsToShow(_ => []));
+        Assert.Throws<InvalidOperationException>(() => t.ChangeShowcase(new() { AtEnd = 6 }));
+    }
 }

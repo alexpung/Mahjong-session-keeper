@@ -1,0 +1,44 @@
+@* When the big screen shows off the biggest hands: on the new tournament form and, at any time, on the organizer's page. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<fieldset class="settings-group">
+    <legend>@L.H("Show big hands", "展示大牌", "高い手の紹介")</legend>
+    <label class="choice">
+        <input type="checkbox" checked="@Value.DuringBreaks" @onchange="() => ValueChanged.InvokeAsync(Value with { DuringBreaks = !Value.DuringBreaks })" />
+        <span>@L.H("During breaks and between rounds", "休息時及各輪之間", "休憩中と回戦の間")</span>
+    </label>
+    <label class="choice">
+        <input type="checkbox" checked="@Value.DuringRounds" @onchange="() => ValueChanged.InvokeAsync(Value with { DuringRounds = !Value.DuringRounds })" />
+        <span>@L.H("While a round is played, in turn with the tables", "對局進行中，與牌桌輪流顯示", "対局中（卓の表示と交互に）")</span>
+    </label>
+    <label class="field">
+        <span class="sub-label">@L.H("When the tournament is over", "比賽結束後", "大会終了後")</span>
+        <select value="@Value.AtEnd" @onchange="e => ValueChanged.InvokeAsync(Value with { AtEnd = int.Parse((string)e.Value!) })">
+            <option value="0">@L.T("Don't show", "不展示", "表示しない")</option>
+            <option value="1">@L.T("The biggest hand", "最大的一手牌", "一番高い手")</option>
+            @for (var n = 2; n <= HandShowcase.Most; n++)
+            {
+                <option value="@n">@L.T($"The {n} biggest hands", $"最大的 {n} 手牌", $"高い手トップ{n}")</option>
+            }
+        </select>
+    </label>
+    @if (Riichi)
+    {
+        <label class="choice">
+            <input type="checkbox" checked="@Value.Voice" @onchange="() => ValueChanged.InvokeAsync(Value with { Voice = !Value.Voice })" />
+            <span>@L.H("Voice: the big screen calls out the yaku and the limit", "語音：大螢幕讀出役種及滿貫等", "音声：大画面で役と満貫などを読み上げる")</span>
+        </label>
+        @if (Value.Voice)
+        {
+            <p class="hint small">@L.H("A big screen plays the voice once it has been tapped or clicked.", "大螢幕需先按一下才會播放語音。", "大画面は一度タップかクリックすると音声が鳴ります。") @VoiceCalls.Credit</p>
+        }
+    }
+    <p class="hint small">@L.H("During the tournament, only mangan and up count as big (100 points and up in Zung Jung). A hand shows its tiles when they were entered.", "比賽期間只展示滿貫或以上的牌（中庸麻雀為 100 分或以上）。如有輸入牌，便會顯示手牌。", "大会中は満貫以上（中庸麻雀は100点以上）だけを紹介します。牌が入力された手は手牌も表示されます。")</p>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public HandShowcase Value { get; set; } = default!;
+    /// <summary>The voice only knows riichi hands.</summary>
+    [Parameter] public bool Riichi { get; set; }
+    [Parameter] public EventCallback<HandShowcase> ValueChanged { get; set; }
+}

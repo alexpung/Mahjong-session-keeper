@@ -125,6 +125,15 @@ public sealed class TournamentService : IDisposable
         return live;
     }
 
+    public async Task<IReadOnlyList<BigHand>> HandsToShowAsync(Tournament t, CancellationToken ct)
+    {
+        var playing = new Dictionary<Guid, IReadOnlyList<TableHand>>();
+        if (t.Current is { State: RoundState.Playing } round && t.Rules.Showcase.DuringRounds)
+            foreach (var table in round.Tables)
+                if (await GetTableAsync(table.SessionId, ct) is { } d) playing[table.SessionId] = BigHands.Of(d.Snapshot.ToSession());
+        return t.HandsToShow(table => playing.GetValueOrDefault(table.SessionId, []));
+    }
+
     /// <summary>When the current round's tables last changed, for the answers' tags.</summary>
     public async Task<long> TablesChangedAsync(Tournament t, CancellationToken ct)
     {
@@ -229,6 +238,7 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule),
             OrganizerAction.StartBreak => before.StartBreak(c.Number ?? 0, string.IsNullOrWhiteSpace(c.Text) ? null : c.Text.Trim(), now),
             OrganizerAction.EndBreak => before.EndBreak(),
+            OrganizerAction.ChangeShowcase => before.ChangeShowcase(c.Showcase),
             _ => throw new InvalidOperationException("Unknown action."),
         };
 

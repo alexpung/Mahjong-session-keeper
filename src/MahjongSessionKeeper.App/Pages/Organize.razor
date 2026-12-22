@@ -279,6 +279,9 @@
             </section>
         }
 
+        @* Each choice is saved as it is made. *@
+        <ShowcaseFields Value="t.Rules.Showcase" Riichi="@(t.Rules.Game.Ruleset == MahjongSessionKeeper.Domain.Rules.RulesetKind.Japanese)" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
+
         <details class="fold" @ontoggle="() => form = null">
             <summary>@L.H("Rules", "規則", "ルール")</summary>
             <ul>
@@ -293,7 +296,7 @@
             }
             else if (!t.Started && form is not null)
             {
-                var rules = form.ToRules(t.Rules.Game, t.Rules.Schedule);
+                var rules = form.ToRules(t.Rules.Game, t.Rules.Schedule, t.Rules.Showcase);
                 <div class="settings">
                     <TournamentRulesFields Form="form" Changed="StateHasChanged" />
                     <ErrorList Errors="rules.Validate()" />

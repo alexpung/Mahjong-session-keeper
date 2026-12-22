@@ -824,6 +824,50 @@ button.link.danger {
             color: var(--text);
         }
 
+/* The win screen, under the clock instead of over the whole screen. */
+.hall-hand {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1vmin;
+}
+
+.hall-hand-title {
+    margin: 0;
+    text-align: center;
+    font-size: 3vmin;
+    color: var(--muted);
+}
+
+    .hall-hand-title strong {
+        margin-right: 0.6em;
+        color: var(--accent);
+    }
+
+.hall-hand-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.hall-hand-stage .win-screen {
+    --u: min(0.66vh, 0.5vw);
+    position: absolute;
+    z-index: 1;
+    background: none;
+}
+
+.big-hands {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+    .big-hands .tournament-row small {
+        flex-basis: 100%;
+    }
+
 .hall-schedule {
     width: min(100%, 130vmin);
     margin: 0 auto;

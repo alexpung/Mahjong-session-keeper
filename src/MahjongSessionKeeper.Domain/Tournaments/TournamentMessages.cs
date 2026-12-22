@@ -37,11 +37,12 @@ public enum OrganizerAction
     /// <summary>A break of <see cref="OrganizerCommand.Number"/> minutes from now, called <see cref="OrganizerCommand.Text"/>.</summary>
     StartBreak,
     EndBreak,
+    ChangeShowcase,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
 public sealed record OrganizerCommand(OrganizerAction Action, int? Player = null, int? Other = null, string? Text = null, int? Number = null,
-    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null);
+    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null, HandShowcase? Showcase = null);
 
 public enum PlayerAction
 {
@@ -110,8 +111,10 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
 /// <param name="Tenpai">What this player answered at the draw being asked about.</param>
 /// <param name="Judge">This phone may correct tables.</param>
 /// <param name="Live">The tables of the current round, when asked for.</param>
+/// <param name="BigHands">The hands to show off now, biggest first, when the tables are asked for.</param>
 public sealed record TournamentView(string Code, Tournament Tournament, DateTimeOffset Now, int? Me = null, string? MyCode = null,
-    SessionSnapshot? Table = null, bool? Tenpai = null, bool Judge = false, IReadOnlyList<LiveTable>? Live = null);
+    SessionSnapshot? Table = null, bool? Tenpai = null, bool Judge = false, IReadOnlyList<LiveTable>? Live = null,
+    IReadOnlyList<BigHand>? BigHands = null);
 
 /// <summary>A tournament as its organizer sees it: with every player's code.</summary>
 public sealed record OrganizerView(Guid Id, string Code, string JudgeCode, Tournament Tournament, DateTimeOffset Now, DateTimeOffset ExpiresAt,

@@ -313,4 +313,25 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await seats[0].GetAsync($"/api/tournament/{code}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await seats[0].GetAsync($"/api/watch/{table}")).StatusCode);
     }
+
+    [Fact]
+    public async Task The_big_screen_gets_the_big_hands_the_organizer_wants_shown()
+    {
+        var (code, _, seats) = await Playing();
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, Mangan(0)))).StatusCode);
+        Assert.Empty((await View(seats[0], code, live: true)).BigHands!); // not during a round unless chosen
+
+        var kept = await Do(new(OrganizerAction.ChangeShowcase, Showcase: new() { DuringRounds = true, Voice = true }));
+        Assert.True(kept.Tournament.Rules.Showcase is { DuringRounds: true, Voice: true });
+        var view = await View(seats[0], code, live: true);
+        var hand = Assert.Single(view.BigHands!);
+        Assert.Equal((1, 1, 0, 8000), (hand.Round, hand.Table, hand.Hand, hand.Points));
+        Assert.Equal((await View(seats[1], code)).Me, hand.Player);
+        Assert.Equal(HttpStatusCode.OK, (await Phone().GetAsync($"/api/watch/{hand.Code}")).StatusCode); // where the screen finds its tiles
+        Assert.Null((await View(seats[0], code)).BigHands);
+
+        await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.Equal(hand, Assert.Single((await View(seats[0], code, live: true)).BigHands!));
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeShowcase, Showcase: new() { AtEnd = 9 }))).StatusCode);
+    }
 }

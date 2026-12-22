@@ -53,6 +53,7 @@
 
             <TournamentRulesFields Form="form" Changed="StateHasChanged" />
             <ScheduleFields Form="schedule" Changed="StateHasChanged" />
+            <ShowcaseFields @bind-Value="showcase" Riichi="@(ruleset == RulesetKind.Japanese)" />
 
             <label class="field">
                 <span>@L.H("Ruleset")</span>
@@ -87,6 +88,7 @@
     private EntryMode entry;
     private RulesetKind ruleset = RulesetKind.Japanese;
     private readonly TournamentForm form = new();
+    private HandShowcase showcase = new();
     private readonly ScheduleForm schedule = new();
     private readonly JapaneseForm japanese = new();
     private readonly ZungJungForm zungJung = new();
@@ -103,7 +105,7 @@
         }
     }
 
-    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()), schedule.ToSchedule());
+    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()), schedule.ToSchedule(), showcase);
 
     private async Task Create()
     {

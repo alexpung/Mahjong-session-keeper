@@ -18,7 +18,9 @@ public sealed record TournamentPlayer(int Id, string Name, string Code, string? 
 /// <summary>How a table's game ended, by seat.</summary>
 /// <param name="Points">What counts for the tournament, in tenths: riichi results with uma and oka, or chips won or lost.</param>
 /// <param name="Places">1 for first to 4 for last.</param>
-public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> Points, IReadOnlyList<int> Places)
+/// <param name="BigHands">The table's biggest hands; left out of what phones get.</param>
+public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> Points, IReadOnlyList<int> Places,
+    IReadOnlyList<TableHand>? BigHands = null)
 {
     public static TableResult Of(GameSession session)
     {
@@ -28,7 +30,7 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var points = over.FinalPoints is { } final
             ? final.ToArray()
             : over.Scores.Select(s => (s - over.Settings.StartingScore) * 10).ToArray();
-        return new TableResult([.. over.Scores], points, places);
+        return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session));
     }
 }
 
@@ -169,7 +171,7 @@ public sealed partial record Tournament
     {
         Seed = 0,
         Players = [.. Players.Select(p => p with { Code = "", Phone = p.Phone is null ? null : "yes" })],
-        Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty })] })],
+        Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty, Result = t.Result is { } result ? result with { BigHands = null } : null })] })],
     };
 
     // ---- Setting up ----

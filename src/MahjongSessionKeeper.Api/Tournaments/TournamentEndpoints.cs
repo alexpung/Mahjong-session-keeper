@@ -124,7 +124,7 @@ public static class TournamentEndpoints
             }
             return Results.Ok(new TournamentView(d.TournamentCode, t.Public(), tournaments.Now, me?.Id, me?.Code,
                 table is null ? null : table.Snapshot with { Id = GuestEndpoints.GuestId(table.ShareCode!) }, tenpai, judge,
-                all ? await tournaments.LiveAsync(t, ct) : null));
+                all ? await tournaments.LiveAsync(t, ct) : null, all ? await tournaments.HandsToShowAsync(t, ct) : null));
         });
 
         // A player declares something at their own table: recorded at once.

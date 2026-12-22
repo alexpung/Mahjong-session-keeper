@@ -251,6 +251,22 @@
                     <div class="scroll-x"><TournamentStandings Tournament="t" Me="v.Me" /></div>
                 </details>
             }
+            @if (v.BigHands is { Count: > 0 } bigHands)
+            {
+                <details class="fold" open="@t.IsOver">
+                    <summary>@(t.IsOver ? L.H("Biggest hands", "最大的牌", "高い手") : L.H("Big hands this round", "本輪大牌", "この回戦の高い手"))</summary>
+                    <div class="big-hands">
+                        @foreach (var hand in bigHands)
+                        {
+                            <button type="button" class="tournament-row" @onclick="() => ShowBigHand(hand)">
+                                <span>@t.NameOf(hand.Player)</span>
+                                <strong>@L.T($"{hand.Points:N0} points", $"{hand.Points:N0} 分", $"{hand.Points:N0}点")</strong>
+                                <small>@L.T($"Round {hand.Round}, table {hand.Table}", $"第 {hand.Round} 輪第 {hand.Table} 桌", $"{hand.Round}回戦 {hand.Table}卓")</small>
+                            </button>
+                        }
+                    </div>
+                </details>
+            }
             @if (!t.Started)
             {
                 <details class="fold" open="@(v.Me is null)">
@@ -292,6 +308,7 @@
     private GameSession? game;
     private RulesetSettings? settings;
     private string? judgeCode;
+    private ShownHands? hands;
     private Declaring? declaring;
     private Shown? shown;
     private int? judging;
@@ -328,6 +345,12 @@
             }
         }
         StateHasChanged();
+    }
+
+    private async Task ShowBigHand(BigHand hand)
+    {
+        hands ??= new ShownHands(Api);
+        if (await hands.LoadAsync(hand)) shown = new(hands.TableOf(hand)!, hand.Hand);
     }
 
     private Task Join() => Try(async () => await Api.EnterTournamentAsync(following!, nickname));

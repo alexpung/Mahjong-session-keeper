@@ -20,6 +20,11 @@ public static class TournamentText
         return L.H($"Elimination round {n}", $"淘汰賽第 {n} 輪", $"決勝トーナメント{n}回戦");
     }
 
+    /// <summary>"Biggest hand", "2nd biggest hand".</summary>
+    public static MarkupString Biggest(Lang L, int place) => place == 1
+        ? L.H("Biggest hand of the tournament", "全場最大的一手牌", "大会で一番高い手")
+        : L.H($"{place}{(place == 2 ? "nd" : place == 3 ? "rd" : "th")} biggest hand", $"第 {place} 大的一手牌", $"高い手 第{place}位");
+
     /// <summary>What the organizer called the break, or just "Break".</summary>
     public static MarkupString Break(Lang L, RoundBreak b) => b.Name is { } name ? L.H(name, name, name) : L.H("Break", "休息", "休憩");
 
