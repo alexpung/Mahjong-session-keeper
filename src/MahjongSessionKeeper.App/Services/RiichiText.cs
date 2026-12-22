@@ -14,25 +14,25 @@ public static class RiichiText
         return L.T(en, zh, ja);
     }
 
-    /// <summary>The same as markup, so the two languages can go on a line each.</summary>
-    public static MarkupString HanFuMarkup(Lang L, RiichiValue value, JapaneseSettings settings)
-    {
-        var (en, zh, ja) = HanFuWords(value, settings);
-        return L.H(en, zh, ja);
-    }
-
     private static (string En, string Zh, string Ja) HanFuWords(RiichiValue value, JapaneseSettings settings)
     {
-        if (value.Yakuman > 0) return YakumanWords(value.Yakuman);
+        var (name, worth) = Words(value, settings);
+        if (name is not { } n) return worth!.Value;
+        return worth is { } c ? (With(n.En, c.En), With(n.Zh, c.Zh), With(n.Ja, c.Ja)) : n;
+
+        static string With(string limitName, string count) => limitName + " (" + count + ")";
+    }
+
+    /// <summary>The limit hand's name, if it is one, and the han and fu behind it (a yakuman has none).</summary>
+    private static ((string En, string Zh, string Ja)? Name, (string En, string Zh, string Ja)? Worth) Words(RiichiValue value, JapaneseSettings settings)
+    {
+        if (value.Yakuman > 0) return (YakumanWords(value.Yakuman), null);
         var limit = RiichiPoints.Limit(value, settings);
         (string En, string Zh, string Ja) han = ($"{value.Han} han", $"{value.Han}番", $"{value.Han}翻");
         (string En, string Zh, string Ja) hanFu = ($"{han.En} {value.Fu} fu", $"{han.Zh}{value.Fu}符", $"{han.Ja}{value.Fu}符");
-        if (limit == RiichiLimit.None) return hanFu;
-        (string En, string Zh, string Ja) name = limit == RiichiLimit.Yakuman ? ("Kazoe yakuman", "累計役滿", "数え役満") : LimitWords(limit);
-        var worth = limit == RiichiLimit.Mangan && value.Han < 5 ? hanFu : han;
-        return (With(name.En, worth.En), With(name.Zh, worth.Zh), With(name.Ja, worth.Ja));
-
-        static string With(string limitName, string count) => limitName + " (" + count + ")";
+        if (limit == RiichiLimit.None) return (null, hanFu);
+        return (limit == RiichiLimit.Yakuman ? ("Kazoe yakuman", "累計役滿", "数え役満") : LimitWords(limit),
+            limit == RiichiLimit.Mangan && value.Han < 5 ? hanFu : han);
     }
 
     /// <param name="shortest">With both languages, only the Chinese.</param>
@@ -70,9 +70,13 @@ public static class RiichiText
     public static string? Of(Lang L, GameSession s, WinRecord w) =>
         w.HanFu is { } v && s.Settings is JapaneseSettings j ? HanFu(L, v, j) : null;
 
-    /// <summary>The same as markup, so the two languages can go on a line each.</summary>
-    public static MarkupString? MarkupOf(Lang L, GameSession s, WinRecord w) =>
-        w.HanFu is { } v && s.Settings is JapaneseSettings j ? HanFuMarkup(L, v, j) : null;
+    /// <summary>A riichi win's worth for the win screen: the limit's name when it has one, and the han and fu when they count.</summary>
+    public static WinWorth? WorthOf(GameSession s, WinRecord w)
+    {
+        if (w.HanFu is not { } v || s.Settings is not JapaneseSettings j) return null;
+        var (name, worth) = Words(v, j);
+        return new WinWorth(name, worth, v.Yakuman > 0 || RiichiPoints.Limit(v, j) == RiichiLimit.Yakuman);
+    }
 
     /// <summary>A final result in points, from tenths: "+52.3", "−8.0".</summary>
     public static string Points(int tenths) =>
@@ -96,3 +100,6 @@ public static class RiichiText
         _ => L.T("EMA", "EMA", "EMA"),
     };
 }
+
+/// <summary>What a riichi win was worth, in words: a limit hand's name (none below mangan), and its han and fu (none for a yakuman).</summary>
+public record WinWorth((string En, string Zh, string Ja)? Name, (string En, string Zh, string Ja)? Count, bool IsYakuman);

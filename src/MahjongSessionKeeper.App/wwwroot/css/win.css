@@ -1,7 +1,7 @@
 /* ---- Win screen: on the big-screen display, and on a guest's phone ----
    A black lacquer stage in a gold dragon frame (img/win/); the winning hand stands on its pedestal.
    Timeline: the seal stamps down (0–0.6s), tiles flip onto the pedestal one by one, the patterns
-   unroll, then the flaming pearl arrives with the points already in it. A bar along the bottom shows the time left.
+   unroll, then the points land in gold lettering. A bar along the bottom shows the time left.
    Sizes are in --u: a hundredth of the stage's height, so everything stays in place in the picture (720px high: 7.2px a unit). */
 
 .win-screen {
@@ -333,16 +333,26 @@
         width: var(--tile);
     }
 
-/* The patterns, on a black lacquer panel, unrolling one line at a time. --rows shrinks a long list to fit. */
-.win-patterns {
-    --line: min((6.4 * var(--u)), (32 * var(--u)) / var(--rows));
+/* Between the winner and the hand: the patterns, and the points under them. */
+.win-middle {
     position: absolute;
     left: calc(24 * var(--u));
-    top: calc(37 * var(--u));
+    right: calc(24 * var(--u));
+    top: calc(36 * var(--u));
+    bottom: calc(24.6 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+}
+
+/* The patterns, on a black lacquer panel, unrolling one line at a time. --rows shrinks a long list to fit. */
+.win-patterns {
+    --line: min((6.4 * var(--u)), (19.6 * var(--u)) / var(--rows));
+    flex: none;
     display: flex;
     flex-direction: column;
     width: calc(88 * var(--u));
-    max-height: calc(37 * var(--u));
     box-sizing: border-box;
     padding: calc(1.4 * var(--u)) calc(3 * var(--u));
     color: var(--gold-hi);
@@ -355,16 +365,20 @@
     transform-origin: top;
 }
 
-    .win-patterns.two-columns {
+    .win-patterns.columns {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         column-gap: calc(4 * var(--u));
+        width: calc(112 * var(--u));
     }
 
-        .win-patterns.two-columns .win-pattern { font-size: calc(var(--line) * 0.52); }
+    .win-patterns.three-columns {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+    }
 
-        .win-patterns.two-columns .win-note,
-        .win-patterns.two-columns .win-dora { grid-column: 1 / -1; }
+        .win-patterns.columns .win-note,
+        .win-patterns.columns .win-dora { grid-column: 1 / -1; }
 
 .win-pattern {
     margin: 0;
@@ -462,92 +476,101 @@
         box-shadow: inset 0 0 0 calc(0.3 * var(--u)) var(--gold-deep), 0 calc(0.6 * var(--u)) calc(1.4 * var(--u)) rgba(60, 20, 0, 0.45);
     }
 
-/* Right: the flaming pearl with the points in it. */
+/* The points in cast gold (Components/GoldNumber.razor), what the hand was worth before them. */
 .win-score {
-    position: absolute;
-    right: calc(24 * var(--u));
-    top: calc(38 * var(--u));
-    animation: win-pearl-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) var(--start) both;
+    --num: calc(14 * var(--u)); /* the lettering's height, its edge included */
+    --widest: calc(80 * var(--u));
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(3 * var(--u));
+    max-width: 100%;
+    animation: win-score-in 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) var(--start) both;
 }
 
-.win-pearl {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: calc(34 * var(--u));
-    height: calc(34 * var(--u));
+.win-middle.roomy .win-score { --num: calc(19 * var(--u)); }
+
+.gold-number {
+    flex: none;
+    display: block;
+    --height: min(var(--num), var(--widest) / var(--ratio)); /* --ratio: how many times wider than high */
+    height: var(--height);
+    width: calc(var(--height) * var(--ratio));
+    filter: drop-shadow(0 calc(0.6 * var(--u)) calc(0.8 * var(--u)) rgba(0, 0, 0, 0.8)) drop-shadow(0 0 calc(2 * var(--u)) rgba(255, 180, 40, 0.35));
 }
 
-/* Flames round the pearl: tongues of red and orange, turning. */
-.win-pearl-flames {
-    position: absolute;
-    inset: calc(-3 * var(--u));
-    border-radius: 50%;
-    background:
-        repeating-conic-gradient(from 0deg, rgba(255, 106, 0, 0.95) 0deg 7deg, rgba(214, 38, 18, 0.9) 7deg 12deg, transparent 12deg 22.5deg),
-        radial-gradient(circle, rgba(255, 180, 60, 0.9) 50%, transparent 68%);
-    mask-image: radial-gradient(circle, #000 52%, rgba(0, 0, 0, 0.85) 60%, transparent 71%);
-    filter: blur(calc(0.25 * var(--u)));
-    animation: win-spin 12s linear infinite, win-flicker 0.9s ease-in-out infinite alternate;
-}
+    .gold-number g { stroke-linejoin: round; }
+    /* From the back: a black edge, a gold rim, a dark groove, the bright face. */
+    .gold-number .edge { fill: #140800; stroke: #140800; stroke-width: 170; }
+    .gold-number .rim { fill: url(#gold-rim); stroke: url(#gold-rim); stroke-width: 100; }
+    .gold-number .groove { fill: #4a2500; stroke: #4a2500; stroke-width: 34; }
+    .gold-number .face { fill: url(#gold-face); }
+    .gold-number .shade { fill: url(#rainbow-shade); }
+    .gold-number .rainbow-band { animation: win-rainbow-band 5s linear infinite; }
+    .gold-number .gold-glint { animation: win-glint 4s ease-in-out calc(var(--start) + 0.6s) infinite both; }
 
-    .win-pearl-flames::after {
-        content: "";
-        position: absolute;
-        inset: calc(3 * var(--u));
-        border-radius: 50%;
-        background: repeating-conic-gradient(from 11deg, rgba(255, 220, 80, 0.9) 0deg 5deg, transparent 5deg 22.5deg);
-        mask-image: radial-gradient(circle, transparent 55%, #000 62%, transparent 75%);
-        animation: win-spin 7s linear infinite reverse;
-    }
-
-.win-pearl-body {
-    position: relative;
+/* The han and fu, white with a black edge. */
+.win-worth {
+    margin: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    width: 82%;
-    height: 82%;
-    border-radius: 50%;
-    background:
-        radial-gradient(circle at 34% 28%, #ffffff 0%, #fff8dc 14%, transparent 34%),
-        radial-gradient(circle at 50% 55%, #ffeeb0 0%, #f6cf62 45%, #d99a24 75%, #a3600e 100%);
-    box-shadow:
-        inset 0 calc(-2 * var(--u)) calc(3 * var(--u)) rgba(120, 60, 0, 0.45),
-        0 0 0 calc(0.6 * var(--u)) var(--gold-hi),
-        0 0 0 calc(1.2 * var(--u)) var(--lacquer),
-        0 0 calc(4 * var(--u)) calc(1 * var(--u)) rgba(255, 200, 80, 0.8);
-}
-
-.win-score-number {
-    font-family: var(--serif);
-    font-size: calc(14.5 * var(--u));
-    line-height: 0.95;
-    font-weight: 900;
-    font-variant-numeric: tabular-nums;
-    color: var(--lacquer);
-    text-shadow: 0 calc(0.4 * var(--u)) 0 var(--gold-hi), 0 calc(0.8 * var(--u)) calc(1.4 * var(--u)) rgba(90, 20, 0, 0.35);
-}
-
-.win-score-label {
-    margin-top: calc(0.4 * var(--u));
-    font-size: calc(2.6 * var(--u));
-    font-weight: 900;
-    letter-spacing: 0.3em;
-    text-transform: uppercase;
+    gap: calc(0.6 * var(--u));
     text-align: center;
-    color: var(--lacquer-deep);
+    font-family: var(--serif);
+    font-size: calc(5.6 * var(--u));
+    font-weight: 900;
+    line-height: 1.1;
+    color: #fff;
 }
 
-    /* With both languages, a line each: side by side they run into the pearl's edge. */
-    .win-score-label .en2 {
-        display: block;
-        margin-top: 0.15em;
-        font-size: 0.8em;
-        font-weight: 700;
-        opacity: 1;
-    }
+.win-worth-count {
+    white-space: nowrap;
+    paint-order: stroke fill;
+    -webkit-text-stroke: 0.14em #0d0806;
+    filter: drop-shadow(0 calc(0.3 * var(--u)) calc(0.4 * var(--u)) rgba(0, 0, 0, 0.8));
+}
+
+.win-worth .en2 {
+    display: block;
+    font-size: 0.6em;
+    font-weight: 700;
+    opacity: 1;
+}
+
+/* With both languages, a line each: the Chinese name and han, then the English. */
+.lang-both .win-worth-name small { margin-left: 0.4em; font-size: 0.6em; }
+.lang-both .win-worth-name + .win-worth-count { font-size: 0.62em; }
+.lang-both .win-worth-name { white-space: nowrap; }
+
+/* A limit hand: its name big, all of it gilded. */
+.win-worth.limit > span,
+.win-worth.yakuman > span {
+    color: transparent;
+    -webkit-text-stroke: 0;
+    background: linear-gradient(180deg, #fffcc4 8%, #ffe13a 36%, #c98a0a 58%, #ffe24a 80%, #fff6b8 96%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    filter: drop-shadow(0 0 calc(0.15 * var(--u)) #140800) drop-shadow(0 calc(0.4 * var(--u)) calc(0.5 * var(--u)) rgba(0, 0, 0, 0.9));
+}
+
+.win-worth-name {
+    max-width: 8em;
+    padding: 0 0.04em 0.06em;
+    font-size: 1.35em;
+    text-wrap: balance;
+}
+
+.win-worth-name + .win-worth-count { font-size: 0.75em; }
+
+/* A yakuman: the rainbow, drifting. */
+.win-worth.yakuman > span {
+    background: linear-gradient(90deg, #ff4b5c, #ff9a2a, #ffe83c, #45e07a, #36c0ff, #8d78ff, #ff5fca, #ff4b5c) 0 0 / 200% 100%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: win-rainbow 5s linear infinite;
+}
 
 .win-timer {
     position: absolute;
@@ -639,6 +662,9 @@
         inset: 0 0 auto;
         height: 150vw;
     }
+
+    /* Its two parts take their own places in the column. */
+    .win-middle { display: contents; }
 
     .win-top,
     .win-hand,
@@ -739,7 +765,7 @@
     }
 
     .win-patterns,
-    .win-patterns.two-columns {
+    .win-patterns.columns {
         --line: 9.6vw;
         display: flex;
         width: auto;
@@ -751,7 +777,7 @@
     }
 
     .win-pattern,
-    .win-patterns.two-columns .win-pattern {
+    .win-patterns.columns .win-pattern {
         font-size: 4.8vw;
         gap: 3vw;
     }
@@ -764,21 +790,22 @@
 
     .win-note { font-size: 3.8vw; }
 
-    .win-score {
+    .win-score,
+    .win-middle.roomy .win-score {
+        --num: 14vw;
+        --widest: 52vw;
         order: 1; /* above the payments */
         justify-self: center;
-        margin: 2vw 0;
+        max-width: none;
+        margin: 1vw -6vw;
+        gap: 2vw;
     }
 
-    .win-pearl {
-        width: 48vw;
-        height: 48vw;
-    }
-
-    .win-pearl-flames { inset: -4vw; }
-
-    .win-score-number { font-size: 20vw; }
-    .win-score-label { font-size: 4.2vw; }
+    .win-worth { font-size: 4.8vw; gap: 0.6vw; }
+    .win-worth-name { font-size: 1.05em; }
+    .lang-english .win-worth { font-size: 4.4vw; }
+    .lang-english .win-worth-name { max-width: 5.5em; }
+    .lang-english .win-worth-count { white-space: normal; max-width: 4em; }
 
     .win-payments {
         grid-template: none / minmax(0, 1fr) minmax(0, 1fr);
@@ -827,8 +854,10 @@
 @keyframes win-unroll { from { transform: scaleY(0.05); opacity: 0; } }
 @keyframes win-tick { from { transform: translateX(calc(-8 * var(--u))); opacity: 0; } }
 @keyframes win-fade { from { opacity: 0; } }
-@keyframes win-pearl-in { from { transform: scale(0.2) rotate(-90deg); opacity: 0; } }
-@keyframes win-flicker { to { opacity: 0.8; scale: 1.04; } }
+@keyframes win-score-in { from { transform: scale(2.2); opacity: 0; } }
+@keyframes win-glint { 0% { transform: none; } 45%, 100% { transform: translateX(7500px); } }
+@keyframes win-rainbow-band { to { transform: translateX(4000px); } }
+@keyframes win-rainbow { to { background-position: -200% 0; } }
 @keyframes win-timer { from { scale: 1 1; } to { scale: 0 1; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -838,15 +867,12 @@
         animation-iteration-count: 1 !important;
     }
 
-    .win-glow, .win-pearl-flames, .win-pearl-flames::after { animation: none !important; }
+    .win-glow, .gold-glint, .rainbow-band, .win-worth.yakuman > span { animation: none !important; }
     .win-sheen { display: none; }
     .win-timer { animation-duration: var(--seconds) !important; }
 }
 
-/* Riichi: scores of four or five digits in the pearl, and the dora indicators under the yaku. */
-.win-score.digits-4 .win-score-number { font-size: calc(10.4 * var(--u)); }
-.win-score.digits-5 .win-score-number { font-size: calc(8.2 * var(--u)); }
-.win-score-label.hanfu { max-width: 88%; text-align: center; text-wrap: balance; line-height: 1.15; text-transform: none; letter-spacing: 0.02em; }
+/* Riichi: the dora indicators under the yaku. */
 
 .win-dora {
     display: flex;
@@ -862,10 +888,7 @@
     .win-dora .tile { width: calc(3.4 * var(--u)); }
 
 @media (orientation: portrait) {
-    .win-score.digits-4 .win-score-number { font-size: 14.5vw; }
-    .win-score.digits-5 .win-score-number { font-size: 11.4vw; }
     .win-dora { font-size: 3.4vw; }
     .win-voice-credit { font-size: 2.4vw; top: auto; bottom: 5vw; left: 0; right: 0; text-align: center; }
     .win-dora .tile { width: 6vw; }
-    .win-score-label.hanfu { font-size: 3.4vw; }
 }

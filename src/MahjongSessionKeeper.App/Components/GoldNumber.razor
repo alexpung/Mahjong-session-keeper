@@ -1,0 +1,147 @@
+@using System.Globalization
+
+@* Points in cast-gold lettering (a rainbow for a yakuman): the digits as drawings, so they look the same on
+   every device. Each layer is the same line of glyphs, painted wider or narrower; the colours are in win.css.
+   Outlines from Chonburi and Noto Serif JP, see img/CREDITS.md. *@
+<svg class="gold-number @(Rainbow ? "rainbow" : "")" viewBox="@Box" style="--ratio:@Inv(Ratio)" aria-hidden="true" focusable="false">
+    <defs>
+        <linearGradient id="gold-rim" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="1060">
+            <stop offset="0" stop-color="#fffbd6" />
+            <stop offset="0.3" stop-color="#e9ae2b" />
+            <stop offset="0.55" stop-color="#8a5206" />
+            <stop offset="0.8" stop-color="#f3c548" />
+            <stop offset="1" stop-color="#7a4604" />
+        </linearGradient>
+        <linearGradient id="gold-face" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1000">
+            <stop offset="0" stop-color="#fffcc4" />
+            <stop offset="0.2" stop-color="#ffe640" />
+            <stop offset="0.44" stop-color="#e2a106" />
+            <stop offset="0.54" stop-color="#8f5a02" />
+            <stop offset="0.62" stop-color="#c98a0a" />
+            <stop offset="0.82" stop-color="#ffe24a" />
+            <stop offset="0.93" stop-color="#fffbd0" />
+            <stop offset="1" stop-color="#dba21c" />
+        </linearGradient>
+        @if (Rainbow)
+        {
+            <linearGradient id="rainbow-face" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="@RainbowLength" y2="0" spreadMethod="repeat">
+                <stop offset="0" stop-color="#ff3b4e" />
+                <stop offset="0.18" stop-color="#ff9420" />
+                <stop offset="0.34" stop-color="#ffe52e" />
+                <stop offset="0.52" stop-color="#2fd866" />
+                <stop offset="0.7" stop-color="#22b8ff" />
+                <stop offset="0.86" stop-color="#7a63ff" />
+                <stop offset="0.94" stop-color="#ff4fc3" />
+                <stop offset="1" stop-color="#ff3b4e" />
+            </linearGradient>
+            @* The metal's light and shade, over the colours. *@
+            <linearGradient id="rainbow-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1000">
+                <stop offset="0" stop-color="#fff" stop-opacity="0.75" />
+                <stop offset="0.3" stop-color="#fff" stop-opacity="0.05" />
+                <stop offset="0.54" stop-color="#200030" stop-opacity="0.38" />
+                <stop offset="0.75" stop-color="#fff" stop-opacity="0" />
+                <stop offset="0.93" stop-color="#fff" stop-opacity="0.6" />
+                <stop offset="1" stop-color="#fff" stop-opacity="0" />
+            </linearGradient>
+        }
+        <linearGradient id="gold-glint">
+            <stop offset="0" stop-color="#fff" stop-opacity="0" />
+            <stop offset="0.5" stop-color="#fff" stop-opacity="0.85" />
+            <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </linearGradient>
+        <clipPath id="gold-clip">
+            @foreach (var g in line)
+            {
+                <path d="@g.Path" transform="@g.Place" />
+            }
+        </clipPath>
+    </defs>
+    @foreach (var layer in Layers)
+    {
+        if (layer == "shade")
+        {
+            if (!Rainbow) continue;
+            @* The colours run across the whole line, not each digit, and drift. *@
+            <g clip-path="url(#gold-clip)">
+                <rect class="rainbow-band" x="@(-RainbowLength)" y="0" width="@Inv(Width + RainbowLength)" height="1000" fill="url(#rainbow-face)" />
+            </g>
+        }
+        <g class="@layer">
+            @foreach (var g in line)
+            {
+                <path d="@g.Path" transform="@g.Place" />
+            }
+        </g>
+    }
+    <g clip-path="url(#gold-clip)">
+        <rect class="gold-glint" x="-700" y="-100" width="600" height="1200" fill="url(#gold-glint)" />
+    </g>
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public int Value { get; set; }
+    /// <summary>What goes after the digits: 点, 分, "PTS", or "分PTS" for one over the other.</summary>
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public bool Rainbow { get; set; }
+
+    private const int Gap = 75;
+    private const int Margin = 110;
+    private const int RainbowLength = 4000; // win.css drifts the band by this much
+    private static readonly string[] Layers = ["edge", "rim", "groove", "face", "shade"];
+
+    private readonly List<(string Path, string Place)> line = [];
+    private double Width;
+    private double Ratio => (Width + 2 * Margin) / (1000 + 2 * Margin);
+    private string Box => $"{-Margin} {-Margin} {Inv(Width + 2 * Margin)} {1000 + 2 * Margin}";
+
+    protected override void OnParametersSet()
+    {
+        line.Clear();
+        var x = 0.0;
+        foreach (var c in Value.ToString(CultureInfo.InvariantCulture)) x = Put(c.ToString(), x, 0, 1);
+        if (Unit.Length > 0)
+        {
+            x += 50;
+            // The unit is small and stands on the digits' baseline; PTS under a character is smaller still.
+            var stacked = Unit.Length > 1 && Unit != "PTS";
+            x = Unit == "PTS" ? Put("PTS", x, 640, 0.36)
+                : stacked ? Math.Max(Put(Unit[..1], x, 180, 0.52), Put(Unit[1..], x, 800, 0.2))
+                : Put(Unit, x, 420, 0.58);
+        }
+        Width = Math.Max(0, x - Gap);
+    }
+
+    /// <summary>Adds the characters from x on, and gives where the next one goes.</summary>
+    private double Put(string text, double x, double y, double size)
+    {
+        foreach (var c in text)
+        {
+            if (!Glyphs.TryGetValue(c, out var glyph)) continue;
+            line.Add((glyph.Path, $"translate({Inv(x)} {Inv(y)}) scale({Inv(size)})"));
+            x += glyph.Width * size + Gap * Math.Max(size, 0.4);
+        }
+        return x;
+    }
+
+    private static string Inv(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>Each character's width and outline, 1000 units high.</summary>
+    private static readonly Dictionary<char, (int Width, string Path)> Glyphs = new()
+    {
+        ['0'] = (947, "M947 508Q947 673 885 787Q823 902 716 959Q608 1017 473 1017Q338 1017 231 959Q124 902 62 787Q0 673 0 508Q0 344 62 230Q124 115 231 58Q338 0 473 0Q608 0 716 58Q823 115 885 230Q947 344 947 508ZM636 508Q636 272 601 157Q566 41 473 41Q381 41 346 157Q310 272 310 508Q310 744 346 860Q381 976 473 976Q566 976 601 860Q636 744 636 508Z"),
+        ['1'] = (562, "M4 133V103Q218 77 403 0L431 14V927Q431 942 438 949Q444 955 463 958L562 972V1000H0V972L111 958Q132 954 138 948Q145 942 145 926V133Z"),
+        ['2'] = (801, "M308 795H730Q746 795 751 789Q757 782 761 761L772 709H801V1000H13L0 972Q256 798 367 615Q478 433 478 268Q478 174 438 122Q397 70 317 70Q242 70 177 94Q112 118 39 166L22 139Q215 0 447 0Q619 0 696 73Q772 146 772 278Q772 444 637 569Q501 694 308 795Z"),
+        ['3'] = (775, "M483 737Q483 628 433 564Q382 500 281 500H223V458H282Q371 458 412 409Q452 360 452 258Q452 160 406 114Q360 67 265 67Q142 67 18 140L1 114Q84 59 180 29Q275 0 400 0Q553 0 646 62Q739 125 739 240Q739 323 676 386Q614 449 504 478Q632 496 704 562Q775 628 775 732Q775 886 663 950Q551 1014 324 1014Q226 1014 138 999Q51 983 0 956L20 723H52Q76 803 103 855Q129 907 176 941Q223 975 299 975Q393 975 438 919Q483 862 483 737Z"),
+        ['4'] = (885, "M8 777 0 744 652 17H754V737H885V777H754V927Q754 942 761 949Q767 955 787 958L885 972V1000H323V972L434 958Q455 954 461 948Q468 942 468 926V777ZM468 737V285L62 737Z"),
+        ['5'] = (778, "M0 956 20 723H52Q76 803 102 855Q128 907 174 941Q221 975 294 975Q390 975 438 905Q486 836 486 713Q486 586 436 515Q386 444 258 444Q176 444 94 466H55L88 17H697V222H118L103 427Q162 412 209 406Q257 400 323 400Q572 400 675 480Q778 559 778 701Q778 867 662 940Q545 1014 322 1014Q223 1014 137 999Q51 983 0 956Z"),
+        ['6'] = (854, "M326 412Q407 378 503 378Q614 378 693 416Q772 454 813 522Q854 590 854 677Q854 782 803 859Q753 935 660 976Q567 1017 442 1017Q306 1017 206 964Q107 912 53 818Q0 725 0 604Q0 451 70 323Q140 195 290 109Q440 22 667 -1L678 31Q515 67 434 159Q353 250 326 412ZM319 458Q309 542 309 662Q309 808 336 894Q364 980 447 980Q521 980 558 909Q594 838 594 706Q594 574 559 504Q524 433 431 433Q372 433 319 458Z"),
+        ['7'] = (750, "M410 1000H124Q156 815 291 607Q426 400 590 222H70Q55 222 49 228Q44 235 39 256L28 308H0V17H735L750 38Q608 257 529 494Q451 730 410 1000Z"),
+        ['8'] = (823, "M229 548Q126 494 82 426Q38 357 38 274Q38 142 137 71Q236 0 403 0Q560 0 662 58Q764 115 764 223Q764 305 698 354Q632 403 525 427L583 454Q712 514 768 580Q823 646 823 739Q823 878 700 947Q577 1017 393 1017Q212 1017 106 959Q0 902 0 787Q0 702 60 638Q121 574 229 548ZM420 376 492 412Q581 336 581 205Q581 121 535 79Q489 37 409 37Q243 37 243 167Q243 225 264 262Q285 299 320 322Q355 346 420 376ZM213 765Q213 867 264 923Q315 980 413 980Q500 980 548 942Q596 903 596 829Q596 767 554 728Q513 688 413 639L281 574Q213 633 213 765Z"),
+        ['9'] = (854, "M528 605Q447 639 351 639Q240 639 161 601Q81 563 41 495Q0 427 0 340Q0 235 51 158Q101 81 194 41Q287 0 412 0Q548 0 647 53Q747 105 801 199Q854 292 854 413Q854 566 784 694Q713 822 564 908Q414 994 187 1018L176 986Q338 949 420 858Q501 767 528 605ZM535 559Q545 475 545 355Q545 209 518 123Q490 37 407 37Q333 37 296 107Q260 178 260 310Q260 442 295 513Q330 584 423 584Q482 584 535 559Z"),
+        ['P'] = (935, "M409 610H372V928Q372 944 379 949Q385 955 406 959L466 972V1000H0V972L52 961Q73 956 79 951Q86 945 86 930V87Q86 72 79 66Q73 60 52 56L0 45V17H409Q600 17 713 44Q827 72 881 136Q935 199 935 313Q935 427 881 491Q827 555 713 582Q600 610 409 610ZM372 567H421Q504 567 551 542Q598 517 619 462Q640 407 640 313Q640 219 619 164Q598 110 551 84Q504 59 421 59H372Z"),
+        ['T'] = (944, "M649 961 701 972V1000H243V972L295 961Q316 956 322 951Q329 945 329 930V56H296Q211 56 164 84Q117 112 92 157Q67 202 31 301H0V17H944V301H913Q876 202 852 157Q827 112 780 84Q733 56 647 56H615V930Q615 945 621 951Q628 956 649 961Z"),
+        ['S'] = (798, "M556 843Q556 789 533 754Q510 719 462 690Q414 660 322 619Q204 567 139 527Q74 487 37 426Q0 365 0 271Q0 136 96 68Q191 0 399 0Q492 0 578 18Q664 37 723 65L690 279H652Q625 194 596 143Q567 93 518 65Q469 38 388 38Q202 38 202 159Q202 208 225 240Q247 272 292 298Q337 324 441 375L469 388Q600 451 662 490Q725 529 761 588Q798 646 798 739Q798 876 695 947Q591 1017 371 1017Q282 1017 175 997Q67 978 8 949L46 702H83Q101 812 138 872Q174 933 229 956Q284 979 364 979Q455 979 506 944Q556 909 556 843Z"),
+        ['点'] = (983, "M229 610H772V640H229ZM481 178H744L819 74Q819 74 833 86Q846 98 868 115Q889 133 912 153Q934 173 953 191Q949 208 923 208H481ZM411 0 619 15Q618 28 608 37Q599 46 572 51V373H411ZM168 718H181Q207 790 203 845Q199 901 176 937Q152 974 119 990Q86 1007 51 996Q15 985 3 949Q-6 915 11 891Q28 867 57 854Q82 845 107 826Q131 806 149 779Q166 751 168 718ZM322 729Q388 763 420 802Q452 840 458 876Q465 911 453 939Q441 967 417 980Q393 994 365 988Q337 981 312 950Q320 912 322 875Q323 837 321 801Q318 765 312 733ZM502 726Q586 746 634 778Q681 811 699 847Q717 883 713 914Q709 946 689 966Q668 986 638 986Q608 987 576 959Q575 920 563 879Q551 838 533 800Q515 761 494 731ZM721 717Q816 735 873 767Q930 799 956 837Q982 875 983 909Q984 944 966 967Q948 991 918 995Q888 999 853 975Q841 931 819 886Q796 841 768 799Q740 757 712 724ZM149 365V303L312 365H763V394H303V671Q303 677 283 689Q263 700 233 709Q203 718 171 718H149ZM696 365H686L754 290L896 396Q890 403 880 409Q871 415 854 419V666Q854 670 832 679Q811 689 781 697Q751 705 724 705H696Z"),
+        ['分'] = (1025, "M143 435H715V465H152ZM659 435H647L725 360L854 471Q848 478 838 484Q828 489 810 491Q804 627 792 720Q780 812 761 866Q742 921 711 945Q681 968 644 979Q606 990 546 990Q547 957 541 931Q535 905 521 889Q504 871 473 857Q442 844 402 836V825Q430 827 463 829Q495 831 523 832Q551 833 564 833Q577 833 584 831Q592 828 600 823Q611 813 621 783Q630 753 637 704Q644 655 649 587Q655 520 659 435ZM326 435H496Q491 495 478 556Q466 618 439 678Q412 738 362 795Q313 852 234 904Q155 956 39 1000L30 986Q135 917 195 845Q254 774 282 703Q309 633 317 565Q324 497 326 435ZM313 7 507 86Q504 94 495 100Q487 106 467 105Q424 178 360 253Q295 328 207 392Q119 455 7 496L0 487Q80 424 142 342Q204 260 247 172Q290 84 313 7ZM595 0Q623 63 671 112Q718 162 777 200Q835 238 900 266Q964 294 1025 313L1022 325Q977 334 944 369Q911 404 894 460Q818 410 758 346Q697 283 654 199Q610 115 584 5Z"),
+    };
+}
