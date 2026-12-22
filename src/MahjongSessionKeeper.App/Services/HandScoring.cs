@@ -91,7 +91,9 @@ public sealed class RiichiContext
 }
 
 /// <summary>Riichi: yaku, han and fu, and the payments with honba and riichi sticks.</summary>
-public sealed class RiichiHandScoring(GameSession session, JapaneseSettings settings, int winner, int? discarder, RiichiContext context) : HandScoring
+/// <param name="payments">What each seat pays or gets for a value and riichi, when the hand isn't the only win on its discard.</param>
+public sealed class RiichiHandScoring(GameSession session, JapaneseSettings settings, int winner, int? discarder, RiichiContext context,
+    Func<RiichiValue, bool?, int[]>? payments = null) : HandScoring
 {
     private bool SelfDrawn => discarder is null;
 
@@ -122,7 +124,7 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
         var riichi = session.PendingRiichi.ToArray();
         riichi[winner] = context.Riichi != RiichiCall.None;
         var deltas = score.IsValid
-            ? RiichiPoints.WinDeltas(score.BasePoints, winner, discarder, position.Dealer, position.Honba, riichi, position.Pot)
+            ? payments?.Invoke(score.Value, riichi[winner]) ?? RiichiPoints.WinDeltas(score.BasePoints, winner, discarder, position.Dealer, position.Honba, riichi, position.Pot)
             : null;
         var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer)[winner] : 0;
         var lines = score.Yaku.Select(y => y.Number switch

@@ -49,7 +49,11 @@ public sealed record WinDeclaration
             if (session.Settings is JapaneseSettings)
             {
                 if (SelfDrawn == Discarder is not null) throw new FormatException("Say who discarded the winning tile, or that it was self-drawn.");
-                if (!also && Riichi is { } riichi && riichi != session.PendingRiichi[seat]) session = session.ToggleRiichi(seat);
+                if (Riichi is { } riichi)
+                {
+                    if (also) session = session.WithLastRonRiichi(seat, riichi);
+                    else if (riichi != session.PendingRiichi[seat]) session = session.ToggleRiichi(seat);
+                }
                 after = session.RecordRiichiWin(seat, Discarder, new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0), Patterns ?? [], now, details, also);
             }
             else

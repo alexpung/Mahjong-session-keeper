@@ -72,4 +72,45 @@ public class WinDeclarationTests
         Assert.False(called.RecordRiichiWin(1, 0, new RiichiValue(2, 30), [], Now).DrawCalled);
         Assert.Throws<InvalidOperationException>(() => GameSession.Start(ZungJungSettings.Default, Names, new Random(1), Now).CallDraw(true));
     }
+
+    /// <summary>
+    /// Honba 1 and a stick left on the table; seats 1, 2 and 3 in riichi; seat 0 (the dealer) deals into seats 1 and 2,
+    /// 1,000 points each. Seat 1 is first in turn. Phones may declare in either order, and seat 2's riichi may be
+    /// known only from their declaration.
+    /// </summary>
+    [Theory]
+    [InlineData(MultipleRon.AllWin, true, true)]
+    [InlineData(MultipleRon.AllWin, true, false)]
+    [InlineData(MultipleRon.AllWin, false, true)]
+    [InlineData(MultipleRon.AllWin, false, false)]
+    [InlineData(MultipleRon.AllWinOwnSticksBack, true, true)]
+    [InlineData(MultipleRon.AllWinOwnSticksBack, true, false)]
+    [InlineData(MultipleRon.AllWinOwnSticksBack, false, true)]
+    [InlineData(MultipleRon.AllWinOwnSticksBack, false, false)]
+    public void Honba_and_sticks_of_a_double_ron_from_two_phones(MultipleRon rule, bool firstInTurnDeclaresFirst, bool riichiOnTable)
+    {
+        // The dealer, in riichi, is ready at a draw: honba 1, one stick left, and 3,000 paid to them.
+        var s = Riichi(rule).ToggleRiichi(0).RecordRiichiDraw([true, false, false, false], false, Now).ToggleRiichi(1).ToggleRiichi(3);
+        if (riichiOnTable) s = s.ToggleRiichi(2);
+        Assert.Equal((1, 1), (s.Position.Honba, s.Position.Pot));
+        var start = s.UndoStart();
+
+        var ron = Ron(0, han: 1) with { Riichi = true };
+        int[] order = firstInTurnDeclaresFirst ? [1, 2] : [2, 1];
+        foreach (var seat in order) s = ron.ApplyTo(s, seat, 1, Now);
+
+        // Tenhou: seat 1 takes the honba (300) and all four sticks. EMA: 300 each, own sticks back, the other two to seat 1.
+        int[] expected = rule == MultipleRon.AllWin
+            ? [-2300, 1000 + 300 + 4000 - 1000, 1000 - 1000, -1000]
+            : [-2600, 1000 + 300 + 3000 - 1000, 1000 + 300 + 1000 - 1000, -1000];
+        Assert.Equal(expected, s.Scores.Select((x, i) => x - start[i]).ToArray());
+        Assert.Equal(100_000, s.Scores.Sum());
+        Assert.Equal((0, 0), (s.Position.Honba, s.Position.Pot));
+    }
+}
+
+file static class Scoring
+{
+    /// <summary>The scores before the riichi sticks of the hand being played went out.</summary>
+    public static int[] UndoStart(this GameSession s) => [.. s.Scores.Select((x, i) => x + (s.PendingRiichi[i] ? 1000 : 0))];
 }

@@ -178,7 +178,7 @@
     case Step.Patterns:
         @if (Session.Settings is JapaneseSettings japanese)
         {
-            <RiichiHanFuPicker Session="Scored" Settings="japanese" Winner="winner!.Value" Discarder="discarder" OnConfirm="RecordHanFu" />
+            <RiichiHanFuPicker Session="Scored" Settings="japanese" Winner="winner!.Value" Discarder="discarder" Payments="@(Also ? AlsoPayments : null)" OnConfirm="RecordHanFu" />
         }
         else if (Session.Settings is ZungJungSettings zjSettings)
         {
@@ -284,11 +284,21 @@
     /// <summary>The ruleset's scoring for the hand editor.</summary>
     private HandScoring Scoring => Session.Settings switch
     {
-        JapaneseSettings j => new RiichiHandScoring(Scored, j, winner!.Value, selfDrawn == true ? null : discarder, riichi),
+        JapaneseSettings j => new RiichiHandScoring(Scored, j, winner!.Value, selfDrawn == true ? null : discarder, riichi, Also ? AlsoPayments : null),
         ZungJungSettings z => new ZungJungHandScoring(Session, z, winner!.Value, selfDrawn!.Value, discarder,
             () => ZungJungBonuses.Fitting(bonuses, winner == Session.DealerSeat, selfDrawn!.Value)),
         _ => throw new NotSupportedException(),
     };
+
+    /// <summary>
+    /// What another winner on the same discard changes for each seat. The honba and the sticks depend on who else
+    /// won, so this is worked out by recording it on a copy.
+    /// </summary>
+    private int[] AlsoPayments(RiichiValue value, bool? declared)
+    {
+        var after = (HanFu(value) with { Riichi = declared }).ApplyTo(Session, winner!.Value, Session.LastHandStart, DateTimeOffset.UtcNow);
+        return [.. after.LastHandDeltas.Zip(Session.LastHandDeltas, (now, before) => now - before)];
+    }
 
     private void PickWinner(int seat)
     {
