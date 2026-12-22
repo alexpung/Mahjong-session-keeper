@@ -10,7 +10,7 @@
             {
                 @foreach (var r in Finished)
                 {
-                    <th scope="col" class="standings-round">@(r.Final ? L.T("F", "決", "決") : L.T($"R{r.Number}", $"{r.Number}", $"{r.Number}"))</th>
+                    <th scope="col" class="standings-round">@(r.Final ? (L.Mode == Language.English ? "F" : "決") : (L.Mode == Language.English ? $"R{r.Number}" : $"{r.Number}"))</th>
                 }
             }
             <th scope="col">@L.H("Total", "總分", "合計")</th>

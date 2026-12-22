@@ -54,6 +54,38 @@
         font-weight: 400;
     }
 
+/* The way back, the pattern list and the settings stay on one line. */
+.header-row .guest-tools {
+    flex: none;
+    flex-wrap: nowrap;
+}
+
+/* With both languages, a wide label is easier to read as two lines: Chinese, then English. */
+.my-place-seat strong .en2,
+.my-place-seat small .en2,
+.timetable li:not(.timetable-day) .en2,
+.standings thead .en2,
+.clock-row .en2,
+.judge-table > .actions .en2,
+.menu-tile .en2 {
+    display: block;
+}
+
+.my-place-seat strong .en2 {
+    font-size: 0.45em;
+    line-height: 1.2;
+}
+
+/* The big screen has the width for one line. */
+.hall .timetable li:not(.timetable-day) .en2,
+.hall .standings thead .en2 {
+    display: inline;
+}
+
+.tournament fieldset {
+    min-width: 0;
+}
+
 /* ---- Menus: each tile opens a page of its own ---- */
 
 .menu-tiles {
@@ -300,7 +332,7 @@
 
 .break-row {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: end;
     gap: 0.5rem;
     padding: 0.6rem 0;
@@ -551,6 +583,19 @@
     margin-bottom: 0.75rem;
 }
 
+/* What a judge can do, in two columns: the form it opens is then not far below. */
+.judge-table > .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+
+    .judge-table > .actions button {
+        border-radius: 14px;
+        padding: 0.5rem 0.6rem;
+        line-height: 1.3;
+    }
+
 .judge-table .draw-panel {
     margin-top: 0.75rem;
 }
@@ -578,10 +623,15 @@
 
 .code-line {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 1rem;
 }
+
+    .code-line > span {
+        flex: 1 1 9rem;
+    }
 
     .code-line small {
         display: block;
@@ -592,6 +642,16 @@
         flex: none;
         font-size: 1.2rem;
         letter-spacing: 0.05em;
+    }
+
+.clock-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+    .clock-row button {
+        padding: 0.5rem 0.2rem;
+        line-height: 1.25;
     }
 
 .roster {
@@ -629,6 +689,19 @@
     .roster-row b {
         letter-spacing: 0.04em;
     }
+
+/* On a phone, whether they are connected goes under the name. */
+@media (max-width: 30rem) {
+    .roster-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 0.6rem;
+    }
+
+        .roster-row .roster-phone {
+            grid-area: 2 / 1;
+        }
+}
 
 .roster-phone {
     color: var(--muted);
@@ -745,7 +818,7 @@ button.link.danger {
 .hall .pairings.one {
     grid-template-columns: minmax(0, 90vmin);
     justify-content: center;
-    font-size: 6vmin;
+    font-size: 5.4vmin;
 }
 
 .hall .pairings.pair {
@@ -771,6 +844,16 @@ button.link.danger {
 
 .hall .pairing h3 {
     font-size: 1.3em;
+}
+
+/* One line, or the last player falls off the card. */
+.hall .pairing h3,
+.hall .pairing-code {
+    white-space: nowrap;
+}
+
+.hall .pairing h3 .en2 {
+    font-size: 0.65em;
 }
 
 .hall .pairing li {

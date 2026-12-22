@@ -105,7 +105,7 @@
             <nav class="menu-tiles" aria-label="@L.T("Settings", "設定", "設定")">
                 <MenuTile Href="organize/new/format" Title="@Name("format")" Note="@TournamentText.FormatNote(L, Rules)" />
                 <MenuTile Href="organize/new/clock" Title="@Name("clock")" Note="@TournamentText.ClockNote(L, Rules)" />
-                <MenuTile Href="organize/new/game" Title="@Name("game")" Note="@TournamentText.Plain(L.T(Rulesets.Get(ruleset).Name))" />
+                <MenuTile Href="organize/new/game" Title="@Name("game")" Note="@L.H(Rulesets.Get(ruleset).Name)" />
                 <MenuTile Href="organize/new/points" Title="@Name("points")" Note="@StartNote" />
                 <MenuTile Href="organize/new/scoring" Title="@Name("scoring")" Note="@ScoringNote" />
                 <MenuTile Href="organize/new/hands" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, showcase)" />
@@ -165,9 +165,9 @@
         }
     }
 
-    private MarkupString ScoringNote => TournamentText.Plain(ruleset == RulesetKind.ZungJung
-        ? L.T("Chicken hand")
-        : japanese.Matching() is { } preset ? RiichiText.PresetName(L, preset) : L.T("Custom", "自訂", "カスタム"));
+    private MarkupString ScoringNote => ruleset == RulesetKind.ZungJung
+        ? L.H("Chicken hand")
+        : japanese.Matching() is { } preset ? TournamentText.Plain(RiichiText.PresetName(L, preset)) : L.H("Custom", "自訂", "カスタム");
 
     private IReadOnlyList<string> Errors
     {

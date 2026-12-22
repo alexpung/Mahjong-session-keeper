@@ -273,8 +273,8 @@
                     @if (t.Break is not null)
                     {
                         <div class="button-row">
-                            <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: -5))">@L.H("−5 min", "−5 分鐘", "−5分")</button>
-                            <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 5))">@L.H("+5 min", "+5 分鐘", "+5分")</button>
+                            <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: -5))">@L.H("−5 min", "−5 分", "−5分")</button>
+                            <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 5))">@L.H("+5 min", "+5 分", "+5分")</button>
                             <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.EndBreak))">@L.H("End the break", "結束休息", "休憩を終える")</button>
                         </div>
                         <p class="hint">@L.H("You can pair the next round during the break. Starting the round ends it.", "休息期間可編排下一輪。開始該輪後，休息便會結束。", "休憩中に次の組み合わせを作成できます。回戦を開始すると休憩は終わります。")</p>
@@ -319,11 +319,11 @@
                         var done = v.Live.Count(l => l.Over);
                         @if (t.Current.Clock is { } clock)
                         {
-                            <div class="button-row">
+                            <div class="button-row clock-row">
                                 <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.RunClock, On: !clock.IsRunning))">@(clock.IsRunning ? L.H("Pause", "暫停", "一時停止") : L.H("Resume", "繼續", "再開"))</button>
-                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: -1))">@L.H("−1 min", "−1 分鐘", "−1分")</button>
-                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 1))">@L.H("+1 min", "+1 分鐘", "+1分")</button>
-                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 5))">@L.H("+5 min", "+5 分鐘", "+5分")</button>
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: -1))">@L.H("−1 min", "−1 分", "−1分")</button>
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 1))">@L.H("+1 min", "+1 分", "+1分")</button>
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 5))">@L.H("+5 min", "+5 分", "+5分")</button>
                             </div>
                         }
                         <p>@L.H($"{done} of {t.Current.Tables.Count} tables have finished.", $"{t.Current.Tables.Count} 桌中已有 {done} 桌完成。", $"{t.Current.Tables.Count}卓中{done}卓が終了しました。")</p>
@@ -347,7 +347,7 @@
                             ? L.H($"{v.Live.Count(l => l.Over)} of {now.Tables.Count} finished", $"{now.Tables.Count} 桌中 {v.Live.Count(l => l.Over)} 桌完成", $"{now.Tables.Count}卓中{v.Live.Count(l => l.Over)}卓終了")
                             : TournamentText.Round(L, t, now))" />
                     }
-                    <MenuTile Href="@To("players")" Title="@Name("players")" Note="@TournamentText.Plain(L.T($"{t.Players.Count} entered", $"{t.Players.Count} 人", $"{t.Players.Count}人"))" />
+                    <MenuTile Href="@To("players")" Title="@Name("players")" Note="@L.H($"{t.Players.Count} entered", $"{t.Players.Count} 人", $"{t.Players.Count}人")" />
                     <MenuTile Href="@To("screen")" Title="@Name("screen")" Note="@TournamentText.Plain(ShareCode.Display(v.Code))" />
                     @if (t.Rounds.Any(r => r.State == RoundState.Finished))
                     {

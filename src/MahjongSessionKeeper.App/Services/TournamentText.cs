@@ -28,11 +28,19 @@ public static class TournamentText
     /// <summary>What the organizer called the break, or just "Break".</summary>
     public static MarkupString Break(Lang L, RoundBreak b) => b.Name is { } name ? L.H(name, name, name) : L.H("Break", "休息", "休憩");
 
+    /// <summary>One wording in each language, to build longer ones from without mixing the languages up.</summary>
+    private readonly record struct Words(string En, string Zh, string Ja)
+    {
+        public MarkupString In(Lang L) => L.H(En, Zh, Ja);
+    }
+
     /// <summary>"45 min", "1 h 30 min".</summary>
-    public static string Length(Lang L, int minutes)
+    public static MarkupString Length(Lang L, int minutes) => Length(minutes).In(L);
+
+    private static Words Length(int minutes)
     {
         var (h, m) = (minutes / 60, minutes % 60);
-        return L.T(h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min",
+        return new(h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min",
             h == 0 ? $"{m} 分鐘" : m == 0 ? $"{h} 小時" : $"{h} 小時 {m} 分", h == 0 ? $"{m}分" : m == 0 ? $"{h}時間" : $"{h}時間{m}分");
     }
 
@@ -52,33 +60,43 @@ public static class TournamentText
             ? (tenths / 10m).ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture)
             : (tenths / 10).ToString("+#,0;−#,0;0", CultureInfo.InvariantCulture);
 
-    public static string Format(Lang L, TournamentFormat format) => format switch
+    public static MarkupString Format(Lang L, TournamentFormat format) => Format(format).In(L);
+
+    private static Words Format(TournamentFormat format) => format switch
     {
-        TournamentFormat.RoundRobin => L.T("Round robin", "循環賽", "総当たり（予選のみ）"),
-        TournamentFormat.RoundRobinThenElimination => L.T("Round robin, then elimination", "循環賽，再淘汰賽", "予選のあと決勝トーナメント"),
-        _ => L.T("Elimination", "淘汰賽", "勝ち抜き戦"),
+        TournamentFormat.RoundRobin => new("Round robin", "循環賽", "総当たり（予選のみ）"),
+        TournamentFormat.RoundRobinThenElimination => new("Round robin, then elimination", "循環賽，再淘汰賽", "予選のあと決勝トーナメント"),
+        _ => new("Elimination", "淘汰賽", "勝ち抜き戦"),
     };
 
     /// <summary>"Round robin · 4 rounds".</summary>
-    public static MarkupString FormatNote(Lang L, TournamentRules r) => r.HasRoundRobin
-        ? L.H($"{Format(L, r.Format)} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}", $"{Format(L, r.Format)}・{r.Rounds} 輪", $"{Format(L, r.Format)}・{r.Rounds}回戦")
-        : Plain(Format(L, r.Format));
+    public static MarkupString FormatNote(Lang L, TournamentRules r)
+    {
+        var f = Format(r.Format);
+        return r.HasRoundRobin
+            ? L.H($"{f.En} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}", $"{f.Zh}・{r.Rounds} 輪", $"{f.Ja}・{r.Rounds}回戦")
+            : f.In(L);
+    }
 
     /// <summary>"90 min a round · breaks: 2".</summary>
     public static MarkupString ClockNote(Lang L, TournamentRules r)
     {
-        var clock = r.RoundMinutes is { } minutes ? L.T($"{Length(L, minutes)} a round", $"每輪 {Length(L, minutes)}", $"1回戦{Length(L, minutes)}") : L.T("No clock", "不計時", "時計なし");
-        return Plain(r.Schedule.Breaks.Count == 0 ? clock : clock + L.T($" · breaks: {r.Schedule.Breaks.Count}", $"・休息 {r.Schedule.Breaks.Count} 次", $"・休憩{r.Schedule.Breaks.Count}回"));
+        var n = r.Schedule.Breaks.Count;
+        var breaks = n == 0 ? new Words("", "", "") : new($" · breaks: {n}", $"・休息 {n} 次", $"・休憩{n}回");
+        if (r.RoundMinutes is not { } minutes) return L.H("No clock" + breaks.En, "不計時" + breaks.Zh, "時計なし" + breaks.Ja);
+        var length = Length(minutes);
+        return L.H($"{length.En} a round{breaks.En}", $"每輪 {length.Zh}{breaks.Zh}", $"1回戦{length.Ja}{breaks.Ja}");
     }
 
     /// <summary>When big hands are shown: "Breaks · Rounds · Final top 3".</summary>
     public static MarkupString ShowcaseNote(Lang L, HandShowcase s)
     {
-        List<string> when = [];
-        if (s.DuringBreaks) when.Add(L.T("Breaks", "休息時", "休憩中"));
-        if (s.DuringRounds) when.Add(L.T("Rounds", "對局中", "対局中"));
-        if (s.AtEnd > 0) when.Add(L.T($"Final top {s.AtEnd}", $"賽後最大 {s.AtEnd} 手", $"終了後トップ{s.AtEnd}"));
-        return Plain(when.Count == 0 ? L.T("Off", "關閉", "オフ") : string.Join(L.IsCjk ? "・" : " · ", when));
+        List<Words> when = [];
+        if (s.DuringBreaks) when.Add(new("Breaks", "休息時", "休憩中"));
+        if (s.DuringRounds) when.Add(new("Rounds", "對局中", "対局中"));
+        if (s.AtEnd > 0) when.Add(new($"Final top {s.AtEnd}", $"賽後最大 {s.AtEnd} 手", $"終了後トップ{s.AtEnd}"));
+        return when.Count == 0 ? L.H("Off", "關閉", "オフ")
+            : L.H(string.Join(" · ", when.Select(w => w.En)), string.Join("・", when.Select(w => w.Zh)), string.Join("・", when.Select(w => w.Ja)));
     }
 
     /// <summary>Text already in the chosen language, made safe to show as markup.</summary>
@@ -88,7 +106,8 @@ public static class TournamentText
     public static IEnumerable<MarkupString> Summary(Lang L, TournamentRules r)
     {
         if (r.HasRoundRobin)
-            yield return L.H($"{r.Rounds} rounds, with new opponents each time as far as possible.", $"共 {r.Rounds} 輪，盡量每輪遇上不同對手。", $"全{r.Rounds}回戦。できるだけ毎回違う相手と当たります。");
+            yield return r.Rounds == 1 ? L.H("1 round.", "共 1 輪。", "1回戦のみ。")
+                : L.H($"{r.Rounds} rounds, with new opponents each time as far as possible.", $"共 {r.Rounds} 輪，盡量每輪遇上不同對手。", $"全{r.Rounds}回戦。できるだけ毎回違う相手と当たります。");
         if (r.Format == TournamentFormat.RoundRobinThenElimination)
             yield return L.H($"The best {r.Qualifiers} go on to the elimination rounds.", $"前 {r.Qualifiers} 名晉級淘汰賽。", $"上位{r.Qualifiers}人が決勝トーナメントへ進みます。");
         if (r.HasElimination)
@@ -105,7 +124,7 @@ public static class TournamentText
     }
 
     /// <summary>A player's starting seat: "East" / 東.</summary>
-    public static string Seat(Lang L, int seat) => L.WindName((Wind)seat);
+    public static MarkupString Seat(Lang L, int seat) => L.H(((Wind)seat).ToString(), Lang.WindChar((Wind)seat), Lang.WindChar((Wind)seat));
 
     /// <summary>"Table 3".</summary>
     public static MarkupString Table(Lang L, int number) => L.H($"Table {number}", $"第 {number} 桌", $"{number}卓");

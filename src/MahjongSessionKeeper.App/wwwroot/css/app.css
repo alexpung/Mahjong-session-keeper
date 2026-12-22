@@ -2476,6 +2476,7 @@ button.guest-last {
 }
 
 .sheet-scroll {
+    position: relative; /* keeps its hidden labels from widening the page */
     overflow-x: auto;
 }
 
@@ -3085,11 +3086,42 @@ input[type=time] {
     white-space: nowrap;
 }
 
+    .riichi-toggle .en2 {
+        display: block;
+    }
+
     .riichi-toggle.on {
         background: var(--accent);
         border-color: var(--accent);
         color: var(--accent-text);
     }
+
+/* A narrow phone: the score goes under the name, which would have no room beside it. */
+@media (max-width: 23rem) {
+    .seat.with-riichi {
+        grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+        row-gap: 0;
+    }
+
+        .seat.with-riichi .seat-wind,
+        .seat.with-riichi .riichi-toggle {
+            grid-row: 1 / span 2;
+        }
+
+        .seat.with-riichi .riichi-toggle {
+            grid-column: 3;
+        }
+
+        .seat.with-riichi .seat-score {
+            grid-area: 2 / 2;
+            text-align: left;
+        }
+
+            .seat.with-riichi .seat-score small {
+                display: inline;
+                margin-left: 0.4rem;
+            }
+}
 
 .seat.in-riichi .seat-name::after {
     content: "";
