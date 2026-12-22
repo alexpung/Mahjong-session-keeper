@@ -1,0 +1,11 @@
+@using System.Globalization
+@using MahjongSessionKeeper.App.Services
+@* The version and build date, for the bottom of a page or menu: tells whether a device has the latest app. *@
+
+<p class="version-line">@L.H($"Version {AppVersion.Number} · built {EnglishDate}", $"版本 {AppVersion.Number} · {EastAsianDate}建置", $"バージョン {AppVersion.Number} · {EastAsianDate}ビルド")</p>
+
+@code {
+    private static DateTime Built => AppVersion.BuiltAt.LocalDateTime;
+    private static string EnglishDate => Built.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+    private static string EastAsianDate => $"{Built.Year}年{Built.Month}月{Built.Day}日";
+}

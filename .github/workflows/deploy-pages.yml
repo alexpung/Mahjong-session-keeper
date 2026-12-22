@@ -26,6 +26,20 @@ jobs:
       pages: read # to see whether the site has a custom domain
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the version check compares with the commit before
+
+      - name: Check the version went up
+        if: github.event_name == 'pull_request'
+        run: |
+          # HEAD is the pull request merged into its base (HEAD^1), so this is what the pull request changes.
+          if git diff --quiet HEAD^1 HEAD -- src; then echo "The app didn't change"; exit 0; fi
+          version() { git show "$1:$APP_PROJECT" | sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p'; }
+          OLD=$(version HEAD^1); NEW=$(version HEAD)
+          echo "Version: ${OLD:-none} -> $NEW"
+          if [[ -z "$NEW" || "$OLD" == "$NEW" || "$(printf '%s\n' "$OLD" "$NEW" | sort -V | tail -1)" != "$NEW" ]]; then
+            echo "::error file=$APP_PROJECT::The app changed: raise <Version> in $APP_PROJECT (see CLAUDE.md)"; exit 1
+          fi
 
       - uses: actions/setup-dotnet@v4
         with:
