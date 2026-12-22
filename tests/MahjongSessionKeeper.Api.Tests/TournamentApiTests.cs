@@ -318,14 +318,14 @@ public sealed class TournamentApiTests : IDisposable
     public async Task The_big_screen_gets_the_big_hands_the_organizer_wants_shown()
     {
         var (code, _, seats) = await Playing();
-        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, Mangan(0)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, Mangan(0) with { Han = 6 }))).StatusCode);
         Assert.Empty((await View(seats[0], code, live: true)).BigHands!); // not during a round unless chosen
 
         var kept = await Do(new(OrganizerAction.ChangeShowcase, Showcase: new() { DuringRounds = true, Voice = true }));
         Assert.True(kept.Tournament.Rules.Showcase is { DuringRounds: true, Voice: true });
         var view = await View(seats[0], code, live: true);
         var hand = Assert.Single(view.BigHands!);
-        Assert.Equal((1, 1, 0, 8000), (hand.Round, hand.Table, hand.Hand, hand.Points));
+        Assert.Equal((1, 1, 0, 12000), (hand.Round, hand.Table, hand.Hand, hand.Points));
         Assert.Equal((await View(seats[1], code)).Me, hand.Player);
         Assert.Equal(HttpStatusCode.OK, (await Phone().GetAsync($"/api/watch/{hand.Code}")).StatusCode); // where the screen finds its tiles
         Assert.Null((await View(seats[0], code)).BigHands);

@@ -33,12 +33,15 @@ public sealed record BigHand(int Round, int Table, string Code, int Hand, int Pl
 
 public static class BigHands
 {
-    /// <summary>Zung Jung hands worth showing during the tournament: a third of the 320 limit, more or less.</summary>
-    private const int BigZungJungHand = 100;
+    /// <summary>Zung Jung hands worth showing during the tournament, in points.</summary>
+    private const int BigZungJungHand = 80;
+
+    /// <summary>Riichi hands worth showing during the tournament: haneman, in basic points.</summary>
+    private const int BigRiichiHand = 3000;
 
     /// <summary>
     /// A table's biggest hands, largest first. Riichi hands rank by their limit and then by han, so that a dealer's
-    /// haneman doesn't pass a baiman just because dealers are paid more; those from mangan up are big.
+    /// haneman doesn't pass a baiman just because dealers are paid more; those from haneman up are big.
     /// </summary>
     public static IReadOnlyList<TableHand> Of(GameSession session)
     {
@@ -52,7 +55,7 @@ public static class BigHands
             {
                 var basic = win.HanFu is { } value ? RiichiPoints.BasePoints(value, rules) : win.HandValue / 4;
                 size = basic * 100 + Math.Min(win.HanFu?.Han ?? 0, 99);
-                big = basic >= 2000;
+                big = basic >= BigRiichiHand;
             }
             hands.Add(new(i, win.Winner, win.HandValue, size, big));
         }

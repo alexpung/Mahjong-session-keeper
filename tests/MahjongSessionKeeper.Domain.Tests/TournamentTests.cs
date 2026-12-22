@@ -385,8 +385,17 @@ public sealed class TournamentTests
         // A dealer's haneman (18,000) against a baiman (16,000), a small hand and a mangan.
         var big = BigHands.Of(Riichi((0, new(6, 30)), (1, new(8, 30)), (2, new(1, 30)), (3, new(5, 30))));
         Assert.Equal([1, 0, 3, 2], big.Select(h => h.Hand));
-        Assert.Equal([true, true, true, false], big.Select(h => h.Big));
+        Assert.Equal([true, true, false, false], big.Select(h => h.Big));
         Assert.Equal(18000, big[1].Points);
+    }
+
+    [Theory]
+    [InlineData(79, false)]
+    [InlineData(80, true)]
+    public void Zung_Jung_hands_are_big_from_80_points(int points, bool big)
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), ZungJungSettings.Default, ["A", "B", "C", "D"], T0).RecordWin(1, false, 0, points, [], T0);
+        Assert.Equal(big, Assert.Single(BigHands.Of(s)).Big);
     }
 
     [Fact]
