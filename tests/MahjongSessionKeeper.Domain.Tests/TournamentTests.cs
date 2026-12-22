@@ -245,12 +245,22 @@ public sealed class TournamentTests
         Assert.Throws<InvalidOperationException>(() => t.OpenEntry(false).Join("Ben", "phone-b", Code));
 
         // Moving to another phone with one's own code.
-        t = t.UsePhone(1, "phone-b");
+        var first = t.Players[0].Code;
+        t = t.UseCode(first, "phone-b", Code);
         Assert.Equal("phone-b", t.Players[0].Phone);
+
+        // A code works once, except again on the phone that used it; the player's new one moves them on.
+        Assert.NotEqual(first, t.Players[0].Code);
+        Assert.Same(t, t.UseCode(first, "phone-b", Code));
+        Assert.Same(t, t.UseCode(t.Players[0].Code, "phone-b", Code));
+        Assert.Contains("already been used", Assert.Throws<InvalidOperationException>(() => t.UseCode(first, "phone-c", Code)).Message);
+        Assert.Equal("phone-c", t.UseCode(t.Players[0].Code, "phone-c", Code).Players[0].Phone);
         var code = t.Players[0].Code;
         t = t.FreePhone(1, Code);
         Assert.Null(t.Players[0].Phone);
         Assert.NotEqual(code, t.Players[0].Code);
+        Assert.Throws<InvalidOperationException>(() => t.UseCode(code, "phone-c", Code));
+        Assert.Throws<InvalidOperationException>(() => t.UseCode(first, "phone-b", Code));
         Assert.Throws<InvalidOperationException>(() => Make(4, Rules(TournamentFormat.RoundRobin)).Join("Eve", "x", Code));
     }
 
@@ -344,10 +354,13 @@ public sealed class TournamentTests
     [Fact]
     public void The_public_copy_keeps_codes_and_phones_back_and_survives_json()
     {
-        var t = Make(8, Rules(TournamentFormat.RoundRobin) with { RoundMinutes = 75 }).UsePhone(3, "secret-hash");
+        var t = Make(8, Rules(TournamentFormat.RoundRobin) with { RoundMinutes = 75 });
+        var used = t.Player(3)!.Code;
+        t = t.UseCode(used, "secret-hash", Code);
         t = Play(t.PairNextRound(new Random(1), Code));
         var json = JsonSerializer.Serialize(t.Public(), SessionSnapshot.JsonOptions);
         Assert.DoesNotContain("secret-hash", json);
+        Assert.DoesNotContain(used, json);
         Assert.All(t.Players, p => Assert.DoesNotContain(p.Code, json));
         Assert.All(t.Current!.Tables, x => Assert.DoesNotContain(x.SessionId.ToString(), json));
 

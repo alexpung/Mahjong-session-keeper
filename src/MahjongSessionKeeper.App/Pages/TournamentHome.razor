@@ -23,7 +23,11 @@
         <section class="settings-group">
             <h2>@L.H("Playing or judging?", "參賽或擔任裁判？", "参加する方・審判の方")</h2>
             <p class="hint">@L.H("Enter the code on the big screen, or the one the organizer gave you.", "輸入大螢幕上的代碼，或主辦給你的代碼。", "大画面のコード、または主催者から受け取ったコードを入力してください。")</p>
-            <ShareCodeForm Label="Tournament code" LabelChinese="比賽代碼" LabelJapanese="大会コード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Problem="@problem" Busy="busy" OnSubmit="Enter" />
+            @if (Linked is not null)
+            {
+                <p class="banner">@L.H("Your code is filled in. Tap Enter to play from this phone. It works once, so do this on the phone you will use.", "代碼已填好，按「進入」便可用這部手機參賽。代碼只可使用一次，請用參賽的手機操作。", "コードは入力済みです。「入る」を押すとこのスマホで参加します。1回しか使えないので、参加に使うスマホで行ってください。")</p>
+            }
+            <ShareCodeForm Page="tournament" Initial="@Linked" Label="Tournament code" LabelChinese="比賽代碼" LabelJapanese="大会コード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Problem="@problem" Busy="busy" OnSubmit="Enter" />
             @foreach (var e in entered)
             {
                 <a class="button tournament-row" href="tournament/@e.Code">@e.Name @if (e.JudgeCode is not null)
@@ -60,6 +64,9 @@
     private string? problem;
     private string? listProblem;
     private bool busy;
+
+    /// <summary>The player's own code from the link or QR code that opened this page. It waits for a tap: a link opened on the wrong phone would use it up.</summary>
+    private string? Linked => ScannedCode.InAddress(Nav.Uri);
 
     protected override async Task OnInitializedAsync()
     {

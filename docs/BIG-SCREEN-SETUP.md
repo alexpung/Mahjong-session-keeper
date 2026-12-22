@@ -237,6 +237,8 @@ The code is the only thing that opens a table without its keeper key, so the API
   many people watch is answered from memory for a few seconds.
 - **The live connection tells nothing by itself:** it only says that something changed, and the page then asks for it as
   usual. Following a table needs its code (wrong ones count as guesses), and only this site's pages may connect.
+- **Tournament players' own codes** work once: after that only the phone that used one can use it again, so a code seen by
+  others is worth nothing once its player has entered. In a link or QR code it stands after a `#`, which browsers don't send.
 - **Read only, and only the table:** guests get the players, scores and hands. Not the game's id or
   anything about its keeper, and nothing else in the API (all other calls need the game's keeper key).
 - **Short-lived:** a code works until 24 hours after the table's last change, or until the scorekeeper

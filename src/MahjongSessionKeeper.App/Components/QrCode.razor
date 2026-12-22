@@ -1,0 +1,28 @@
+@using Net.Codecrete.QrCodeGenerator
+
+@* A QR code, dark on white with its quiet border whatever the page's colours: scanners need both. *@
+<svg class="qr-code" viewBox="0 0 @size @size" role="img" aria-label="@Label" shape-rendering="crispEdges">
+    <rect width="@size" height="@size" fill="#fff" />
+    <path d="@path" fill="#000" />
+</svg>
+
+@code {
+    private const int Border = 3;
+
+    private string? made;
+    private string path = "";
+    private int size;
+
+    /// <summary>What it says: an address, so that a phone's own camera can open it too.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    protected override void OnParametersSet()
+    {
+        if (Text == made) return;
+        made = Text;
+        var code = Net.Codecrete.QrCodeGenerator.QrCode.EncodeText(Text, Net.Codecrete.QrCodeGenerator.QrCode.Ecc.Medium);
+        size = code.Size + Border * 2;
+        path = code.ToGraphicsPath(Border);
+    }
+}

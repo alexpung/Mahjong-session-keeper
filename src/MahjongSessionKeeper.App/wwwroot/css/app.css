@@ -3473,3 +3473,56 @@ input[type=time] {
 .table-layout.long-scores .big-seat-score {
     font-size: 6.4vmin;
 }
+
+/* ---- QR codes ---- */
+.qr-code {
+    display: block;
+    border-radius: 0.5rem;
+}
+
+.hall-entry-how .qr-code {
+    display: inline-block;
+}
+
+.share-code .qr-code {
+    float: right;
+    width: 8rem;
+    margin: 0.4rem 0 0 1rem;
+}
+
+.share-code::after {
+    content: "";
+    display: block;
+    clear: both;
+}
+
+.scan-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+    .scan-button svg {
+        width: 1.4em;
+        height: 1.4em;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+    }
+
+.code-scanner video {
+    object-fit: cover;
+}
+
+.scan-frame {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: min(65vmin, 22rem);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border: 3px solid rgba(255, 255, 255, 0.9);
+    border-radius: 1.25rem;
+    box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+}

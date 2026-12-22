@@ -184,7 +184,7 @@
         }
         else
         {
-            <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
+            <ShareCodeForm Page="watch" Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
             <p class="hint">@L.H("Watching doesn't change the scores. Players who claim their seat may be able to declare from here.", "觀看不會更改分數。認領座位的玩家或可在此宣告。", "見るだけなら点数は変わりません。自分の席を選んだプレイヤーは、ここから宣言できる場合があります。")</p>
             <p><a href="">@L.H("Back", "返回", "戻る")</a></p>
         }
