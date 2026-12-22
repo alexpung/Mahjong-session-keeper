@@ -82,6 +82,9 @@ public sealed record TournamentRound
     /// <summary>Null when rounds aren't timed.</summary>
     public RoundClock? Clock { get; init; }
 
+    public DateTimeOffset? StartedAt { get; init; }
+    public DateTimeOffset? FinishedAt { get; init; }
+
     /// <summary>Players who went out after this round.</summary>
     public IReadOnlyList<int> Out { get; init; } = [];
 
@@ -96,6 +99,7 @@ public enum TournamentScreen
     Entry,
     Pairings,
     Standings,
+    Schedule,
 }
 
 /// <param name="Points">Points in each round, in tenths; null where they didn't play.</param>
@@ -414,7 +418,7 @@ public sealed partial record Tournament
     public Tournament StartRound(DateTimeOffset now)
     {
         if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("Pair the round first.");
-        return WithCurrent(round with { State = RoundState.Playing, Clock = round.Clock?.Start(now) });
+        return WithCurrent(round with { State = RoundState.Playing, Clock = round.Clock?.Start(now), StartedAt = now }) with { Break = null };
     }
 
     public Tournament RunClock(bool run, DateTimeOffset now)
@@ -425,6 +429,7 @@ public sealed partial record Tournament
 
     public Tournament AddTime(int minutes, DateTimeOffset now)
     {
+        if (Break is { } resting) return this with { Break = Extend(resting, TimeSpan.FromMinutes(minutes), now) };
         var (round, clock) = Timed();
         return WithCurrent(round with { Clock = clock.Add(TimeSpan.FromMinutes(minutes), now) });
     }
@@ -440,18 +445,20 @@ public sealed partial record Tournament
         var done = WithCurrent(round with
         {
             State = RoundState.Finished,
+            FinishedAt = now,
             Clock = round.Clock?.Stop(now),
             Tables = [.. round.Tables.Select(t => t with { Result = results[t.Number] })],
             Out = [],
         });
-        return done.WithCurrent(done.Current! with { Out = done.GoingOut() });
+        done = done.WithCurrent(done.Current! with { Out = done.GoingOut() });
+        return done with { Break = done.PlannedBreak(now) };
     }
 
     /// <summary>Goes back into the round just finished, to correct a table. Not once the next one is paired.</summary>
     public Tournament ReopenRound()
     {
         if (Current is not { State: RoundState.Finished } round) throw new InvalidOperationException("No finished round to go back to.");
-        return WithCurrent(round with { State = RoundState.Playing, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with { EndedEarly = false };
+        return WithCurrent(round with { State = RoundState.Playing, FinishedAt = null, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with { EndedEarly = false, Break = null };
     }
 
     /// <summary>Ends the tournament where it stands, between rounds.</summary>
@@ -459,7 +466,7 @@ public sealed partial record Tournament
     {
         if (Current is { State: not RoundState.Finished }) throw new InvalidOperationException("Finish the round being played first.");
         if (!Started) throw new InvalidOperationException("The tournament hasn't started.");
-        return this with { EndedEarly = true, Screen = TournamentScreen.Auto };
+        return this with { EndedEarly = true, Break = null, Screen = TournamentScreen.Auto };
     }
 
     private Tournament WithCurrent(TournamentRound round) => this with { Rounds = [.. Rounds.SkipLast(1), round] };
@@ -481,13 +488,12 @@ public sealed partial record Tournament
         }
         else if (Rules.Elimination == EliminationRule.LowestTotals)
         {
-            stay = WholeTables(left.Count - Rules.OutPerRound);
+            stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
         }
         else
         {
             // Those who sat out go on, then first places, second places… the best of the next place fill the last table.
-            stay = (round.Tables.Count * Rules.AdvancePerTable + round.Byes.Count + TableSize - 1) / TableSize * TableSize;
-            if (stay >= left.Count) stay = WholeTables(left.Count - 1);
+            stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
             (int Place, int Points) Round(int player)
             {
                 if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);

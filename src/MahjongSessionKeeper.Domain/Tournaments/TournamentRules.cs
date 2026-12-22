@@ -72,6 +72,9 @@ public sealed record TournamentRules
     /// <summary>Hands played after the one in progress when the clock runs out.</summary>
     public int ExtraHands { get; init; }
 
+    /// <summary>The planned times and breaks.</summary>
+    public TournamentSchedule Schedule { get; init; } = new();
+
     public bool HasRoundRobin => Format != TournamentFormat.Elimination;
     public bool HasElimination => Format != TournamentFormat.RoundRobin;
 
@@ -99,6 +102,8 @@ public sealed record TournamentRules
             errors.Add("A round robin is ranked by total score.");
         if (RoundMinutes is < 5 or > MaxRoundMinutes) errors.Add($"Enter a round time from 5 to {MaxRoundMinutes} minutes.");
         if (ExtraHands is < 0 or > GameSession.MaxExtraHands) errors.Add("The extra hands are out of range.");
+        if (Schedule is null) errors.Add("A tournament setting is out of range.");
+        else errors.AddRange(Schedule.Validate());
         return errors;
     }
 }

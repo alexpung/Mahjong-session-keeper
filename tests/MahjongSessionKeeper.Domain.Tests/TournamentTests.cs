@@ -291,4 +291,82 @@ public sealed class TournamentTests
         Assert.NotEmpty((Rules(TournamentFormat.RoundRobin) with { Game = SettingsSnapshot.From(JapaneseSettings.Default with { Length = new TimeLimit(60) }) }).Validate());
         Assert.NotEmpty(new TournamentRules().Validate());
     }
+
+    // ---- Schedule and breaks ----
+
+    private static readonly RoundBreak Lunch = new(2, 45, "Lunch");
+
+    [Fact]
+    public void The_timetable_shows_every_round_and_break_before_the_start()
+    {
+        var rules = Rules(TournamentFormat.RoundRobinThenElimination) with
+        {
+            Rounds = 3, Qualifiers = 8, RoundMinutes = 60,
+            Schedule = new() { StartsAt = T0, GapMinutes = 10, Breaks = [Lunch, new(30, 10)] },
+        };
+        var items = Make(16, rules).Timetable();
+        Assert.Equal(["1 0", "2 70", "break 130", "3 175", "4 245", "final 315"],
+            items.Select(i => $"{(i.Break is not null ? "break" : i.Final ? "final" : i.Number)} {(i.StartsAt!.Value - T0).TotalMinutes}"));
+        Assert.DoesNotContain(items, i => i.Done || i.Now);
+    }
+
+    [Theory]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.LowestTotals, 17)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.RoundPlacing, 23)]
+    [InlineData(TournamentFormat.RoundRobinThenElimination, EliminationRule.RoundPlacing, 30)]
+    [InlineData(TournamentFormat.RoundRobin, EliminationRule.LowestTotals, 9)]
+    public void The_timetable_foretells_the_rounds_that_are_played(TournamentFormat format, EliminationRule rule, int players)
+    {
+        var random = new Random(4);
+        var t = Make(players, Rules(format) with { Rounds = 2, Qualifiers = 16, Elimination = rule });
+        var foretold = t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray();
+        while (!t.IsOver)
+        {
+            t = t.PairNextRound(random, Code);
+            Assert.Equal(foretold, t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
+            t = Play(t);
+            Assert.Equal(foretold, t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
+        }
+        Assert.Equal(foretold, t.Rounds.Select(r => (r.Number, r.Elimination, r.Final)).ToArray());
+    }
+
+    [Fact]
+    public void Running_late_moves_the_rest_but_running_early_does_not()
+    {
+        var rules = Rules(TournamentFormat.RoundRobin) with { Rounds = 2, RoundMinutes = 60, Schedule = new() { StartsAt = T0, GapMinutes = 10 } };
+        var t = Make(4, rules).PairNextRound(new Random(1), Code);
+        Assert.Equal(T0.AddMinutes(95), t.StartRound(T0.AddMinutes(25)).Timetable()[1].StartsAt);
+        Assert.Equal(T0.AddMinutes(70), t.StartRound(T0.AddMinutes(-25)).Timetable()[1].StartsAt);
+        Assert.All(t.ChangeSchedule(new()).Timetable(), i => Assert.Null(i.StartsAt));
+    }
+
+    [Fact]
+    public void A_planned_break_starts_by_itself_and_ends_with_the_next_round()
+    {
+        var random = new Random(1);
+        var rules = Rules(TournamentFormat.RoundRobin) with { Rounds = 2, RoundMinutes = 60, Schedule = new() { Breaks = [new(1, 15), new(2, 15)] } };
+        var t = Play(Make(4, rules).PairNextRound(random, Code)); // over at T0 + 1 h
+        var end = T0.AddHours(1).AddMinutes(15);
+        Assert.Equal(end, t.Break!.Clock.EndsAt);
+        Assert.True(t.Timetable()[1].Now);
+        t = t.AddTime(5, T0.AddHours(1)).PairNextRound(random, Code); // the pairing can be up while people rest
+        Assert.Equal(end.AddMinutes(5), t.Break!.Clock.EndsAt);
+        Assert.Equal(end.AddMinutes(5), t.Timetable()[2].StartsAt);
+        Assert.Null(t.StartRound(end).Break);
+        Assert.Null(Play(t).Break); // none after the last round
+        Assert.Null(t.EndBreak().Break);
+        Assert.Throws<InvalidOperationException>(() => t.StartRound(end).StartBreak(10, null, end));
+        Assert.Equal(20, t.StartBreak(20, "Tea", end).Break!.Break.Minutes);
+        // It is kept and sent with the rest.
+        var copy = JsonSerializer.Deserialize<Tournament>(JsonSerializer.Serialize(t, SessionSnapshot.JsonOptions), SessionSnapshot.JsonOptions)!;
+        Assert.Equal(t.Break, copy.Break);
+    }
+
+    [Fact]
+    public void Bad_schedules_are_refused()
+    {
+        var t = Make(4, Rules(TournamentFormat.RoundRobin));
+        foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] } })
+            Assert.Throws<InvalidOperationException>(() => t.ChangeSchedule(bad));
+    }
 }

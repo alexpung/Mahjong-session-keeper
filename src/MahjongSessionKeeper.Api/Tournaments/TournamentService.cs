@@ -226,6 +226,9 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.End => before.End(),
             OrganizerAction.Show => before.Show(Enum.IsDefined(c.Screen) ? c.Screen : TournamentScreen.Auto),
             OrganizerAction.NewJudgeCode => before,
+            OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule),
+            OrganizerAction.StartBreak => before.StartBreak(c.Number ?? 0, string.IsNullOrWhiteSpace(c.Text) ? null : c.Text.Trim(), now),
+            OrganizerAction.EndBreak => before.EndBreak(),
             _ => throw new InvalidOperationException("Unknown action."),
         };
 
@@ -234,7 +237,7 @@ public sealed class TournamentService : IDisposable
             case OrganizerAction.Pair or OrganizerAction.PairAgain or OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound:
                 await SetTablesAsync(document, before, after, now, ct);
                 break;
-            case OrganizerAction.RunClock or OrganizerAction.AddTime:
+            case OrganizerAction.RunClock or OrganizerAction.AddTime when after.Current?.State == RoundState.Playing:
                 foreach (var table in after.Current!.Tables)
                     await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.Rules.ExtraHands), ct);
                 break;

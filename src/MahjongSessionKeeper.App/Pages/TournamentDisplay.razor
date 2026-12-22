@@ -30,9 +30,9 @@
                 <p class="hall-name">@t.Name</p>
                 <h1>@TournamentText.Stage(L, t)</h1>
             </div>
-            @if (t.Current is { State: not RoundState.Finished } timed)
+            @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Class="hall-timer" Clock="timed.Clock" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(timed.State == RoundState.Paired)" />
+                <RoundTimer Class="hall-timer" Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
             }
         </header>
         @if (follower.Problem is { } problem)
@@ -60,7 +60,17 @@
                         <p>@L.H("and enter the code the organizer gave you", "輸入主辦給你的代碼", "主催者から受け取ったコードを入力")</p>
                     }
                 </div>
-                <div class="hall-entrants">
+                @* The schedule and who has entered take turns. *@
+                @if (page % 2 == 1 || t.Players.Count == 0)
+                {
+                    <div class="hall-entrants">
+                        <h2>@L.H("Schedule", "時間表", "タイムテーブル")</h2>
+                        <TournamentTimetable Tournament="t" Note="false" />
+                    </div>
+                }
+                else
+                {
+                    <div class="hall-entrants">
                     <h2>@L.H($"Players: {t.Players.Count}", $"玩家：{t.Players.Count}", $"プレイヤー：{t.Players.Count}人")</h2>
                     <ul class="@(t.Players.Count > 60 ? "many" : "")">
                         @foreach (var player in t.Players)
@@ -69,7 +79,12 @@
                         }
                     </ul>
                 </div>
+                }
             </section>
+        }
+        else if (show == TournamentScreen.Schedule)
+        {
+            <section class="hall-schedule"><TournamentTimetable Tournament="t" Note="false" /></section>
         }
         else if (show == TournamentScreen.Pairings && t.Current is { } round)
         {
@@ -90,17 +105,22 @@
         else
         {
             var pages = t.Standings().Chunk(RowsPerColumn * 2).ToList();
-            @if (pages.Count > 0)
+            var turns = pages.Count + (t.IsOver || t.Screen == TournamentScreen.Standings ? 0 : 1); // between rounds, what comes next takes a turn
+            @if (page % turns == pages.Count)
             {
-                <div class="hall-standings @(pages[page % pages.Count].Length > RowsPerColumn ? "two" : "")">
-                    @foreach (var column in pages[page % pages.Count].Chunk(RowsPerColumn))
+                <section class="hall-schedule"><TournamentTimetable Tournament="t" Note="false" /></section>
+            }
+            else if (pages.Count > 0)
+            {
+                <div class="hall-standings @(pages[page % turns].Length > RowsPerColumn ? "two" : "")">
+                    @foreach (var column in pages[page % turns].Chunk(RowsPerColumn))
                     {
                         <TournamentStandings Tournament="t" Rows="column" Rounds="@(t.Rounds.Count <= 4)" />
                     }
                 </div>
                 @if (pages.Count > 1)
                 {
-                    <footer class="hall-foot"><span class="hall-page">@(page % pages.Count + 1) / @pages.Count</span></footer>
+                    <footer class="hall-foot"><span class="hall-page">@(page % turns + 1) / @pages.Count</span></footer>
                 }
             }
         }

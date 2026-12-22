@@ -70,9 +70,9 @@
             {
                 <p class="notice" role="status">@L.H(problem)</p>
             }
-            @if (t.Current is { State: not RoundState.Finished } timed)
+            @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Clock="timed.Clock" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(timed.State == RoundState.Paired)" />
+                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
             }
 
             @if (v.Me is { } me && t.Player(me) is { } player)
@@ -230,6 +230,13 @@
                 </section>
             }
 
+            @if (!t.IsOver)
+            {
+                <details class="fold" open="@(t.Current is null || t.Break is not null)">
+                    <summary>@L.H("Schedule", "時間表", "タイムテーブル")</summary>
+                    <TournamentTimetable Tournament="t" />
+                </details>
+            }
             @if (t.Current is { } round)
             {
                 <details class="fold" open="@(v.Me is null)">

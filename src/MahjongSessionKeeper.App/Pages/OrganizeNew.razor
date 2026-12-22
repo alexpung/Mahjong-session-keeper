@@ -52,6 +52,7 @@
             </fieldset>
 
             <TournamentRulesFields Form="form" Changed="StateHasChanged" />
+            <ScheduleFields Form="schedule" Changed="StateHasChanged" />
 
             <label class="field">
                 <span>@L.H("Ruleset")</span>
@@ -86,6 +87,7 @@
     private EntryMode entry;
     private RulesetKind ruleset = RulesetKind.Japanese;
     private readonly TournamentForm form = new();
+    private readonly ScheduleForm schedule = new();
     private readonly JapaneseForm japanese = new();
     private readonly ZungJungForm zungJung = new();
     private bool busy;
@@ -101,7 +103,7 @@
         }
     }
 
-    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()));
+    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()), schedule.ToSchedule());
 
     private async Task Create()
     {

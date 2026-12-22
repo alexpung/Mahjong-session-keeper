@@ -10,18 +10,32 @@ namespace MahjongSessionKeeper.App.Services;
 public static class TournamentText
 {
     /// <summary>"Round 2 of 4", "Elimination round 1", "Final".</summary>
-    public static MarkupString Round(Lang L, Tournament t, TournamentRound r)
+    public static MarkupString Round(Lang L, Tournament t, TournamentRound r) => Round(L, t, r.Number, r.Elimination, r.Final);
+
+    public static MarkupString Round(Lang L, Tournament t, int number, bool elimination, bool final)
     {
-        if (r.Final) return L.H("Final", "決賽", "決勝");
-        if (!r.Elimination) return L.H($"Round {r.Number} of {t.Rules.Rounds}", $"第 {r.Number}／{t.Rules.Rounds} 輪", $"第{r.Number}回戦／全{t.Rules.Rounds}回戦");
-        var n = r.Number - (t.Rules.HasRoundRobin ? t.Rounds.Count(x => !x.Elimination) : 0);
+        if (final) return L.H("Final", "決賽", "決勝");
+        if (!elimination) return L.H($"Round {number} of {t.Rules.Rounds}", $"第 {number}／{t.Rules.Rounds} 輪", $"第{number}回戦／全{t.Rules.Rounds}回戦");
+        var n = number - (t.Rules.HasRoundRobin ? t.Rules.Rounds : 0);
         return L.H($"Elimination round {n}", $"淘汰賽第 {n} 輪", $"決勝トーナメント{n}回戦");
+    }
+
+    /// <summary>What the organizer called the break, or just "Break".</summary>
+    public static MarkupString Break(Lang L, RoundBreak b) => b.Name is { } name ? L.H(name, name, name) : L.H("Break", "休息", "休憩");
+
+    /// <summary>"45 min", "1 h 30 min".</summary>
+    public static string Length(Lang L, int minutes)
+    {
+        var (h, m) = (minutes / 60, minutes % 60);
+        return L.T(h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min",
+            h == 0 ? $"{m} 分鐘" : m == 0 ? $"{h} 小時" : $"{h} 小時 {m} 分", h == 0 ? $"{m}分" : m == 0 ? $"{h}時間" : $"{h}時間{m}分");
     }
 
     public static MarkupString Stage(Lang L, Tournament t) => t switch
     {
         { IsOver: true } => L.H("Final standings", "最終排名", "最終順位"),
         { Current: null } => L.H("Players are entering", "報名中", "受付中"),
+        { Break: { } rest, Current.State: RoundState.Finished } => Break(L, rest.Break),
         { Current: { State: RoundState.Finished, Elimination: false } r } => L.H($"Standings after round {r.Number} of {t.Rules.Rounds}", $"第 {r.Number}／{t.Rules.Rounds} 輪後排名", $"第{r.Number}回戦終了時の順位／全{t.Rules.Rounds}回戦"),
         { Current: { State: RoundState.Finished } r } => L.H($"Standings after round {r.Number}", $"第 {r.Number} 輪後排名", $"第{r.Number}回戦終了時の順位"),
         { Current: { } r } => Round(L, t, r),

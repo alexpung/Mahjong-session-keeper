@@ -36,9 +36,25 @@
         }
 
         <section class="next-step">
-            @if (t.Current is { State: not RoundState.Finished } timed)
+            @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Clock="timed.Clock" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(timed.State == RoundState.Paired)" />
+                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+            }
+            @if (t.Break is not null)
+            {
+                <div class="button-row">
+                    <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: -5))">@L.H("−5 min", "−5 分鐘", "−5分")</button>
+                    <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.AddTime, Number: 5))">@L.H("+5 min", "+5 分鐘", "+5分")</button>
+                    <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.EndBreak))">@L.H("End the break", "結束休息", "休憩を終える")</button>
+                </div>
+                <p class="hint">@L.H("You can pair the next round during the break. Starting the round ends it.", "休息期間可編排下一輪。開始該輪後，休息便會結束。", "休憩中に次の組み合わせを作成できます。回戦を開始すると休憩は終わります。")</p>
+            }
+            else if (!t.IsOver && t.Current is { State: not RoundState.Playing })
+            {
+                <div class="break-now">
+                    <input type="number" inputmode="numeric" min="1" aria-label="@L.T("Minutes of break", "休息分鐘", "休憩時間（分）")" value="@breakMinutes" @oninput="e => breakMinutes = int.TryParse(e.Value as string, out var n) ? n : null" />
+                    <button type="button" disabled="@(busy || breakMinutes is null)" @onclick="() => Run(new(OrganizerAction.StartBreak, Number: breakMinutes))">@L.H("Start a break (minutes)", "開始休息（分鐘）", "休憩を始める（分）")</button>
+                </div>
             }
             @if (t.IsOver)
             {
@@ -161,6 +177,7 @@
                     <option value="@TournamentScreen.Auto">@L.T("Automatic (recommended)", "自動（建議）", "自動（おすすめ）")</option>
                     <option value="@TournamentScreen.Entry">@L.T("How to enter", "報名方法", "エントリー方法")</option>
                     <option value="@TournamentScreen.Pairings">@L.T("Pairings and clock", "編排及計時", "組み合わせと時計")</option>
+                    <option value="@TournamentScreen.Schedule">@L.T("Schedule", "時間表", "タイムテーブル")</option>
                     <option value="@TournamentScreen.Standings">@L.T("Standings", "排名", "順位表")</option>
                 </select>
             </label>
@@ -239,6 +256,29 @@
             </section>
         }
 
+        @if (!t.IsOver)
+        {
+            <section class="settings-group">
+                <h2>@L.H("Schedule", "時間表", "タイムテーブル")</h2>
+                @if (planning is null)
+                {
+                    <TournamentTimetable Tournament="t" />
+                    <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the start time or breaks", "更改開始時間或休息", "開始時刻・休憩を変更")</button>
+                }
+                else
+                {
+                    var schedule = planning.ToSchedule();
+                    List<string> wrong = [.. schedule.Validate()];
+                    <ScheduleFields Form="planning" Changed="StateHasChanged" />
+                    <ErrorList Errors="wrong" />
+                    <div class="button-row">
+                        <button type="button" class="primary" disabled="@(busy || wrong.Count > 0)" @onclick="() => SaveSchedule(schedule)">@L.H("Save", "儲存", "保存")</button>
+                        <button type="button" @onclick="() => planning = null">@L.H("Cancel")</button>
+                    </div>
+                }
+            </section>
+        }
+
         <details class="fold" @ontoggle="() => form = null">
             <summary>@L.H("Rules", "規則", "ルール")</summary>
             <ul>
@@ -253,7 +293,7 @@
             }
             else if (!t.Started && form is not null)
             {
-                var rules = form.ToRules(t.Rules.Game);
+                var rules = form.ToRules(t.Rules.Game, t.Rules.Schedule);
                 <div class="settings">
                     <TournamentRulesFields Form="form" Changed="StateHasChanged" />
                     <ErrorList Errors="rules.Validate()" />
@@ -300,6 +340,8 @@
     private string rename = "";
     private int swapA, swapB;
     private TournamentForm? form;
+    private ScheduleForm? planning;
+    private int? breakMinutes = 10;
 
     private string Address => new Uri(new Uri(Nav.BaseUri), "tournament").ToString().Replace("https://", "").Replace("http://", "");
 
@@ -355,6 +397,11 @@
     private async Task SaveRules(TournamentRules rules)
     {
         if (await Run(new(OrganizerAction.ChangeRules, Rules: rules))) form = null;
+    }
+
+    private async Task SaveSchedule(TournamentSchedule schedule)
+    {
+        if (await Run(new(OrganizerAction.ChangeSchedule, Schedule: schedule))) planning = null;
     }
 
     private void Edit(TournamentPlayer player)

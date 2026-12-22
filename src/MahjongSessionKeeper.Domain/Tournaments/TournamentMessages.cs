@@ -33,11 +33,15 @@ public enum OrganizerAction
     End,
     Show,
     NewJudgeCode,
+    ChangeSchedule,
+    /// <summary>A break of <see cref="OrganizerCommand.Number"/> minutes from now, called <see cref="OrganizerCommand.Text"/>.</summary>
+    StartBreak,
+    EndBreak,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
 public sealed record OrganizerCommand(OrganizerAction Action, int? Player = null, int? Other = null, string? Text = null, int? Number = null,
-    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto);
+    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null);
 
 public enum PlayerAction
 {

@@ -177,6 +177,8 @@ public static partial class Translations
         ["Connection lost, reconnecting…"] = new("連線中斷，重新連接中…", "接続が切れました。再接続中…"),
 
         // Tournaments
+        ["There can be only one break after a round."] = new("每輪之後只可有一次休息。", "1つの回戦のあとに設定できる休憩は1回だけです。"),
+        ["A break can start once a round is finished."] = new("一輪完結後才可開始休息。", "休憩は回戦が終わってから始められます。"),
         ["At least 4 players are needed."] = new("最少需要 4 位玩家。", "4人以上必要です。"),
         ["That isn't a code: it has 8 letters and digits, like ABCD-2345."] = new("這不是代碼：代碼有 8 個英文字母和數字，例如 ABCD-2345。", "コードではありません。コードは ABCD-2345 のような8文字の英数字です。"),
         ["Give the tournament a name."] = new("請輸入比賽名稱。", "大会名を入力してください。"),
@@ -511,6 +513,9 @@ public static partial class Translations
         ("This session is kept by {0}; only they can change it.", "這場牌局由 {0} 記分，只有他們可以更改。", "この対局の記録係は{0}です。変更できるのはその人だけです。"),
         ("This session is kept by {0}; only they can remove it.", "這場牌局由 {0} 記分，只有他們可以刪除。", "この対局の記録係は{0}です。削除できるのはその人だけです。"),
         ("The score server answered {0}.", "記分伺服器回應 {0}。", "スコアサーバーの応答：{0}。"),
+        ("Enter 0 to {0} minutes between rounds.", "請輸入 0 至 {0} 分鐘的換位時間。", "回戦の間の時間は0〜{0}分で入力してください。"),
+        ("Enter a break of 1 to {0} minutes.", "請輸入 1 至 {0} 分鐘的休息時間。", "休憩時間は1〜{0}分で入力してください。"),
+        ("The name of a break can be at most {0} characters.", "休息名稱最多 {0} 個字。", "休憩の名前は{0}文字までです。"),
         ("Give the tournament a name of up to {0} characters.", "請輸入比賽名稱，最多 {0} 個字。", "大会名を{0}文字以内で入力してください。"),
         ("A tournament can have at most {0} players.", "一場比賽最多 {0} 位玩家。", "大会の参加者は最大{0}人です。"),
         ("There is already a player called {0}.", "已有玩家名為 {0}。", "{0}という名前のプレイヤーはすでにいます。"),

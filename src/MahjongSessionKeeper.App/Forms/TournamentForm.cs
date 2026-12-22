@@ -34,9 +34,10 @@ public sealed class TournamentForm
     };
 
     /// <summary>A number left empty counts as 0, which <see cref="TournamentRules.Validate"/> refuses where it matters.</summary>
-    public TournamentRules ToRules(SettingsSnapshot game) => new()
+    public TournamentRules ToRules(SettingsSnapshot game, TournamentSchedule schedule) => new()
     {
         Game = game,
+        Schedule = schedule,
         Format = Format,
         Rounds = Rounds ?? 0,
         Qualifiers = Qualifiers ?? 0,

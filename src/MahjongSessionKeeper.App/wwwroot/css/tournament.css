@@ -1,6 +1,7 @@
 /* Tournaments: the organizer's page, players' and judges' phones, and the hall's big screen. */
 
 .tournament input[type=text],
+.tournament input[type=datetime-local],
 .tournament textarea {
     font: inherit;
     font-weight: 400;
@@ -204,6 +205,79 @@
 
 .scroll-x {
     overflow-x: auto;
+}
+
+/* ---- Schedule ---- */
+
+.timetable {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+    .timetable li {
+        display: flex;
+        align-items: baseline;
+        gap: 0.8em;
+        padding: 0.35em 0.4em;
+        border-bottom: 1px solid #2c4a43;
+    }
+
+        .timetable li.rest {
+            color: var(--accent);
+        }
+
+        .timetable li.done {
+            opacity: 0.55;
+        }
+
+        .timetable li.now {
+            background: rgba(232, 184, 74, 0.15);
+            font-weight: 700;
+        }
+
+        .timetable li.timetable-day {
+            color: var(--muted);
+            font-size: 0.9em;
+        }
+
+.timetable-time:not(:empty) {
+    min-width: 3em;
+    font-weight: 700;
+}
+
+.timetable-what {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.timetable-length {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.break-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    gap: 0.5rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid #2c4a43;
+}
+
+    .break-row .field:nth-of-type(3) {
+        grid-column: 1 / -1;
+    }
+
+    .break-row button {
+        justify-self: start;
+    }
+
+.break-now {
+    display: grid;
+    grid-template-columns: 5rem 1fr;
+    gap: 0.5rem;
 }
 
 /* ---- Pairings ---- */
@@ -749,6 +823,35 @@ button.link.danger {
             background: var(--surface-2);
             color: var(--text);
         }
+
+.hall-schedule {
+    width: min(100%, 130vmin);
+    margin: 0 auto;
+    font-size: 3.6vmin;
+}
+
+.hall-entrants .timetable {
+    font-size: 3vmin;
+}
+
+/* A long day still fits on the screen. */
+.hall .timetable.long {
+    columns: 2;
+    column-gap: 4vmin;
+    font-size: 2.8vmin;
+}
+
+    .hall .timetable.long li {
+        break-inside: avoid;
+    }
+
+.hall-entrants .timetable.long {
+    font-size: 2vmin;
+}
+
+.hall .timetable.very.long {
+    font-size: 1.9vmin;
+}
 
 .hall-standings {
     flex: 1;
