@@ -1,0 +1,12 @@
+@* A page of its own, one of a few on a menu: what it is about, and how it stands now. *@
+
+<a class="menu-tile" href="@Href">
+    <strong>@Title</strong>
+    <small>@Note</small>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter, EditorRequired] public MarkupString Title { get; set; }
+    [Parameter] public MarkupString Note { get; set; }
+}

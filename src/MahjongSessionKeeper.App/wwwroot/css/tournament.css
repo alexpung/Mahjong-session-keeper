@@ -54,6 +54,47 @@
         font-weight: 400;
     }
 
+/* ---- Menus: each tile opens a page of its own ---- */
+
+.menu-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.menu-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-height: 2.75rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px solid #3b5f56;
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    line-height: 1.25;
+}
+
+    /* An odd one out takes the whole row. */
+    .menu-tile:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .menu-tile:hover {
+        background: var(--surface-2);
+    }
+
+    .menu-tile small {
+        color: var(--muted);
+        overflow-wrap: anywhere;
+    }
+
+.rule-list {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
 /* ---- Clock ---- */
 
 .round-timer {

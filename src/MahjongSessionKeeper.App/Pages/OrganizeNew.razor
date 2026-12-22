@@ -1,4 +1,5 @@
 @page "/organize/new"
+@page "/organize/new/{Section}"
 @using MahjongSessionKeeper.App.Forms
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Sessions
@@ -11,14 +12,62 @@
 
 <main class="page tournament">
     <header class="page-header with-back">
-        <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+        @if (Title is { })
+        {
+            <a class="back" href="organize/new">‹ @L.H("New tournament", "新比賽", "新しい大会")</a>
+        }
+        else
+        {
+            <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+        }
         <LanguagePicker />
-        <h1>@L.H("New tournament", "新比賽", "新しい大会")</h1>
+        <h1>@(Title ?? L.H("New tournament", "新比賽", "新しい大会"))</h1>
     </header>
 
     @if (!Account.IsConfigured)
     {
         <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+    }
+    else if (Title is { })
+    {
+        @* A page of settings: kept in this form, which stays while its pages are opened. *@
+        <div class="settings">
+            @switch (Section)
+            {
+                case "format":
+                    <TournamentRulesFields Form="form" Clock="false" Changed="StateHasChanged" />
+                    break;
+                case "clock":
+                    <TournamentRulesFields Form="form" Format="false" Changed="StateHasChanged" />
+                    <ScheduleFields Form="schedule" Changed="StateHasChanged" />
+                    break;
+                case "hands":
+                    <ShowcaseFields @bind-Value="showcase" Riichi="@(ruleset == RulesetKind.Japanese)" />
+                    break;
+                default:
+                    @if (Section == "game")
+                    {
+                        <label class="field">
+                            <span>@L.H("Ruleset")</span>
+                            <select value="@ruleset" @onchange="e => ruleset = Enum.Parse<RulesetKind>((string)e.Value!)">
+                                <option value="@RulesetKind.Japanese">@L.T(Rulesets.Get(RulesetKind.Japanese).Name)</option>
+                                <option value="@RulesetKind.ZungJung">@L.T(Rulesets.Get(RulesetKind.ZungJung).Name)</option>
+                            </select>
+                        </label>
+                    }
+                    @if (ruleset == RulesetKind.ZungJung)
+                    {
+                        <ZungJungSettingsEditor Form="zungJung" Part="Part" RoundsOnly="true" Changed="StateHasChanged" />
+                    }
+                    else
+                    {
+                        <JapaneseSettingsEditor Form="japanese" Part="Part" RoundsOnly="true" Changed="StateHasChanged" />
+                    }
+                    break;
+            }
+            <ErrorList Errors="Errors" />
+            <a class="button primary" href="organize/new">@L.H("Done", "完成", "完了")</a>
+        </div>
     }
     else
     {
@@ -42,7 +91,7 @@
                 {
                     <label class="field">
                         <span class="sub-label">@L.H("Player names, one a line (you can also add them later)", "玩家名單，每行一個（亦可稍後加入）", "プレイヤー名（1行に1人、あとからでも追加できます）")</span>
-                        <textarea rows="6" value="@list" @oninput='e => list = (string?)e.Value ?? ""'></textarea>
+                        <textarea rows="4" value="@list" @oninput='e => list = (string?)e.Value ?? ""'></textarea>
                     </label>
                     @if (Tournament.ReadNames(list).Count is > 0 and var count)
                     {
@@ -51,25 +100,14 @@
                 }
             </fieldset>
 
-            <TournamentRulesFields Form="form" Changed="StateHasChanged" />
-            <ScheduleFields Form="schedule" Changed="StateHasChanged" />
-            <ShowcaseFields @bind-Value="showcase" Riichi="@(ruleset == RulesetKind.Japanese)" />
-
-            <label class="field">
-                <span>@L.H("Ruleset")</span>
-                <select value="@ruleset" @onchange="e => ruleset = Enum.Parse<RulesetKind>((string)e.Value!)">
-                    <option value="@RulesetKind.Japanese">@L.T(Rulesets.Get(RulesetKind.Japanese).Name)</option>
-                    <option value="@RulesetKind.ZungJung">@L.T(Rulesets.Get(RulesetKind.ZungJung).Name)</option>
-                </select>
-            </label>
-            @if (ruleset == RulesetKind.ZungJung)
-            {
-                <ZungJungSettingsEditor Form="zungJung" RoundsOnly="true" Changed="StateHasChanged" />
-            }
-            else
-            {
-                <JapaneseSettingsEditor Form="japanese" RoundsOnly="true" Changed="StateHasChanged" />
-            }
+            <nav class="menu-tiles" aria-label="@L.T("Settings", "設定", "設定")">
+                <MenuTile Href="organize/new/format" Title="@Name("format")" Note="@TournamentText.FormatNote(L, Rules)" />
+                <MenuTile Href="organize/new/clock" Title="@Name("clock")" Note="@TournamentText.ClockNote(L, Rules)" />
+                <MenuTile Href="organize/new/game" Title="@Name("game")" Note="@TournamentText.Plain(L.T(Rulesets.Get(ruleset).Name))" />
+                <MenuTile Href="organize/new/points" Title="@Name("points")" Note="@StartNote" />
+                <MenuTile Href="organize/new/scoring" Title="@Name("scoring")" Note="@ScoringNote" />
+                <MenuTile Href="organize/new/hands" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, showcase)" />
+            </nav>
 
             <ErrorList Errors="Errors" />
             <button type="submit" class="primary" disabled="@(busy || Errors.Count > 0)">@(busy ? L.H("Creating…", "建立中…", "作成中…") : L.H("Create the tournament", "建立比賽", "大会を作成"))</button>
@@ -82,6 +120,8 @@
 </main>
 
 @code {
+    [Parameter] public string? Section { get; set; }
+
     private readonly Guid id = Guid.NewGuid(); // the same on every try, so an answer lost on the way doesn't make two
     private string name = "";
     private string list = "";
@@ -95,6 +135,37 @@
     private bool busy;
     private bool created;
     private string? error;
+
+    /// <summary>The page of settings being shown; null for the first one, with the menu.</summary>
+    private MarkupString? Title => Section is null ? null : NameOrNull(Section);
+
+    private MarkupString? NameOrNull(string section) => section switch
+    {
+        "format" => L.H("Pairing and ranking", "賽制及排名", "対戦方式と順位"),
+        "clock" => L.H("Clock and breaks", "計時及休息", "時計と休憩"),
+        "game" => L.H("Ruleset", "規則", "ルール"),
+        "points" => L.H("Points", "點數", "点数"),
+        "scoring" => L.H("Scoring rules", "計分規則", "採点ルール"),
+        "hands" => L.H("Big hands", "大牌", "高い手"),
+        _ => null,
+    };
+
+    private MarkupString Name(string section) => NameOrNull(section) ?? default;
+
+    private SettingsPart Part => Section switch { "points" => SettingsPart.Points, "scoring" => SettingsPart.Scoring, _ => SettingsPart.Game };
+
+    private MarkupString StartNote
+    {
+        get
+        {
+            var start = ruleset == RulesetKind.ZungJung ? zungJung.StartingScore : japanese.StartingScore;
+            return L.H($"Start with {start:N0}", $"起始 {start:N0}", $"{start:N0}点持ち");
+        }
+    }
+
+    private MarkupString ScoringNote => TournamentText.Plain(ruleset == RulesetKind.ZungJung
+        ? L.T("Chicken hand")
+        : japanese.Matching() is { } preset ? RiichiText.PresetName(L, preset) : L.T("Custom", "自訂", "カスタム"));
 
     private IReadOnlyList<string> Errors
     {

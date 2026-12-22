@@ -3,109 +3,119 @@
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
 
-<fieldset class="settings-group">
-    <legend>@L.H("Pairing", "賽制", "対戦方式")</legend>
-    @foreach (var f in Enum.GetValues<TournamentFormat>())
-    {
-        <label class="choice">
-            <input type="radio" name="t-format" checked="@(Form.Format == f)" @onchange="() => Set(() => Form.Format = f)" />
-            <span>@TournamentText.Format(L, f)</span>
-        </label>
-    }
-    @if (Form.Format != TournamentFormat.Elimination)
-    {
-        <label class="field">
-            <span class="sub-label">@L.H("Rounds", "輪數", "回戦数")</span>
-            <input type="number" inputmode="numeric" min="1" max="@TournamentRules.MaxRounds" value="@Form.Rounds" @oninput="e => Set(() => Form.Rounds = Number(e))" />
-        </label>
-        <p class="hint small">@L.H("Everyone plays every round. Opponents repeat as little as possible.", "所有人每輪都上場，盡量不重複對手。", "全員が毎回戦打ちます。同じ相手とはできるだけ当たりません。")</p>
-    }
-    @if (Form.Format == TournamentFormat.RoundRobinThenElimination)
-    {
-        <label class="field">
-            <span class="sub-label">@L.H("Players who go on to the elimination rounds", "晉級淘汰賽的人數", "決勝トーナメントに進む人数")</span>
-            <select value="@Form.Qualifiers" @onchange="e => Set(() => Form.Qualifiers = Number(e))">
-                @for (var n = 4; n <= 64; n += n < 32 ? 4 : 16)
-                {
-                    <option value="@n">@n@(n == 4 ? L.T(" (straight to the final)", "（直接決賽）", "（そのまま決勝）") : "")</option>
-                }
-            </select>
-        </label>
-    }
-</fieldset>
-
-@if (Form.Format != TournamentFormat.RoundRobin)
+@if (Format)
 {
     <fieldset class="settings-group">
-        <legend>@L.H("Who goes out after an elimination round", "淘汰賽每輪出局者", "各回戦での敗退")</legend>
-        <label class="choice">
-            <input type="radio" name="t-out" checked="@(Form.Elimination == EliminationRule.LowestTotals)" @onchange="() => Set(() => Form.Elimination = EliminationRule.LowestTotals)" />
-            <span>@L.H("The lowest total points so far", "累積總分最低者", "ここまでの合計点が低い人")</span>
-        </label>
-        <label class="choice">
-            <input type="radio" name="t-out" checked="@(Form.Elimination == EliminationRule.RoundPlacing)" @onchange="() => Set(() => Form.Elimination = EliminationRule.RoundPlacing)" />
-            <span>@L.H("The lowest places at each table this round", "該輪各桌名次較低者", "その回戦の卓で着順が低い人")</span>
-        </label>
-        @if (Form.Elimination == EliminationRule.LowestTotals)
+        <legend>@L.H("Pairing", "賽制", "対戦方式")</legend>
+        @foreach (var f in Enum.GetValues<TournamentFormat>())
         {
-            <label class="field">
-                <span class="sub-label">@L.H("At least this many go out each round", "每輪至少出局人數", "1回戦ごとの敗退人数（最低）")</span>
-                <input type="number" inputmode="numeric" min="1" value="@Form.OutPerRound" @oninput="e => Set(() => Form.OutPerRound = Number(e))" />
+            <label class="choice">
+                <input type="radio" name="t-format" checked="@(Form.Format == f)" @onchange="() => Set(() => Form.Format = f)" />
+                <span>@TournamentText.Format(L, f)</span>
             </label>
         }
-        else
+        @if (Form.Format != TournamentFormat.Elimination)
         {
             <label class="field">
-                <span class="sub-label">@L.H("How many go on from each table", "每桌晉級人數", "各卓の勝ち上がり人数")</span>
-                <select value="@Form.AdvancePerTable" @onchange="e => Set(() => Form.AdvancePerTable = Number(e) ?? 2)">
-                    <option value="1">@L.T("First only", "只限第一名", "1着のみ")</option>
-                    <option value="2">@L.T("First and second", "第一及第二名", "1着と2着")</option>
-                    <option value="3">@L.T("All but last", "除第四名外", "4着以外")</option>
+                <span class="sub-label">@L.H("Rounds", "輪數", "回戦数")</span>
+                <input type="number" inputmode="numeric" min="1" max="@TournamentRules.MaxRounds" value="@Form.Rounds" @oninput="e => Set(() => Form.Rounds = Number(e))" />
+            </label>
+            <p class="hint small">@L.H("Everyone plays every round. Opponents repeat as little as possible.", "所有人每輪都上場，盡量不重複對手。", "全員が毎回戦打ちます。同じ相手とはできるだけ当たりません。")</p>
+        }
+        @if (Form.Format == TournamentFormat.RoundRobinThenElimination)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Players who go on to the elimination rounds", "晉級淘汰賽的人數", "決勝トーナメントに進む人数")</span>
+                <select value="@Form.Qualifiers" @onchange="e => Set(() => Form.Qualifiers = Number(e))">
+                    @for (var n = 4; n <= 64; n += n < 32 ? 4 : 16)
+                    {
+                        <option value="@n">@n@(n == 4 ? L.T(" (straight to the final)", "（直接決賽）", "（そのまま決勝）") : "")</option>
+                    }
                 </select>
             </label>
         }
-        <p class="hint small">@L.H("The players left always fill whole tables, so a few more or fewer may go out. The last table is the final.", "餘下人數必會湊滿整桌，所以出局人數或會略有增減。最後一桌為決賽。", "残る人数が必ず4の倍数になるよう、敗退人数は多少変わります。最後の1卓が決勝です。")</p>
     </fieldset>
 
+    @if (Form.Format != TournamentFormat.RoundRobin)
+    {
+        <fieldset class="settings-group">
+            <legend>@L.H("Who goes out after an elimination round", "淘汰賽每輪出局者", "各回戦での敗退")</legend>
+            <label class="choice">
+                <input type="radio" name="t-out" checked="@(Form.Elimination == EliminationRule.LowestTotals)" @onchange="() => Set(() => Form.Elimination = EliminationRule.LowestTotals)" />
+                <span>@L.H("The lowest total points so far", "累積總分最低者", "ここまでの合計点が低い人")</span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="t-out" checked="@(Form.Elimination == EliminationRule.RoundPlacing)" @onchange="() => Set(() => Form.Elimination = EliminationRule.RoundPlacing)" />
+                <span>@L.H("The lowest places at each table this round", "該輪各桌名次較低者", "その回戦の卓で着順が低い人")</span>
+            </label>
+            @if (Form.Elimination == EliminationRule.LowestTotals)
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("At least this many go out each round", "每輪至少出局人數", "1回戦ごとの敗退人数（最低）")</span>
+                    <input type="number" inputmode="numeric" min="1" value="@Form.OutPerRound" @oninput="e => Set(() => Form.OutPerRound = Number(e))" />
+                </label>
+            }
+            else
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("How many go on from each table", "每桌晉級人數", "各卓の勝ち上がり人数")</span>
+                    <select value="@Form.AdvancePerTable" @onchange="e => Set(() => Form.AdvancePerTable = Number(e) ?? 2)">
+                        <option value="1">@L.T("First only", "只限第一名", "1着のみ")</option>
+                        <option value="2">@L.T("First and second", "第一及第二名", "1着と2着")</option>
+                        <option value="3">@L.T("All but last", "除第四名外", "4着以外")</option>
+                    </select>
+                </label>
+            }
+            <p class="hint small">@L.H("The players left always fill whole tables, so a few more or fewer may go out. The last table is the final.", "餘下人數必會湊滿整桌，所以出局人數或會略有增減。最後一桌為決賽。", "残る人数が必ず4の倍数になるよう、敗退人数は多少変わります。最後の1卓が決勝です。")</p>
+        </fieldset>
+
+        <fieldset class="settings-group">
+            <legend>@L.H("Ranking", "排名", "順位")</legend>
+            <label class="choice">
+                <input type="radio" name="t-rank" checked="@(Form.Ranking == RankingRule.TotalScore)" @onchange="() => Set(() => Form.Ranking = RankingRule.TotalScore)" />
+                <span>@L.H("Total score", "總分", "合計点")</span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="t-rank" checked="@(Form.Ranking == RankingRule.Elimination)" @onchange="() => Set(() => Form.Ranking = RankingRule.Elimination)" />
+                <span>@L.H("How far each player got, then the place at the final table", "先按晉級輪次，再按決賽桌名次", "勝ち残った順、決勝は卓の着順")</span>
+            </label>
+        </fieldset>
+    }
+}
+
+@if (Clock)
+{
     <fieldset class="settings-group">
-        <legend>@L.H("Ranking", "排名", "順位")</legend>
+        <legend>@L.H("Tournament clock", "比賽計時", "大会の時計")</legend>
         <label class="choice">
-            <input type="radio" name="t-rank" checked="@(Form.Ranking == RankingRule.TotalScore)" @onchange="() => Set(() => Form.Ranking = RankingRule.TotalScore)" />
-            <span>@L.H("Total score", "總分", "合計点")</span>
+            <input type="checkbox" checked="@Form.Clock" @onchange="() => Set(() => Form.Clock = !Form.Clock)" />
+            <span>@L.H("Time each round", "每輪計時", "各回戦に制限時間を設ける")</span>
         </label>
-        <label class="choice">
-            <input type="radio" name="t-rank" checked="@(Form.Ranking == RankingRule.Elimination)" @onchange="() => Set(() => Form.Ranking = RankingRule.Elimination)" />
-            <span>@L.H("How far each player got, then the place at the final table", "先按晉級輪次，再按決賽桌名次", "勝ち残った順、決勝は卓の着順")</span>
-        </label>
+        @if (Form.Clock)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Minutes a round", "每輪分鐘", "1回戦の時間（分）")</span>
+                <input type="number" inputmode="numeric" min="5" max="@TournamentRules.MaxRoundMinutes" value="@Form.Minutes" @oninput="e => Set(() => Form.Minutes = Number(e))" />
+            </label>
+            <label class="field">
+                <span class="sub-label">@L.H("When time is up", "時間到後", "時間になったら")</span>
+                <select value="@Form.ExtraHands" @onchange="e => Set(() => Form.ExtraHands = Number(e) ?? 0)">
+                    @for (var n = 0; n <= GameSession.MaxExtraHands; n++)
+                    {
+                        <option value="@n">@(n == 0 ? L.T("Finish the hand", "打完該局", "その局で終了") : L.T($"Finish the hand, then play {n} more", $"打完該局，再打 {n} 局", $"その局のあと{n}局"))</option>
+                    }
+                </select>
+            </label>
+        }
     </fieldset>
 }
 
-<fieldset class="settings-group">
-    <legend>@L.H("Tournament clock", "比賽計時", "大会の時計")</legend>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.Clock" @onchange="() => Set(() => Form.Clock = !Form.Clock)" />
-        <span>@L.H("Time each round", "每輪計時", "各回戦に制限時間を設ける")</span>
-    </label>
-    @if (Form.Clock)
-    {
-        <label class="field">
-            <span class="sub-label">@L.H("Minutes a round", "每輪分鐘", "1回戦の時間（分）")</span>
-            <input type="number" inputmode="numeric" min="5" max="@TournamentRules.MaxRoundMinutes" value="@Form.Minutes" @oninput="e => Set(() => Form.Minutes = Number(e))" />
-        </label>
-        <label class="field">
-            <span class="sub-label">@L.H("When time is up", "時間到後", "時間になったら")</span>
-            <select value="@Form.ExtraHands" @onchange="e => Set(() => Form.ExtraHands = Number(e) ?? 0)">
-                @for (var n = 0; n <= GameSession.MaxExtraHands; n++)
-                {
-                    <option value="@n">@(n == 0 ? L.T("Finish the hand", "打完該局", "その局で終了") : L.T($"Finish the hand, then play {n} more", $"打完該局，再打 {n} 局", $"その局のあと{n}局"))</option>
-                }
-            </select>
-        </label>
-    }
-</fieldset>
-
 @code {
     [Parameter, EditorRequired] public TournamentForm Form { get; set; } = default!;
+    /// <summary>Show the pairing and the ranking.</summary>
+    [Parameter] public bool Format { get; set; } = true;
+    /// <summary>Show the clock.</summary>
+    [Parameter] public bool Clock { get; set; } = true;
     [Parameter] public EventCallback Changed { get; set; }
 
     private Task Set(Action change)

@@ -86,4 +86,13 @@ public static class RiichiText
         if (pot > 0) parts.Add(L.T(pot == 1 ? "1 riichi stick" : $"{pot} riichi sticks", $"立直棒 {pot} 支", $"供託{pot}本"));
         return string.Join(" · ", parts);
     }
+
+    public static string PresetName(Lang L, RiichiPreset p) => p switch
+    {
+        RiichiPreset.Tenhou => L.T("Tenhou", "天鳳", "天鳳"),
+        RiichiPreset.MahjongSoul => L.T("Mahjong Soul", "雀魂", "雀魂"),
+        RiichiPreset.MLeague => L.T("M-League", "M聯賽", "Mリーグ"),
+        RiichiPreset.Wrc => L.T("WRC", "WRC", "WRC"),
+        _ => L.T("EMA", "EMA", "EMA"),
+    };
 }

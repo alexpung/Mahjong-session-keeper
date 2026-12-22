@@ -2,165 +2,177 @@
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 
-<fieldset class="settings-group">
-    <legend>@L.H("Rule preset", "規則預設", "ルールプリセット")</legend>
-    <div class="preset-row">
-        @foreach (var preset in Enum.GetValues<RiichiPreset>())
-        {
-            <button type="button" class="preset @(matching == preset ? "on" : "")" aria-pressed="@(matching == preset)"
-                    @onclick="() => Set(() => Form.Apply(preset))">@PresetName(preset)</button>
-        }
-    </div>
-    <p class="hint">@(matching is { } m ? PresetNote(m) : L.T("Custom rules. Pick a preset to start from one.", "自訂規則。可選一個預設作起點。", "カスタムルール。プリセットから始めることもできます。"))</p>
-</fieldset>
+@if (Part.HasFlag(SettingsPart.Game))
+{
+    <fieldset class="settings-group">
+        <legend>@L.H("Rule preset", "規則預設", "ルールプリセット")</legend>
+        <div class="preset-row">
+            @foreach (var preset in Enum.GetValues<RiichiPreset>())
+            {
+                <button type="button" class="preset @(matching == preset ? "on" : "")" aria-pressed="@(matching == preset)"
+                        @onclick="() => Set(() => Form.Apply(preset))">@RiichiText.PresetName(L, preset)</button>
+            }
+        </div>
+        <p class="hint">@(matching is { } m ? PresetNote(m) : L.T("Custom rules. Pick a preset to start from one.", "自訂規則。可選一個預設作起點。", "カスタムルール。プリセットから始めることもできます。"))</p>
+    </fieldset>
 
-<fieldset class="settings-group">
-    <legend>@L.H("Game length", "對局長度", "対局の長さ")</legend>
-    <label class="choice">
-        <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Rounds && Form.Rounds == JapaneseSettings.EastSouth)"
-               @onchange="() => Set(() => { Form.LengthChoice = SessionLengthChoice.Rounds; Form.Rounds = JapaneseSettings.EastSouth; })" />
-        <span>@L.H("East and South rounds (hanchan)", "東南戰（半莊）", "東南戦（半荘）")</span>
-    </label>
-    <label class="choice">
-        <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Rounds && Form.Rounds == JapaneseSettings.EastOnly)"
-               @onchange="() => Set(() => { Form.LengthChoice = SessionLengthChoice.Rounds; Form.Rounds = JapaneseSettings.EastOnly; })" />
-        <span>@L.H("East round only (tonpuusen)", "東風戰", "東風戦")</span>
-    </label>
-    @if (!RoundsOnly)
-    {
+    <fieldset class="settings-group">
+        <legend>@L.H("Game length", "對局長度", "対局の長さ")</legend>
         <label class="choice">
-            <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
-                   @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
-            <span>@L.H("Limited by time")</span>
+            <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Rounds && Form.Rounds == JapaneseSettings.EastSouth)"
+                   @onchange="() => Set(() => { Form.LengthChoice = SessionLengthChoice.Rounds; Form.Rounds = JapaneseSettings.EastSouth; })" />
+            <span>@L.H("East and South rounds (hanchan)", "東南戰（半莊）", "東南戦（半荘）")</span>
         </label>
-    }
-    @if (Form.LengthChoice == SessionLengthChoice.Time)
-    {
-        <label class="field nested">
-            <span>@L.H("Minutes")</span>
-            <input type="number" inputmode="numeric" step="5" min="@TimeLimit.MinMinutes" max="@TimeLimit.MaxMinutes"
-                   value="@Form.TimeLimitMinutes" @oninput="e => Set(() => Form.TimeLimitMinutes = ParseInt(e.Value))" />
+        <label class="choice">
+            <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Rounds && Form.Rounds == JapaneseSettings.EastOnly)"
+                   @onchange="() => Set(() => { Form.LengthChoice = SessionLengthChoice.Rounds; Form.Rounds = JapaneseSettings.EastOnly; })" />
+            <span>@L.H("East round only (tonpuusen)", "東風戰", "東風戦")</span>
         </label>
-    }
-    else
-    {
-        <label class="choice nested">
-            <input type="checkbox" checked="@Form.PlayOnUntilReturnScore" @onchange="() => Set(() => Form.PlayOnUntilReturnScore ^= true)" />
-            <span>@L.H("If nobody has reached the return score, play on into the next wind until someone does", "如無人達到返點，延長至下一圈，直至有人達到", "誰も返し点に届いていなければ、届くまで次の場へ延長（西入）")</span>
-        </label>
-        <label class="choice nested">
-            <input type="checkbox" checked="@Form.DealerMayEndInLead" @onchange="() => Set(() => Form.DealerMayEndInLead ^= true)" />
-            <span>@L.H("The game ends when the last dealer wins or is ready while in first place", "最後一局莊家和牌或聽牌時排第一，對局結束", "オーラスの親がトップで和了・聴牌したら終了（アガリやめ）")</span>
-        </label>
-        @if (Form.NeedsTarget)
+        @if (!RoundsOnly)
         {
-            <label class="field nested">
-                <span class="sub-label">@L.H("Score needed to finish (for the extra round and the dealer's early end)", "結束所需點數（延長及莊家提早結束時）", "終了に必要な点数（延長・アガリやめ）")</span>
-                <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
-                       value="@Form.TargetScore" @oninput="e => Set(() => Form.TargetScore = ParseInt(e.Value))" />
+            <label class="choice">
+                <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
+                       @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
+                <span>@L.H("Limited by time")</span>
             </label>
         }
-    }
-</fieldset>
-
-<fieldset class="settings-group">
-    <legend>@L.H("Points", "點數", "点数")</legend>
-    <label class="field">
-        <span class="sub-label">@L.H("Starting points", "起始點數", "持ち点")</span>
-        <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
-               value="@Form.StartingScore" @oninput="e => Set(() => Form.StartingScore = ParseInt(e.Value))" />
-    </label>
-    <label class="field">
-        <span class="sub-label">@L.H("Return score (the difference goes to first place as oka)", "返點（差額作為頭名獎勵）", "返し点（差額はオカとしてトップへ）")</span>
-        <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
-               value="@Form.ReturnScore" @oninput="e => Set(() => Form.ReturnScore = ParseInt(e.Value))" />
-    </label>
-    <label class="field">
-        <span class="sub-label">@L.H("Uma", "順位點", "ウマ")</span>
-        <select value="@Form.Uma" @onchange="e => Set(() => Form.Uma = int.Parse((string)e.Value!))">
-            @for (var i = 0; i < JapaneseForm.UmaChoices.Count; i++)
+        @if (Form.LengthChoice == SessionLengthChoice.Time)
+        {
+            <label class="field nested">
+                <span>@L.H("Minutes")</span>
+                <input type="number" inputmode="numeric" step="5" min="@TimeLimit.MinMinutes" max="@TimeLimit.MaxMinutes"
+                       value="@Form.TimeLimitMinutes" @oninput="e => Set(() => Form.TimeLimitMinutes = ParseInt(e.Value))" />
+            </label>
+        }
+        else
+        {
+            <label class="choice nested">
+                <input type="checkbox" checked="@Form.PlayOnUntilReturnScore" @onchange="() => Set(() => Form.PlayOnUntilReturnScore ^= true)" />
+                <span>@L.H("If nobody has reached the return score, play on into the next wind until someone does", "如無人達到返點，延長至下一圈，直至有人達到", "誰も返し点に届いていなければ、届くまで次の場へ延長（西入）")</span>
+            </label>
+            <label class="choice nested">
+                <input type="checkbox" checked="@Form.DealerMayEndInLead" @onchange="() => Set(() => Form.DealerMayEndInLead ^= true)" />
+                <span>@L.H("The game ends when the last dealer wins or is ready while in first place", "最後一局莊家和牌或聽牌時排第一，對局結束", "オーラスの親がトップで和了・聴牌したら終了（アガリやめ）")</span>
+            </label>
+            @if (Form.NeedsTarget)
             {
-                var (small, large) = JapaneseForm.UmaChoices[i];
-                <option value="@i">@(large == 0 ? L.T("None", "無", "なし") : UmaText(small, large))</option>
+                <label class="field nested">
+                    <span class="sub-label">@L.H("Score needed to finish (for the extra round and the dealer's early end)", "結束所需點數（延長及莊家提早結束時）", "終了に必要な点数（延長・アガリやめ）")</span>
+                    <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
+                           value="@Form.TargetScore" @oninput="e => Set(() => Form.TargetScore = ParseInt(e.Value))" />
+                </label>
             }
-        </select>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.SplitTies" @onchange="() => Set(() => Form.SplitTies ^= true)" />
-        <span>@L.H("Players tied on points share the uma of their places", "同分玩家平分所佔名次的順位點", "同点者は順位ウマを分け合う")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.LeftoverSticksToFirst" @onchange="() => Set(() => Form.LeftoverSticksToFirst ^= true)" />
-        <span>@L.H("Riichi sticks left at the end go to first place", "終局時剩餘的立直棒歸頭名", "供託リーチ棒は終局時にトップへ")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@(!Form.AllowNegativeScores)" @onchange="() => Set(() => Form.AllowNegativeScores ^= true)" />
-        <span>@L.H("The game ends when a player goes below zero", "有玩家點數跌穿零即結束", "持ち点がマイナスになったら終了（トビ）")</span>
-    </label>
-</fieldset>
+        }
+    </fieldset>
+}
 
-<fieldset class="settings-group">
-    <legend>@L.H("Scoring rules", "計分規則", "採点ルール")</legend>
-    <label class="field">
-        <span class="sub-label">@L.H("Red fives", "赤五", "赤ドラ")</span>
-        <select value="@Form.RedFives" @onchange="e => Set(() => Form.RedFives = int.Parse((string)e.Value!))">
-            <option value="0">@L.T("None", "無", "なし")</option>
-            <option value="3">@L.T("3 (one in each suit)", "3 隻（每門一隻）", "3枚（各色1枚）")</option>
-            <option value="4">@L.T("4 (two red 5 Dots)", "4 隻（兩隻紅五筒）", "4枚（赤五筒2枚）")</option>
-        </select>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.OpenTanyao" @onchange="() => Set(() => Form.OpenTanyao ^= true)" />
-        <span>@L.H("Tanyao counts with an open hand (kuitan)", "副露後斷么九仍計（食斷）", "喰いタンあり")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.KiriageMangan" @onchange="() => Set(() => Form.KiriageMangan ^= true)" />
-        <span>@L.H("4 han 30 fu and 3 han 60 fu are mangan (kiriage)", "4 番 30 符及 3 番 60 符當滿貫（切上滿貫）", "切り上げ満貫あり")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.KazoeYakuman" @onchange="() => Set(() => Form.KazoeYakuman ^= true)" />
-        <span>@L.H("13 han or more is a yakuman (kazoe)", "13 番或以上當役滿（累計役滿）", "数え役満あり")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.DoubleYakuman" @onchange="() => Set(() => Form.DoubleYakuman ^= true)" />
-        <span>@L.H("The special waits count as double yakuman (13-sided kokushi, suuankou tanki, junsei chuuren)", "特殊聽牌計雙倍役滿（國士十三面、四暗刻單騎、純正九蓮）", "特殊待ちはダブル役満（国士十三面・四暗刻単騎・純正九蓮）")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.StackYakuman" @onchange="() => Set(() => Form.StackYakuman ^= true)" />
-        <span>@L.H("Yakuman in one hand add up", "同一手牌的役滿可疊加", "役満の複合あり")</span>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.Renhou" @onchange="() => Set(() => Form.Renhou ^= true)" />
-        <span>@L.H("Renhou: a ron before your first draw is a mangan", "人和：第一次摸牌前榮和計滿貫", "人和あり（満貫）")</span>
-    </label>
-    <label class="field">
-        <span class="sub-label">@L.H("Nagashi mangan (at a draw, all discards terminals and honours, none called)", "流局滿貫（流局時所有捨牌皆為么九字牌且無被鳴）", "流し満貫（流局時、捨て牌が全て么九牌で鳴かれていない）")</span>
-        <select value="@NagashiChoice" @onchange="e => Set(() => SetNagashi((string)e.Value!))">
-            <option value="draw">@L.T("Counts as a draw, paid a mangan (Tenhou)", "當流局，收滿貫（天鳳）", "流局扱い・満貫払い（天鳳）")</option>
-            <option value="win">@L.T("Counts as a mangan tsumo win", "當滿貫自摸和牌", "満貫ツモ和了扱い")</option>
-            <option value="off">@L.T("Not played", "不採用", "なし")</option>
-        </select>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.AbortiveDraws" @onchange="() => Set(() => Form.AbortiveDraws ^= true)" />
-        <span>@L.H("Abortive draws (nine terminals, four winds, four riichi, four kans)", "途中流局（九種九牌、四風連打、四家立直、四槓散了）", "途中流局あり（九種九牌・四風連打・四家立直・四槓散了）")</span>
-    </label>
-    <label class="field">
-        <span class="sub-label">@L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン")</span>
-        <select value="@Form.MultipleRon" @onchange="e => Set(() => Form.MultipleRon = Enum.Parse<MultipleRon>((string)e.Value!))">
-            <option value="@MultipleRon.AllWin">@L.T("All win, honba and sticks to the first in turn", "全部和牌，本場及立直棒歸首位", "全員和了・積み棒と供託は上家取り")</option>
-            <option value="@MultipleRon.AllWinOwnSticksBack">@L.T("All win, honba to each, own riichi stick back", "全部和牌，各收本場，取回自己的立直棒", "全員和了・本場は全員、自分のリーチ棒は戻る")</option>
-            <option value="@MultipleRon.HeadBump">@L.T("Head bump: first in turn only", "截和：只有首位和牌", "頭ハネ（1人のみ）")</option>
-        </select>
-    </label>
-    <label class="choice">
-        <input type="checkbox" checked="@Form.DoubleWindPairFourFu" @onchange="() => Set(() => Form.DoubleWindPairFourFu ^= true)" />
-        <span>@L.H("A pair of the seat and round wind is 4 fu", "連風牌對子計 4 符", "連風牌の雀頭は4符")</span>
-    </label>
-</fieldset>
+@if (Part.HasFlag(SettingsPart.Points))
+{
+    <fieldset class="settings-group">
+        <legend>@L.H("Points", "點數", "点数")</legend>
+        <label class="field">
+            <span class="sub-label">@L.H("Starting points", "起始點數", "持ち点")</span>
+            <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
+                   value="@Form.StartingScore" @oninput="e => Set(() => Form.StartingScore = ParseInt(e.Value))" />
+        </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Return score (the difference goes to first place as oka)", "返點（差額作為頭名獎勵）", "返し点（差額はオカとしてトップへ）")</span>
+            <input type="number" inputmode="numeric" step="1000" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore"
+                   value="@Form.ReturnScore" @oninput="e => Set(() => Form.ReturnScore = ParseInt(e.Value))" />
+        </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Uma", "順位點", "ウマ")</span>
+            <select value="@Form.Uma" @onchange="e => Set(() => Form.Uma = int.Parse((string)e.Value!))">
+                @for (var i = 0; i < JapaneseForm.UmaChoices.Count; i++)
+                {
+                    var (small, large) = JapaneseForm.UmaChoices[i];
+                    <option value="@i">@(large == 0 ? L.T("None", "無", "なし") : UmaText(small, large))</option>
+                }
+            </select>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.SplitTies" @onchange="() => Set(() => Form.SplitTies ^= true)" />
+            <span>@L.H("Players tied on points share the uma of their places", "同分玩家平分所佔名次的順位點", "同点者は順位ウマを分け合う")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.LeftoverSticksToFirst" @onchange="() => Set(() => Form.LeftoverSticksToFirst ^= true)" />
+            <span>@L.H("Riichi sticks left at the end go to first place", "終局時剩餘的立直棒歸頭名", "供託リーチ棒は終局時にトップへ")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@(!Form.AllowNegativeScores)" @onchange="() => Set(() => Form.AllowNegativeScores ^= true)" />
+            <span>@L.H("The game ends when a player goes below zero", "有玩家點數跌穿零即結束", "持ち点がマイナスになったら終了（トビ）")</span>
+        </label>
+    </fieldset>
+}
+
+@if (Part.HasFlag(SettingsPart.Scoring))
+{
+    <fieldset class="settings-group">
+        <legend>@L.H("Scoring rules", "計分規則", "採点ルール")</legend>
+        <label class="field">
+            <span class="sub-label">@L.H("Red fives", "赤五", "赤ドラ")</span>
+            <select value="@Form.RedFives" @onchange="e => Set(() => Form.RedFives = int.Parse((string)e.Value!))">
+                <option value="0">@L.T("None", "無", "なし")</option>
+                <option value="3">@L.T("3 (one in each suit)", "3 隻（每門一隻）", "3枚（各色1枚）")</option>
+                <option value="4">@L.T("4 (two red 5 Dots)", "4 隻（兩隻紅五筒）", "4枚（赤五筒2枚）")</option>
+            </select>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.OpenTanyao" @onchange="() => Set(() => Form.OpenTanyao ^= true)" />
+            <span>@L.H("Tanyao counts with an open hand (kuitan)", "副露後斷么九仍計（食斷）", "喰いタンあり")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.KiriageMangan" @onchange="() => Set(() => Form.KiriageMangan ^= true)" />
+            <span>@L.H("4 han 30 fu and 3 han 60 fu are mangan (kiriage)", "4 番 30 符及 3 番 60 符當滿貫（切上滿貫）", "切り上げ満貫あり")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.KazoeYakuman" @onchange="() => Set(() => Form.KazoeYakuman ^= true)" />
+            <span>@L.H("13 han or more is a yakuman (kazoe)", "13 番或以上當役滿（累計役滿）", "数え役満あり")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.DoubleYakuman" @onchange="() => Set(() => Form.DoubleYakuman ^= true)" />
+            <span>@L.H("The special waits count as double yakuman (13-sided kokushi, suuankou tanki, junsei chuuren)", "特殊聽牌計雙倍役滿（國士十三面、四暗刻單騎、純正九蓮）", "特殊待ちはダブル役満（国士十三面・四暗刻単騎・純正九蓮）")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.StackYakuman" @onchange="() => Set(() => Form.StackYakuman ^= true)" />
+            <span>@L.H("Yakuman in one hand add up", "同一手牌的役滿可疊加", "役満の複合あり")</span>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.Renhou" @onchange="() => Set(() => Form.Renhou ^= true)" />
+            <span>@L.H("Renhou: a ron before your first draw is a mangan", "人和：第一次摸牌前榮和計滿貫", "人和あり（満貫）")</span>
+        </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Nagashi mangan (at a draw, all discards terminals and honours, none called)", "流局滿貫（流局時所有捨牌皆為么九字牌且無被鳴）", "流し満貫（流局時、捨て牌が全て么九牌で鳴かれていない）")</span>
+            <select value="@NagashiChoice" @onchange="e => Set(() => SetNagashi((string)e.Value!))">
+                <option value="draw">@L.T("Counts as a draw, paid a mangan (Tenhou)", "當流局，收滿貫（天鳳）", "流局扱い・満貫払い（天鳳）")</option>
+                <option value="win">@L.T("Counts as a mangan tsumo win", "當滿貫自摸和牌", "満貫ツモ和了扱い")</option>
+                <option value="off">@L.T("Not played", "不採用", "なし")</option>
+            </select>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.AbortiveDraws" @onchange="() => Set(() => Form.AbortiveDraws ^= true)" />
+            <span>@L.H("Abortive draws (nine terminals, four winds, four riichi, four kans)", "途中流局（九種九牌、四風連打、四家立直、四槓散了）", "途中流局あり（九種九牌・四風連打・四家立直・四槓散了）")</span>
+        </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン")</span>
+            <select value="@Form.MultipleRon" @onchange="e => Set(() => Form.MultipleRon = Enum.Parse<MultipleRon>((string)e.Value!))">
+                <option value="@MultipleRon.AllWin">@L.T("All win, honba and sticks to the first in turn", "全部和牌，本場及立直棒歸首位", "全員和了・積み棒と供託は上家取り")</option>
+                <option value="@MultipleRon.AllWinOwnSticksBack">@L.T("All win, honba to each, own riichi stick back", "全部和牌，各收本場，取回自己的立直棒", "全員和了・本場は全員、自分のリーチ棒は戻る")</option>
+                <option value="@MultipleRon.HeadBump">@L.T("Head bump: first in turn only", "截和：只有首位和牌", "頭ハネ（1人のみ）")</option>
+            </select>
+        </label>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.DoubleWindPairFourFu" @onchange="() => Set(() => Form.DoubleWindPairFourFu ^= true)" />
+            <span>@L.H("A pair of the seat and round wind is 4 fu", "連風牌對子計 4 符", "連風牌の雀頭は4符")</span>
+        </label>
+    </fieldset>
+}
 
 @code {
     [Parameter, EditorRequired] public JapaneseForm Form { get; set; } = default!;
+
+    /// <summary>Only some of the settings, for a form spread over pages.</summary>
+    [Parameter] public SettingsPart Part { get; set; } = SettingsPart.All;
 
     /// <summary>For a tournament, whose own clock limits the time: no game limited by time.</summary>
     [Parameter] public bool RoundsOnly { get; set; }
@@ -186,15 +198,6 @@
         matching = Form.Matching();
         return Changed.InvokeAsync();
     }
-
-    private string PresetName(RiichiPreset p) => p switch
-    {
-        RiichiPreset.Tenhou => L.T("Tenhou", "天鳳", "天鳳"),
-        RiichiPreset.MahjongSoul => L.T("Mahjong Soul", "雀魂", "雀魂"),
-        RiichiPreset.MLeague => L.T("M-League", "M聯賽", "Mリーグ"),
-        RiichiPreset.Wrc => L.T("WRC", "WRC", "WRC"),
-        _ => L.T("EMA", "EMA", "EMA"),
-    };
 
     private string PresetNote(RiichiPreset p) => p switch
     {

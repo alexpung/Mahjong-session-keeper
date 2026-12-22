@@ -59,6 +59,31 @@ public static class TournamentText
         _ => L.T("Elimination", "淘汰賽", "勝ち抜き戦"),
     };
 
+    /// <summary>"Round robin · 4 rounds".</summary>
+    public static MarkupString FormatNote(Lang L, TournamentRules r) => r.HasRoundRobin
+        ? L.H($"{Format(L, r.Format)} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}", $"{Format(L, r.Format)}・{r.Rounds} 輪", $"{Format(L, r.Format)}・{r.Rounds}回戦")
+        : Plain(Format(L, r.Format));
+
+    /// <summary>"90 min a round · breaks: 2".</summary>
+    public static MarkupString ClockNote(Lang L, TournamentRules r)
+    {
+        var clock = r.RoundMinutes is { } minutes ? L.T($"{Length(L, minutes)} a round", $"每輪 {Length(L, minutes)}", $"1回戦{Length(L, minutes)}") : L.T("No clock", "不計時", "時計なし");
+        return Plain(r.Schedule.Breaks.Count == 0 ? clock : clock + L.T($" · breaks: {r.Schedule.Breaks.Count}", $"・休息 {r.Schedule.Breaks.Count} 次", $"・休憩{r.Schedule.Breaks.Count}回"));
+    }
+
+    /// <summary>When big hands are shown: "Breaks · Rounds · Final top 3".</summary>
+    public static MarkupString ShowcaseNote(Lang L, HandShowcase s)
+    {
+        List<string> when = [];
+        if (s.DuringBreaks) when.Add(L.T("Breaks", "休息時", "休憩中"));
+        if (s.DuringRounds) when.Add(L.T("Rounds", "對局中", "対局中"));
+        if (s.AtEnd > 0) when.Add(L.T($"Final top {s.AtEnd}", $"賽後最大 {s.AtEnd} 手", $"終了後トップ{s.AtEnd}"));
+        return Plain(when.Count == 0 ? L.T("Off", "關閉", "オフ") : string.Join(L.IsCjk ? "・" : " · ", when));
+    }
+
+    /// <summary>Text already in the chosen language, made safe to show as markup.</summary>
+    public static MarkupString Plain(string text) => new(System.Net.WebUtility.HtmlEncode(text));
+
     /// <summary>What the rules mean for the players, in a sentence or two.</summary>
     public static IEnumerable<MarkupString> Summary(Lang L, TournamentRules r)
     {
