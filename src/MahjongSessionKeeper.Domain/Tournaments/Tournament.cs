@@ -486,7 +486,7 @@ public sealed partial record Tournament
         {
             // The cut from the round robin to the elimination rounds.
             if (Rules.Format != TournamentFormat.RoundRobinThenElimination || Rounds.Count < Rules.Rounds) return [];
-            stay = Math.Min(Rules.Qualifiers, WholeTables(left.Count));
+            stay = Qualifying(left.Count);
         }
         else if (Rules.Elimination == EliminationRule.LowestTotals)
         {

@@ -99,10 +99,17 @@ public enum EntryKind
 /// <param name="Code">The tournament's code.</param>
 public sealed record EntryAnswer(EntryKind Kind, string Code, string Name);
 
-/// <summary>Where a table's game is, for the big screen and the judges.</summary>
-public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands, HandPosition Position, bool Over, bool DrawCalled)
+/// <summary>Where a table's game is, for the big screen, the players and the judges.</summary>
+/// <param name="Points">What each seat would get for the tournament if the game ended now, in tenths; null before anything has happened.</param>
+/// <param name="Places">Each seat's place if the game ended now.</param>
+public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands, HandPosition Position, bool Over, bool DrawCalled,
+    IReadOnlyList<int>? Points = null, IReadOnlyList<int>? Places = null)
 {
-    public static LiveTable Of(int number, GameSession s) => new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled);
+    public static LiveTable Of(int number, GameSession s)
+    {
+        var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places);
+    }
 }
 
 /// <summary>A tournament as the big screen, a player or a judge sees it.</summary>

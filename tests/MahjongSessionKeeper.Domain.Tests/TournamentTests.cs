@@ -148,6 +148,81 @@ public sealed class TournamentTests
         Assert.True(t.IsOver);
     }
 
+    /// <summary>Tables as they stand, scored at random; level points at a table go by seat, as in a game.</summary>
+    private static List<LiveTable> Standing(Tournament t, Random random) =>
+        [.. t.Current!.Tables.Select(x =>
+        {
+            var points = Enumerable.Range(0, 4).Select(_ => random.Next(-60, 60)).ToArray();
+            return new LiveTable(x.Number, [0, 0, 0, 0], 1, default!, false, false, points, [.. points.Select((p, i) => points.Where((q, j) => q > p || (q == p && j < i)).Count() + 1)]);
+        })];
+
+    [Theory]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.LowestTotals, 16, 4, 2)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.LowestTotals, 19, 3, 2)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.RoundPlacing, 16, 4, 2)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.RoundPlacing, 12, 4, 2)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.RoundPlacing, 23, 4, 3)]
+    [InlineData(TournamentFormat.Elimination, EliminationRule.RoundPlacing, 7, 4, 1)]
+    [InlineData(TournamentFormat.RoundRobinThenElimination, EliminationRule.RoundPlacing, 18, 4, 2)]
+    public void What_a_player_is_told_is_what_happens(TournamentFormat format, EliminationRule rule, int players, int outs, int advance)
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var random = new Random(seed);
+            var t = Make(players, Rules(format) with { Rounds = 2, Qualifiers = 8, Elimination = rule, OutPerRound = outs, AdvancePerTable = advance });
+            while (true)
+            {
+                t = t.PairNextRound(random, Code).StartRound(T0);
+                var live = Standing(t, random);
+                if (t.Current!.Final)
+                {
+                    Assert.Null(t.AdvancingOf(t.In[0].Id, live));
+                    break;
+                }
+                var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!);
+                var cutNow = t.Current.Elimination || t.Rounds.Count == 2;
+                t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
+                foreach (var (id, a) in told)
+                {
+                    Assert.Equal(told.Count, a.Of);
+                    Assert.Equal(t.Standings().Single(r => r.Player == id).Total, a.Total);
+                    if (!cutNow) { Assert.Equal(2, a.AfterRound); continue; }
+                    var wentOn = t.In.Any(p => p.Id == id);
+                    Assert.Equal(wentOn, a.GoingOn);
+                    Assert.Equal(t.In.Count, a.Stay);
+                    // The condition shown holds by itself.
+                    if (!a.ByTable) Assert.Equal(wentOn, a.Place <= a.Stay);
+                    else if (a.TablePlace <= a.PerTable) Assert.True(wentOn);
+                    else if (a.TablePlace > a.PerTable + (a.BestOfNext > 0 ? 1 : 0)) Assert.False(wentOn);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Before_the_first_hand_only_the_condition_is_told()
+    {
+        var t = Make(12, Rules(TournamentFormat.Elimination)).PairNextRound(new Random(1), Code);
+        var a = t.AdvancingOf(1, [])!;
+        Assert.Equal((12, 8, null, null), (a.Of, a.Stay, a.Place, a.GoingOn));
+
+        // Another table's hands don't rank a player whose own game hasn't begun.
+        var playing = t.StartRound(T0);
+        var live = Standing(playing, new Random(1))[0];
+        var table = playing.Current!.Tables[0];
+        Assert.NotNull(playing.AdvancingOf(table.Seats[0], [live])!.Place);
+        Assert.Null(playing.AdvancingOf(playing.Current.Tables[1].Seats[0], [live])!.GoingOn);
+
+        // A game nobody has played a hand of counts for nothing, not for the uma of the starting seats.
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], T0);
+        Assert.Null(LiveTable.Of(1, s).Points);
+
+        // Round robin alone: a place, but nothing to advance to.
+        var r = Play(Make(8, Rules(TournamentFormat.RoundRobin)).PairNextRound(new Random(1), Code)).PairNextRound(new Random(1), Code);
+        Assert.False(r.AdvancingOf(1, [])!.Cut);
+        Assert.NotNull(r.AdvancingOf(1, [])!.Place);
+    }
+
     [Fact]
     public void Total_score_ranks_everyone_by_points_even_with_elimination()
     {

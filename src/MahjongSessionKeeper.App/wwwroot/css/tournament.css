@@ -221,6 +221,44 @@
         font-size: 1.4rem;
     }
 
+section.banner p {
+    margin: 0 0 0.3rem;
+}
+
+/* What takes the player further, and whether they are there now. */
+.advance {
+    margin-bottom: 1rem;
+    padding: 0.6rem 1rem;
+    border-radius: var(--radius);
+    border-left: 4px solid var(--muted);
+    background: var(--surface);
+}
+
+    .advance.in {
+        border-left-color: #6fcf97;
+    }
+
+    .advance.out {
+        border-left-color: var(--danger);
+    }
+
+    .advance p {
+        margin: 0.2rem 0 0;
+        color: var(--muted);
+    }
+
+    .advance .advance-now {
+        font-weight: 600;
+    }
+
+    .advance.in .advance-now {
+        color: #6fcf97;
+    }
+
+    .advance.out .advance-now {
+        color: var(--danger);
+    }
+
 .table-mates {
     list-style: none;
     margin: 0 0 1rem;
@@ -504,6 +542,32 @@
     .standings tr.out {
         opacity: 0.65;
     }
+
+/* On a phone the rounds slide under the total, which stays in sight. */
+.scroll-x .standings th:last-child,
+.scroll-x .standings td:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--surface);
+}
+
+.scroll-x .standings tr.me td:last-child {
+    background: linear-gradient(rgba(232, 184, 74, 0.15), rgba(232, 184, 74, 0.15)), var(--surface);
+}
+
+.scroll-x .standings tr.out {
+    opacity: 1;
+}
+
+    .scroll-x .standings tr.out > * {
+        color: var(--muted);
+    }
+
+@media (max-width: 23rem) {
+    .scroll-x .standings .standings-name {
+        min-width: 5em;
+    }
+}
 
 /* ---- Organizer and judges ---- */
 

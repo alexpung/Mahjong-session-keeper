@@ -94,7 +94,11 @@
                 }
                 else if (t.Rounds.Any(r => r.Out.Contains(me)))
                 {
-                    <p class="banner">@L.H($"{player.Name}, you are out of the elimination rounds. Thank you for playing!", $"{player.Name}，你已在淘汰賽出局，多謝參與！", $"{player.Name}さんは敗退しました。ご参加ありがとうございました！")</p>
+                    var row = t.Standings().First(r => r.Player == me);
+                    <section class="banner">
+                        <p>@L.H($"{player.Name}, you are out of the elimination rounds. Thank you for playing!", $"{player.Name}，你已在淘汰賽出局，多謝參與！", $"{player.Name}さんは敗退しました。ご参加ありがとうございました！")</p>
+                        <strong>@L.H($"{TournamentText.Ordinal(row.Rank)} of {t.Players.Count}, score {TournamentText.Points(t, row.Total)}", $"第 {row.Rank}／{t.Players.Count} 名，總分 {TournamentText.Points(t, row.Total)}", $"{t.Players.Count}人中{row.Rank}位、合計{TournamentText.Points(t, row.Total)}")</strong>
+                    </section>
                 }
                 else if (t.Current is null)
                 {
@@ -115,6 +119,10 @@
                         </div>
                         <p>@L.H("Table code", "牌桌代碼", "卓コード") <b translate="no">@ShareCode.Display(table.Code)</b></p>
                     </section>
+                    @if (t.Current.State != RoundState.Playing || game is null)
+                    {
+                        <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
+                    }
                     @if (t.Current.State == RoundState.Paired)
                     {
                         <ol class="table-mates">
@@ -145,6 +153,8 @@
                             <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)"
                                     OnTenpai="ready => Declare(PlayerAction.Tenpai, ready)" OnDraw="action => Declare(action)" />
                         }
+                        @* Below the buttons, which must stay at hand. *@
+                        <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
                         <ol class="seats" aria-label="@L.T("Players")">
                             @foreach (var i in s.IsOver ? Enumerable.Range(0, 4).OrderBy(x => SessionText.Rank(s, x)) : Enumerable.Range(0, 4).Select(x => (s.DealerSeat + x) % 4))
                             {
@@ -186,6 +196,7 @@
                         <strong>@L.H("You sit out this round", "你本輪輪空", "今回はお休みです")</strong>
                         <p>@L.H("The number of players isn't a multiple of 4. Your next table appears here.", "人數不是 4 的倍數。下一輪的牌桌會在此顯示。", "人数が4の倍数ではないためです。次の卓はここに表示されます。")</p>
                     </section>
+                    <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
                 }
             }
             else if (!v.Judge && !t.IsOver)
