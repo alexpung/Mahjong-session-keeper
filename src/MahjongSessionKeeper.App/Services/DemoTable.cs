@@ -10,13 +10,17 @@ namespace MahjongSessionKeeper.App.Services;
 /// <summary>A sample table for previewing the win screen and the guest's win alert without a real table.</summary>
 public static class DemoTable
 {
-    /// <summary>"win" (on a discard), "selfdrawn", "riichi" (ron) or "tsumo" in a page's demo query asks for a sample.</summary>
-    public static bool Asked(string? demo) => demo is "win" or "selfdrawn" or "riichi" or "tsumo";
+    /// <summary>"win" (on a discard), "selfdrawn", "riichi" (ron), "tsumo", "yakuman", "small" (a riichi win below mangan)
+    /// or "honors" (a Zung Jung win worth 320) in a page's demo query asks for a sample.</summary>
+    public static bool Asked(string? demo) => demo is "win" or "selfdrawn" or "riichi" or "tsumo" or "yakuman" or "small" or "honors";
 
     /// <summary>The sample a demo query asks for.</summary>
     public static GameSession For(string? demo) => demo switch
     {
         "riichi" => Riichi(selfDrawn: false),
+        "honors" => Honors(),
+        "yakuman" => RiichiWith("19m19p19s12345677z", "7z"),
+        "small" => RiichiWith("234m345p678s234s99p", "4s"),
         "tsumo" => Riichi(selfDrawn: true),
         _ => Win(selfDrawn: demo == "selfdrawn"),
     };
@@ -33,6 +37,18 @@ public static class DemoTable
             Tile.Parse("5p"), selfDrawn, session.SeatWind(winner));
         var score = ZungJungScorer.Score(hand, settings);
         return session.RecordWin(winner, selfDrawn, discarder, score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
+    }
+
+    /// <summary>Ben wins on Cai's discard with all honors at a Zung Jung table: 320 points.</summary>
+    private static GameSession Honors()
+    {
+        var t0 = DateTimeOffset.UtcNow;
+        var settings = ZungJungSettings.Default;
+        var session = GameSession.Start(settings, ["Ann", "Ben", "Cai", "Dee"], new Random(2), t0);
+        var winner = session.Players.IndexOf("Ben");
+        var hand = new WinningHand(Tile.ParseMany("11122255566z"), [Meld.Pung(Tile.Parse("7z"))], Tile.Parse("6z"), false, session.SeatWind(winner));
+        var score = ZungJungScorer.Score(hand, settings);
+        return session.RecordWin(winner, false, session.Players.IndexOf("Cai"), score.Value!.Value, score.Patterns.Select(p => p.Name), t0, WinDetails.From(hand, score));
     }
 
     /// <summary>
@@ -53,5 +69,19 @@ public static class DemoTable
             session.Position.RoundWind, RiichiCall.Riichi, RiichiBonus.None, [Tile.Parse("5p")], [Tile.Parse("1m")], 1);
         var score = RiichiScorer.Score(hand, settings);
         return session.RecordRiichiWin(winner, discarder, score.Value, score.Names, t0, WinDetails.From(hand, score) with { RedFiveTiles = [Tile.Parse("5p")] });
+    }
+
+    /// <summary>Ben's first win of a riichi game, on Cai's discard, with no dora: for the lettering of small hands and yakuman.</summary>
+    private static GameSession RiichiWith(string tiles, string winningTile)
+    {
+        var t0 = DateTimeOffset.UtcNow;
+        var settings = JapaneseSettings.Default;
+        var session = GameSession.Start(settings, ["Ann", "Ben", "Cai", "Dee"], new Random(2), t0);
+        var winner = session.Players.IndexOf("Ben");
+        session = session.ToggleRiichi(winner);
+        var hand = new RiichiHand(Tile.ParseMany(tiles), [], Tile.Parse(winningTile), false, session.SeatWind(winner),
+            session.Position.RoundWind, RiichiCall.Riichi, RiichiBonus.None, [Tile.Parse("4z")], [Tile.Parse("4z")], 0);
+        var score = RiichiScorer.Score(hand, settings);
+        return session.RecordRiichiWin(winner, session.Players.IndexOf("Cai"), score.Value, score.Names, t0, WinDetails.From(hand, score));
     }
 }
