@@ -99,9 +99,9 @@ public static class TournamentEndpoints
             IResult As(EntryKind kind) => Results.Ok(new EntryAnswer(kind, d.TournamentCode, d.Snapshot.Tournament.Name));
 
             if (code == d.JudgeCode) return As(EntryKind.Judge);
-            if (d.Snapshot.Tournament.Players.FirstOrDefault(p => p.Code == code) is { } player)
+            if (d.Snapshot.Tournament.Players.Any(p => p.Code == code || p.UsedCode == code))
             {
-                await tournaments.EnterAsync(d.Id, t => t.UsePhone(player.Id, phone), ct);
+                await tournaments.EnterAsync(d.Id, t => tournaments.UseCode(t, code, phone), ct);
                 return As(EntryKind.Player);
             }
             if (entry.Name is null)
@@ -175,7 +175,7 @@ public static class TournamentEndpoints
     {
         var t = d.Snapshot.Tournament;
         // The organizer hands the players' codes out; the phones' keys stay here all the same.
-        var shown = t.Public() with { Players = [.. t.Players.Select(p => p with { Phone = p.Phone is null ? null : "yes" })] };
+        var shown = t.Public() with { Players = [.. t.Players.Select(p => p with { UsedCode = null, Phone = p.Phone is null ? null : "yes" })] };
         return new OrganizerView(d.Id, d.TournamentCode, d.JudgeCode, shown, tournaments.Now, d.ExpiresAt, await tournaments.LiveAsync(t, ct));
     }
 

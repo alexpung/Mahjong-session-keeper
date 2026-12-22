@@ -9,7 +9,8 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <param name="Code">Their own code: it gives the entry to the phone it is entered on. Not shown to others.</param>
 /// <param name="Phone">The hash of the guest key of the phone playing for them, or null before one has.</param>
 /// <param name="WithdrawnAfter">How many rounds had been finished when they left the tournament, or null.</param>
-public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null)
+/// <param name="UsedCode">The code this phone entered with. It works once: only this phone may use it again.</param>
+public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null, string? UsedCode = null)
 {
     public bool HasPhone => Phone is not null;
     public bool Withdrawn => WithdrawnAfter is not null;
@@ -170,7 +171,7 @@ public sealed partial record Tournament
     public Tournament Public() => this with
     {
         Seed = 0,
-        Players = [.. Players.Select(p => p with { Code = "", Phone = p.Phone is null ? null : "yes" })],
+        Players = [.. Players.Select(p => p with { Code = "", UsedCode = null, Phone = p.Phone is null ? null : "yes" })],
         Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty, Result = t.Result is { } result ? result with { BigHands = null } : null })] })],
     };
 
@@ -253,17 +254,22 @@ public sealed partial record Tournament
         return after.With(after.Players[^1] with { Phone = phone });
     }
 
-    /// <summary>Gives a player's entry to the phone their code was entered on; it leaves the phone it was on.</summary>
-    public Tournament UsePhone(int player, string phone)
+    /// <summary>
+    /// Gives a player's entry to the phone their code was entered on; it leaves the phone it was on. A code works once,
+    /// so that nobody who saw it can take the entry over: the player gets a new one, to move to another phone themselves.
+    /// </summary>
+    public Tournament UseCode(string code, string phone, Func<string> newCode)
     {
-        var entry = Need(player);
+        var entry = Players.FirstOrDefault(p => p.Code == code || p.UsedCode == code)
+            ?? throw new InvalidOperationException("That code has been replaced. Ask the organizer for the new one.");
         if (entry.Phone == phone) return this;
+        if (entry.Code != code) throw new InvalidOperationException("That code has already been used on another phone. Ask the organizer for a new one.");
         if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
-        return With(entry with { Phone = phone });
+        return With(entry with { Phone = phone, Code = newCode(), UsedCode = code });
     }
 
     /// <summary>Takes a player off the phone they play on, and gives them a new code.</summary>
-    public Tournament FreePhone(int player, Func<string> newCode) => With(Need(player) with { Phone = null, Code = newCode() });
+    public Tournament FreePhone(int player, Func<string> newCode) => With(Need(player) with { Phone = null, Code = newCode(), UsedCode = null });
 
     public Tournament Rename(int player, string? name)
     {

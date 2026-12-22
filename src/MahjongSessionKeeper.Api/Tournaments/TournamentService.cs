@@ -352,6 +352,8 @@ public sealed class TournamentService : IDisposable
 
     public Tournament Join(Tournament t, string? name, string phone) => t.Join(name, phone, NewCode);
 
+    public Tournament UseCode(Tournament t, string code, string phone) => t.UseCode(code, phone, NewCode);
+
     /// <summary>A player or a judge does something at a table of the round being played.</summary>
     /// <param name="find">The table meant, in the round as it is once it is this request's turn.</param>
     public async Task ChangeTableAsync(Guid tournament, Func<TournamentRound, TournamentTable?> find,

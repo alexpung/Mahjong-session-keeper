@@ -4,6 +4,7 @@
 <div class="share-code">
     <p class="share-code-how">@L.H("Table code", "牌桌代碼", "卓コード")</p>
     <p class="share-code-value" translate="no">@ShareCode.Display(Code)</p>
+    <QrCode Text="@ScannedCode.TableLink(Nav.BaseUri, Code)" Label="@L.T("QR code to watch this table", "觀看此牌桌的二維碼", "この卓を観戦するQRコード")" />
     <p class="share-code-where">
         @L.H("Phones:", "手機：", "スマホ：") <a href="watch/@Code" target="@Target">@Address("watch")</a><br />
         @L.H("Big screen:", "大螢幕：", "大画面：") <a href="display/@Code" target="@Target">@Address("display")</a>

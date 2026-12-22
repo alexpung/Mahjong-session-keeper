@@ -14,7 +14,7 @@ namespace MahjongSessionKeeper.Api.Tournaments;
 /// the games' queries never find it, nor its queries a game. The games at its tables are saved like any other
 /// (<see cref="SessionDocument.Tournament"/> points back here), without an owner key.
 /// </summary>
-/// <param name="EntryCodes">Every player's own code, to find the tournament by any of them.</param>
+/// <param name="EntryCodes">Every player's own code, and the one they entered with, to find the tournament by any of them.</param>
 /// <param name="Snapshot">The tournament, under the path the container leaves out of its index.</param>
 public sealed record TournamentDocument(Guid Id, string OrganizerKeyHash, string TournamentCode, string JudgeCode, IReadOnlyList<string> EntryCodes,
     DateTimeOffset UpdatedAt, int Ttl, TournamentContent Snapshot)
@@ -28,7 +28,7 @@ public sealed record TournamentDocument(Guid Id, string OrganizerKeyHash, string
     public TournamentDocument With(Tournament tournament, DateTimeOffset now) => this with
     {
         Snapshot = new(tournament),
-        EntryCodes = [.. tournament.Players.Select(p => p.Code)],
+        EntryCodes = [.. tournament.Players.SelectMany(p => p.UsedCode is { } used ? new[] { p.Code, used } : [p.Code])],
         UpdatedAt = now,
     };
 }

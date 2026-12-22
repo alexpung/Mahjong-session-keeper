@@ -45,7 +45,8 @@
         {
             <section class="hall-entry">
                 <div class="hall-entry-how">
-                    <p>@L.H("On your phone, go to", "用手機開啟", "スマホで開く")</p>
+                    <QrCode Text="@(t.Entry == EntryMode.SharedCode ? ScannedCode.TournamentLink(Nav.BaseUri, v.Code) : $"{Nav.BaseUri}tournament")" Label="@L.T("QR code to enter", "報名二維碼", "エントリー用QRコード")" />
+                    <p>@L.H("Scan this with your phone, or go to", "用手機掃描，或開啟", "スマホで読み取るか、次を開く")</p>
                     <p class="hall-address" translate="no">@Address</p>
                     @if (t.Entry == EntryMode.SharedCode)
                     {

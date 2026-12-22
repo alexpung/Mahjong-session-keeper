@@ -1,0 +1,105 @@
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* Gives each player their own code without showing anybody else's: a list of names, then one player's code alone,
+   to scan, to read off or to send. Once their phone has entered, the code is gone from the screen. *@
+@if (chosen is { } id && Tournament.Player(id) is { } player)
+{
+    <section class="hand-out" aria-live="polite">
+        <h2>@player.Name</h2>
+        @if (player.HasPhone)
+        {
+            <p class="hand-out-done">✓ @L.H("Entered on their phone", "已在手機登入", "スマホで参加済み")</p>
+        }
+        else
+        {
+            <QrCode Text="@Link(player)" Label="@L.T($"QR code for {player.Name}", $"{player.Name} 的二維碼", $"{player.Name}さんのQRコード")" />
+            <p class="share-code-value" translate="no">@ShareCode.Display(player.Code)</p>
+            <p class="hint">@L.H("Scan this with the phone's camera, or type the code on the tournaments page. It works once.", "用手機相機掃描，或在比賽頁面輸入代碼。代碼只可使用一次。", "スマホのカメラで読み取るか、大会ページでコードを入力してください。使えるのは1回だけです。")</p>
+            <button type="button" @onclick="() => ShareAsync(player)">@L.H("Send it to them", "傳送給玩家", "本人に送る")</button>
+            @if (sent is not null)
+            {
+                <p class="hint" role="status">@(sent == "copied"
+                    ? L.H("Copied: paste it into a message to them.", "已複製：請貼到給該玩家的訊息。", "コピーしました。本人へのメッセージに貼り付けてください。")
+                    : L.H("Couldn't share or copy it here: let them scan or read the code.", "無法在此分享或複製：請讓玩家掃描或抄下代碼。", "ここでは共有もコピーもできません。読み取ってもらうか、コードを伝えてください。"))</p>
+            }
+        }
+        <div class="button-row">
+            <button type="button" @onclick="() => Choose(null)">@L.H("All names", "所有名稱", "名前一覧")</button>
+            @if (Next(id) is { } next)
+            {
+                <button type="button" class="@(player.HasPhone ? "primary" : "")" @onclick="() => Choose(next.Id)">@L.H($"Next: {next.Name}", $"下一位：{next.Name}", $"次：{next.Name}")</button>
+            }
+        </div>
+    </section>
+}
+else
+{
+    <section class="settings-group">
+        @if (Waiting.Count == 0)
+        {
+            <p>✓ @L.H("Every player is on a phone.", "所有玩家已連接手機。", "全員がスマホで参加しています。")</p>
+        }
+        else
+        {
+            <p class="hint">@L.H("Tap a name to show that player's code alone, for them to scan or for you to send.", "按名稱只顯示該玩家的代碼，讓對方掃描或由你傳送。", "名前を押すと、その人のコードだけが表示されます。読み取ってもらうか、送ってください。")</p>
+            @if (Waiting.Count > 12)
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("Find a name", "尋找名稱", "名前を探す")</span>
+                    <input type="search" autocomplete="off" value="@find" @oninput='e => find = (string?)e.Value ?? ""' />
+                </label>
+            }
+            <div class="hand-out-names">
+                @foreach (var p in Waiting.Where(p => p.Name.Contains(find.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+                {
+                    <button type="button" @onclick="() => Choose(p.Id)">@p.Name</button>
+                }
+            </div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = null!;
+
+    /// <summary>The player to start with; null for the list of names.</summary>
+    [Parameter] public int? First { get; set; }
+
+    private int? chosen;
+    private string? sent;
+    private string find = "";
+
+    private List<TournamentPlayer> Waiting => [.. Tournament.Players.Where(NeedsCode)];
+
+    /// <summary>Still to be given a code: in the tournament, and on no phone.</summary>
+    public static bool NeedsCode(TournamentPlayer p) => p is { HasPhone: false, Withdrawn: false };
+
+    protected override void OnInitialized() => chosen = First;
+
+    private void Choose(int? player) => (chosen, sent, find) = (player, null, "");
+
+    private TournamentPlayer? Next(int after) =>
+        Tournament.Players.SkipWhile(p => p.Id != after).Skip(1).Concat(Tournament.Players).FirstOrDefault(p => p.Id != after && NeedsCode(p));
+
+    private string Link(TournamentPlayer player) => ScannedCode.PlayerLink(Nav.BaseUri, player.Code);
+
+    private async Task ShareAsync(TournamentPlayer player)
+    {
+        sent = null;
+        try
+        {
+            await using var share = await JS.InvokeAsync<IJSObjectReference>("import", "./js/share.js");
+            var text = L.T($"{player.Name}, your code for {Tournament.Name} is {ShareCode.Display(player.Code)}. Open this on the phone you will play with:",
+                $"{player.Name}，你在「{Tournament.Name}」的代碼是 {ShareCode.Display(player.Code)}。請用參賽的手機開啟：",
+                $"{player.Name}さん、「{Tournament.Name}」のコードは {ShareCode.Display(player.Code)} です。参加に使うスマホで開いてください：");
+            var how = await share.InvokeAsync<string>("share", text, Link(player));
+            sent = how is "copied" or "failed" ? how : null;
+        }
+        catch (JSException)
+        {
+            sent = "failed";
+        }
+    }
+}

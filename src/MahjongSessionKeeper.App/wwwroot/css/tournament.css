@@ -1120,3 +1120,51 @@ button.link.danger {
         padding-right: 0;
     }
 }
+
+/* ---- Handing out players' codes, one at a time ---- */
+.hand-out {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: center;
+    text-align: center;
+}
+
+    .hand-out h2 {
+        margin: 0;
+        font-size: 1.8rem;
+        overflow-wrap: anywhere;
+    }
+
+    .hand-out p {
+        margin: 0;
+    }
+
+    .hand-out .qr-code {
+        width: min(16rem, 70vw);
+    }
+
+    .hand-out > button, .hand-out > .button-row {
+        width: 100%;
+    }
+
+.hand-out-done {
+    padding: 2rem 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+}
+
+.hand-out-names {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: 0.5rem;
+}
+
+    .hand-out-names button {
+        overflow-wrap: anywhere;
+    }
+
+.hall-entry-how .qr-code {
+    width: 30vmin;
+    margin-bottom: 2vmin;
+}

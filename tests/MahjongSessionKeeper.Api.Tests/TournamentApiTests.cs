@@ -118,7 +118,16 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await Enter(cai, list.Code, "Eve")).Status); // no nicknames here
         Assert.Equal(EntryKind.Player, (await Enter(cai, list.Tournament.Players[2].Code)).Answer!.Kind);
         var seen = await cai.GetStringAsync($"/api/tournament/{list.Code}?live=true");
-        Assert.Contains(list.Tournament.Players[2].Code, seen);
+        var used = list.Tournament.Players[2].Code;
+        var mine = (await View(cai, list.Code)).MyCode!;
+        Assert.Contains(mine, seen);
+        Assert.DoesNotContain(used, seen);
+
+        // The code works once: again for her phone, for nobody else. Hers now is a new one.
+        Assert.Equal(EntryKind.Player, (await Enter(cai, used)).Answer!.Kind);
+        Assert.Equal(HttpStatusCode.Conflict, (await Enter(Phone(), used)).Status);
+        Assert.NotNull((await View(cai, list.Code)).Me);
+        Assert.Equal(EntryKind.Player, (await Enter(Phone(), mine)).Answer!.Kind);
         foreach (var secret in new[] { list.Tournament.Players[0].Code, list.JudgeCode, id.ToString() }) Assert.DoesNotContain(secret, seen);
 
         // A code in the address that isn't the tournament's own shows nothing.

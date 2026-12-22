@@ -117,8 +117,18 @@
                     }
                     @if (t.Players.Count > 0)
                     {
-                        <button type="button" @onclick="CopyCodes">@(copied ? L.H("Copied", "已複製", "コピーしました") : L.H("Copy the list of codes", "複製代碼列表", "コード一覧をコピー"))</button>
-                        <p class="hint small">@L.H("Each player's own code puts their entry on the phone it is typed into. Tap a name to change it.", "玩家在手機輸入自己的代碼，便可用該手機參賽。按名稱可更改。", "各自の専用コードを入力したスマホで参加できます。名前を押すと変更できます。")</p>
+                        @if (t.Players.Any(HandOutCodes.NeedsCode))
+                        {
+                            <a class="button primary" href="@To("codes")">@L.H("Hand out codes, one player at a time", "逐一派發代碼", "コードを1人ずつ渡す")</a>
+                            <div class="button-row">
+                                <button type="button" aria-pressed="@showCodes" @onclick="() => showCodes = !showCodes">@(showCodes ? L.H("Hide the codes", "隱藏代碼", "コードを隠す") : L.H("Show all codes", "顯示所有代碼", "全コードを表示"))</button>
+                                @if (showCodes)
+                                {
+                                    <button type="button" @onclick="CopyCodes">@(copied ? L.H("Copied", "已複製", "コピーしました") : L.H("Copy the list of codes", "複製代碼列表", "コード一覧をコピー"))</button>
+                                }
+                            </div>
+                        }
+                        <p class="hint small">@L.H("Each player's own code puts their entry on the phone it is used on, and works once. Tap a name to change it.", "玩家用自己的代碼，便可用該手機參賽；代碼只可使用一次。按名稱可更改。", "各自の専用コードを使ったスマホで参加でき、使えるのは1回だけです。名前を押すと変更できます。")</p>
                         <ul class="roster">
                             @foreach (var player in t.Players)
                             {
@@ -126,13 +136,20 @@
                                     <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
                                         <span>@player.Name</span>
                                         <span class="roster-phone">@(player.Withdrawn ? L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
-                                        <b translate="no">@ShareCode.Display(player.Code)</b>
+                                        @if (showCodes && HandOutCodes.NeedsCode(player))
+                                        {
+                                            <b translate="no">@ShareCode.Display(player.Code)</b>
+                                        }
                                     </button>
                                     @if (editing == player.Id)
                                     {
                                         <div class="roster-edit">
                                             <input type="text" aria-label="@L.T("Name", "名稱", "名前")" maxlength="@GameSession.MaxNameLength" value="@rename" @oninput='e => rename = (string?)e.Value ?? ""' />
                                             <button type="button" disabled="@(busy || rename.Trim() == player.Name)" @onclick="() => Run(new(OrganizerAction.Rename, player.Id, Text: rename))">@L.H("Rename", "改名", "名前を変更")</button>
+                                            @if (HandOutCodes.NeedsCode(player))
+                                            {
+                                                <button type="button" @onclick="() => HandOut(player)">@L.H("Show this player's code", "顯示此玩家的代碼", "この人のコードを表示")</button>
+                                            }
                                             @if (player.HasPhone)
                                             {
                                                 <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.FreePhone, player.Id))">@L.H("Free the phone, with a new code", "解除手機並更換代碼", "スマホを解除して新しいコードを発行")</button>
@@ -152,6 +169,9 @@
                         </ul>
                     }
                 </section>
+                break;
+            case "codes":
+                <HandOutCodes Tournament="t" First="handing" />
                 break;
             case "screen":
                 <section class="settings-group">
@@ -349,6 +369,10 @@
                             : TournamentText.Round(L, t, now))" />
                     }
                     <MenuTile Href="@To("players")" Title="@Name("players")" Note="@L.H($"{t.Players.Count} entered", $"{t.Players.Count} 人", $"{t.Players.Count}人")" />
+                    @if (t.Players.Count(HandOutCodes.NeedsCode) is > 0 and var waiting && !t.IsOver)
+                    {
+                        <MenuTile Href="@To("codes")" Title="@Name("codes")" Note="@L.H($"{waiting} not on a phone yet", $"{waiting} 人未連手機", $"未接続 {waiting}人")" />
+                    }
                     <MenuTile Href="@To("screen")" Title="@Name("screen")" Note="@TournamentText.Plain(ShareCode.Display(v.Code))" />
                     @if (t.Rounds.Any(r => r.State == RoundState.Finished))
                     {
@@ -387,6 +411,8 @@
     private bool busy;
     private bool showJudge;
     private bool copied;
+    private bool showCodes;
+    private int? handing;
     private string list = "";
     private int? judging;
     private int? editing;
@@ -405,6 +431,7 @@
     {
         "tables" => L.H("Tables", "牌桌", "卓"),
         "players" => L.H("Players", "玩家", "プレイヤー"),
+        "codes" => L.H("Hand out codes", "派發代碼", "コードを渡す"),
         "screen" => L.H("Big screen", "大螢幕", "大画面"),
         "standings" => L.H("Standings", "排名", "順位表"),
         "schedule" => L.H("Schedule", "時間表", "タイムテーブル"),
@@ -433,7 +460,8 @@
         if (Section == section) return;
         section = Section;
         // Nothing half done is carried to another page.
-        (asking, error, judging, editing, form, planning, copied) = (null, null, null, null, null, null, false);
+        (asking, error, judging, editing, form, planning, copied, showCodes) = (null, null, null, null, null, null, false, false);
+        if (Section != "codes") handing = null;
     }
 
     /// <summary>The first tap asks, the second does it.</summary>
@@ -491,11 +519,17 @@
         asking = null;
     }
 
+    private void HandOut(TournamentPlayer player)
+    {
+        handing = player.Id;
+        Nav.NavigateTo(To("codes"));
+    }
+
     private async Task CopyCodes()
     {
         try
         {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", view!.Tournament.Players.Select(p => $"{p.Name}\t{ShareCode.Display(p.Code)}")));
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", view!.Tournament.Players.Where(HandOutCodes.NeedsCode).Select(p => $"{p.Name}\t{ShareCode.Display(p.Code)}")));
             copied = true;
         }
         catch (JSException) { } // no clipboard here: the codes are on the page

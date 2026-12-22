@@ -1,4 +1,5 @@
-@* Asks for a table's share code. Used by the guest page and the big-screen display. *@
+@* Asks for a table's or a tournament's code, typed or, on phones, scanned. *@
+@inject NavigationManager Nav
 
 <form class="share-code-form" @onsubmit="Submit">
     <label class="field">
@@ -7,15 +8,30 @@
                spellcheck="false" placeholder="ABCD-2345" translate="no" aria-describedby="share-code-error" />
     </label>
     <button type="submit" class="primary" disabled="@(Busy || CoolingDown)">@(Busy ? L.H("Looking…", "搜尋中…", "検索中…") : L.H(ButtonText, ButtonChinese, ButtonJapanese))</button>
+    @if (Page is not null)
+    {
+        <button type="button" class="scan-button" disabled="@(Busy || CoolingDown)" @onclick="() => scanning = true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h4v4H7zM13 7h4v4h-4zM7 13h4v4H7zM14 14h3v3h-3z" /></svg>
+            <span>@L.H("Scan QR code", "掃描二維碼", "QRコードを読み取る")</span>
+        </button>
+    }
     @if (Problem is not null)
     {
         <p class="errors" id="share-code-error" role="alert">@L.H(Problem)</p>
     }
 </form>
+@if (scanning)
+{
+    <CodeScanner OnFound="Scanned" OnClose="() => scanning = false" />
+}
 
 @code {
     private string typed = "";
     private string? shownFor;
+    private bool scanning;
+
+    /// <summary>The page this is on, "watch" or "tournament", to offer scanning; a code for the other one opens that. Null: typing only.</summary>
+    [Parameter] public string? Page { get; set; }
 
     /// <summary>A code to fill in, e.g. from the address.</summary>
     [Parameter] public string? Initial { get; set; }
@@ -40,6 +56,18 @@
             shownFor = Initial;
             typed = Initial is { } code ? ShareCode.Display(ShareCode.Normalize(code) ?? code) : "";
         }
+    }
+
+    private async Task Scanned(ScannedCode found)
+    {
+        scanning = false;
+        if (found.Page is not null && found.Page != Page)
+        {
+            Nav.NavigateTo(found.Path);
+            return;
+        }
+        typed = ShareCode.Display(found.Code);
+        await OnSubmit.InvokeAsync(typed);
     }
 
     private Task Submit() => OnSubmit.InvokeAsync(typed);

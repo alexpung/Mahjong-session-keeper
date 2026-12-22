@@ -1,0 +1,98 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* The camera, full screen, reading a QR code for a table's or a tournament's code. *@
+<div class="capture code-scanner" role="dialog" aria-label="@L.T("Scan a QR code", "掃描二維碼", "QRコードを読み取る")">
+    <div class="camera-top">
+        <button type="button" class="camera-back" @onclick="OnClose">‹ @L.H("Back")</button>
+        <div class="camera-title">
+            <strong>@L.H("Scan a QR code", "掃描二維碼", "QRコードを読み取る")</strong>
+            <span>@L.H("Point the camera at the code. Nothing is recorded or sent.", "把鏡頭對準二維碼。不會錄影或上傳。", "カメラをコードに向けてください。録画や送信はしません。")</span>
+        </div>
+    </div>
+    <div class="capture-view">
+        <video @ref="video" autoplay muted playsinline></video>
+        @if (cameraError is not null)
+        {
+            <div class="capture-message">
+                <p>@L.H(cameraError)</p>
+                <button type="button" @onclick="StartAsync">@L.H("Try the camera again")</button>
+                <button type="button" @onclick="OnClose">@L.H("Type the code instead", "改為輸入代碼", "コードを入力する")</button>
+            </div>
+        }
+        else
+        {
+            <div class="scan-frame" aria-hidden="true"></div>
+            @if (unknown)
+            {
+                <div class="camera-notes" role="status"><p>@L.H("That QR code has no table or tournament code for this app.")</p></div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Raised once, with the code that was read.</summary>
+    [Parameter] public EventCallback<ScannedCode> OnFound { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference video;
+    private IJSObjectReference? scan;
+    private DotNetObjectReference<CodeScanner>? self;
+    private string? cameraError;
+    private bool unknown;
+    private bool gone;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        cameraError = null;
+        try
+        {
+            scan ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/scan.js");
+            self ??= DotNetObjectReference.Create(this);
+            if (gone) return;
+            await scan.InvokeVoidAsync("start", video, self);
+        }
+        catch (JSException e)
+        {
+            if (gone) return;
+            cameraError = $"Could not open the camera. {e.Message.Split('\n')[0]}";
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called with each text read; true ends the scan.</summary>
+    [JSInvokable]
+    public async Task<bool> Read(string text)
+    {
+        if (gone) return true;
+        if (ScannedCode.Parse(text) is not { } found)
+        {
+            unknown = true;
+            StateHasChanged();
+            return false;
+        }
+        await OnFound.InvokeAsync(found);
+        return true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        gone = true;
+        if (scan is not null)
+        {
+            try
+            {
+                await scan.InvokeVoidAsync("stop", video);
+                await scan.DisposeAsync();
+            }
+            catch (JSException) { } // the page is going: the browser stops the camera
+        }
+        self?.Dispose();
+    }
+}

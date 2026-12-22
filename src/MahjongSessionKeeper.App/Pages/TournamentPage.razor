@@ -218,7 +218,7 @@
                     <p class="hint">@(t.Entry == EntryMode.NameList
                         ? L.H("Enter the code the organizer gave you to play from this phone.", "輸入主辦給你的代碼，便可用這部手機參賽。", "主催者から受け取ったコードを入力すると、このスマホで参加できます。")
                         : L.H("Already entered on another phone? Your own code moves your entry to this one.", "已用另一部手機報名？輸入你的專屬代碼便可轉到這部手機。", "別のスマホでエントリー済みの方は、専用コードでこのスマホに移せます。"))</p>
-                    <ShareCodeForm Label="Your code" LabelChinese="你的代碼" LabelJapanese="あなたのコード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Busy="busy" OnSubmit="UseCode" />
+                    <ShareCodeForm Page="tournament" Label="Your code" LabelChinese="你的代碼" LabelJapanese="あなたのコード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Busy="busy" OnSubmit="UseCode" />
                 </section>
             }
             @if (error is not null)

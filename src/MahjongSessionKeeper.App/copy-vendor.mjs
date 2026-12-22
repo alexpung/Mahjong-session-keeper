@@ -3,6 +3,7 @@
 // ort-wasm-simd-threaded.mjs, which loads ort-wasm-simd-threaded.wasm.
 // Noto Sans JP: the font for Japanese text, in slices by character range, so a browser
 // downloads only the slices a page uses, and only when the page is in Japanese.
+// jsQR: reads QR codes where the browser can't by itself (Safari); loaded only when somebody scans.
 import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,3 +24,10 @@ copyFileSync(join(font, "index.css"), join(fontTo, "noto-sans-jp.css"));
 copyFileSync(join(font, "LICENSE"), join(fontTo, "LICENSE"));
 cpSync(join(font, "files"), join(fontTo, "files"), { recursive: true });
 console.log("Copied Noto Sans JP to wwwroot/lib/noto-sans-jp");
+
+const jsqr = join(here, "node_modules", "jsqr");
+const jsqrTo = join(here, "wwwroot", "lib", "jsqr");
+mkdirSync(jsqrTo, { recursive: true });
+copyFileSync(join(jsqr, "dist", "jsQR.js"), join(jsqrTo, "jsQR.js"));
+copyFileSync(join(jsqr, "LICENSE"), join(jsqrTo, "LICENSE"));
+console.log("Copied jsQR to wwwroot/lib/jsqr");
