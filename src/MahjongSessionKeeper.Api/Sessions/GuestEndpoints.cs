@@ -17,9 +17,10 @@ public sealed class GuestOptions
 
     /// <summary>
     /// Requests one address may make in a minute. A display asks every 2 seconds and a phone every 5, so this
-    /// covers a display and several phones sharing one Wi-Fi.
+    /// covers a tournament hall sharing one address: a display at each of 20 tables and 50 phones. Most answers come
+    /// from memory; what the database is asked is limited by <see cref="LookupsPerMinute"/>.
     /// </summary>
-    public int RequestsPerMinute { get; set; } = 180;
+    public int RequestsPerMinute { get; set; } = 1200;
 
     /// <summary>Wrong codes one address may try before it is shut out for <see cref="LockoutMinutes"/>.</summary>
     public int FailedCodesAllowed { get; set; } = 10;
@@ -33,10 +34,11 @@ public sealed class GuestOptions
 /// <summary>
 /// What a guest sees: the table, without who keeps it or the session's id; which seats are claimed, the seat this
 /// phone holds, whether its riichi or its win is waiting for the scorekeeper's phone, and what it answered (ready
-/// or not) at the draw being called. What other players sent isn't shown.
+/// or not) at the draw being called. What other players sent isn't shown. At a tournament's table seats aren't
+/// claimed here: its players declare from the tournament page.
 /// </summary>
 public sealed record GuestTable(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
-    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null);
+    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null, bool Tournament = false);
 
 /// <summary>
 /// Protects the one endpoint that needs no sign-in. Besides the per-address rate limit
@@ -175,7 +177,8 @@ public static class GuestEndpoints
                 TableSeats.Taken(document), mine,
                 RiichiSent: calls.Any(c => c.Kind == TableCallKind.Riichi && c.Hand == hands),
                 WinSent: calls.Any(c => c.Kind == TableCallKind.Win),
-                TenpaiSent: calls.LastOrDefault(c => c.Kind == TableCallKind.Tenpai && c.Hand == hands)?.Ready));
+                TenpaiSent: calls.LastOrDefault(c => c.Kind == TableCallKind.Tenpai && c.Hand == hands)?.Ready,
+                Tournament: document.Tournament is not null));
         }).RequireRateLimiting(RateLimitPolicy);
     }
 
@@ -218,5 +221,5 @@ public static class GuestEndpoints
         return (document, null);
     }
 
-    private static Guid GuestId(string code) => new(SHA256.HashData(Encoding.UTF8.GetBytes("guest:" + code)).AsSpan(0, 16));
+    internal static Guid GuestId(string code) => new(SHA256.HashData(Encoding.UTF8.GetBytes("guest:" + code)).AsSpan(0, 16));
 }

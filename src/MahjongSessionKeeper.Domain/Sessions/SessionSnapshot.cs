@@ -57,6 +57,14 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DrawCalled { get; init; }
 
+    /// <summary>At a tournament table: when the round's clock runs out; left out otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? RoundEndsAt { get; init; }
+
+    /// <summary>At a tournament table: hands played after the one in progress when the clock runs out.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ExtraHands { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -81,6 +89,8 @@ public sealed record SessionSnapshot
             Announcement = session.Announcement == WinAnnouncement.Default ? null : session.Announcement,
             PlayersDeclare = session.PlayersDeclare,
             DrawCalled = session.DrawCalled,
+            RoundEndsAt = session.RoundEndsAt,
+            ExtraHands = session.ExtraHands,
         };
     }
 
@@ -94,6 +104,7 @@ public sealed record SessionSnapshot
         if (nameErrors.Count > 0) throw new FormatException(string.Join(" ", nameErrors));
         if (Hands is null) throw new FormatException("The session has no hand list.");
         if (ScreenTurn is < 0 or >= GameSession.PlayerCount) throw new FormatException("The screen turn must be 0 to 3.");
+        if (ExtraHands is < 0 or > GameSession.MaxExtraHands) throw new FormatException("The extra hands are out of range.");
         if (Announcement is { IsValid: false }) throw new FormatException("The win screen time must be 5 to 120 seconds.");
 
         var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
@@ -105,7 +116,8 @@ public sealed record SessionSnapshot
         if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || DrawCalled || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
-            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled);
+            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled,
+            RoundEndsAt, ExtraHands);
         CheckSticks(session);
         return session;
     }

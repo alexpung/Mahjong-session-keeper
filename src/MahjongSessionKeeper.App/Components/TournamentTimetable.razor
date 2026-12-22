@@ -1,0 +1,61 @@
+@* The timetable: every round and break, with what is over and what is on now. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@{
+    DateTime? day = null;
+    var items = Tournament.Timetable();
+}
+<ol class="timetable @(items.Count > 20 ? "very long" : items.Count > 9 ? "long" : "")">
+    @foreach (var item in items)
+    {
+        var at = item.StartsAt?.ToLocalTime();
+        @if (at is { } date && date.Date != day)
+        {
+            // The day is named where it changes, and at the top unless it is today.
+            @if (day is not null || date.Date != DateTime.Today)
+            {
+                <li class="timetable-day">@Day(date)</li>
+            }
+            day = date.Date;
+        }
+        <li class="@(item.Done ? "done" : "") @(item.Now ? "now" : "") @(item.Break is not null ? "rest" : "")">
+            <span class="timetable-time">@(at?.ToString("HH:mm") ?? "")</span>
+            <span class="timetable-what">
+                @if (item.Break is { } rest)
+                {
+                    @TournamentText.Break(L, rest)
+                }
+                else
+                {
+                    @TournamentText.Round(L, Tournament, item.Number, item.Elimination, item.Final)
+                }
+            </span>
+            <span class="timetable-length">
+                @if (item.Now)
+                {
+                    @L.H("now", "進行中", "進行中")
+                }
+                else if (item.Minutes is { } minutes)
+                {
+                    @TournamentText.Length(L, minutes)
+                }
+            </span>
+        </li>
+    }
+</ol>
+@if (Tournament.Rules.HasElimination && !Tournament.Rounds.Any(r => r.Elimination) && Note)
+{
+    <p class="hint small">@L.H("The number of elimination rounds depends on how many players there are.", "淘汰賽的輪數視乎玩家人數。", "決勝トーナメントの回戦数は参加人数によって変わります。")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter] public bool Note { get; set; } = true;
+
+    private string Day(DateTimeOffset date)
+    {
+        var weekday = (int)date.DayOfWeek;
+        return L.T(date.ToString("dddd d MMMM", System.Globalization.CultureInfo.InvariantCulture),
+            $"{date.Month}月{date.Day}日（{"日一二三四五六"[weekday]}）", $"{date.Month}月{date.Day}日（{"日月火水木金土"[weekday]}）");
+    }
+}

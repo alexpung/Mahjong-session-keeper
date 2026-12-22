@@ -1,0 +1,66 @@
+@* The tournament's round clock, the same on every screen: it counts by the server's time. *@
+@implements IDisposable
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@if ((Break?.Clock ?? Clock) is { } clock)
+{
+    var left = clock.Remaining(DateTimeOffset.UtcNow + Offset);
+    <div class="round-timer @(left <= TimeSpan.Zero ? "time-up" : clock.IsRunning ? "" : "stopped") @Class" role="timer" aria-live="off">
+        <span class="round-timer-label">
+            @if (Break is { } rest)
+            {
+                @(left <= TimeSpan.Zero ? L.H("The break is over: take your seats", "休息結束：請就座", "休憩終了：着席してください") : TournamentText.Break(L, rest.Break))
+            }
+            else if (left <= TimeSpan.Zero)
+            {
+                @(ExtraHands > 0
+                    ? L.H($"Time is up: finish the hand, then {ExtraHands} more", $"時間已到：打完這局，再打 {ExtraHands} 局", $"時間切れ：この局のあと{ExtraHands}局")
+                    : L.H("Time is up: finish the hand", "時間已到：打完這局", "時間切れ：この局で終了"))
+            }
+            else if (Waiting)
+            {
+                @L.H("The round starts soon", "即將開始", "まもなく開始")
+            }
+            else if (!clock.IsRunning)
+            {
+                @L.H("Clock stopped", "計時暫停", "時計停止中")
+            }
+            else
+            {
+                @L.H("Time left", "尚餘時間", "残り時間")
+            }
+        </span>
+        <span class="round-timer-time">@Format(left)</span>
+    </div>
+}
+
+@code {
+    private Timer? timer;
+
+    [Parameter] public RoundClock? Clock { get; set; }
+
+    /// <summary>The break going on: its time counts instead of the round's.</summary>
+    [Parameter] public TournamentBreak? Break { get; set; }
+
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter] public TimeSpan Offset { get; set; }
+
+    [Parameter] public int ExtraHands { get; set; }
+
+    /// <summary>The pairing is out, but play hasn't begun.</summary>
+    [Parameter] public bool Waiting { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    protected override void OnInitialized() =>
+        timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    private static string Format(TimeSpan left)
+    {
+        if (left <= TimeSpan.Zero) return "0:00";
+        var t = TimeSpan.FromSeconds(Math.Ceiling(left.TotalSeconds));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes}:{t.Seconds:00}";
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

@@ -42,7 +42,14 @@
             <KeeperBack />
             <div class="guest-tools">
                 <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
-                <LanguagePicker />
+                @if (game is null)
+                {
+                    <LanguagePicker />
+                }
+                else
+                {
+                    <SettingsMenu />
+                }
             </div>
             @if (game is { } current)
             {
@@ -76,7 +83,11 @@
                 <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
             }
 
-            @if (demo is null && (s.IsOver ? s.PlayersDeclare && s.CanAddRonWinner && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
+            @if (demo is null && watcher.IsTournament)
+            {
+                <p class="notice">@L.H("This is a tournament table. Its players declare from the tournament page.", "這是比賽的牌桌，玩家請在比賽頁面宣告。", "大会の卓です。プレイヤーは大会ページから宣言してください。") <a href="tournament">@L.H("Go to the tournament", "前往比賽", "大会へ")</a></p>
+            }
+            else if (demo is null && (s.IsOver ? s.PlayersDeclare && s.CanAddRonWinner && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
             {
                 <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi"
                         WinSent="watcher.WinSent" WinLost="@(lostAt == s.Hands.Count)" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />

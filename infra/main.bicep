@@ -61,6 +61,7 @@ resource site 'Microsoft.Web/sites@2024-04-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
+    clientAffinityEnabled: false // one instance: its cookie would only add to every answer
     siteConfig: {
       linuxFxVersion: 'DOTNETCORE|10.0'
       webSocketsEnabled: true // live updates to the display

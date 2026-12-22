@@ -148,41 +148,44 @@
         </div>
     }
 
-    @* The patterns, on a lacquer panel. *@
-    <section class="win-patterns @(twoColumns ? "two-columns" : "")" style="--start:@(Inv(patternStart))s; --rows:@(Math.Max(rows, 1))" aria-label="@L.T("Patterns", "番種", "役")">
-        @for (var i = 0; i < patterns.Count; i++)
-        {
-            <p class="win-pattern" style="--p:@i">
-                <span class="win-pattern-name">@patterns[i].Name@(patterns[i].Count > 1 ? $" ×{patterns[i].Count}" : "")</span>
-                @if (patterns[i].Value is { } v)
-                {
-                    <span class="win-pattern-value">@v</span>
-                }
-            </p>
-        }
-        @if (scored?.Note is { } note)
-        {
-            <p class="win-note" style="--p:@patterns.Count">@L.H(note)</p>
-        }
-        @if (d is not null && hasDora)
-        {
-            <p class="win-dora" style="--p:@(patterns.Count + 1)">
-                <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
-                @foreach (var t in d.Dora)
-                {
-                    <TileFace Tile="t" Small="true" />
-                }
-                @if (d.Ura.Length > 0)
-                {
-                    <span>@L.H("Ura", "裏", "裏")</span>
-                    @foreach (var t in d.Ura)
+    @* The patterns, on a lacquer panel; a hand entered by its han and fu alone has none. *@
+    @if (rows > 0)
+    {
+        <section class="win-patterns @(twoColumns ? "two-columns" : "")" style="--start:@(Inv(patternStart))s; --rows:@rows" aria-label="@L.T("Patterns", "番種", "役")">
+            @for (var i = 0; i < patterns.Count; i++)
+            {
+                <p class="win-pattern" style="--p:@i">
+                    <span class="win-pattern-name">@patterns[i].Name@(patterns[i].Count > 1 ? $" ×{patterns[i].Count}" : "")</span>
+                    @if (patterns[i].Value is { } v)
+                    {
+                        <span class="win-pattern-value">@v</span>
+                    }
+                </p>
+            }
+            @if (scored?.Note is { } note)
+            {
+                <p class="win-note" style="--p:@patterns.Count">@L.H(note)</p>
+            }
+            @if (d is not null && hasDora)
+            {
+                <p class="win-dora" style="--p:@(patterns.Count + 1)">
+                    <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
+                    @foreach (var t in d.Dora)
                     {
                         <TileFace Tile="t" Small="true" />
                     }
-                }
-            </p>
-        }
-    </section>
+                    @if (d.Ura.Length > 0)
+                    {
+                        <span>@L.H("Ura", "裏", "裏")</span>
+                        @foreach (var t in d.Ura)
+                        {
+                            <TileFace Tile="t" Small="true" />
+                        }
+                    }
+                </p>
+            }
+        </section>
+    }
 
     @* One plaque a player, the winner's in gold. *@
     <section class="win-payments" style="--start:@(Inv(scoreStart + 1.4))s" aria-label="@L.T("Payments")">

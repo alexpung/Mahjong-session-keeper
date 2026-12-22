@@ -1,0 +1,61 @@
+@* On a player's page: where they stand in the tournament as the tables are now, and what takes them further. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@if (Tournament.Current is { State: RoundState.Finished, Out.Count: > 0 } && Tournament.In.Any(p => p.Id == Me))
+{
+    <section class="advance in" role="status"><strong>@L.H("You advance to the next round!", "你已晉級下一輪！", "次の回戦に進出です！")</strong></section>
+}
+else if (Tournament.AdvancingOf(Me, Live ?? []) is { } a)
+{
+    <section class="advance @(a.Cut && a.GoingOn is { } on ? on ? "in" : "out" : "")">
+        @if (Condition(a) is { } condition)
+        {
+            <strong>@condition</strong>
+        }
+        @if (a.Cut && a.ByTable && a.BestOfNext > 0)
+        {
+            var (next, best) = (a.PerTable + 1, a.BestOfNext);
+            <p>@(a.PerTable == 0
+                ? L.H($"Only the best {best} of the table winners advance, by points this round.", $"各桌第 1 名中，只有本輪得分最高的 {best} 人晉級。", $"各卓1位のうち、この回戦のポイント上位{best}人だけが進出します。")
+                : L.H($"The best {best} of those placed {TournamentText.Ordinal(next)} also advance, by points this round.", $"各桌第 {next} 名中，本輪得分最高的 {best} 人亦可晉級。", $"各卓{next}位のうち、この回戦のポイント上位{best}人も進出します。"))</p>
+        }
+        @if (a.TablePlace is { } table)
+        {
+            <p>@L.H($"Now {TournamentText.Ordinal(table)} at your table", $"現時桌上第 {table} 名", $"現在この卓で{table}位")</p>
+        }
+        else if (!a.ByTable && a.Place is { } place)
+        {
+            var total = TournamentText.Points(Tournament, a.Total);
+            <p>@L.H($"Now {TournamentText.Ordinal(place)} of {a.Of}, score {total}", $"現時第 {place}／{a.Of} 名，總分 {total}", $"現在{a.Of}人中{place}位、合計{total}")</p>
+        }
+        @if (a.Cut && a.GoingOn is { } going && !(a.ByTable && a.TablePlace is null))
+        {
+            <p class="advance-now">@(going ? L.H("Advancing as it stands", "現時可晉級", "現時点で進出圏内") : L.H("Not advancing as it stands", "現時未能晉級", "現時点で進出圏外"))</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter, EditorRequired] public int Me { get; set; }
+    [Parameter] public IReadOnlyList<LiveTable>? Live { get; set; }
+
+    private MarkupString? Condition(Advancing a)
+    {
+        if (!a.Cut) return Tournament.Rules.HasElimination ? L.H("Everyone advances to the elimination rounds.", "所有人均可晉級淘汰賽。", "全員が決勝トーナメントに進出します。") : null;
+        if (a.ByTable)
+        {
+            if (Tournament.Current!.Byes.Contains(Me)) return L.H("You advance without playing this round.", "你本輪輪空，直接晉級。", "今回はお休みで、そのまま進出します。");
+            return a.PerTable switch
+            {
+                0 => L.H("Place 1st at your table to have a chance to advance.", "取得桌上第 1 名才有機會晉級。", "この卓で1位なら進出の可能性があります。"),
+                1 => L.H("Place 1st at your table to advance.", "取得桌上第 1 名即可晉級。", "この卓で1位なら進出です。"),
+                var n => L.H($"Place 1–{n} at your table to advance.", $"取得桌上第 1 至 {n} 名即可晉級。", $"この卓で1～{n}位なら進出です。"),
+            };
+        }
+        var stay = TournamentText.Ordinal(a.Stay);
+        return a.AfterRound is { } later
+            ? L.H($"Be {stay} or higher after round {later} to advance.", $"第 {later} 輪後排第 {a.Stay} 名或以上即可晉級。", $"第{later}回戦終了時に{a.Stay}位以上なら進出です。")
+            : L.H($"Be {stay} or higher overall after this round to advance.", $"本輪後總排名第 {a.Stay} 名或以上即可晉級。", $"この回戦終了時に総合{a.Stay}位以上なら進出です。");
+    }
+}

@@ -2034,6 +2034,13 @@ button.guest-last {
 }
 
     .share-code-form input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.6rem 0.8rem;
+        border: 1px solid #3b5f56;
+        border-radius: 10px;
+        background: var(--surface-2);
+        color: var(--text);
         font-size: 1.6rem;
         letter-spacing: 0.15em;
         text-transform: uppercase;
@@ -2469,6 +2476,7 @@ button.guest-last {
 }
 
 .sheet-scroll {
+    position: relative; /* keeps its hidden labels from widening the page */
     overflow-x: auto;
 }
 
@@ -2771,6 +2779,51 @@ input[type=time] {
         font-weight: 500;
     }
 
+.settings-button {
+    min-width: 2.75rem;
+    font-size: 1.15rem;
+    line-height: 1;
+}
+
+.menu-language {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.65rem 0.9rem;
+}
+
+    .menu-language > span {
+        color: var(--muted);
+        font-size: 0.85rem;
+    }
+
+    .menu-language .language-picker {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: auto;
+        margin: 0;
+        border-color: #3b5f56;
+        border-radius: 10px;
+    }
+
+        .menu-language .language-picker button {
+            min-height: 2.6rem;
+            padding-inline: 0.5rem;
+        }
+
+/* The way back and the page's small buttons share a line. */
+.header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+    .header-row .back {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
 /* The scoreboard fits one phone screen: no scrolling while a game is on. */
 .scoreboard .page-header p {
     margin-bottom: 0.9rem;
@@ -3033,11 +3086,42 @@ input[type=time] {
     white-space: nowrap;
 }
 
+    .riichi-toggle .en2 {
+        display: block;
+    }
+
     .riichi-toggle.on {
         background: var(--accent);
         border-color: var(--accent);
         color: var(--accent-text);
     }
+
+/* A narrow phone: the score goes under the name, which would have no room beside it. */
+@media (max-width: 23rem) {
+    .seat.with-riichi {
+        grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+        row-gap: 0;
+    }
+
+        .seat.with-riichi .seat-wind,
+        .seat.with-riichi .riichi-toggle {
+            grid-row: 1 / span 2;
+        }
+
+        .seat.with-riichi .riichi-toggle {
+            grid-column: 3;
+        }
+
+        .seat.with-riichi .seat-score {
+            grid-area: 2 / 2;
+            text-align: left;
+        }
+
+            .seat.with-riichi .seat-score small {
+                display: inline;
+                margin-left: 0.4rem;
+            }
+}
 
 .seat.in-riichi .seat-name::after {
     content: "";

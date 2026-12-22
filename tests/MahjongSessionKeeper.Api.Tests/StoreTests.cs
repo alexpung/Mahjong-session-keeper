@@ -6,7 +6,9 @@ using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
+using MahjongSessionKeeper.Api.Tournaments;
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 using MahjongSessionKeeper.Domain.Tiles;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -186,6 +188,29 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
     [CosmosFact] public Task Lists_recent_sessions_newest_first_() => Lists_recent_sessions_newest_first();
     [CosmosFact] public Task Removes_a_session_() => Removes_a_session();
     [CosmosFact] public Task Finds_a_session_by_its_share_code_() => Finds_a_session_by_its_share_code();
+
+    [CosmosFact]
+    public async Task Keeps_tournaments_beside_the_games()
+    {
+        var tournaments = new CosmosTournamentStore(store!);
+        var now = DateTimeOffset.UtcNow;
+        var game = WithWinningHand(now);
+        await store!.SaveAsync(new SessionDocument(game.Id, "keeper", now, game, "GAMECODE", 1000), default);
+        var made = Tournament.Create("Cup", new TournamentRules { Game = SettingsSnapshot.From(ZungJungSettings.Default) }, EntryMode.NameList, new Random(1))
+            .AddPlayers(["Ann"], () => "PLAYER22");
+        var saved = new TournamentDocument(Guid.NewGuid(), "keeper", "CUPCODE2", "JUDGE222", [], now, 1000, new(made)).With(made, now);
+        await tournaments.SaveAsync(saved, default);
+
+        foreach (var code in new[] { "CUPCODE2", "JUDGE222", "PLAYER22" }) Assert.Equal(saved.Id, (await tournaments.FindAsync(code, default))?.Id);
+        Assert.Null(await tournaments.FindAsync("GAMECODE", default));
+        Assert.Equal("Ann", (await tournaments.GetAsync(saved.Id, default))!.Snapshot.Tournament.Players[0].Name);
+        // The same key's games and tournaments share the container and never turn up in each other's lists.
+        Assert.Equal(saved.Id, Assert.Single(await tournaments.ListAsync("keeper", default)).Id);
+        Assert.Equal(game.Id, Assert.Single(await store.ListAsync("keeper", now.AddDays(-1), default)).Id);
+
+        await tournaments.DeleteAsync(saved.Id, default);
+        Assert.Null(await tournaments.GetAsync(saved.Id, default));
+    }
 
     [CosmosFact]
     public async Task Api_keeps_sessions_in_cosmos_across_restarts()

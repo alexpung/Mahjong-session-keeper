@@ -37,6 +37,9 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
     /// <summary>What this phone answered at the draw being called: ready or not; null before it has.</summary>
     public bool? TenpaiSent { get; private set; }
 
+    /// <summary>A tournament's table: its players declare from the tournament page, not here.</summary>
+    public bool IsTournament { get; private set; }
+
     private CancellationTokenSource? nap;
 
     /// <summary>Asks again now, after this phone changed something.</summary>
@@ -123,6 +126,7 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
                     RiichiSent = table.RiichiSent;
                     WinSent = table.WinSent;
                     TenpaiSent = table.TenpaiSent;
+                    IsTournament = table.Tournament;
                     changed = true;
                 }
                 etag = tag;

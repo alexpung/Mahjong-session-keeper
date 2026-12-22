@@ -1,0 +1,142 @@
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Domain.Tournaments;
+
+// What the apps and the server send each other about a tournament.
+
+/// <summary>A new tournament.</summary>
+public sealed record TournamentSetup(string? Name, TournamentRules? Rules, EntryMode Entry);
+
+public enum OrganizerAction
+{
+    /// <summary>Adds the names in <see cref="OrganizerCommand.Text"/>, one a line.</summary>
+    AddPlayers,
+    Rename,
+    /// <summary>Removes an entry, or lets a player leave once the tournament has started.</summary>
+    Remove,
+    Restore,
+    /// <summary>Takes a player's phone off their entry and makes them a new code.</summary>
+    FreePhone,
+    OpenEntry,
+    ChangeRules,
+    ChangeRounds,
+    Pair,
+    PairAgain,
+    Unpair,
+    Swap,
+    StartRound,
+    RunClock,
+    AddTime,
+    /// <summary>Counts the round; with <see cref="OrganizerCommand.On"/> also while tables are still playing, which ends their games.</summary>
+    FinishRound,
+    ReopenRound,
+    End,
+    Show,
+    NewJudgeCode,
+    ChangeSchedule,
+    /// <summary>A break of <see cref="OrganizerCommand.Number"/> minutes from now, called <see cref="OrganizerCommand.Text"/>.</summary>
+    StartBreak,
+    EndBreak,
+    ChangeShowcase,
+}
+
+/// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
+public sealed record OrganizerCommand(OrganizerAction Action, int? Player = null, int? Other = null, string? Text = null, int? Number = null,
+    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null, HandShowcase? Showcase = null);
+
+public enum PlayerAction
+{
+    Riichi,
+    Win,
+    /// <summary>Nobody won: recorded at once, or in riichi each player is asked whether they were ready.</summary>
+    Draw,
+    /// <summary>Takes back the question who was ready, before all have answered.</summary>
+    CancelDraw,
+    AbortiveDraw,
+    /// <summary>Ready (<see cref="PlayerCall.Ready"/>) or not, at the draw being asked about.</summary>
+    Tenpai,
+}
+
+/// <summary>Something a seated player declares from their phone.</summary>
+/// <param name="Hand">How many hands had been recorded when they did: it counts only for that hand.</param>
+public sealed record PlayerCall(PlayerAction Action, int Hand, WinDeclaration? Win = null, bool Ready = false);
+
+public enum JudgeAction
+{
+    /// <summary>Takes back the last hand, or reopens a game that was ended.</summary>
+    Undo,
+    /// <summary>Declares riichi for a seat, or takes it back.</summary>
+    Riichi,
+    Win,
+    Draw,
+    AbortiveDraw,
+    Nagashi,
+    CancelDraw,
+    /// <summary>A penalty or correction: points added to a seat, or taken off it.</summary>
+    Adjust,
+    /// <summary>Enters the final scores, for a table that kept score some other way, and ends its game.</summary>
+    SetScores,
+    End,
+}
+
+/// <summary>Something a judge does at a table.</summary>
+/// <param name="Hand">How many hands were recorded when the judge looked: refused when the table has moved on.</param>
+public sealed record JudgeCall(JudgeAction Action, int Hand, int? Seat = null, WinDeclaration? Win = null, IReadOnlyList<bool>? Tenpai = null,
+    int Amount = 0, string? Note = null, IReadOnlyList<int>? Scores = null);
+
+/// <summary>A code someone entered: a tournament's, a player's own or a judge's.</summary>
+/// <param name="Name">The nickname, to enter as a player with the tournament's code.</param>
+public sealed record EntryRequest(string? Code, string? Name = null);
+
+public enum EntryKind
+{
+    /// <summary>The tournament's code, without a name yet: ask for one.</summary>
+    Tournament,
+    Player,
+    Judge,
+}
+
+/// <param name="Code">The tournament's code.</param>
+public sealed record EntryAnswer(EntryKind Kind, string Code, string Name);
+
+/// <summary>Where a table's game is, for the big screen, the players and the judges.</summary>
+/// <param name="Points">What each seat would get for the tournament if the game ended now, in tenths; null before anything has happened.</param>
+/// <param name="Places">Each seat's place if the game ended now.</param>
+public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands, HandPosition Position, bool Over, bool DrawCalled,
+    IReadOnlyList<int>? Points = null, IReadOnlyList<int>? Places = null)
+{
+    public static LiveTable Of(int number, GameSession s)
+    {
+        var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places);
+    }
+}
+
+/// <summary>A tournament as the big screen, a player or a judge sees it.</summary>
+/// <param name="Now">The server's time, so that every clock in the hall shows the same.</param>
+/// <param name="Me">The player this phone plays for, with their own code and their table in the current round.</param>
+/// <param name="Tenpai">What this player answered at the draw being asked about.</param>
+/// <param name="Judge">This phone may correct tables.</param>
+/// <param name="Live">The tables of the current round, when asked for.</param>
+/// <param name="BigHands">The hands to show off now, biggest first, when the tables are asked for.</param>
+/// <param name="SameTournament">The tournament itself is left out: it is as in the copy the caller holds (see <see cref="Onto"/>).</param>
+/// <param name="SameTable">So is the player's own table.</param>
+public sealed record TournamentView(string Code, Tournament Tournament, DateTimeOffset Now, int? Me = null, string? MyCode = null,
+    SessionSnapshot? Table = null, bool? Tenpai = null, bool Judge = false, IReadOnlyList<LiveTable>? Live = null,
+    IReadOnlyList<BigHand>? BigHands = null, bool SameTournament = false, bool SameTable = false)
+{
+    /// <summary>This answer made whole with what was left out of it, from the copy it was asked with.</summary>
+    public TournamentView Onto(TournamentView held) => this with
+    {
+        Tournament = SameTournament ? held.Tournament : Tournament,
+        Table = SameTable ? held.Table : Table,
+        SameTournament = false,
+        SameTable = false,
+    };
+}
+
+/// <summary>A tournament as its organizer sees it: with every player's code.</summary>
+public sealed record OrganizerView(Guid Id, string Code, string JudgeCode, Tournament Tournament, DateTimeOffset Now, DateTimeOffset ExpiresAt,
+    IReadOnlyList<LiveTable> Live);
+
+public sealed record TournamentSummary(Guid Id, string Name, string Code, DateTimeOffset UpdatedAt, int Players, int Rounds, bool IsOver);

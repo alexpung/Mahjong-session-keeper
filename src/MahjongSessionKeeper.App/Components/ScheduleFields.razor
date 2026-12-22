@@ -1,0 +1,51 @@
+@* The planned start and the breaks: on the new tournament form and, at any time, on the organizer's page. *@
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<fieldset class="settings-group">
+    <legend>@L.H("Schedule and breaks", "時間表及休息", "タイムテーブルと休憩")</legend>
+    <label class="field">
+        <span class="sub-label">@L.H("First round starts at (optional)", "第一輪開始時間（可不填）", "1回戦の開始時刻（任意）")</span>
+        <input type="datetime-local" value="@Form.StartsAt" @onchange='e => Set(() => Form.StartsAt = (string?)e.Value ?? "")' />
+    </label>
+    <label class="field">
+        <span class="sub-label">@L.H("Minutes between rounds, to change seats", "每輪之間的分鐘（換位用）", "回戦の間の時間（分・席替え用）")</span>
+        <input type="number" inputmode="numeric" min="0" max="@TournamentSchedule.MaxGapMinutes" value="@Form.GapMinutes" @oninput="e => Set(() => Form.GapMinutes = Number(e))" />
+    </label>
+    @foreach (var row in Form.Breaks)
+    {
+        <div class="break-row" @key="row">
+            <label class="field">
+                <span class="sub-label">@L.H("Break after round", "休息：第幾輪後", "休憩：何回戦のあと")</span>
+                <input type="number" inputmode="numeric" min="1" value="@row.AfterRound" @oninput="e => Set(() => row.AfterRound = Number(e))" />
+            </label>
+            <label class="field">
+                <span class="sub-label">@L.H("Minutes", "分鐘", "分")</span>
+                <input type="number" inputmode="numeric" min="1" value="@row.Minutes" @oninput="e => Set(() => row.Minutes = Number(e))" />
+            </label>
+            <label class="field">
+                <span class="sub-label">@L.H("Name (optional)", "名稱（可不填）", "名前（任意）")</span>
+                <input type="text" maxlength="@TournamentSchedule.MaxNameLength" placeholder="@L.T("Lunch", "午飯", "昼食")" value="@row.Name" @oninput='e => Set(() => row.Name = (string?)e.Value ?? "")' />
+            </label>
+            <button type="button" class="link" @onclick="() => Set(() => Form.Breaks.Remove(row))">@L.H("Remove this break", "移除此休息", "この休憩を削除")</button>
+        </div>
+    }
+    @if (Form.Breaks.Count < TournamentSchedule.MaxBreaks)
+    {
+        <button type="button" @onclick="() => Set(Form.AddBreak)">@L.H("Add a break", "加入休息", "休憩を追加")</button>
+    }
+    <p class="hint small">@L.H("Players and the big screen see the schedule before the start. A break starts by itself when its round is finished.", "玩家和大螢幕在開始前已可看到時間表。該輪完結後，休息便會自動開始。", "タイムテーブルは開始前からスマホと大画面に表示されます。その回戦が終わると休憩が自動で始まります。")</p>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public ScheduleForm Form { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Set(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private static int? Number(ChangeEventArgs e) => int.TryParse(e.Value as string, out var n) ? n : null;
+}

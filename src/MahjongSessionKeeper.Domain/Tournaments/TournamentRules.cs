@@ -1,0 +1,113 @@
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Domain.Tournaments;
+
+public enum TournamentFormat
+{
+    /// <summary>Everyone plays every round; opponents repeat as little as possible.</summary>
+    RoundRobin,
+    /// <summary>Round-robin rounds, then the best play elimination rounds down to a final table.</summary>
+    RoundRobinThenElimination,
+    /// <summary>Players go out after every round until one table is left.</summary>
+    Elimination,
+}
+
+/// <summary>Who goes out after an elimination round.</summary>
+public enum EliminationRule
+{
+    /// <summary>The players with the lowest points over the whole tournament.</summary>
+    LowestTotals,
+    /// <summary>Those who didn't place high enough at their table in the round just played.</summary>
+    RoundPlacing,
+}
+
+public enum RankingRule
+{
+    /// <summary>By points over all rounds.</summary>
+    TotalScore,
+    /// <summary>By how far a player got, and at the final table by their place there.</summary>
+    Elimination,
+}
+
+/// <summary>How players get their entry.</summary>
+public enum EntryMode
+{
+    /// <summary>One code for everyone, shown on the big screen: players enter it with their nickname.</summary>
+    SharedCode,
+    /// <summary>The organizer enters the names; each player enters the code made for them.</summary>
+    NameList,
+}
+
+/// <summary>What the organizer chose: the game played at each table, the pairings and the ranking.</summary>
+public sealed record TournamentRules
+{
+    public const int MaxRounds = 30;
+    public const int MaxRoundMinutes = 300;
+
+    /// <summary>The rules of each game, with a length in rounds of play: the clock is the tournament's.</summary>
+    public SettingsSnapshot Game { get; init; } = new();
+
+    public TournamentFormat Format { get; init; }
+
+    /// <summary>The number of round-robin rounds.</summary>
+    public int Rounds { get; init; } = 4;
+
+    /// <summary>How many go on from the round robin to the elimination rounds: a multiple of 4.</summary>
+    public int Qualifiers { get; init; } = 8;
+
+    public EliminationRule Elimination { get; init; }
+
+    /// <summary>With <see cref="EliminationRule.LowestTotals"/>: at least this many go out after each round.</summary>
+    public int OutPerRound { get; init; } = 4;
+
+    /// <summary>With <see cref="EliminationRule.RoundPlacing"/>: the first this many at each table go on.</summary>
+    public int AdvancePerTable { get; init; } = 2;
+
+    public RankingRule Ranking { get; init; }
+
+    /// <summary>The length of a round on the tournament clock; null for no clock.</summary>
+    public int? RoundMinutes { get; init; }
+
+    /// <summary>Hands played after the one in progress when the clock runs out.</summary>
+    public int ExtraHands { get; init; }
+
+    /// <summary>The planned times and breaks.</summary>
+    public TournamentSchedule Schedule { get; init; } = new();
+
+    /// <summary>The biggest hands on the big screen.</summary>
+    public HandShowcase Showcase { get; init; } = new();
+
+    public bool HasRoundRobin => Format != TournamentFormat.Elimination;
+    public bool HasElimination => Format != TournamentFormat.RoundRobin;
+
+    /// <summary>What is wrong with the rules; empty when they are fine.</summary>
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        try
+        {
+            if (Game?.ToSettings().Length is not RoundLimit) errors.Add("Set the length of a tournament game in rounds; the clock is set for the tournament.");
+        }
+        catch (Exception e) when (e is FormatException or OverflowException)
+        {
+            errors.Add(e is FormatException ? e.Message : "A session setting is out of range.");
+        }
+        if (!Enum.IsDefined(Format) || !Enum.IsDefined(Elimination) || !Enum.IsDefined(Ranking)) errors.Add("A tournament setting is out of range.");
+        if (HasRoundRobin && Rounds is < 1 or > MaxRounds) errors.Add($"Enter 1 to {MaxRounds} tournament rounds.");
+        if (Format == TournamentFormat.RoundRobinThenElimination && (Qualifiers < 4 || Qualifiers % 4 != 0 || Qualifiers > Tournament.MaxPlayers))
+            errors.Add("The number of players going on to the elimination rounds must be a multiple of 4.");
+        if (HasElimination && Elimination == EliminationRule.LowestTotals && OutPerRound is < 1 or > Tournament.MaxPlayers)
+            errors.Add("At least one player must go out after each elimination round.");
+        if (HasElimination && Elimination == EliminationRule.RoundPlacing && AdvancePerTable is < 1 or > 3)
+            errors.Add("One to three players go on from each table.");
+        if (Format == TournamentFormat.RoundRobin && Ranking == RankingRule.Elimination)
+            errors.Add("A round robin is ranked by total score.");
+        if (RoundMinutes is < 5 or > MaxRoundMinutes) errors.Add($"Enter a round time from 5 to {MaxRoundMinutes} minutes.");
+        if (ExtraHands is < 0 or > GameSession.MaxExtraHands) errors.Add("The extra hands are out of range.");
+        if (Showcase is null or { AtEnd: < 0 or > HandShowcase.Most }) errors.Add("A tournament setting is out of range.");
+        if (Schedule is null) errors.Add("A tournament setting is out of range.");
+        else errors.AddRange(Schedule.Validate());
+        return errors;
+    }
+}

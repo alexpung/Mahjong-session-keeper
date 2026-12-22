@@ -72,6 +72,17 @@ public sealed record GameSession
     /// <summary>Riichi: the scorekeeper called an exhaustive draw and is asking who was ready; over once the draw is recorded.</summary>
     public bool DrawCalled { get; private init; }
 
+    /// <summary>
+    /// When the time runs out at a table of a tournament round, whatever the game's own length: the round's clock,
+    /// shared by all its tables. Null while there is none, or while it is stopped.
+    /// </summary>
+    public DateTimeOffset? RoundEndsAt { get; private init; }
+
+    /// <summary>How many more hands are played after the one in progress when the round's clock runs out.</summary>
+    public int ExtraHands { get; private init; }
+
+    public const int MaxExtraHands = 2;
+
     public RulesetKind Ruleset => Settings.Kind;
 
     /// <summary>Riichi: the seats that have declared riichi in the hand being played (their sticks are on the table).</summary>
@@ -93,11 +104,21 @@ public sealed record GameSession
         return new GameSession(Guid.NewGuid(), settings, now, [.. seats]);
     }
 
+    /// <summary>Starts a session with the players in the seats given (a tournament's pairing), first to deal first.</summary>
+    public static GameSession StartSeated(Guid id, RulesetSettings settings, IReadOnlyList<string> seats, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var errors = ValidateNames(seats);
+        if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(seats));
+        return new GameSession(id, settings, now, [.. seats.Select(n => n.Trim())]);
+    }
+
     /// <summary>Rebuilds a saved session exactly as it was; see <see cref="SessionSnapshot"/>.</summary>
     internal static GameSession Restore(Guid id, RulesetSettings settings, DateTimeOffset startedAt,
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
         DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null,
-        WinAnnouncement? announcement = null, bool playersDeclare = false, bool drawCalled = false) =>
+        WinAnnouncement? announcement = null, bool playersDeclare = false, bool drawCalled = false,
+        DateTimeOffset? roundEndsAt = null, int extraHands = 0) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
@@ -106,6 +127,8 @@ public sealed record GameSession
             Announcement = announcement ?? WinAnnouncement.Default,
             PlayersDeclare = playersDeclare,
             DrawCalled = drawCalled,
+            RoundEndsAt = roundEndsAt,
+            ExtraHands = extraHands,
         };
 
     /// <summary>Problems with a set of player names; empty when they are fine.</summary>
@@ -288,8 +311,13 @@ public sealed record GameSession
     /// <summary>Seat wind of a seat in the current hand (the dealer is East).</summary>
     public Wind SeatWind(int seat) => (Wind)((seat - DealerSeat + PlayerCount) % PlayerCount);
 
-    /// <summary>When a timed session ends: the time limit after the start, or the end the scorekeeper set.</summary>
-    public DateTimeOffset? Deadline => Settings.Length is TimeLimit t ? EndsAt ?? StartedAt + t.Duration : null;
+    /// <summary>
+    /// When a timed session ends: the time limit after the start, or the end the scorekeeper set. At a tournament
+    /// table, when the round's clock runs out.
+    /// </summary>
+    public DateTimeOffset? Deadline => RoundEndsAt ?? OwnDeadline;
+
+    private DateTimeOffset? OwnDeadline => Settings.Length is TimeLimit t ? EndsAt ?? StartedAt + t.Duration : null;
 
     /// <summary>The latest end a timed session can be given: the longest time limit after the start.</summary>
     public DateTimeOffset LatestDeadline => StartedAt + TimeSpan.FromMinutes(TimeLimit.MaxMinutes);
@@ -309,7 +337,9 @@ public sealed record GameSession
                 return "A player's score went below zero.";
             if (Settings.Length is RoundLimit r && RoundsOver(r, PlayScores) is { } roundsReason)
                 return roundsReason;
-            if (Deadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
+            if (LateHands > ExtraHands)
+                return "The time limit has passed.";
+            if (OwnDeadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
                 return "The time limit has passed.";
             if (EndedEarlyAt is not null)
                 return "The session was ended early.";
@@ -349,7 +379,23 @@ public sealed record GameSession
     }
 
     /// <summary>True when the time limit has passed but the hand in progress may still be finished.</summary>
-    public bool IsLastHand(DateTimeOffset now) => !IsOver && Deadline is { } d && now >= d;
+    public bool IsLastHand(DateTimeOffset now) => !IsOver && Deadline is { } d && now >= d && (RoundEndsAt is null || LateHands >= ExtraHands);
+
+    /// <summary>Hands finished after the round's clock ran out (a double ron is one hand).</summary>
+    private int LateHands => RoundEndsAt is { } end
+        ? Hands.Count(h => h.FinishedAt >= end && h is not WinRecord { SameDiscard: true })
+        : 0;
+
+    /// <summary>Sets when the round's clock runs out for this table (null: it is stopped) and the hands played after that.</summary>
+    public GameSession WithRoundClock(DateTimeOffset? endsAt, int extraHands)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(extraHands);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(extraHands, MaxExtraHands);
+        return this with { RoundEndsAt = endsAt, ExtraHands = extraHands };
+    }
+
+    /// <summary>Goes on with a session that was ended before the rules did.</summary>
+    public GameSession Reopen() => this with { EndedEarlyAt = null };
 
     // ---- Recording hands ----
 

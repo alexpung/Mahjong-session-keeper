@@ -86,6 +86,10 @@ versions App Service offers in your region.
 60 CPU minutes a day, plenty for a game night. For instant responses, deploy with `-p sku=B1`
 (always on, a few pounds or dollars a month).
 
+The free plan also stops the site for the rest of the day (UTC) after about 165 MB of outgoing data. A game night uses
+little of that, but a 40-player, 6-round tournament needs up to about 155 MB when every phone stays on the page, so
+move to B1 for a tournament's day (App Service plan > Scale up) and back afterwards.
+
 ## 2. Let GitHub deploy to Azure (no passwords)
 
 GitHub Actions signs in to Azure with OpenID Connect: Azure trusts this repository's `main` branch, so
@@ -203,6 +207,10 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
   what a few tables use.
 - **New games need a person** when Cloudflare Turnstile is set up (`Turnstile__SecretKey`): the app gets a
   token, usually without anyone seeing anything, so scripts can't use up the new-game limit.
+- **Tournaments:** a whole hall is often behind one address, so these are roomier: 3,000 requests a minute per
+  address, and 100 wrong codes in 15 minutes before new codes from it are refused (tournaments already in use
+  are still answered). Settings: `Tournaments__RequestsPerMinute`, `Tournaments__FailedCodesAllowed`,
+  `Tournaments__LockoutMinutes`, `Tournaments__LookupsPerMinute`. The API must run as one instance, as before.
 - **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
 - **Expiry:** every game is deleted 60 days after its last change.
 

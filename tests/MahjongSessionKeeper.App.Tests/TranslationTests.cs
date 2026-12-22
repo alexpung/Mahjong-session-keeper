@@ -74,6 +74,7 @@ public partial class TranslationTests
         Path.Combine("MahjongSessionKeeper.Api", "Program.cs"),
         Path.Combine("MahjongSessionKeeper.Api", "Sessions", "CosmosSessionStore.cs"),
         Path.Combine("MahjongSessionKeeper.Api", "Sessions", "SessionStore.cs"),
+        Path.Combine("MahjongSessionKeeper.Api", "Tournaments", "TournamentStore.cs"),
         Path.Combine("MahjongSessionKeeper.App", "Services", "Translations.cs"),
     ];
 

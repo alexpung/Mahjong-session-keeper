@@ -1,10 +1,11 @@
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
 
 @* On a player's phone: claim the seat they sit in, then declare riichi for it (and only it) and, where the
    scorekeeper allows it, their own win and whether they were ready at a draw. *@
 <section class="my-seat" aria-label="@L.T("Your seat", "你的座位", "あなたの席")">
-    @if (Seat is not { } mine || choosing)
+    @if (Seat is not { } mine || (choosing && !Judged))
     {
         <h2>@L.H("Playing at this table?", "你在這桌打牌嗎？", "この卓で打っていますか？")</h2>
         @if (!Session.PlayersDeclare)
@@ -42,7 +43,10 @@
     {
         <div class="my-seat-head">
             <p>@L.H($"You're {Session.Players[mine]}.", $"你是 {Session.Players[mine]}。", $"あなたは{Session.Players[mine]}さんです。")</p>
-            <button type="button" class="link" @onclick="() => { choosing = true; confirming = false; }">@L.H("Change seat", "換座位", "席を変更")</button>
+            @if (!Judged)
+            {
+                <button type="button" class="link" @onclick="() => { choosing = true; confirming = false; }">@L.H("Change seat", "換座位", "席を変更")</button>
+            }
         </div>
         @if (Asking)
         {
@@ -58,10 +62,18 @@
                     <button type="button" class="button @(TenpaiSent == true ? "primary" : "")" aria-pressed="@(TenpaiSent == true)" disabled="@busy" @onclick="() => TenpaiAsync(true)">@L.H("Tenpai", "聽牌", "テンパイ")</button>
                     <button type="button" class="button @(TenpaiSent == false ? "primary" : "")" aria-pressed="@(TenpaiSent == false)" disabled="@busy" @onclick="() => TenpaiAsync(false)">@L.H("Not ready (noten)", "沒有聽牌", "ノーテン")</button>
                 </div>
-                @if (TenpaiSent is not null)
+                @if (TenpaiSent is not null && Judged)
+                {
+                    <p class="hint small">@L.H("Sent. The draw is recorded once everyone has answered; until then you can change it.", "已送出。全部人回覆後便會記錄流局，之前仍可更改。", "送りました。全員が答えると流局が記録されます。それまでは変更できます。")</p>
+                }
+                else if (TenpaiSent is not null)
                 {
                     <p class="hint small">@L.H("Sent. You can change it until the scorekeeper records the draw.", "已送出。記分者記錄流局前仍可更改。", "送りました。記録係が流局を記録するまで変更できます。")</p>
                 }
+            }
+            @if (Judged)
+            {
+                <button type="button" class="link" disabled="@busy" @onclick="() => DeclareAsync(PlayerAction.CancelDraw)">@L.H("It wasn't a draw: play on", "並非流局：繼續打", "流局ではない：続ける")</button>
             }
         }
         else if (!Riichi || Session.IsOver || WinSent)
@@ -108,6 +120,38 @@
                 <button type="button" class="button my-seat-also" @onclick="() => OnWin.InvokeAsync(true)">@L.H($"I also won on {from}'s discard", $"我也和了 {from} 的捨牌", $"{from}の捨て牌で自分も和了")</button>
             }
         }
+        @if (Judged && !Session.IsOver && !Asking && !confirming)
+        {
+            @if (confirmingDraw is { } draw)
+            {
+                <p class="my-seat-state">
+                    @if (draw == PlayerAction.AbortiveDraw)
+                    {
+                        @L.H("Record an abortive draw? Nobody pays and the dealer stays. Only a judge can undo it.", "記錄途中流局？無人付款，莊家連莊。只有裁判可以撤銷。", "途中流局を記録しますか？支払いなし、親は連荘です。取り消せるのは審判だけです。")
+                    }
+                    else if (Riichi)
+                    {
+                        @L.H("Did the hand end in a draw? Everyone at the table is then asked whether they were ready.", "這局流局？之後會問全桌是否聽牌。", "流局ですか？このあと全員にテンパイかどうかを尋ねます。")
+                    }
+                    else
+                    {
+                        @L.H("Record a draw? Only a judge can undo it.", "記錄流局？只有裁判可以撤銷。", "流局を記録しますか？取り消せるのは審判だけです。")
+                    }
+                </p>
+                <div class="my-seat-actions">
+                    <button type="button" class="button primary" disabled="@busy" @onclick="() => DeclareAsync(draw)">@L.H("Yes, a draw", "確定流局", "流局")</button>
+                    <button type="button" class="button" @onclick="() => confirmingDraw = null">@L.H("Cancel")</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="button my-seat-also" @onclick="() => confirmingDraw = PlayerAction.Draw">@L.H("Draw (no winner)")</button>
+                @if (Session.Settings is JapaneseSettings { AbortiveDraws: true })
+                {
+                    <button type="button" class="link my-seat-abortive" @onclick="() => confirmingDraw = PlayerAction.AbortiveDraw">@L.H("Abortive draw", "途中流局", "途中流局")</button>
+                }
+            }
+        }
         @if (Voice && Riichi)
         {
             <p class="hint small my-seat-voice">@L.H("Riichi is called out on this phone.", "宣告立直時，這部手機會讀出「立直」。", "リーチはこのスマホで読み上げます。") @Services.VoiceCalls.Credit</p>
@@ -128,7 +172,7 @@
     [Parameter] public bool Voice { get; set; }
 
     /// <summary>Claims a seat, or leaves with null; answers an error to show, or null.</summary>
-    [Parameter, EditorRequired] public Func<int?, Task<string?>> OnClaim { get; set; } = default!;
+    [Parameter] public Func<int?, Task<string?>> OnClaim { get; set; } = default!;
     [Parameter, EditorRequired] public Func<Task<string?>> OnRiichi { get; set; } = default!;
 
     /// <summary>This phone's win is waiting to be recorded.</summary>
@@ -144,6 +188,26 @@
     [Parameter] public EventCallback<bool> OnWin { get; set; }
     [Parameter] public Func<Task<string?>>? OnTakeBack { get; set; }
     [Parameter] public Func<bool, Task<string?>>? OnTenpai { get; set; }
+
+    /// <summary>
+    /// A tournament table: the seat is given, there is no scorekeeper, so players also declare draws, and only a judge
+    /// takes anything back.
+    /// </summary>
+    [Parameter] public bool Judged { get; set; }
+
+    /// <summary>At a tournament table: declares a draw or takes the question back. Answers an error to show, or null.</summary>
+    [Parameter] public Func<PlayerAction, Task<string?>>? OnDraw { get; set; }
+
+    private PlayerAction? confirmingDraw;
+
+    private async Task DeclareAsync(PlayerAction action)
+    {
+        if (OnDraw is null) return;
+        busy = true;
+        error = await OnDraw(action);
+        busy = false;
+        confirmingDraw = null;
+    }
 
     private bool Riichi => Session.Settings is JapaneseSettings;
     private bool Asking => Session is { PlayersDeclare: true, DrawCalled: true, IsOver: false };
@@ -161,6 +225,7 @@
         {
             lastHand = Session.Hands.Count;
             confirming = false;
+            confirmingDraw = null;
         }
     }
 

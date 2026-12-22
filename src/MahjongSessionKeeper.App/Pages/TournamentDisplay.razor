@@ -1,0 +1,261 @@
+@page "/tournament/{Code}/screen"
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject Account Account
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* The tournament's big screen: the entry code, then each round's pairings with the clock, and the standings. It
+   follows the organizer's page and needs no sign-in. *@
+
+<PageTitle>@(follower?.Value?.Tournament.Name ?? L.T("Tournament", "比賽", "大会")) – @L.T("Big-screen display")</PageTitle>
+
+<div class="display hall lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
+    <div class="display-controls">
+        <LanguagePicker />
+        <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
+        <a class="button" href="tournament/@Code">@L.H("Phone view", "手機版", "スマホ表示")</a>
+    </div>
+    @if (follower?.Value is not { } v)
+    {
+        <div class="display-message"><h1>@(follower?.Problem is { } p ? L.H(p) : L.H("Loading…", "載入中…", "読み込み中…"))</h1></div>
+    }
+    else
+    {
+        var t = v.Tournament;
+        var show = Showing(t);
+        <header class="hall-head">
+            <div>
+                <p class="hall-name">@t.Name</p>
+                <h1>@TournamentText.Stage(L, t)</h1>
+            </div>
+            @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
+            {
+                <RoundTimer Class="hall-timer" Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+            }
+        </header>
+        @if (follower.Problem is { } problem)
+        {
+            <p class="display-connection" role="status">@L.H(problem)</p>
+        }
+
+        @if (show == TournamentScreen.Entry)
+        {
+            <section class="hall-entry">
+                <div class="hall-entry-how">
+                    <p>@L.H("On your phone, go to", "用手機開啟", "スマホで開く")</p>
+                    <p class="hall-address" translate="no">@Address</p>
+                    @if (t.Entry == EntryMode.SharedCode)
+                    {
+                        <p>@L.H("and enter this code with your nickname", "輸入以下代碼和你的暱稱", "このコードとニックネームを入力")</p>
+                        <p class="hall-code" translate="no">@ShareCode.Display(v.Code)</p>
+                        @if (!t.EntryOpen)
+                        {
+                            <p>@L.H("Entry is closed.", "報名已截止。", "受付は終了しました。")</p>
+                        }
+                    }
+                    else
+                    {
+                        <p>@L.H("and enter the code the organizer gave you", "輸入主辦給你的代碼", "主催者から受け取ったコードを入力")</p>
+                    }
+                </div>
+                @* The schedule and who has entered take turns. *@
+                @if (page % 2 == 1 || t.Players.Count == 0)
+                {
+                    <div class="hall-entrants">
+                        <h2>@L.H("Schedule", "時間表", "タイムテーブル")</h2>
+                        <TournamentTimetable Tournament="t" Note="false" />
+                    </div>
+                }
+                else
+                {
+                    <div class="hall-entrants">
+                    <h2>@L.H($"Players: {t.Players.Count}", $"玩家：{t.Players.Count}", $"プレイヤー：{t.Players.Count}人")</h2>
+                    <ul class="@(t.Players.Count > 60 ? "many" : "")">
+                        @foreach (var player in t.Players)
+                        {
+                            <li class="@(player.HasPhone ? "here" : "")">@player.Name</li>
+                        }
+                    </ul>
+                </div>
+                }
+            </section>
+        }
+        else if (show == TournamentScreen.Schedule)
+        {
+            <section class="hall-schedule"><TournamentTimetable Tournament="t" Note="false" /></section>
+        }
+        else if (Turn(v) is var turn && turn.Hand is { } big && hands.TableOf(big) is { } table)
+        {
+            @* Under the clock, which stays in sight. *@
+            <section class="hall-hand">
+                <p class="hall-hand-title">
+                    <strong>@(t.IsOver ? TournamentText.Biggest(L, turn.Index + 1) : L.H("Big hand", "大牌", "高い手"))</strong>
+                    @TournamentText.Round(L, t, t.Rounds[big.Round - 1]) · @TournamentText.Table(L, big.Table)
+                </p>
+                <div class="hall-hand-stage">
+                    <WinScreen @key="(big, page)" Session="table" HandIndex="big.Hand" Seconds="@((int)HandFor.TotalSeconds)" Voice="t.Rules.Showcase.Voice" OnClose="NextPage" />
+                </div>
+            </section>
+        }
+        else if (turn.Schedule)
+        {
+            <section class="hall-schedule"><TournamentTimetable Tournament="t" Note="false" /></section>
+        }
+        else if (show == TournamentScreen.Pairings && t.Current is { } round)
+        {
+            <TournamentPairings Tournament="t" Round="round" Live="v.Live" Tables="[.. round.Tables.Skip(turn.Index * TablesPerPage).Take(TablesPerPage)]"
+                                Class="@(round.Tables.Count switch { 1 => "one", 2 => "pair", <= 4 => "four", <= 6 => "six", _ => "" })" />
+            <footer class="hall-foot">
+                @if (round.Byes.Count > 0)
+                {
+                    <span>@L.H("Sitting out this round:", "本輪輪空：", "今回お休み：") @string.Join(L.IsCjk ? "、" : ", ", round.Byes.Select(t.NameOf))</span>
+                }
+                @if (Pages(round.Tables.Count, TablesPerPage) is > 1 and var pages)
+                {
+                    <span class="hall-page">@(turn.Index + 1) / @pages</span>
+                }
+            </footer>
+        }
+        else
+        {
+            var all = t.Standings();
+            StandingRow[] rows = [.. all.Skip(turn.Index * RowsPerColumn * 2).Take(RowsPerColumn * 2)];
+            <div class="hall-standings @(rows.Length > RowsPerColumn ? "two" : "")">
+                @foreach (var column in rows.Chunk(RowsPerColumn))
+                {
+                    <TournamentStandings Tournament="t" Rows="column" Rounds="@(t.Rounds.Count <= 4)" />
+                }
+            </div>
+            @if (Pages(all.Count, RowsPerColumn * 2) is > 1 and var pages)
+            {
+                <footer class="hall-foot"><span class="hall-page">@(turn.Index + 1) / @pages</span></footer>
+            }
+        }
+    }
+</div>
+
+@code {
+    /// <summary>What fits on a wide screen, readable across a hall; more takes turns.</summary>
+    private const int TablesPerPage = 8;
+    private const int RowsPerColumn = 10;
+    private static readonly TimeSpan PageFor = TimeSpan.FromSeconds(10);
+
+    [Parameter] public string Code { get; set; } = "";
+
+    /// <summary>A hand takes longer to look at: its tiles and points come in one by one.</summary>
+    private static readonly TimeSpan HandFor = TimeSpan.FromSeconds(15);
+
+    /// <summary>What a turn of the screen shows: the schedule, a big hand (the Index-th), or else page Index of the tables or standings.</summary>
+    private readonly record struct Shown(int Index, BigHand? Hand = null, bool Schedule = false);
+
+    private static int Pages(int items, int perPage) => Math.Max(1, (items + perPage - 1) / perPage);
+
+    private Shown Turn(TournamentView v)
+    {
+        var t = v.Tournament;
+        var ready = (v.BigHands ?? []).Select((hand, i) => new Shown(i, hand)).Where(s => hands.TableOf(s.Hand!) is not null).ToList();
+        if (Showing(t) == TournamentScreen.Pairings)
+        {
+            var tables = Pages(t.Current!.Tables.Count, TablesPerPage);
+            // Between looks at the tables, one hand at a time.
+            var turn = page % (tables + (ready.Count > 0 ? 1 : 0));
+            return turn < tables ? new(turn) : ready[page / (tables + 1) % ready.Count];
+        }
+        List<Shown> turns = [.. Enumerable.Range(0, Pages(t.Players.Count, RowsPerColumn * 2)).Select(i => new Shown(i))];
+        if (t.Screen == TournamentScreen.Auto)
+        {
+            turns.AddRange(ready);
+            if (!t.IsOver) turns.Add(new(0, Schedule: true)); // what comes next
+        }
+        return turns[page % turns.Count];
+    }
+
+    private void NextPage()
+    {
+        page++;
+        Show();
+    }
+
+    /// <summary>Shows this turn for its full time; news that changes what the turn shows starts it afresh.</summary>
+    private void Show()
+    {
+        var turn = follower?.Value is { } v && (Showing(v.Tournament) is TournamentScreen.Pairings or TournamentScreen.Standings) ? Turn(v) : default;
+        showing = turn;
+        pager?.Change(turn.Hand is null ? PageFor : HandFor, Timeout.InfiniteTimeSpan);
+        StateHasChanged();
+    }
+
+    private ShownHands hands = default!;
+    private ElementReference root;
+    private Follower<TournamentView>? follower;
+    private string? following;
+    private IJSObjectReference? module;
+    private Timer? pager;
+    private int page;
+    private Shown showing;
+
+    private string Address => new Uri(new Uri(Nav.BaseUri), "tournament").ToString().Replace("https://", "").Replace("http://", "");
+
+    private static TournamentScreen Showing(Tournament t) => t.Screen switch
+    {
+        TournamentScreen.Pairings when t.Current is null => TournamentScreen.Entry,
+        TournamentScreen.Auto => t.Current switch
+        {
+            null => TournamentScreen.Entry,
+            { State: RoundState.Finished } => TournamentScreen.Standings,
+            _ => TournamentScreen.Pairings,
+        },
+        var chosen => chosen,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Account.IsConfigured) return;
+        var code = ShareCode.Normalize(Code) ?? Code;
+        if (code == following) return;
+        following = code;
+        hands = new ShownHands(Api);
+        if (follower is not null) await follower.DisposeAsync();
+        follower = new(JS, TimeSpan.FromSeconds(3), (etag, ct) => Api.WatchTournamentAsync(code, null, etag, follower?.Value, ct), v => v.Now);
+        follower.Changed += before => InvokeAsync(async () =>
+        {
+            // Something else to show starts at its first page.
+            if (follower.Value is { } now && (before is null || Showing(now.Tournament) != Showing(before.Tournament) || now.Tournament.Rounds.Count != before.Tournament.Rounds.Count)) page = 0;
+            StateHasChanged();
+            foreach (var hand in follower.Value?.BigHands ?? []) await hands.LoadAsync(hand);
+            if (follower.Value is { } v && (Showing(v.Tournament) is TournamentScreen.Pairings or TournamentScreen.Standings) && Turn(v) != showing) Show();
+        });
+        follower.Start();
+        pager ??= new Timer(_ => InvokeAsync(NextPage), null, PageFor, Timeout.InfiniteTimeSpan);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/display.js");
+        await module.InvokeVoidAsync("keepAwake");
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        if (module is null) return;
+        try { await module.InvokeVoidAsync("toggleFullscreen", root); } catch (JSException) { } // refused by the browser
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        pager?.Dispose();
+        if (follower is not null) await follower.DisposeAsync();
+        if (module is not null)
+        {
+            try
+            {
+                await module.InvokeVoidAsync("release");
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

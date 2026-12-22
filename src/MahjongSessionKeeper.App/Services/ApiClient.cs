@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 using Microsoft.JSInterop;
 
 namespace MahjongSessionKeeper.App.Services;
@@ -22,7 +23,7 @@ public sealed record SavedDto(string? ShareCode, DateTimeOffset ExpiresAt);
 /// whether its riichi or win is waiting for the scorekeeper's phone, and its answer (ready or not) at a draw.
 /// </summary>
 public sealed record GuestTableDto(SessionSnapshot Snapshot, DateTimeOffset UpdatedAt, IReadOnlyList<bool>? Taken = null, int? MySeat = null,
-    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null);
+    bool RiichiSent = false, bool WinSent = false, bool? TenpaiSent = null, bool Tournament = false);
 
 public enum TableCallKind { Riichi, Win, Tenpai }
 
@@ -61,18 +62,21 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     /// Saves the game; returns the code guests can watch it with and when the cloud copy expires. When the server
     /// wants proof that a person is starting a new game (428), gets a Cloudflare Turnstile token and tries once more.
     /// </summary>
-    public async Task<SavedDto> SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default)
+    public Task<SavedDto> SaveSessionAsync(SessionSnapshot snapshot, CancellationToken ct = default) =>
+        PutAsPersonAsync<SavedDto>($"api/sessions/{snapshot.Id}", snapshot, ct);
+
+    private async Task<T> PutAsPersonAsync<T>(string address, object body, CancellationToken ct)
     {
         HttpRequestMessage Put(string? token)
         {
-            var request = new HttpRequestMessage(HttpMethod.Put, $"api/sessions/{snapshot.Id}") { Content = JsonContent.Create(snapshot, options: Json) };
+            var request = new HttpRequestMessage(HttpMethod.Put, address) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
             if (token is not null) request.Headers.TryAddWithoutValidation("X-Turnstile-Token", token);
             return request;
         }
 
         try
         {
-            return await SendAsync<SavedDto>(Put(null), ct);
+            return await SendAsync<T>(Put(null), ct);
         }
         catch (ApiException e) when (e.Status == HttpStatusCode.PreconditionRequired && !string.IsNullOrWhiteSpace(options.TurnstileSiteKey))
         {
@@ -86,7 +90,7 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
             {
                 throw new ApiException("Couldn't confirm you're a person. Try again.");
             }
-            return await SendAsync<SavedDto>(Put(token), ct);
+            return await SendAsync<T>(Put(token), ct);
         }
     }
 
@@ -163,6 +167,101 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     /// <summary>Frees a claimed seat.</summary>
     public Task FreeSeatAsync(Guid id, int seat, CancellationToken ct = default) =>
         SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Delete, $"api/sessions/{id}/seats/{seat}"), ct);
+
+    // ---- Tournaments ----
+
+    private const string JudgeHeader = "X-Judge-Code";
+
+    /// <summary>The tag of the copy held. Not If-None-Match, which costs an extra request each time (see the server).</summary>
+    private const string HaveHeader = "X-Have";
+
+    /// <summary>This phone's tournaments: those made with its keeper key.</summary>
+    public Task<List<TournamentSummary>> ListTournamentsAsync(CancellationToken ct = default) =>
+        SendAsync<List<TournamentSummary>>(new HttpRequestMessage(HttpMethod.Get, "api/tournaments"), ct);
+
+    public Task<OrganizerView> CreateTournamentAsync(Guid id, TournamentSetup setup, CancellationToken ct = default) =>
+        PutAsPersonAsync<OrganizerView>($"api/tournaments/{id}", setup, ct);
+
+    /// <summary>The organizer's view; null when it hasn't changed since <paramref name="etag"/>.</summary>
+    public Task<(OrganizerView? View, string? ETag)> GetTournamentAsync(Guid id, string? etag, CancellationToken ct = default) =>
+        GetIfChangedAsync<OrganizerView>(new HttpRequestMessage(HttpMethod.Get, $"api/tournaments/{id}"), etag, ct);
+
+    public Task<OrganizerView> RunTournamentAsync(Guid id, OrganizerCommand command, CancellationToken ct = default) =>
+        SendAsync<OrganizerView>(new HttpRequestMessage(HttpMethod.Post, $"api/tournaments/{id}") { Content = JsonContent.Create(command, options: Json) }, ct);
+
+    public Task DeleteTournamentAsync(Guid id, CancellationToken ct = default) =>
+        SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Delete, $"api/tournaments/{id}"), ct);
+
+    /// <summary>Enters any tournament code: the tournament's (with a nickname, to play), the player's own or the judges'.</summary>
+    public async Task<EntryAnswer> EnterTournamentAsync(string code, string? name, CancellationToken ct = default)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "api/tournament/enter") { Content = JsonContent.Create(new EntryRequest(code, name), options: Json) };
+        return await ReadAsync<EntryAnswer>(await AskAsync(await AsMyselfAsync(request, null), ct), ct);
+    }
+
+    /// <summary>A tournament by its code, as this phone may see it; null when it hasn't changed since <paramref name="etag"/>.</summary>
+    /// <param name="held">The copy that <paramref name="etag"/> came with: only what changed since is sent.</param>
+    public async Task<(TournamentView? View, string? ETag)> WatchTournamentAsync(string code, string? judgeCode, string? etag, TournamentView? held, CancellationToken ct = default)
+    {
+        var changes = etag is not null && held is not null;
+        var (view, tag) = await GetIfChangedAsync<TournamentView>(await AsMyselfAsync(
+            new HttpRequestMessage(HttpMethod.Get, $"api/tournament/{Uri.EscapeDataString(code)}?live=true{(changes ? "&changes=true" : "")}"), judgeCode), etag, ct, keeper: false);
+        return (changes ? view?.Onto(held!) : view, tag);
+    }
+
+    /// <summary>Declares something at this player's table: it is recorded at once.</summary>
+    public async Task DeclareAsync(string code, PlayerCall call, CancellationToken ct = default) =>
+        await ReadAsync<JsonElement>(await AskAsync(await AsMyselfAsync(new HttpRequestMessage(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/call")
+        {
+            Content = JsonContent.Create(call, options: Json),
+        }, null), ct), ct);
+
+    /// <summary>Corrects a table, as a judge or as the organizer (whose keeper key goes along when there is no judge code).</summary>
+    public async Task JudgeAsync(string code, int table, JudgeCall call, string? judgeCode, CancellationToken ct = default)
+    {
+        var request = await AsMyselfAsync(new HttpRequestMessage(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/tables/{table}/judge")
+        {
+            Content = JsonContent.Create(call, options: Json),
+        }, judgeCode);
+        if (judgeCode is null && account.Key is { } key) request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
+        await ReadAsync<JsonElement>(await AskAsync(request, ct), ct);
+    }
+
+    private async Task<HttpRequestMessage> AsMyselfAsync(HttpRequestMessage request, string? judgeCode)
+    {
+        request.Headers.TryAddWithoutValidation(GuestKeyHeader, await account.GuestKeyAsync());
+        if (judgeCode is not null) request.Headers.TryAddWithoutValidation(JudgeHeader, judgeCode);
+        return request;
+    }
+
+    private async Task<(T?, string?)> GetIfChangedAsync<T>(HttpRequestMessage request, string? etag, CancellationToken ct, bool keeper = true) where T : class
+    {
+        if (keeper)
+        {
+            if (account.Key is not { } key) throw new ApiException("The score server isn't set up for this site.", HttpStatusCode.Unauthorized);
+            request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
+        }
+        if (etag is not null) request.Headers.TryAddWithoutValidation(HaveHeader, etag);
+        var response = await AskAsync(request, ct);
+        if (response.StatusCode == HttpStatusCode.NoContent) return (null, etag);
+        return (await ReadAsync<T>(response, ct), response.Headers.ETag?.ToString());
+    }
+
+    private async Task<HttpResponseMessage> AskAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        try
+        {
+            return await Http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException)
+        {
+            throw new ApiException("Can't reach the score server. Check the connection.");
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ApiException("The score server took too long to answer.");
+        }
+    }
 
     private async Task GuestSendAsync(HttpRequestMessage request, string guestKey, CancellationToken ct)
     {

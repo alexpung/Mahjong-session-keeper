@@ -2,7 +2,7 @@
 
 <form class="share-code-form" @onsubmit="Submit">
     <label class="field">
-        <span>@L.H("Table code", "牌桌代碼", "卓コード")</span>
+        <span>@L.H(Label, LabelChinese, LabelJapanese)</span>
         <input @bind="typed" @bind:event="oninput" maxlength="16" autocomplete="off" autocapitalize="characters"
                spellcheck="false" placeholder="ABCD-2345" translate="no" aria-describedby="share-code-error" />
     </label>
@@ -23,6 +23,9 @@
     [Parameter] public string? Problem { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public bool CoolingDown { get; set; }
+    [Parameter] public string Label { get; set; } = "Table code";
+    [Parameter] public string LabelChinese { get; set; } = "牌桌代碼";
+    [Parameter] public string LabelJapanese { get; set; } = "卓コード";
     [Parameter] public string ButtonText { get; set; } = "Watch";
     [Parameter] public string ButtonChinese { get; set; } = "觀看";
     [Parameter] public string ButtonJapanese { get; set; } = "観戦する";

@@ -160,7 +160,7 @@ public sealed class CosmosSessionStore : ISessionStore
     /// <summary>The item id: the session id as System.Text.Json writes it.</summary>
     private static string Key(Guid id) => id.ToString("D");
 
-    private async Task<Container> GetContainerAsync(CancellationToken cancellationToken)
+    internal async Task<Container> GetContainerAsync(CancellationToken cancellationToken)
     {
         if (container is not null) return container;
         await setupLock.WaitAsync(cancellationToken);

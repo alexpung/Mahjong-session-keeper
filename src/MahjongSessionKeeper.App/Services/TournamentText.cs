@@ -1,0 +1,134 @@
+using System.Globalization;
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
+using Microsoft.AspNetCore.Components;
+
+namespace MahjongSessionKeeper.App.Services;
+
+/// <summary>Wording shared by the tournament's pages.</summary>
+public static class TournamentText
+{
+    /// <summary>"Round 2 of 4", "Elimination round 1", "Final".</summary>
+    public static MarkupString Round(Lang L, Tournament t, TournamentRound r) => Round(L, t, r.Number, r.Elimination, r.Final);
+
+    public static MarkupString Round(Lang L, Tournament t, int number, bool elimination, bool final)
+    {
+        if (final) return L.H("Final", "決賽", "決勝");
+        if (!elimination) return L.H($"Round {number} of {t.Rules.Rounds}", $"第 {number}／{t.Rules.Rounds} 輪", $"第{number}回戦／全{t.Rules.Rounds}回戦");
+        var n = number - (t.Rules.HasRoundRobin ? t.Rules.Rounds : 0);
+        return L.H($"Elimination round {n}", $"淘汰賽第 {n} 輪", $"決勝トーナメント{n}回戦");
+    }
+
+    /// <summary>"1st", "2nd", "11th", "23rd".</summary>
+    public static string Ordinal(int n) => n + ((n % 100) is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
+    /// <summary>"Biggest hand", "2nd biggest hand".</summary>
+    public static MarkupString Biggest(Lang L, int place) => place == 1
+        ? L.H("Biggest hand of the tournament", "全場最大的一手牌", "大会で一番高い手")
+        : L.H($"{Ordinal(place)} biggest hand", $"第 {place} 大的一手牌", $"高い手 第{place}位");
+
+    /// <summary>What the organizer called the break, or just "Break".</summary>
+    public static MarkupString Break(Lang L, RoundBreak b) => b.Name is { } name ? L.H(name, name, name) : L.H("Break", "休息", "休憩");
+
+    /// <summary>One wording in each language, to build longer ones from without mixing the languages up.</summary>
+    private readonly record struct Words(string En, string Zh, string Ja)
+    {
+        public MarkupString In(Lang L) => L.H(En, Zh, Ja);
+    }
+
+    /// <summary>"45 min", "1 h 30 min".</summary>
+    public static MarkupString Length(Lang L, int minutes) => Length(minutes).In(L);
+
+    private static Words Length(int minutes)
+    {
+        var (h, m) = (minutes / 60, minutes % 60);
+        return new(h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min",
+            h == 0 ? $"{m} 分鐘" : m == 0 ? $"{h} 小時" : $"{h} 小時 {m} 分", h == 0 ? $"{m}分" : m == 0 ? $"{h}時間" : $"{h}時間{m}分");
+    }
+
+    public static MarkupString Stage(Lang L, Tournament t) => t switch
+    {
+        { IsOver: true } => L.H("Final standings", "最終排名", "最終順位"),
+        { Current: null } => L.H("Players are entering", "報名中", "受付中"),
+        { Break: { } rest, Current.State: RoundState.Finished } => Break(L, rest.Break),
+        { Current: { State: RoundState.Finished, Elimination: false } r } => L.H($"Standings after round {r.Number} of {t.Rules.Rounds}", $"第 {r.Number}／{t.Rules.Rounds} 輪後排名", $"第{r.Number}回戦終了時の順位／全{t.Rules.Rounds}回戦"),
+        { Current: { State: RoundState.Finished } r } => L.H($"Standings after round {r.Number}", $"第 {r.Number} 輪後排名", $"第{r.Number}回戦終了時の順位"),
+        { Current: { } r } => Round(L, t, r),
+    };
+
+    /// <summary>Tournament points kept in tenths: "+52.3" in riichi, "+120" chips in Zung Jung.</summary>
+    public static string Points(Tournament t, int tenths) =>
+        t.Rules.Game.Ruleset == RulesetKind.Japanese
+            ? (tenths / 10m).ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture)
+            : (tenths / 10).ToString("+#,0;−#,0;0", CultureInfo.InvariantCulture);
+
+    public static MarkupString Format(Lang L, TournamentFormat format) => Format(format).In(L);
+
+    private static Words Format(TournamentFormat format) => format switch
+    {
+        TournamentFormat.RoundRobin => new("Round robin", "循環賽", "総当たり（予選のみ）"),
+        TournamentFormat.RoundRobinThenElimination => new("Round robin, then elimination", "循環賽，再淘汰賽", "予選のあと決勝トーナメント"),
+        _ => new("Elimination", "淘汰賽", "勝ち抜き戦"),
+    };
+
+    /// <summary>"Round robin · 4 rounds".</summary>
+    public static MarkupString FormatNote(Lang L, TournamentRules r)
+    {
+        var f = Format(r.Format);
+        return r.HasRoundRobin
+            ? L.H($"{f.En} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}", $"{f.Zh}・{r.Rounds} 輪", $"{f.Ja}・{r.Rounds}回戦")
+            : f.In(L);
+    }
+
+    /// <summary>"90 min a round · breaks: 2".</summary>
+    public static MarkupString ClockNote(Lang L, TournamentRules r)
+    {
+        var n = r.Schedule.Breaks.Count;
+        var breaks = n == 0 ? new Words("", "", "") : new($" · breaks: {n}", $"・休息 {n} 次", $"・休憩{n}回");
+        if (r.RoundMinutes is not { } minutes) return L.H("No clock" + breaks.En, "不計時" + breaks.Zh, "時計なし" + breaks.Ja);
+        var length = Length(minutes);
+        return L.H($"{length.En} a round{breaks.En}", $"每輪 {length.Zh}{breaks.Zh}", $"1回戦{length.Ja}{breaks.Ja}");
+    }
+
+    /// <summary>When big hands are shown: "Breaks · Rounds · Final top 3".</summary>
+    public static MarkupString ShowcaseNote(Lang L, HandShowcase s)
+    {
+        List<Words> when = [];
+        if (s.DuringBreaks) when.Add(new("Breaks", "休息時", "休憩中"));
+        if (s.DuringRounds) when.Add(new("Rounds", "對局中", "対局中"));
+        if (s.AtEnd > 0) when.Add(new($"Final top {s.AtEnd}", $"賽後最大 {s.AtEnd} 手", $"終了後トップ{s.AtEnd}"));
+        return when.Count == 0 ? L.H("Off", "關閉", "オフ")
+            : L.H(string.Join(" · ", when.Select(w => w.En)), string.Join("・", when.Select(w => w.Zh)), string.Join("・", when.Select(w => w.Ja)));
+    }
+
+    /// <summary>Text already in the chosen language, made safe to show as markup.</summary>
+    public static MarkupString Plain(string text) => new(System.Net.WebUtility.HtmlEncode(text));
+
+    /// <summary>What the rules mean for the players, in a sentence or two.</summary>
+    public static IEnumerable<MarkupString> Summary(Lang L, TournamentRules r)
+    {
+        if (r.HasRoundRobin)
+            yield return r.Rounds == 1 ? L.H("1 round.", "共 1 輪。", "1回戦のみ。")
+                : L.H($"{r.Rounds} rounds, with new opponents each time as far as possible.", $"共 {r.Rounds} 輪，盡量每輪遇上不同對手。", $"全{r.Rounds}回戦。できるだけ毎回違う相手と当たります。");
+        if (r.Format == TournamentFormat.RoundRobinThenElimination)
+            yield return L.H($"The best {r.Qualifiers} go on to the elimination rounds.", $"前 {r.Qualifiers} 名晉級淘汰賽。", $"上位{r.Qualifiers}人が決勝トーナメントへ進みます。");
+        if (r.HasElimination)
+            yield return r.Elimination == EliminationRule.LowestTotals
+                ? L.H($"After each elimination round, at least the {r.OutPerRound} lowest totals go out, down to a final table.", $"每輪淘汰賽後，累積分數最低的至少 {r.OutPerRound} 人出局，直至剩下決賽桌。", $"各回戦のあと、合計点の下位{r.OutPerRound}人以上が敗退し、最後の1卓が決勝です。")
+                : L.H($"The first {r.AdvancePerTable} at each table go on, down to a final table.", $"每桌前 {r.AdvancePerTable} 名晉級，直至剩下決賽桌。", $"各卓の上位{r.AdvancePerTable}人が勝ち上がり、最後の1卓が決勝です。");
+        yield return r.Ranking == RankingRule.TotalScore
+            ? L.H("Ranked by total score.", "按總分排名。", "順位は合計点で決まります。")
+            : L.H("Ranked by how far you get, and in the final by place at the table.", "按晉級輪次排名，決賽按桌上名次。", "順位は勝ち残った順、決勝は卓の着順で決まります。");
+        if (r.RoundMinutes is { } minutes)
+            yield return r.ExtraHands == 0
+                ? L.H($"{minutes} minutes a round; when time is up, finish the hand.", $"每輪 {minutes} 分鐘；時間到便打完該局。", $"1回戦{minutes}分。時間になったらその局で終了です。")
+                : L.H($"{minutes} minutes a round; when time is up, finish the hand and play {r.ExtraHands} more.", $"每輪 {minutes} 分鐘；時間到便打完該局，再打 {r.ExtraHands} 局。", $"1回戦{minutes}分。時間になったらその局のあと{r.ExtraHands}局打って終了です。");
+    }
+
+    /// <summary>A player's starting seat: "East" / 東.</summary>
+    public static MarkupString Seat(Lang L, int seat) => L.H(((Wind)seat).ToString(), Lang.WindChar((Wind)seat), Lang.WindChar((Wind)seat));
+
+    /// <summary>"Table 3".</summary>
+    public static MarkupString Table(Lang L, int number) => L.H($"Table {number}", $"第 {number} 桌", $"{number}卓");
+}
