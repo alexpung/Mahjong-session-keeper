@@ -1,0 +1,67 @@
+using System.Text.Json.Serialization;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+
+namespace MahjongSessionKeeper.Domain.Sessions;
+
+/// <summary>
+/// A win a seated player declares from their own phone, as plain data: how they won and what the hand scored.
+/// The winner is the seat the phone holds, so it isn't in here. <see cref="ApplyTo"/> records it, and is how
+/// the server checks one before passing it on to the scorekeeper's phone.
+/// </summary>
+public sealed record WinDeclaration
+{
+    public bool SelfDrawn { get; init; }
+    public int? Discarder { get; init; }
+
+    /// <summary>The hand's points, for rules without han and fu.</summary>
+    public int HandValue { get; init; }
+    public IReadOnlyList<string>? Patterns { get; init; }
+
+    /// <summary>The tiles, unless only the patterns or the han and fu were entered.</summary>
+    public WinDetailsSnapshot? Hand { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Han { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Fu { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Yakuman { get; init; }
+
+    /// <summary>Whether the winner had declared riichi, so their stick is paid to match; null leaves it as it is on the table.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Riichi { get; init; }
+
+    /// <summary>
+    /// Records the win for <paramref name="seat"/>. It counts for the hand it was declared in: the one being
+    /// played, or the last one when that was won on the same discard and the rules allow another winner.
+    /// </summary>
+    /// <param name="hand">The number of hands recorded before the hand that was won.</param>
+    /// <exception cref="FormatException">The declaration doesn't make sense.</exception>
+    /// <exception cref="InvalidOperationException">The hand can't be won (any more).</exception>
+    public GameSession ApplyTo(GameSession session, int seat, int hand, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var also = session.IsLastRonHand(hand);
+        if (hand != session.Hands.Count && !also) throw new InvalidOperationException("That hand is already over.");
+        if (also && (SelfDrawn || Discarder != session.LastRonWinners[0].Discarder))
+            throw new InvalidOperationException("That hand is already over.");
+
+        try
+        {
+            var details = Hand?.ToDetails("The winning hand");
+            GameSession after;
+            if (session.Settings is JapaneseSettings)
+            {
+                if (SelfDrawn == Discarder is not null) throw new FormatException("Say who discarded the winning tile, or that it was self-drawn.");
+                if (!also && Riichi is { } riichi && riichi != session.PendingRiichi[seat]) session = session.ToggleRiichi(seat);
+                after = session.RecordRiichiWin(seat, Discarder, new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0), Patterns ?? [], now, details, also);
+            }
+            else
+            {
+                after = session.RecordWin(seat, SelfDrawn, Discarder, HandValue, Patterns ?? [], now, details);
+            }
+            // What can't be saved can't be recorded either: a bad declaration mustn't spoil the scorekeeper's game.
+            return SessionSnapshot.From(after).ToSession();
+        }
+        catch (ArgumentException e)
+        {
+            throw new FormatException(e.Message, e);
+        }
+    }
+}

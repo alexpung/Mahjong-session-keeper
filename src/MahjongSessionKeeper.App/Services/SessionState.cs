@@ -31,9 +31,10 @@ public sealed class SessionState(TimeProvider clock)
     public TimeZoneInfo LocalTimeZone => clock.LocalTimeZone;
 
     /// <summary>Starts a session; players are seated at random.</summary>
-    public GameSession Start(RulesetSettings settings, IReadOnlyList<string> names)
+    /// <param name="playersDeclare">Seated players may declare their own wins and tenpai from their phones.</param>
+    public GameSession Start(RulesetSettings settings, IReadOnlyList<string> names, bool playersDeclare = false)
     {
-        Current = GameSession.Start(settings, names, Random.Shared, Now);
+        Current = GameSession.Start(settings, names, Random.Shared, Now).LetPlayersDeclare(playersDeclare);
         return Current;
     }
 
@@ -56,6 +57,15 @@ public sealed class SessionState(TimeProvider clock)
 
     /// <summary>Declares riichi for a seat in the hand being played, or takes it back.</summary>
     public void ToggleRiichi(int seat) => Current = Require().ToggleRiichi(seat);
+
+    /// <summary>Calls a riichi draw, to ask who was ready, or takes that back.</summary>
+    public void CallDraw(bool called) => Current = Require().CallDraw(called);
+
+    /// <summary>Lets seated players declare their own wins and tenpai from their phones, or stops that.</summary>
+    public void LetPlayersDeclare(bool allow) => Current = Require().LetPlayersDeclare(allow);
+
+    /// <summary>Records a win a player declared from their own phone.</summary>
+    public void RecordDeclaredWin(WinDeclaration win, int seat, int hand) => Current = win.ApplyTo(Require(), seat, hand, Now);
 
     public void UndoLastHand() => Current = Require().UndoLastHand();
 

@@ -15,157 +15,167 @@
 <PageTitle>@L.T("Watch a table", "觀看牌局", "卓を観戦") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page guest lang-@L.Mode.ToString().ToLowerInvariant()">
-    @if (shown is { } w)
+    @if (declaring is { } d)
     {
-        <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" Voice="w.Session.Announcement.Voice" OnClose="() => shown = null" />
-    }
-    @if (showPatterns)
-    {
-        @if (game?.Settings is JapaneseSettings riichiRules)
-        {
-            <RiichiYakuGuide Settings="riichiRules" OnClose="() => showPatterns = false" />
-        }
-        else
-        {
-            <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
-        }
-    }
-    <header class="page-header">
-        <KeeperBack />
-        <div class="guest-tools">
-            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
-            <LanguagePicker />
-        </div>
-        @if (game is { } current)
-        {
-            <div class="guest-title">
-                <div>
-                    <h1 class="round-title">@SessionText.Round(L, current)</h1>
-                    <p>@SessionText.Progress(L, current, Clock.GetUtcNow())</p>
-                </div>
-                <DisplayClock Session="current" Class="guest-clock" />
-            </div>
-        }
-        else
-        {
-            <h1>@L.H("Watch a table", "觀看牌局", "卓を観戦")</h1>
-            <p>@L.H("Enter the code shown on the table's display or the scorekeeper's phone.", "輸入大螢幕或記分手機上顯示的代碼。", "大画面か記録係のスマホに表示されているコードを入力してください。")</p>
-        }
-    </header>
-
-    @if (demo is null && !Account.IsConfigured)
-    {
-        <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
-    }
-    else if (game is { } s)
-    {
-        @if (s.IsOver)
-        {
-            <section class="banner" role="status"><strong>@L.H("Session over.")</strong> @L.H(s.EndReason!)</section>
-        }
-        else if (s.IsLastHand(Clock.GetUtcNow()))
-        {
-            <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
-        }
-
-        @if (demo is null && s.Settings is JapaneseSettings && !s.IsOver)
-        {
-            <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi" />
-        }
-
-        @if (!s.IsOver)
-        {
-            <div class="board-tools">
-                <button type="button" class="tool-chip" @onclick="() => Points.NextAsync(watcher.MySeat)">⇄ @PointModeLabel(Points.ShownMode(watcher.MySeat))</button>
-            </div>
-        }
-
-        <ol class="seats" aria-label="@L.T("Players")">
-            @foreach (var seat in SeatOrder(s))
-            {
-                var last = s.LastHandDeltas[seat];
-                var isGap = !s.IsOver && Points.IsGap(s, seat, watcher.MySeat);
-                <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
-                    @if (!s.IsOver)
-                    {
-                        <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
-                    }
-                    else
-                    {
-                        <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
-                    }
-                    <span class="seat-name">
-                        @s.Players[seat]
-                        @if (seat == s.DealerSeat && !s.IsOver)
-                        {
-                            <small>@L.H("Dealer")</small>
-                        }
-                    </span>
-                    <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
-                        @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, watcher.MySeat))
-                        @if (s.IsOver && s.FinalPoints is { } final)
-                        {
-                            <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
-                        }
-                        else if (last != 0)
-                        {
-                            <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
-                        }
-                    </span>
-                </li>
-            }
-        </ol>
-
-        @if (s.Hands.Count > 0)
-        {
-            var hand = s.Hands[^1];
-            @if (hand is WinRecord win)
-            {
-                @* A win opens the display's win screen, there to look at until tapped away. *@
-                <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
-                    <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
-                    @if (RiichiText.Of(L, s, win) is { } hanFu)
-                    {
-                        <p class="guest-patterns">@hanFu</p>
-                    }
-                    @if (win.Patterns.Length > 0)
-                    {
-                        <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
-                    }
-                    <p class="guest-open">@L.H(win.Details is null ? "Tap for the win screen" : "Tap to see the hand", win.Details is null ? "按此查看食糊畫面" : "按此查看牌", win.Details is null ? "タップで和了画面を表示" : "タップで手牌を表示")</p>
-                </button>
-            }
-            else
-            {
-                <section class="guest-last">
-                    <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
-                    <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
-                </section>
-            }
-        }
-
-        <ScoreSheet Session="s" OnShowHand="i => shown = new Shown(s, i)" />
-
-        <TableInfo Session="s" Now="Clock.GetUtcNow()" Recent="int.MaxValue" />
-
-        <p class="hint guest-status" role="status">
-            @if (watcher.Problem is { } problem)
-            {
-                @L.H(problem)
-            }
-            else if (watcher.UpdatedAt is { } at)
-            {
-                @L.H($"Live · last change {at.ToLocalTime():HH:mm}", $"即時更新 · 最後更新 {at.ToLocalTime():HH:mm}", $"ライブ · 最終更新 {at.ToLocalTime():HH:mm}")
-            }
-            · <a href="watch" @onclick="Leave" @onclick:preventDefault="true">@L.H("Watch another table", "觀看其他牌局", "別の卓を観戦")</a>
-        </p>
+        @* The player's own win, entered as on the scorekeeper's phone; the table waits behind it. *@
+        <WinEntry @key="d" Session="d.Session" Also="d.Also" Winner="d.Seat" OnWin="SendWin" OnCancel="() => declaring = null"
+                  Note="@L.T("Check it first: it goes to the scorekeeper's phone, which records it.", "請先核對：送出後，記分手機便會記錄。", "送る前に確認してください。記録係のスマホに送られ、記録されます。")" />
     }
     else
     {
-        <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
-        <p class="hint">@L.H("Guests can only look: nothing here changes the scores.", "觀眾只可觀看，不能更改分數。", "観戦者は見るだけで、点数は変更できません。")</p>
-        <p><a href="">@L.H("Back", "返回", "戻る")</a></p>
+        @if (shown is { } w)
+        {
+            <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" Voice="w.Session.Announcement.Voice" OnClose="() => shown = null" />
+        }
+        @if (showPatterns)
+        {
+            @if (game?.Settings is JapaneseSettings riichiRules)
+            {
+                <RiichiYakuGuide Settings="riichiRules" OnClose="() => showPatterns = false" />
+            }
+            else
+            {
+                <PatternGuide Settings="@(game?.Settings as ZungJungSettings)" OnClose="() => showPatterns = false" />
+            }
+        }
+        <header class="page-header">
+            <KeeperBack />
+            <div class="guest-tools">
+                <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                <LanguagePicker />
+            </div>
+            @if (game is { } current)
+            {
+                <div class="guest-title">
+                    <div>
+                        <h1 class="round-title">@SessionText.Round(L, current)</h1>
+                        <p>@SessionText.Progress(L, current, Clock.GetUtcNow())</p>
+                    </div>
+                    <DisplayClock Session="current" Class="guest-clock" />
+                </div>
+            }
+            else
+            {
+                <h1>@L.H("Watch a table", "觀看牌局", "卓を観戦")</h1>
+                <p>@L.H("Enter the code shown on the table's display or the scorekeeper's phone.", "輸入大螢幕或記分手機上顯示的代碼。", "大画面か記録係のスマホに表示されているコードを入力してください。")</p>
+            }
+        </header>
+
+        @if (demo is null && !Account.IsConfigured)
+        {
+            <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+        }
+        else if (game is { } s)
+        {
+            @if (s.IsOver)
+            {
+                <section class="banner" role="status"><strong>@L.H("Session over.")</strong> @L.H(s.EndReason!)</section>
+            }
+            else if (s.IsLastHand(Clock.GetUtcNow()))
+            {
+                <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
+            }
+
+            @if (demo is null && (s.IsOver ? s.PlayersDeclare && s.CanAddRonWinner && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
+            {
+                <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi"
+                        WinSent="watcher.WinSent" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />
+            }
+
+            @if (!s.IsOver)
+            {
+                <div class="board-tools">
+                    <button type="button" class="tool-chip" @onclick="() => Points.NextAsync(watcher.MySeat)">⇄ @PointModeLabel(Points.ShownMode(watcher.MySeat))</button>
+                </div>
+            }
+
+            <ol class="seats" aria-label="@L.T("Players")">
+                @foreach (var seat in SeatOrder(s))
+                {
+                    var last = s.LastHandDeltas[seat];
+                    var isGap = !s.IsOver && Points.IsGap(s, seat, watcher.MySeat);
+                    <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
+                        @if (!s.IsOver)
+                        {
+                            <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
+                        }
+                        else
+                        {
+                            <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
+                        }
+                        <span class="seat-name">
+                            @s.Players[seat]
+                            @if (seat == s.DealerSeat && !s.IsOver)
+                            {
+                                <small>@L.H("Dealer")</small>
+                            }
+                        </span>
+                        <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
+                            @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, watcher.MySeat))
+                            @if (s.IsOver && s.FinalPoints is { } final)
+                            {
+                                <small class="@(final[seat] >= 0 ? "up" : "down")">@RiichiText.Points(final[seat])</small>
+                            }
+                            else if (last != 0)
+                            {
+                                <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
+                            }
+                        </span>
+                    </li>
+                }
+            </ol>
+
+            @if (s.Hands.Count > 0)
+            {
+                var hand = s.Hands[^1];
+                @if (hand is WinRecord win)
+                {
+                    @* A win opens the display's win screen, there to look at until tapped away. *@
+                    <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
+                        <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
+                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                        @if (RiichiText.Of(L, s, win) is { } hanFu)
+                        {
+                            <p class="guest-patterns">@hanFu</p>
+                        }
+                        @if (win.Patterns.Length > 0)
+                        {
+                            <p class="guest-patterns">@SessionText.PatternsMarkup(L, win, " · ")</p>
+                        }
+                        <p class="guest-open">@L.H(win.Details is null ? "Tap for the win screen" : "Tap to see the hand", win.Details is null ? "按此查看食糊畫面" : "按此查看牌", win.Details is null ? "タップで和了画面を表示" : "タップで手牌を表示")</p>
+                    </button>
+                }
+                else
+                {
+                    <section class="guest-last">
+                        <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
+                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                    </section>
+                }
+            }
+
+            <ScoreSheet Session="s" OnShowHand="i => shown = new Shown(s, i)" />
+
+            <TableInfo Session="s" Now="Clock.GetUtcNow()" Recent="int.MaxValue" />
+
+            <p class="hint guest-status" role="status">
+                @if (watcher.Problem is { } problem)
+                {
+                    @L.H(problem)
+                }
+                else if (watcher.UpdatedAt is { } at)
+                {
+                    @L.H($"Live · last change {at.ToLocalTime():HH:mm}", $"即時更新 · 最後更新 {at.ToLocalTime():HH:mm}", $"ライブ · 最終更新 {at.ToLocalTime():HH:mm}")
+                }
+                · <a href="watch" @onclick="Leave" @onclick:preventDefault="true">@L.H("Watch another table", "觀看其他牌局", "別の卓を観戦")</a>
+            </p>
+        }
+        else
+        {
+            <ShareCodeForm Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
+            <p class="hint">@L.H("Guests can only look: nothing here changes the scores.", "觀眾只可觀看，不能更改分數。", "観戦者は見るだけで、点数は変更できません。")</p>
+            <p><a href="">@L.H("Back", "返回", "戻る")</a></p>
+        }
     }
 </main>
 
@@ -298,9 +308,58 @@
         }
     }
 
+    /// <summary>The win being entered: for the hand as it stood when the player tapped, whatever arrives meanwhile.</summary>
+    /// <param name="Also">They won on the last hand's discard, after someone else did.</param>
+    private sealed record Declaring(GameSession Session, int Seat, bool Also)
+    {
+        public int Hand => Also ? Session.LastHandStart : Session.Hands.Count;
+    }
+
+    private Declaring? declaring;
+
+    private void StartWin(GameSession s, bool also)
+    {
+        if (watcher.MySeat is { } seat) declaring = new Declaring(s, seat, also);
+    }
+
+    private async Task<string?> SendWin(WinEntry.Entered entered)
+    {
+        if (declaring is not { } d) return null;
+        var problem = await Send((code, key) => Api.DeclareWinAsync(code, d.Hand, entered.Win, key));
+        if (problem is null) declaring = null;
+        return problem;
+    }
+
+    private Task<string?> TakeBackWin() => Send(Api.TakeBackWinAsync);
+
+    private Task<string?> DeclareTenpai(bool ready) =>
+        game is { } s ? Send((code, key) => Api.DeclareTenpaiAsync(code, s.Hands.Count, ready, key)) : Task.FromResult<string?>(null);
+
+    /// <summary>Sends something for this phone's seat. Returns an error to show, or null.</summary>
+    private async Task<string?> Send(Func<string, string, CancellationToken, Task> send)
+    {
+        if (watcher.Code is not { } code) return "This table can no longer be watched: its code was changed or the session was removed.";
+        try
+        {
+            await send(code, await Account.GuestKeyAsync(), default);
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
+        finally
+        {
+            watcher.Refresh();
+        }
+    }
+
+    private Task<string?> Send(Func<string, string, Task> send) => Send((code, key, _) => send(code, key));
+
     private async Task Leave()
     {
         shown = null;
+        declaring = null;
         await watcher.StopAsync();
         Nav.NavigateTo($"watch{Kept}");
     }

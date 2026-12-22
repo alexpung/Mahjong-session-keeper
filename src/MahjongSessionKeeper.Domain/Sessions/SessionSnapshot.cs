@@ -49,6 +49,14 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? Riichi { get; init; }
 
+    /// <summary>Seated players may declare their own wins and tenpai; left out when they may not.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlayersDeclare { get; init; }
+
+    /// <summary>Riichi: a draw was called and who was ready is being asked; left out otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DrawCalled { get; init; }
+
     /// <summary>JSON options for snapshots: camelCase, enums as names.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(JsonSerializerDefaults.Web)
     {
@@ -71,6 +79,8 @@ public sealed record SessionSnapshot
             Adjustments = session.Adjustments.Count == 0 ? null : [.. session.Adjustments.Select(AdjustmentSnapshot.From)],
             Riichi = HandSnapshot.Seats(session.PendingRiichi),
             Announcement = session.Announcement == WinAnnouncement.Default ? null : session.Announcement,
+            PlayersDeclare = session.PlayersDeclare,
+            DrawCalled = session.DrawCalled,
         };
     }
 
@@ -92,10 +102,10 @@ public sealed record SessionSnapshot
         var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
         if (Adjustments?.Count > MaxAdjustments) throw new FormatException($"A session can have at most {MaxAdjustments} adjustments.");
         var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
-        if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
+        if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || DrawCalled || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
-            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement);
+            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled);
         CheckSticks(session);
         return session;
     }
