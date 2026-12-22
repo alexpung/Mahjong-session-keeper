@@ -5,11 +5,12 @@ using Microsoft.JSInterop;
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// Follows one table by its share code, read only and without signing in: asks the server every few
-/// seconds while the page is in sight (the server answers "not modified" when nothing changed).
+/// Follows one table by its share code, read only and without signing in, while the page is in sight: asks the
+/// server when the live connection says there is news, and every few seconds without one (the server answers
+/// without content when nothing changed).
 /// Used by the guest page on phones and by the big-screen display.
 /// </summary>
-public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey = null) : IAsyncDisposable
+public sealed class TableWatcher(ApiClient api, Live live, IJSRuntime js, string? guestKey = null) : IAsyncDisposable
 {
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30)];
 
@@ -40,10 +41,11 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
     /// <summary>A tournament's table: its players declare from the tournament page, not here.</summary>
     public bool IsTournament { get; private set; }
 
-    private CancellationTokenSource? nap;
+    private readonly Wake wake = new();
+    private Live.Following? following;
 
     /// <summary>Asks again now, after this phone changed something.</summary>
-    public void Refresh() => nap?.Cancel();
+    public void Refresh() => wake.Poke();
     public DateTimeOffset? UpdatedAt { get; private set; }
 
     /// <summary>What went wrong, in English for <see cref="Lang"/>; null when all is well.</summary>
@@ -88,6 +90,8 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
             polling.Dispose();
             polling = null;
         }
+        following?.Dispose();
+        following = null;
         Code = null;
         Session = null;
         UpdatedAt = null;
@@ -133,6 +137,8 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
                 Problem = null;
                 Loading = false;
                 failures = 0;
+                following ??= live.FollowTable(code, _ => wake.Poke());
+                wait = following.IsLive ? Live.Anyway : every;
                 if (changed) Changed?.Invoke(before);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -170,25 +176,21 @@ public sealed class TableWatcher(ApiClient api, IJSRuntime js, string? guestKey 
                 return;
             }
 
-            nap = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {
-                await Task.Delay(wait, nap.Token);
+                await wake.WaitAsync(wait, ct);
             }
             catch (OperationCanceledException)
             {
-                if (ct.IsCancellationRequested) return;
-            }
-            finally
-            {
-                nap.Dispose();
-                nap = null;
+                return;
             }
         }
     }
 
     private void End(GameSession? before, string problem)
     {
+        following?.Dispose();
+        following = null;
         Problem = problem;
         Loading = false;
         Session = null;

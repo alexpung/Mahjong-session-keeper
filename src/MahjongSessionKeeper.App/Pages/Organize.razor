@@ -6,6 +6,7 @@
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject Account Account
 @inject ApiClient Api
+@inject Live Live
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -421,7 +422,8 @@
     protected override void OnInitialized()
     {
         if (!Account.IsConfigured) return;
-        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.GetTournamentAsync(Id, etag, ct), v => v.Now);
+        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.GetTournamentAsync(Id, etag, ct), v => v.Now,
+            (v, news) => Live.FollowTournament(v.Code, news));
         follower.Changed += _ => InvokeAsync(StateHasChanged);
         follower.Start();
     }

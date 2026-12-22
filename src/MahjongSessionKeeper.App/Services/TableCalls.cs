@@ -6,7 +6,7 @@ namespace MahjongSessionKeeper.App.Services;
 /// <summary>
 /// On the scorekeeper's phone: picks up riichi that players declared from their own phones (from the seat they
 /// claimed on the guest page) and puts the stick on the table, as if the keeper had tapped Riichi. Asks the server
-/// every few seconds while a riichi game is being played and shared. A call counts only in the hand it was made in,
+/// when the live connection says so, and every few seconds without one, while a riichi game is being played and shared. A call counts only in the hand it was made in,
 /// and once: the keeper can still take a riichi back.
 /// Where the keeper lets players declare (<see cref="GameSession.PlayersDeclare"/>), a win from a player's phone is
 /// recorded the same way (undoing the hand takes it back), and answers at a draw fill in who was ready.
@@ -19,14 +19,21 @@ public sealed class TableCalls
     private readonly SessionSync sync;
     private readonly Account account;
     private readonly ApiClient api;
+    private readonly Live live;
+    private readonly Wake wake = new();
+    private (Guid Game, string Key)? followed;
+    private Live.Following? following;
+    private bool news;
+    private DateTimeOffset asked;
     private readonly HashSet<Guid> handled = [];
 
-    public TableCalls(SessionState sessions, SessionSync sync, Account account, ApiClient api)
+    public TableCalls(SessionState sessions, SessionSync sync, Account account, ApiClient api, Live live)
     {
         this.sessions = sessions;
         this.sync = sync;
         this.account = account;
         this.api = api;
+        this.live = live;
         _ = RunAsync();
     }
 
@@ -83,21 +90,44 @@ public sealed class TableCalls
     {
         while (true)
         {
-            await Task.Delay(Every);
+            await wake.WaitAsync(Every, default);
+            Follow();
+            // Looking at this phone's own game costs nothing; asking the server does.
+            if (following?.IsLive == true && !news && sessions.Now - asked < Live.Anyway) continue;
+            news = false;
+            asked = sessions.Now;
             try
             {
                 await CheckAsync();
             }
             catch (ApiException)
             {
-                // Offline or busy: try again next time.
+                news = true; // offline or busy: try again next time
             }
         }
     }
 
+    /// <summary>Follows the game being kept, for as long as players may declare something in it.</summary>
+    private void Follow()
+    {
+        (Guid, string)? wanted = Asking is { } game ? (game.Id, account.Key!) : null;
+        if (wanted == followed) return;
+        following?.Dispose();
+        followed = wanted;
+        news = true;
+        following = wanted is { } w ? live.FollowGame(w.Item1, w.Item2, _ =>
+        {
+            news = true;
+            wake.Poke();
+        }) : null;
+    }
+
+    /// <summary>The game players may declare something in, or null.</summary>
+    private GameSession? Asking => account.Key is not null && sync.ShareCode is not null && sessions.Current is { } current && Listening(current) ? current : null;
+
     private async Task CheckAsync()
     {
-        if (account.Key is null || sync.ShareCode is null || sessions.Current is not { } current || !Listening(current))
+        if (Asking is not { } current)
         {
             if (Taken.Count > 0) Set([], null);
             return;

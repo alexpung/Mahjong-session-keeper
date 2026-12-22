@@ -7,6 +7,7 @@
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject Account Account
 @inject ApiClient Api
+@inject Live Live
 @inject TournamentCodes Codes
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -338,7 +339,10 @@
         following = code;
         if (follower is not null) await follower.DisposeAsync();
         judgeCode = await Codes.JudgeCodeAsync(code);
-        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now);
+        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now,
+            (_, news) => Live.FollowTournament(code, news),
+            // Scores at other tables only move the standings a little; a judge's table has its own watcher.
+            canWait: table => table != 0 && (view?.Me is not { } me || view.Tournament.Current?.TableOf(me)?.Number != table));
         follower.Changed += before => InvokeAsync(() => OnChanged(before));
         follower.Start();
     }

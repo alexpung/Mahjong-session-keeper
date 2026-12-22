@@ -18,6 +18,7 @@ builder.Services.AddSingleton<PhotoStore>();
 builder.Services.AddSingleton<Detector>();
 builder.Services.AddSingleton<Account>();
 builder.Services.AddSingleton<ApiClient>();
+builder.Services.AddSingleton<Live>();
 builder.Services.AddSingleton<SessionSync>();
 builder.Services.AddSingleton<VoiceCalls>();
 builder.Services.AddSingleton<TableCalls>();

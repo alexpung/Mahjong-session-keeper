@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
 using MahjongSessionKeeper.Api.Hosting;
+using MahjongSessionKeeper.Api.Tournaments;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -86,13 +87,28 @@ public sealed class GuestGuard : IDisposable
 
     public bool TryGetTable(string code, out SessionDocument? document) => tables.TryGetValue(code, out document);
 
-    public void Remember(string code, SessionDocument document) =>
-        tables.Set(code, document, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = CacheFor, Size = 1 });
+    public void Remember(string code, SessionDocument document)
+    {
+        lock (tables)
+        {
+            if (tables.TryGetValue(code, out SessionDocument? held) && held!.UpdatedAt > document.UpdatedAt) return;
+            tables.Set(code, document, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = CacheFor, Size = 1 });
+        }
+    }
 
-    /// <summary>Drops a remembered table, so a change or a replaced code shows at once.</summary>
+    /// <summary>Drops a remembered table whose code no longer works.</summary>
     public void Forget(string? code)
     {
         if (code is not null) tables.Remove(code);
+    }
+
+    /// <summary>
+    /// Keeps a table just saved in place of the copy remembered, so a change shows at once. A copy read before the
+    /// save and only arriving now doesn't replace it (<see cref="Remember"/>).
+    /// </summary>
+    public void Changed(SessionDocument document)
+    {
+        if (document.ShareCode is { } code) Remember(code, document);
     }
 
     public bool TryStartLookup()
@@ -167,7 +183,8 @@ public static class GuestEndpoints
             var etag = $"\"{document.UpdatedAt.UtcTicks:x}{document.SeatOf(TableSeats.GuestOf(http))}\"";
             http.Response.Headers.ETag = etag;
             http.Response.Headers.CacheControl = "no-cache";
-            if (http.Request.Headers.IfNoneMatch.Contains(etag)) return Results.StatusCode(StatusCodes.Status304NotModified);
+            if (http.Request.Headers[TournamentEndpoints.HaveHeader] == etag) return Results.NoContent();
+            if (http.Request.Headers.IfNoneMatch.Contains(etag)) return Results.StatusCode(StatusCodes.Status304NotModified); // apps from before X-Have
 
             // A stand-in id, the same for every guest of this code: the real one stays with signed-in users.
             var mine = document.SeatOf(TableSeats.GuestOf(http));
@@ -190,35 +207,46 @@ public static class GuestEndpoints
     internal static async Task<(SessionDocument? Document, IResult? Error)> LookupAsync(string code, HttpContext http, ISessionStore store,
         GuestGuard guard, IOptions<GuestOptions> options, TimeProvider clock, ILogger log, bool fresh, CancellationToken ct)
     {
-        var client = GuestGuard.LockoutKey(http);
-        if (guard.IsLockedOut(client))
+        var (document, failure) = await FindAsync(code, http, store, guard, options.Value, clock, fresh, ct);
+        switch (failure)
         {
-            http.Response.Headers.RetryAfter = ((int)guard.Lockout.TotalSeconds).ToString();
-            return (null, Results.Problem("Too many wrong codes. Wait a while and try again.", statusCode: StatusCodes.Status429TooManyRequests));
+            case StatusCodes.Status429TooManyRequests:
+                http.Response.Headers.RetryAfter = ((int)guard.Lockout.TotalSeconds).ToString();
+                return (null, Results.Problem("Too many wrong codes. Wait a while and try again.", statusCode: failure));
+            case StatusCodes.Status503ServiceUnavailable:
+                http.Response.Headers.RetryAfter = "30";
+                return (null, Results.Problem("The server is busy. Try again shortly.", statusCode: failure));
+            case StatusCodes.Status404NotFound:
+                if (guard.IsLockedOut(GuestGuard.LockoutKey(http))) log.LogWarning("Guest access shut out for {Client} after too many wrong codes.", GuestGuard.LockoutKey(http));
+                return (null, Results.Problem("No table has that code, or it has been changed.", statusCode: failure));
         }
+        return (document, null);
+    }
+
+    /// <summary>The table behind a share code, or the status that says why not. A code that finds none is counted.</summary>
+    internal static async Task<(SessionDocument? Document, int Failure)> FindAsync(string code, HttpContext http, ISessionStore store,
+        GuestGuard guard, GuestOptions options, TimeProvider clock, bool fresh, CancellationToken ct)
+    {
+        var client = GuestGuard.LockoutKey(http);
+        if (guard.IsLockedOut(client)) return (null, StatusCodes.Status429TooManyRequests);
 
         var normalized = ShareCodes.Normalize(code);
         SessionDocument? document = null;
         if (normalized is not null && (fresh || !guard.TryGetTable(normalized, out document)))
         {
-            if (!guard.TryStartLookup())
-            {
-                http.Response.Headers.RetryAfter = "30";
-                return (null, Results.Problem("The server is busy. Try again shortly.", statusCode: StatusCodes.Status503ServiceUnavailable));
-            }
+            if (!guard.TryStartLookup()) return (null, StatusCodes.Status503ServiceUnavailable);
             document = await store.FindByShareCodeAsync(normalized, ct);
             if (document is not null) guard.Remember(normalized, document);
         }
 
-        var recent = document is not null && clock.GetUtcNow() - document.UpdatedAt <= TimeSpan.FromHours(options.Value.ViewHours);
+        var recent = document is not null && clock.GetUtcNow() - document.UpdatedAt <= TimeSpan.FromHours(options.ViewHours);
         if (document is null || document.ShareCode != normalized || !recent)
         {
             guard.RecordFailure(client);
-            if (guard.IsLockedOut(client)) log.LogWarning("Guest access shut out for {Client} after too many wrong codes.", client);
-            return (null, Results.Problem("No table has that code, or it has been changed.", statusCode: StatusCodes.Status404NotFound));
+            return (null, StatusCodes.Status404NotFound);
         }
 
-        return (document, null);
+        return (document, 0);
     }
 
     internal static Guid GuestId(string code) => new(SHA256.HashData(Encoding.UTF8.GetBytes("guest:" + code)).AsSpan(0, 16));

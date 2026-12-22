@@ -23,6 +23,8 @@ const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/scrip
     .map(m => `'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
 
 const api = apiBaseUrl ? new URL(apiBaseUrl).origin : '';
+// The live connection is a WebSocket, which an https: source doesn't cover.
+const live = api.replace(/^http/, 'ws');
 const turnstile = 'https://challenges.cloudflare.com';
 const policy = [
     "default-src 'self'",
@@ -34,7 +36,7 @@ const policy = [
     "img-src 'self' blob: data:",
     "media-src 'self' blob:",
     "font-src 'self'",
-    `connect-src 'self' blob: data: ${api}`.trim(),
+    `connect-src 'self' blob: data: ${api} ${live}`.trim(),
     "worker-src 'self' blob:",
     `frame-src ${turnstile}`,
     "object-src 'none'",

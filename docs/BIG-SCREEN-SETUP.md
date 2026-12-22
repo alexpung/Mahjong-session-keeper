@@ -83,12 +83,18 @@ versions App Service offers in your region.
 
 **About the free plan:** it sleeps after about 20 idle minutes, and the first call afterwards takes
 10–30 seconds. The phone shows "Not saved" briefly and retries by itself. It also has a quota of
-60 CPU minutes a day, plenty for a game night. For instant responses, deploy with `-p sku=B1`
-(always on, a few pounds or dollars a month).
+60 CPU minutes a day, plenty for a game night, and stops the site for the rest of the day (UTC) after about 165 MB
+of outgoing data.
 
-The free plan also stops the site for the rest of the day (UTC) after about 165 MB of outgoing data. A game night uses
-little of that, but a 40-player, 6-round tournament needs up to about 155 MB when every phone stays on the page, so
-move to B1 for a tournament's day (App Service plan > Scale up) and back afterwards.
+**Live updates and B1:** screens and phones keep one WebSocket (SignalR, `/api/live`) open, and the API tells them the
+moment something changes. The free plan takes only 5 such connections; every other phone asks every few seconds instead,
+so everything works, a little later and with more traffic. **B1** (about $12 a month, or $0.40 a day) takes far more than
+a tournament needs and is always on. To change over: in the Azure portal open the App Service plan > **Scale up** > B1,
+then in the web app's **Settings** > **Configuration** > **General settings** turn **Always on** on. WebSockets need no
+setting: they are always on for Linux apps. Or deploy with `-p sku=B1`, which does both. Deploying again without `sku=B1` moves the plan back to F1.
+
+A 40-player, 6-round tournament with every phone on its page all day sends about 80 MB in some 90,000 requests with live
+updates, and about 155 MB in 350,000 without, so don't run one on the free plan.
 
 ## 2. Let GitHub deploy to Azure (no passwords)
 
@@ -167,7 +173,7 @@ If the API was set up when it still had Google sign-in:
     Unfinished ones can be carried on; the home page also offers the latest unfinished ones.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
   - **Turning the big screen:** under the code, a small map shows which name is on each side of the big
-    screen. **↺ / ↻** turn it until each name faces its player; the display follows within a few seconds.
+    screen. **↺ / ↻** turn it until each name faces its player; the display follows at once.
   - Opening the display or guest page on the phone shows the guest layout (the big-screen layout doesn't fit
     a phone; add `?view=big` to see it anyway), with **‹ Back to scorekeeping** at the top.
   - **At the end of a game** (or from Past games) the phone offers:
@@ -189,7 +195,7 @@ If the API was set up when it still had Google sign-in:
   - When a hand is won, a win screen takes over for 20 seconds. It shows the winner and who dealt in, the winning hand (left out when the scorekeeper picked the patterns instead of entering the tiles), each pattern and the score. Tap or press any key to close it sooner. Guests watching on a phone don't get it by itself: they tap the last hand on their page to open it, and tap again to close it. To see it without a game, open `/display?demo=win` (or `?demo=selfdrawn`).
   - The screen is kept awake while the page is open.
 - **Guests:** open `/watch` on a phone (the home page links to it) and enter the code. They see the
-  scores, the last hand, the standings, every hand so far and the clock, updated every few seconds.
+  scores, the last hand, the standings, every hand so far and the clock, updated as things happen.
   **Patterns** lists the Zung Jung patterns with an example hand for each.
 - Only the key that first saved a game can change it. The display and guests can only look.
 
@@ -226,9 +232,11 @@ The code is the only thing that opens a table without its keeper key, so the API
   server with a secure random generator. The phone can't choose its own.
 - **Guessing is shut out:** an address that tries 10 wrong codes is refused for 15 minutes, even for the right
   code. IPv6 addresses count by /56, since one customer often has many /64 blocks.
-- **No flooding:** each address may make 180 requests a minute (a display asks every 2 seconds, a phone
-  every 5), and the database is asked at most 600 times a minute for all guests together; a table that
+- **No flooding:** each address may make 1,200 requests a minute (with a live connection a page asks only when
+  something changed; without one a display asks every 2 seconds, a phone every 5), and the database is asked at most 600 times a minute for all guests together; a table that
   many people watch is answered from memory for a few seconds.
+- **The live connection tells nothing by itself:** it only says that something changed, and the page then asks for it as
+  usual. Following a table needs its code (wrong ones count as guesses), and only this site's pages may connect.
 - **Read only, and only the table:** guests get the players, scores and hands. Not the game's id or
   anything about its keeper, and nothing else in the API (all other calls need the game's keeper key).
 - **Short-lived:** a code works until 24 hours after the table's last change, or until the scorekeeper

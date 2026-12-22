@@ -15,7 +15,7 @@ param location string = resourceGroup().location
 @description('Web origins allowed to call the API: the site on its own domain, and the GitHub Pages address while people move over.')
 param allowedOrigins string = 'https://mjkeeper.win,https://www.mjkeeper.win,https://alexpung.github.io'
 
-@description('App Service plan size. F1 is free (sleeps when idle, 60 CPU minutes a day); B1 is always on.')
+@description('App Service plan size. F1 is free (sleeps when idle, 60 CPU minutes a day, 5 live connections); B1 is always on and takes a tournament.')
 @allowed(['F1', 'B1', 'B2'])
 param sku string = 'F1'
 
@@ -64,7 +64,7 @@ resource site 'Microsoft.Web/sites@2024-04-01' = {
     clientAffinityEnabled: false // one instance: its cookie would only add to every answer
     siteConfig: {
       linuxFxVersion: 'DOTNETCORE|10.0'
-      webSocketsEnabled: true // live updates to the display
+      webSocketsEnabled: true // live updates (/api/live)
       alwaysOn: !isFree
       http20Enabled: true
       minTlsVersion: '1.2'
