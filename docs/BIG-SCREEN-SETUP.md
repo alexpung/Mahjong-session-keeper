@@ -203,6 +203,10 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
   what a few tables use.
 - **New games need a person** when Cloudflare Turnstile is set up (`Turnstile__SecretKey`): the app gets a
   token, usually without anyone seeing anything, so scripts can't use up the new-game limit.
+- **Tournaments:** a whole hall is often behind one address, so these are roomier: 3,000 requests a minute per
+  address, and 100 wrong codes in 15 minutes before new codes from it are refused (tournaments already in use
+  are still answered). Settings: `Tournaments__RequestsPerMinute`, `Tournaments__FailedCodesAllowed`,
+  `Tournaments__LockoutMinutes`, `Tournaments__LookupsPerMinute`. The API must run as one instance, as before.
 - **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
 - **Expiry:** every game is deleted 60 days after its last change.
 

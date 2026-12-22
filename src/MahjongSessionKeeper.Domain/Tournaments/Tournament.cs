@@ -1,0 +1,547 @@
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.Domain.Tournaments;
+
+/// <summary>A player's entry.</summary>
+/// <param name="Code">Their own code: it gives the entry to the phone it is entered on. Not shown to others.</param>
+/// <param name="Phone">The hash of the guest key of the phone playing for them, or null before one has.</param>
+/// <param name="WithdrawnAfter">How many rounds had been finished when they left the tournament, or null.</param>
+public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null)
+{
+    public bool HasPhone => Phone is not null;
+    public bool Withdrawn => WithdrawnAfter is not null;
+}
+
+/// <summary>How a table's game ended, by seat.</summary>
+/// <param name="Points">What counts for the tournament, in tenths: riichi results with uma and oka, or chips won or lost.</param>
+/// <param name="Places">1 for first to 4 for last.</param>
+public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> Points, IReadOnlyList<int> Places)
+{
+    public static TableResult Of(GameSession session)
+    {
+        var over = session.EndNow(DateTimeOffset.UnixEpoch);
+        var places = new int[GameSession.PlayerCount];
+        for (var i = 0; i < places.Length; i++) places[over.Placings[i]] = i + 1;
+        var points = over.FinalPoints is { } final
+            ? final.ToArray()
+            : over.Scores.Select(s => (s - over.Settings.StartingScore) * 10).ToArray();
+        return new TableResult([.. over.Scores], points, places);
+    }
+}
+
+/// <summary>One table of a round: its game is a session of its own.</summary>
+/// <param name="Code">The table's code for this round: the session's share code, for watching it.</param>
+/// <param name="Seats">Player ids by seat: East, South, West, North at the start.</param>
+/// <param name="Result">Set once the round is finished.</param>
+public sealed record TournamentTable(int Number, Guid SessionId, string Code, IReadOnlyList<int> Seats, TableResult? Result = null);
+
+public enum RoundState
+{
+    /// <summary>The pairing is out; players find their seats.</summary>
+    Paired,
+    Playing,
+    /// <summary>The results are in.</summary>
+    Finished,
+}
+
+/// <summary>The round's clock: running until <see cref="EndsAt"/>, or stopped with <see cref="Left"/> on it.</summary>
+public sealed record RoundClock(TimeSpan Left, DateTimeOffset? EndsAt = null)
+{
+    [JsonIgnore] public bool IsRunning => EndsAt is not null;
+
+    public TimeSpan Remaining(DateTimeOffset now) => EndsAt is { } end ? (end > now ? end - now : TimeSpan.Zero) : Left;
+
+    public RoundClock Start(DateTimeOffset now) => IsRunning ? this : new(Left, now + Left);
+    public RoundClock Stop(DateTimeOffset now) => new(Remaining(now));
+
+    /// <summary>Adds time (or takes it off, down to none). A clock that had run out starts again from now.</summary>
+    public RoundClock Add(TimeSpan time, DateTimeOffset now)
+    {
+        var left = Remaining(now) + time;
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        var most = TimeSpan.FromMinutes(TournamentRules.MaxRoundMinutes);
+        if (left > most) left = most;
+        return new(left, IsRunning ? now + left : null);
+    }
+}
+
+public sealed record TournamentRound
+{
+    public int Number { get; init; }
+    public bool Elimination { get; init; }
+    public bool Final { get; init; }
+    public RoundState State { get; init; }
+    public IReadOnlyList<TournamentTable> Tables { get; init; } = [];
+
+    /// <summary>Players sitting this round out.</summary>
+    public IReadOnlyList<int> Byes { get; init; } = [];
+
+    /// <summary>Null when rounds aren't timed.</summary>
+    public RoundClock? Clock { get; init; }
+
+    /// <summary>Players who went out after this round.</summary>
+    public IReadOnlyList<int> Out { get; init; } = [];
+
+    public TournamentTable? TableOf(int player) => Tables.FirstOrDefault(t => t.Seats.Contains(player));
+}
+
+/// <summary>What the organizer has the big screen show.</summary>
+public enum TournamentScreen
+{
+    /// <summary>The entry code, the pairings or the standings, whichever the tournament is at.</summary>
+    Auto,
+    Entry,
+    Pairings,
+    Standings,
+}
+
+/// <param name="Points">Points in each round, in tenths; null where they didn't play.</param>
+/// <param name="OutAfter">The round after which they went out, or null.</param>
+public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IReadOnlyList<int?> Points, int? OutAfter, bool Withdrawn);
+
+/// <summary>
+/// A tournament: its players, rules and rounds. Immutable, like <see cref="GameSession"/>. It is also what is saved
+/// and sent: <see cref="Public"/> is the copy without anyone's codes. Refusals are <see cref="InvalidOperationException"/>s
+/// whose messages are fit to show.
+/// </summary>
+public sealed partial record Tournament
+{
+    public const int MaxPlayers = 160;
+    public const int MaxNameLength = 60;
+
+    public string Name { get; init; } = "";
+    public TournamentRules Rules { get; init; } = new();
+    public EntryMode Entry { get; init; }
+
+    /// <summary>Players may still enter with the shared code.</summary>
+    public bool EntryOpen { get; init; }
+
+    public IReadOnlyList<TournamentPlayer> Players { get; init; } = [];
+    public IReadOnlyList<TournamentRound> Rounds { get; init; } = [];
+
+    /// <summary>The organizer ended it before its last round.</summary>
+    public bool EndedEarly { get; init; }
+
+    public TournamentScreen Screen { get; init; }
+
+    /// <summary>Fixes the order the round-robin schedule is built on.</summary>
+    public int Seed { get; init; }
+
+    private const int TableSize = GameSession.PlayerCount;
+
+    // ---- Where it stands ----
+
+    [JsonIgnore] public bool Started => Rounds.Count > 0;
+    [JsonIgnore] public TournamentRound? Current => Rounds.Count > 0 ? Rounds[^1] : null;
+
+    [JsonIgnore] public bool IsOver => EndedEarly || (Current is { State: RoundState.Finished } last &&
+        (last.Final || (Rules.Format == TournamentFormat.RoundRobin && Rounds.Count >= Rules.Rounds)));
+
+    /// <summary>Players still in it.</summary>
+    [JsonIgnore] public IReadOnlyList<TournamentPlayer> In
+    {
+        get
+        {
+            var gone = Rounds.SelectMany(r => r.Out).ToHashSet();
+            return [.. Players.Where(p => !p.Withdrawn && !gone.Contains(p.Id))];
+        }
+    }
+
+    [JsonIgnore] public bool NextIsElimination => Rules.Format switch
+    {
+        TournamentFormat.Elimination => true,
+        TournamentFormat.RoundRobinThenElimination => Rounds.Count >= Rules.Rounds,
+        _ => false,
+    };
+
+    public TournamentPlayer? Player(int id) => Players.FirstOrDefault(p => p.Id == id);
+    public string NameOf(int id) => Player(id)?.Name ?? "?";
+
+    /// <summary>The copy anyone may see: no personal codes, phones or session ids.</summary>
+    public Tournament Public() => this with
+    {
+        Seed = 0,
+        Players = [.. Players.Select(p => p with { Code = "", Phone = p.Phone is null ? null : "yes" })],
+        Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty })] })],
+    };
+
+    // ---- Setting up ----
+
+    public static Tournament Create(string? name, TournamentRules? rules, EntryMode entry, Random random)
+    {
+        name = name?.Trim() ?? "";
+        if (name.Length is 0 or > MaxNameLength) throw new InvalidOperationException($"Give the tournament a name of up to {MaxNameLength} characters.");
+        if (!Enum.IsDefined(entry)) throw new InvalidOperationException("A tournament setting is out of range.");
+        return new Tournament { Name = name, Rules = Checked(rules), Entry = entry, EntryOpen = entry == EntryMode.SharedCode, Seed = random.Next() };
+    }
+
+    private static TournamentRules Checked(TournamentRules? rules)
+    {
+        if (rules is null) throw new InvalidOperationException("A tournament setting is out of range.");
+        var errors = rules.Validate();
+        return errors.Count == 0 ? rules : throw new InvalidOperationException(string.Join(" ", errors));
+    }
+
+    /// <summary>Changes the rules, before the first pairing.</summary>
+    public Tournament ChangeRules(TournamentRules? rules)
+    {
+        if (Started) throw new InvalidOperationException("The rules can't change once the first round is paired.");
+        return this with { Rules = Checked(rules) };
+    }
+
+    /// <summary>Changes the number of round-robin rounds: not below those already paired, and not once they are all over.</summary>
+    public Tournament ChangeRounds(int rounds)
+    {
+        if (!Rules.HasRoundRobin || IsOver || Current is { Elimination: true } || (Started && NextIsElimination && Current!.State == RoundState.Finished))
+            throw new InvalidOperationException("The round-robin rounds are over.");
+        if (rounds < Rounds.Count + (Current?.State == RoundState.Finished ? 1 : 0)) throw new InvalidOperationException("Those rounds have already been played.");
+        return this with { Rules = Checked(Rules with { Rounds = rounds }) };
+    }
+
+    /// <summary>The names in a list as organizers paste them: one a line (or, on a single line, separated by commas), with or without numbers in front.</summary>
+    public static IReadOnlyList<string> ReadNames(string? text)
+    {
+        var lines = (text ?? "").Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 1) lines = lines[0].Split([',', '，', '、', ';', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [.. lines.Select(l => ListNumber().Replace(l, "").Trim()).Where(l => l.Length > 0)];
+    }
+
+    [GeneratedRegex(@"^\s*(\d{1,3}\s*[.)、．:]\s*|[-*•]\s+)")]
+    private static partial Regex ListNumber();
+
+    public Tournament AddPlayers(IReadOnlyList<string> names, Func<string> newCode)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (Started) throw new InvalidOperationException("The tournament has started, so nobody can be added.");
+        if (names.Count == 0) throw new InvalidOperationException("Enter at least one name.");
+        if (Players.Count + names.Count > MaxPlayers) throw new InvalidOperationException($"A tournament can have at most {MaxPlayers} players.");
+        var players = Players.ToList();
+        foreach (var typed in names)
+        {
+            var name = CheckName(typed, players, null);
+            players.Add(new TournamentPlayer(players.Count == 0 ? 1 : players.Max(p => p.Id) + 1, name, newCode()));
+        }
+        return this with { Players = players };
+    }
+
+    private static string CheckName(string? typed, IEnumerable<TournamentPlayer> players, int? except)
+    {
+        var name = typed?.Trim() ?? "";
+        if (name.Length == 0) throw new InvalidOperationException("Enter a name.");
+        if (name.Length > GameSession.MaxNameLength) throw new InvalidOperationException($"Names can be at most {GameSession.MaxNameLength} characters.");
+        if (players.Any(p => p.Id != except && string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase)))
+            throw new InvalidOperationException($"There is already a player called {name}.");
+        return name;
+    }
+
+    /// <summary>A player enters with the shared code: their nickname, for this phone.</summary>
+    public Tournament Join(string? name, string phone, Func<string> newCode)
+    {
+        if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
+        if (Entry != EntryMode.SharedCode) throw new InvalidOperationException("Enter the code the organizer gave you: each player has their own.");
+        if (!EntryOpen || Started) throw new InvalidOperationException("Entry is closed. Ask the organizer.");
+        var after = AddPlayers([name ?? ""], newCode);
+        return after.With(after.Players[^1] with { Phone = phone });
+    }
+
+    /// <summary>Gives a player's entry to the phone their code was entered on; it leaves the phone it was on.</summary>
+    public Tournament UsePhone(int player, string phone)
+    {
+        var entry = Need(player);
+        if (entry.Phone == phone) return this;
+        if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
+        return With(entry with { Phone = phone });
+    }
+
+    /// <summary>Takes a player off the phone they play on, and gives them a new code.</summary>
+    public Tournament FreePhone(int player, Func<string> newCode) => With(Need(player) with { Phone = null, Code = newCode() });
+
+    public Tournament Rename(int player, string? name)
+    {
+        var entry = Need(player);
+        return With(entry with { Name = CheckName(name, Players, player) });
+    }
+
+    /// <summary>Removes an entry before the start; after it, the player leaves the tournament and keeps their results.</summary>
+    public Tournament Remove(int player)
+    {
+        var entry = Need(player);
+        if (!Started) return this with { Players = [.. Players.Where(p => p.Id != player)] };
+        if (entry.Withdrawn) return this;
+        if (Current!.State == RoundState.Paired) throw new InvalidOperationException("Take back the pairing first, then remove the player.");
+        return With(entry with { WithdrawnAfter = Rounds.Count(r => r.State == RoundState.Finished) });
+    }
+
+    /// <summary>Brings back a player who had left.</summary>
+    public Tournament Restore(int player) => With(Need(player) with { WithdrawnAfter = null });
+
+    public Tournament OpenEntry(bool open) => this with { EntryOpen = open };
+
+    public Tournament Show(TournamentScreen screen) => this with { Screen = screen };
+
+    private TournamentPlayer Need(int id) => Player(id) ?? throw new InvalidOperationException("There is no such player.");
+
+    private Tournament With(TournamentPlayer player) => this with { Players = [.. Players.Select(p => p.Id == player.Id ? player : p)] };
+
+    // ---- Rounds ----
+
+    /// <summary>Pairs the next round. The tables get ids and codes; nobody can record anything until <see cref="StartRound"/>.</summary>
+    public Tournament PairNextRound(Random random, Func<string> newCode)
+    {
+        if (IsOver) throw new InvalidOperationException("The tournament is over.");
+        if (Current is { State: not RoundState.Finished }) throw new InvalidOperationException("Finish the round being played first.");
+        var elimination = NextIsElimination;
+        var t = elimination ? FillPlaces() : this;
+        return t.Pair(random, newCode, elimination, again: false);
+    }
+
+    /// <summary>
+    /// A player who qualified has left: the best of those who went out last take the free places, so that every
+    /// table is full.
+    /// </summary>
+    private Tournament FillPlaces()
+    {
+        var short_ = (TableSize - In.Count % TableSize) % TableSize;
+        if (short_ == 0 || Current is not { Out.Count: > 0 } last) return this;
+        var back = Standings().Where(r => last.Out.Contains(r.Player) && !r.Withdrawn).Take(short_).Select(r => r.Player).ToHashSet();
+        if (back.Count < short_) return this;
+        return WithCurrent(last with { Out = [.. last.Out.Where(p => !back.Contains(p))] });
+    }
+
+    /// <summary>Draws the pairing again, before the round starts.</summary>
+    public Tournament PairAgain(Random random, Func<string> newCode)
+    {
+        if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("The round has already started.");
+        return (this with { Rounds = [.. Rounds.SkipLast(1)] }).Pair(random, newCode, round.Elimination, again: true);
+    }
+
+    /// <summary>Takes the pairing back, before the round starts, to change the players.</summary>
+    public Tournament Unpair()
+    {
+        if (Current is not { State: RoundState.Paired }) throw new InvalidOperationException("The round has already started.");
+        return this with { Rounds = [.. Rounds.SkipLast(1)] };
+    }
+
+    private Tournament Pair(Random random, Func<string> newCode, bool elimination, bool again)
+    {
+        var players = In.Select(p => p.Id).ToList();
+        if (players.Count < TableSize) throw new InvalidOperationException("At least 4 players are needed.");
+
+        // Players left over sit the round out: those who have done so least, and in elimination rounds the best placed.
+        var satOut = Rounds.SelectMany(r => r.Byes).CountBy(p => p).ToDictionary();
+        var ranked = Standings().Select(r => r.Player).Where(players.Contains).ToList();
+        var shuffled = players.ToArray();
+        random.Shuffle(shuffled);
+        var byes = shuffled.OrderBy(p => satOut.GetValueOrDefault(p)).ThenBy(p => elimination && Started ? ranked.IndexOf(p) : 0)
+            .Take(players.Count % TableSize).ToList();
+        var playing = players.Except(byes).ToList();
+
+        List<int[]> tables;
+        if (elimination && Started)
+        {
+            tables = again ? [.. shuffled.Except(byes).Chunk(TableSize)] : Pairing.Seeded([.. ranked.Except(byes)]);
+        }
+        else
+        {
+            var order = playing.ToArray();
+            new Random(Seed).Shuffle(order);
+            tables = Pairing.RoundRobin(playing, again ? int.MaxValue : Rounds.Count, order, Meetings(), random);
+        }
+
+        var seated = SeatCounts();
+        return this with
+        {
+            EntryOpen = false,
+            Screen = TournamentScreen.Auto,
+            Rounds =
+            [
+                .. Rounds,
+                new TournamentRound
+                {
+                    Number = Rounds.Count + 1,
+                    Elimination = elimination,
+                    Final = elimination && players.Count == TableSize,
+                    Byes = byes,
+                    Clock = Rules.RoundMinutes is { } minutes ? new RoundClock(TimeSpan.FromMinutes(minutes)) : null,
+                    Tables = [.. tables.Select((table, i) => new TournamentTable(i + 1, Guid.NewGuid(), newCode(),
+                        Pairing.SeatOrder(table, (player, seat) => seated.GetValueOrDefault((player, seat)), random)))],
+                },
+            ],
+        };
+    }
+
+    /// <summary>How often each two players have been at one table.</summary>
+    public IReadOnlyDictionary<(int, int), int> Meetings()
+    {
+        var met = new Dictionary<(int, int), int>();
+        foreach (var t in Rounds.SelectMany(r => r.Tables))
+            for (var i = 0; i < t.Seats.Count; i++)
+                for (var j = i + 1; j < t.Seats.Count; j++)
+                {
+                    var pair = Pairing.Pair(t.Seats[i], t.Seats[j]);
+                    met[pair] = met.GetValueOrDefault(pair) + 1;
+                }
+        return met;
+    }
+
+    private Dictionary<(int Player, int Seat), int> SeatCounts()
+    {
+        var counts = new Dictionary<(int, int), int>();
+        foreach (var t in Rounds.SelectMany(r => r.Tables))
+            for (var seat = 0; seat < t.Seats.Count; seat++)
+                counts[(t.Seats[seat], seat)] = counts.GetValueOrDefault((t.Seats[seat], seat)) + 1;
+        return counts;
+    }
+
+    /// <summary>Swaps two players' places in the pairing (one may be sitting out), before the round starts.</summary>
+    public Tournament Swap(int a, int b)
+    {
+        if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("The round has already started.");
+        bool Placed(int p) => round.Byes.Contains(p) || round.TableOf(p) is not null;
+        if (a == b || !Placed(a) || !Placed(b)) throw new InvalidOperationException("Choose two players of this round.");
+        int Other(int p) => p == a ? b : p == b ? a : p;
+        return WithCurrent(round with
+        {
+            Byes = [.. round.Byes.Select(Other)],
+            Tables = [.. round.Tables.Select(t => t with { Seats = [.. t.Seats.Select(Other)] })],
+        });
+    }
+
+    /// <summary>Play begins, and the clock runs.</summary>
+    public Tournament StartRound(DateTimeOffset now)
+    {
+        if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("Pair the round first.");
+        return WithCurrent(round with { State = RoundState.Playing, Clock = round.Clock?.Start(now) });
+    }
+
+    public Tournament RunClock(bool run, DateTimeOffset now)
+    {
+        var (round, clock) = Timed();
+        return WithCurrent(round with { Clock = run ? clock.Start(now) : clock.Stop(now) });
+    }
+
+    public Tournament AddTime(int minutes, DateTimeOffset now)
+    {
+        var (round, clock) = Timed();
+        return WithCurrent(round with { Clock = clock.Add(TimeSpan.FromMinutes(minutes), now) });
+    }
+
+    private (TournamentRound, RoundClock) Timed() => Current is { State: RoundState.Playing, Clock: { } clock } round
+        ? (round, clock)
+        : throw new InvalidOperationException("No round is being timed.");
+
+    /// <summary>Counts the round: the tables' results, by table number, and who goes out.</summary>
+    public Tournament FinishRound(IReadOnlyDictionary<int, TableResult> results, DateTimeOffset now)
+    {
+        if (Current is not { State: RoundState.Playing } round) throw new InvalidOperationException("No round is being played.");
+        var done = WithCurrent(round with
+        {
+            State = RoundState.Finished,
+            Clock = round.Clock?.Stop(now),
+            Tables = [.. round.Tables.Select(t => t with { Result = results[t.Number] })],
+            Out = [],
+        });
+        return done.WithCurrent(done.Current! with { Out = done.GoingOut() });
+    }
+
+    /// <summary>Goes back into the round just finished, to correct a table. Not once the next one is paired.</summary>
+    public Tournament ReopenRound()
+    {
+        if (Current is not { State: RoundState.Finished } round) throw new InvalidOperationException("No finished round to go back to.");
+        return WithCurrent(round with { State = RoundState.Playing, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with { EndedEarly = false };
+    }
+
+    /// <summary>Ends the tournament where it stands, between rounds.</summary>
+    public Tournament End()
+    {
+        if (Current is { State: not RoundState.Finished }) throw new InvalidOperationException("Finish the round being played first.");
+        if (!Started) throw new InvalidOperationException("The tournament hasn't started.");
+        return this with { EndedEarly = true, Screen = TournamentScreen.Auto };
+    }
+
+    private Tournament WithCurrent(TournamentRound round) => this with { Rounds = [.. Rounds.SkipLast(1), round] };
+
+    /// <summary>Who goes out after the round just finished: always so that the rest fill whole tables.</summary>
+    private IReadOnlyList<int> GoingOut()
+    {
+        var round = Current!;
+        if (round.Final) return [];
+        var left = In.Select(p => p.Id).ToHashSet();
+        var byTotal = Standings().Select(r => r.Player).Where(left.Contains).ToList();
+        int stay;
+        var order = byTotal;
+        if (!round.Elimination)
+        {
+            // The cut from the round robin to the elimination rounds.
+            if (Rules.Format != TournamentFormat.RoundRobinThenElimination || Rounds.Count < Rules.Rounds) return [];
+            stay = Math.Min(Rules.Qualifiers, WholeTables(left.Count));
+        }
+        else if (Rules.Elimination == EliminationRule.LowestTotals)
+        {
+            stay = WholeTables(left.Count - Rules.OutPerRound);
+        }
+        else
+        {
+            // Those who sat out go on, then first places, second places… the best of the next place fill the last table.
+            stay = (round.Tables.Count * Rules.AdvancePerTable + round.Byes.Count + TableSize - 1) / TableSize * TableSize;
+            if (stay >= left.Count) stay = WholeTables(left.Count - 1);
+            (int Place, int Points) Round(int player)
+            {
+                if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);
+                var seat = table.Seats.ToList().IndexOf(player);
+                return (result.Places[seat], result.Points[seat]);
+            }
+            order = [.. byTotal.OrderBy(p => Round(p).Place).ThenByDescending(p => Round(p).Points)];
+        }
+        return [.. order.Skip(Math.Max(TableSize, stay))];
+    }
+
+    private static int WholeTables(int players) => Math.Max(TableSize, players / TableSize * TableSize);
+
+    // ---- Ranking ----
+
+    /// <summary>
+    /// Everyone, best first. By total score: points over all rounds, then first places. By elimination: those who got
+    /// further first (at the final table by their place there), and those who went out together by total score.
+    /// </summary>
+    public IReadOnlyList<StandingRow> Standings()
+    {
+        var finished = Rounds.Where(r => r.State == RoundState.Finished).ToList();
+        var outAfter = Rounds.SelectMany(r => r.Out.Select(p => (Player: p, r.Number))).ToDictionary(x => x.Player, x => x.Number);
+        var final = finished.LastOrDefault(r => r.Final)?.Tables[0];
+
+        var rows = Players.Select(p =>
+        {
+            var points = new List<int?>();
+            var firsts = 0;
+            foreach (var r in finished)
+            {
+                var table = r.TableOf(p.Id);
+                var seat = table?.Seats.ToList().IndexOf(p.Id) ?? -1;
+                points.Add(table?.Result?.Points[seat]);
+                if (table?.Result?.Places[seat] == 1) firsts++;
+            }
+            int? gone = outAfter.TryGetValue(p.Id, out var number) ? number : null;
+            var row = new StandingRow(0, p.Id, points.Sum() ?? 0, firsts, points, gone, p.Withdrawn);
+            var byRound = Rules.Ranking == RankingRule.Elimination && Rules.HasElimination;
+            var reached = byRound ? Math.Min(gone ?? int.MaxValue, p.WithdrawnAfter ?? int.MaxValue) : 0;
+            var place = byRound && final?.Seats.ToList().IndexOf(p.Id) is { } at and >= 0 ? final.Result!.Places[at] : 0;
+            return (Row: row, Reached: reached, Place: place);
+        });
+        var ordered = rows.OrderByDescending(x => x.Reached).ThenBy(x => x.Place).ThenByDescending(x => x.Row.Total)
+            .ThenByDescending(x => x.Row.Firsts).ThenBy(x => x.Row.Player).ToList();
+
+        // Players level on everything share a rank.
+        var standings = new List<StandingRow>();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var (row, reached, place) = ordered[i];
+            var level = i > 0 && ordered[i - 1] is var b && (b.Reached, b.Place, b.Row.Total, b.Row.Firsts) == (reached, place, row.Total, row.Firsts);
+            standings.Add(row with { Rank = level ? standings[^1].Rank : i + 1 });
+        }
+        return standings;
+    }
+}

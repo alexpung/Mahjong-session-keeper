@@ -1,0 +1,184 @@
+@page "/tournament/{Code}/screen"
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject Account Account
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* The tournament's big screen: the entry code, then each round's pairings with the clock, and the standings. It
+   follows the organizer's page and needs no sign-in. *@
+
+<PageTitle>@(follower?.Value?.Tournament.Name ?? L.T("Tournament", "比賽", "大会")) – @L.T("Big-screen display")</PageTitle>
+
+<div class="display hall lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
+    <div class="display-controls">
+        <LanguagePicker />
+        <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
+        <a class="button" href="tournament/@Code">@L.H("Phone view", "手機版", "スマホ表示")</a>
+    </div>
+    @if (follower?.Value is not { } v)
+    {
+        <div class="display-message"><h1>@(follower?.Problem is { } p ? L.H(p) : L.H("Loading…", "載入中…", "読み込み中…"))</h1></div>
+    }
+    else
+    {
+        var t = v.Tournament;
+        var show = Showing(t);
+        <header class="hall-head">
+            <div>
+                <p class="hall-name">@t.Name</p>
+                <h1>@TournamentText.Stage(L, t)</h1>
+            </div>
+            @if (t.Current is { State: not RoundState.Finished } timed)
+            {
+                <RoundTimer Class="hall-timer" Clock="timed.Clock" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(timed.State == RoundState.Paired)" />
+            }
+        </header>
+        @if (follower.Problem is { } problem)
+        {
+            <p class="display-connection" role="status">@L.H(problem)</p>
+        }
+
+        @if (show == TournamentScreen.Entry)
+        {
+            <section class="hall-entry">
+                <div class="hall-entry-how">
+                    <p>@L.H("On your phone, go to", "用手機開啟", "スマホで開く")</p>
+                    <p class="hall-address" translate="no">@Address</p>
+                    @if (t.Entry == EntryMode.SharedCode)
+                    {
+                        <p>@L.H("and enter this code with your nickname", "輸入以下代碼和你的暱稱", "このコードとニックネームを入力")</p>
+                        <p class="hall-code" translate="no">@ShareCode.Display(v.Code)</p>
+                        @if (!t.EntryOpen)
+                        {
+                            <p>@L.H("Entry is closed.", "報名已截止。", "受付は終了しました。")</p>
+                        }
+                    }
+                    else
+                    {
+                        <p>@L.H("and enter the code the organizer gave you", "輸入主辦給你的代碼", "主催者から受け取ったコードを入力")</p>
+                    }
+                </div>
+                <div class="hall-entrants">
+                    <h2>@L.H($"Players: {t.Players.Count}", $"玩家：{t.Players.Count}", $"プレイヤー：{t.Players.Count}人")</h2>
+                    <ul class="@(t.Players.Count > 60 ? "many" : "")">
+                        @foreach (var player in t.Players)
+                        {
+                            <li class="@(player.HasPhone ? "here" : "")">@player.Name</li>
+                        }
+                    </ul>
+                </div>
+            </section>
+        }
+        else if (show == TournamentScreen.Pairings && t.Current is { } round)
+        {
+            var pages = round.Tables.Chunk(TablesPerPage).ToList();
+            <TournamentPairings Tournament="t" Round="round" Live="v.Live" Tables="pages[page % pages.Count]"
+                                Class="@(round.Tables.Count switch { 1 => "one", 2 => "pair", <= 4 => "four", <= 6 => "six", _ => "" })" />
+            <footer class="hall-foot">
+                @if (round.Byes.Count > 0)
+                {
+                    <span>@L.H("Sitting out this round:", "本輪輪空：", "今回お休み：") @string.Join(L.IsCjk ? "、" : ", ", round.Byes.Select(t.NameOf))</span>
+                }
+                @if (pages.Count > 1)
+                {
+                    <span class="hall-page">@(page % pages.Count + 1) / @pages.Count</span>
+                }
+            </footer>
+        }
+        else
+        {
+            var pages = t.Standings().Chunk(RowsPerColumn * 2).ToList();
+            @if (pages.Count > 0)
+            {
+                <div class="hall-standings @(pages[page % pages.Count].Length > RowsPerColumn ? "two" : "")">
+                    @foreach (var column in pages[page % pages.Count].Chunk(RowsPerColumn))
+                    {
+                        <TournamentStandings Tournament="t" Rows="column" Rounds="@(t.Rounds.Count <= 4)" />
+                    }
+                </div>
+                @if (pages.Count > 1)
+                {
+                    <footer class="hall-foot"><span class="hall-page">@(page % pages.Count + 1) / @pages.Count</span></footer>
+                }
+            }
+        }
+    }
+</div>
+
+@code {
+    /// <summary>What fits on a wide screen, readable across a hall; more takes turns.</summary>
+    private const int TablesPerPage = 8;
+    private const int RowsPerColumn = 10;
+    private static readonly TimeSpan PageFor = TimeSpan.FromSeconds(10);
+
+    [Parameter] public string Code { get; set; } = "";
+
+    private ElementReference root;
+    private Follower<TournamentView>? follower;
+    private string? following;
+    private IJSObjectReference? module;
+    private Timer? pager;
+    private int page;
+
+    private string Address => new Uri(new Uri(Nav.BaseUri), "tournament").ToString().Replace("https://", "").Replace("http://", "");
+
+    private static TournamentScreen Showing(Tournament t) => t.Screen switch
+    {
+        TournamentScreen.Pairings when t.Current is null => TournamentScreen.Entry,
+        TournamentScreen.Auto => t.Current switch
+        {
+            null => TournamentScreen.Entry,
+            { State: RoundState.Finished } => TournamentScreen.Standings,
+            _ => TournamentScreen.Pairings,
+        },
+        var chosen => chosen,
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Account.IsConfigured) return;
+        var code = ShareCode.Normalize(Code) ?? Code;
+        if (code == following) return;
+        following = code;
+        if (follower is not null) await follower.DisposeAsync();
+        follower = new(JS, TimeSpan.FromSeconds(3), (etag, ct) => Api.WatchTournamentAsync(code, live: true, null, etag, ct), v => v.Now);
+        follower.Changed += before => InvokeAsync(() =>
+        {
+            // Something else to show starts at its first page.
+            if (follower.Value is { } now && (before is null || Showing(now.Tournament) != Showing(before.Tournament) || now.Tournament.Rounds.Count != before.Tournament.Rounds.Count)) page = 0;
+            StateHasChanged();
+        });
+        follower.Start();
+        pager ??= new Timer(_ => InvokeAsync(() => { page++; StateHasChanged(); }), null, PageFor, PageFor);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/display.js");
+        await module.InvokeVoidAsync("keepAwake");
+    }
+
+    private async Task ToggleFullscreen()
+    {
+        if (module is null) return;
+        try { await module.InvokeVoidAsync("toggleFullscreen", root); } catch (JSException) { } // refused by the browser
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        pager?.Dispose();
+        if (follower is not null) await follower.DisposeAsync();
+        if (module is not null)
+        {
+            try
+            {
+                await module.InvokeVoidAsync("release");
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

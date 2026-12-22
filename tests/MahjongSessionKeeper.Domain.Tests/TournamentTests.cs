@@ -1,0 +1,294 @@
+using System.Text.Json;
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
+
+namespace MahjongSessionKeeper.Domain.Tests;
+
+public sealed class TournamentTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 22, 10, 0, 0, TimeSpan.Zero);
+    private int codes;
+
+    private string Code() => $"CODE{++codes:0000}";
+
+    private static TournamentRules Rules(TournamentFormat format) => new() { Game = SettingsSnapshot.From(JapaneseSettings.Default), Format = format };
+
+    private Tournament Make(int players, TournamentRules rules, int seed = 1) =>
+        Tournament.Create("Open", rules, EntryMode.NameList, new Random(seed)).AddPlayers([.. Enumerable.Range(1, players).Select(i => $"P{i}")], Code);
+
+    /// <summary>Plays the round: at each table the player with the lower id does better.</summary>
+    private static Tournament Play(Tournament t, Func<int, int>? strength = null)
+    {
+        strength ??= id => -id;
+        var results = t.Current!.Tables.ToDictionary(x => x.Number, x =>
+        {
+            var order = x.Seats.OrderByDescending(strength).ToList();
+            int[] scores = [40000, 30000, 20000, 10000], points = [500, 100, -200, -400];
+            return new TableResult([.. x.Seats.Select(p => scores[order.IndexOf(p)])], [.. x.Seats.Select(p => points[order.IndexOf(p)])], [.. x.Seats.Select(p => order.IndexOf(p) + 1)]);
+        });
+        return t.StartRound(T0).FinishRound(results, T0.AddHours(1));
+    }
+
+    private static void CheckRound(Tournament t)
+    {
+        var r = t.Current!;
+        var all = r.Tables.SelectMany(x => x.Seats).Concat(r.Byes).ToList();
+        Assert.All(r.Tables, x => Assert.Equal(4, x.Seats.Distinct().Count()));
+        Assert.Equal(all.Count, all.Distinct().Count());
+        Assert.Equal(t.In.Select(p => p.Id).Order(), all.Order());
+        Assert.InRange(r.Byes.Count, 0, 3);
+    }
+
+    [Theory]
+    [InlineData(16, 5)]
+    [InlineData(20, 5)]
+    [InlineData(28, 7)]
+    [InlineData(44, 11)]
+    public void Nobody_meets_twice_where_a_schedule_is_known(int players, int rounds)
+    {
+        var random = new Random(3);
+        var t = Make(players, Rules(TournamentFormat.RoundRobin) with { Rounds = rounds });
+        while (!t.IsOver)
+        {
+            t = t.PairNextRound(random, Code);
+            CheckRound(t);
+            t = Play(t);
+        }
+        Assert.Equal(rounds, t.Rounds.Count);
+        Assert.Equal(1, t.Meetings().Values.Max());
+    }
+
+    [Theory]
+    [InlineData(8, 7, 4)]
+    [InlineData(12, 4, 2)]
+    [InlineData(18, 4, 2)]
+    [InlineData(32, 5, 2)]
+    [InlineData(100, 6, 1)]
+    public void Opponents_and_starting_winds_are_spread(int players, int rounds, int mostMeetings)
+    {
+        var random = new Random(5);
+        var t = Make(players, Rules(TournamentFormat.RoundRobin) with { Rounds = rounds });
+        while (!t.IsOver)
+        {
+            t = t.PairNextRound(random, Code);
+            CheckRound(t);
+            t = Play(t);
+        }
+        Assert.InRange(t.Meetings().Values.Max(), 1, mostMeetings);
+        var byes = t.Players.Select(p => t.Rounds.Count(r => r.Byes.Contains(p.Id))).ToList();
+        Assert.True(byes.Max() - byes.Min() <= 1);
+        var seats = t.Players.SelectMany(p => Enumerable.Range(0, 4).Select(s => t.Rounds.Count(r => r.Tables.Any(x => x.Seats[s] == p.Id))));
+        Assert.InRange(seats.Max(), 1, rounds / 4 + 2);
+    }
+
+    [Fact]
+    public void Lowest_totals_go_out_until_a_final_table()
+    {
+        var t = Make(16, Rules(TournamentFormat.Elimination) with { Ranking = RankingRule.Elimination, OutPerRound = 4 });
+        int[] sizes = [16, 12, 8, 4];
+        foreach (var size in sizes)
+        {
+            t = t.PairNextRound(new Random(1), Code);
+            CheckRound(t);
+            Assert.Equal(size, t.Current!.Tables.Count * 4);
+            Assert.Equal(size == 4, t.Current.Final);
+            t = Play(t);
+        }
+        Assert.True(t.IsOver);
+        var standings = t.Standings();
+        Assert.Equal(t.Current!.Tables[0].Seats.Order(), standings.Take(4).Select(r => r.Player).Order());
+        Assert.Equal(standings.Take(4).Select(r => r.Player), standings.Take(4).Select(r => r.Player).Order()); // lower ids win the final
+        Assert.Equal([3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1], standings.Skip(4).Select(r => r.OutAfter!.Value));
+    }
+
+    [Theory]
+    [InlineData(16, 2, new[] { 16, 8, 4 })]
+    [InlineData(12, 2, new[] { 12, 8, 4 })] // 6 go on, filled up to 8 with the best third places
+    [InlineData(8, 3, new[] { 8, 4 })] // 6 would fill two tables again: down to one
+    [InlineData(16, 1, new[] { 16, 4 })]
+    [InlineData(18, 2, new[] { 16, 12, 8, 4 })] // two sit out and go on
+    public void Placing_at_the_table_decides_who_goes_on(int players, int advance, int[] playing)
+    {
+        var t = Make(players, Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = advance });
+        foreach (var size in playing)
+        {
+            t = t.PairNextRound(new Random(2), Code);
+            CheckRound(t);
+            Assert.Equal(size, t.Current!.Tables.Count * 4);
+            t = Play(t);
+            if (!t.IsOver)
+            {
+                var winners = t.Current!.Tables.Select(x => x.Seats[x.Result!.Places.ToList().IndexOf(1)]);
+                Assert.Empty(winners.Intersect(t.Current.Out));
+            }
+        }
+        Assert.True(t.IsOver);
+    }
+
+    [Fact]
+    public void Best_of_the_round_robin_go_on_to_the_elimination_rounds()
+    {
+        var t = Make(18, Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 3, Qualifiers = 8, Ranking = RankingRule.Elimination });
+        for (var i = 0; i < 3; i++) t = Play(t.PairNextRound(new Random(i), Code));
+        Assert.False(t.IsOver);
+        Assert.Equal(8, t.In.Count);
+        var totals = t.Standings();
+        Assert.True(totals.Take(8).Min(r => r.Total) >= totals.Skip(8).Max(r => r.Total));
+
+        // One of the eight leaves: the best of those who missed the cut takes the place.
+        var next = totals[8].Player;
+        t = t.Remove(totals[0].Player).PairNextRound(new Random(1), Code);
+        Assert.Contains(next, t.In.Select(p => p.Id));
+        CheckRound(t);
+        Assert.Equal(2, t.Current!.Tables.Count);
+        t = Play(Play(t).PairNextRound(new Random(1), Code));
+        Assert.True(t.IsOver);
+    }
+
+    [Fact]
+    public void Total_score_ranks_everyone_by_points_even_with_elimination()
+    {
+        var t = Make(8, Rules(TournamentFormat.Elimination) with { Ranking = RankingRule.TotalScore });
+        t = Play(t.PairNextRound(new Random(1), Code));
+        // The final turns the order round.
+        t = Play(t.PairNextRound(new Random(1), Code), id => id);
+        var s = t.Standings();
+        Assert.Equal(s.OrderByDescending(r => r.Total).Select(r => r.Total), s.Select(r => r.Total));
+    }
+
+    [Fact]
+    public void Entry_by_shared_code_is_one_player_a_phone()
+    {
+        var t = Tournament.Create("Open", Rules(TournamentFormat.RoundRobin), EntryMode.SharedCode, new Random(1));
+        t = t.Join(" Ann ", "phone-a", Code);
+        Assert.Equal("Ann", t.Players[0].Name);
+        Assert.Throws<InvalidOperationException>(() => t.Join("Ben", "phone-a", Code));
+        Assert.Throws<InvalidOperationException>(() => t.Join("ANN", "phone-b", Code));
+        Assert.Throws<InvalidOperationException>(() => t.OpenEntry(false).Join("Ben", "phone-b", Code));
+
+        // Moving to another phone with one's own code.
+        t = t.UsePhone(1, "phone-b");
+        Assert.Equal("phone-b", t.Players[0].Phone);
+        var code = t.Players[0].Code;
+        t = t.FreePhone(1, Code);
+        Assert.Null(t.Players[0].Phone);
+        Assert.NotEqual(code, t.Players[0].Code);
+        Assert.Throws<InvalidOperationException>(() => Make(4, Rules(TournamentFormat.RoundRobin)).Join("Eve", "x", Code));
+    }
+
+    [Fact]
+    public void A_pasted_list_is_read_into_names()
+    {
+        Assert.Equal(["Ann Lee", "陳大文", "Cai", "3rd Dan"], Tournament.ReadNames("1. Ann Lee\r\n2) 陳大文\n\n - Cai \n3rd Dan"));
+        Assert.Equal(["Ann", "Ben", "Cai"], Tournament.ReadNames("Ann, Ben、Cai"));
+        Assert.Empty(Tournament.ReadNames("  \n"));
+    }
+
+    [Fact]
+    public void The_pairing_can_be_drawn_again_swapped_and_taken_back_until_play_starts()
+    {
+        var t = Make(9, Rules(TournamentFormat.RoundRobin)).PairNextRound(new Random(1), Code);
+        var bye = t.Current!.Byes[0];
+        var seated = t.Current.Tables[0].Seats[2];
+        var swapped = t.Swap(bye, seated);
+        Assert.Equal(bye, swapped.Current!.Tables[0].Seats[2]);
+        Assert.Equal([seated], swapped.Current.Byes);
+        CheckRound(t.PairAgain(new Random(9), Code));
+        Assert.False(t.Unpair().Started);
+
+        var playing = t.StartRound(T0);
+        Assert.Throws<InvalidOperationException>(() => playing.Swap(bye, seated));
+        Assert.Throws<InvalidOperationException>(() => playing.Unpair());
+        Assert.Throws<InvalidOperationException>(() => playing.PairNextRound(new Random(1), Code));
+        Assert.Throws<InvalidOperationException>(() => playing.AddPlayers(["Late"], Code));
+    }
+
+    [Fact]
+    public void A_finished_round_can_be_gone_back_into()
+    {
+        var t = Play(Make(8, Rules(TournamentFormat.Elimination)).PairNextRound(new Random(1), Code));
+        Assert.Equal(4, t.In.Count);
+        t = t.ReopenRound();
+        Assert.Equal(8, t.In.Count);
+        Assert.Equal(RoundState.Playing, t.Current!.State);
+        Assert.All(t.Standings(), r => Assert.Equal(0, r.Total));
+    }
+
+    [Fact]
+    public void The_clock_runs_stops_and_takes_more_time()
+    {
+        var t = Make(4, Rules(TournamentFormat.RoundRobin) with { RoundMinutes = 60 }).PairNextRound(new Random(1), Code);
+        Assert.Equal(TimeSpan.FromMinutes(60), t.Current!.Clock!.Remaining(T0.AddHours(3)));
+        t = t.StartRound(T0);
+        Assert.Equal(TimeSpan.FromMinutes(50), t.Current!.Clock!.Remaining(T0.AddMinutes(10)));
+        t = t.RunClock(false, T0.AddMinutes(10));
+        Assert.Equal(TimeSpan.FromMinutes(50), t.Current!.Clock!.Remaining(T0.AddMinutes(30)));
+        t = t.RunClock(true, T0.AddMinutes(30)).AddTime(5, T0.AddMinutes(30));
+        Assert.Equal(T0.AddMinutes(85), t.Current!.Clock!.EndsAt);
+        t = t.AddTime(-300, T0.AddMinutes(31));
+        Assert.Equal(TimeSpan.Zero, t.Current!.Clock!.Remaining(T0.AddMinutes(31)));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    public void Time_up_ends_a_table_after_the_hands_the_rules_allow(int extra, int lateHands)
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], T0).WithRoundClock(T0.AddMinutes(60), extra);
+        Assert.Equal(["Ann", "Ben", "Cai", "Dee"], s.Players.ToArray());
+        s = s.RecordDraw(T0.AddMinutes(59));
+        for (var i = 1; i <= lateHands; i++)
+        {
+            Assert.False(s.IsOver);
+            Assert.Equal(i == lateHands, s.IsLastHand(T0.AddMinutes(60 + i)));
+            s = s.RecordDraw(T0.AddMinutes(60 + i));
+        }
+        Assert.True(s.IsOver);
+        Assert.Equal("The time limit has passed.", s.EndReason);
+        Assert.False(s.UndoLastHand().IsOver);
+        Assert.True(SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession().IsOver);
+    }
+
+    [Fact]
+    public void A_table_counts_uma_in_riichi_and_chips_won_in_zung_jung()
+    {
+        string[] names = ["Ann", "Ben", "Cai", "Dee"];
+        var riichi = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default, names, T0).RecordRiichiWin(1, 0, new RiichiValue(5, 30), ["x"], T0);
+        var r = TableResult.Of(riichi);
+        Assert.Equal(0, r.Points.Sum());
+        Assert.Equal([4, 1, 2, 3], r.Places);
+        Assert.Equal(33000, r.Scores[1]);
+
+        var zj = TableResult.Of(GameSession.StartSeated(Guid.NewGuid(), ZungJungSettings.Default, names, T0).RecordWin(2, true, null, 10, ["x"], T0));
+        Assert.Equal([-100, -100, 300, -100], zj.Points);
+    }
+
+    [Fact]
+    public void The_public_copy_keeps_codes_and_phones_back_and_survives_json()
+    {
+        var t = Make(8, Rules(TournamentFormat.RoundRobin) with { RoundMinutes = 75 }).UsePhone(3, "secret-hash");
+        t = Play(t.PairNextRound(new Random(1), Code));
+        var json = JsonSerializer.Serialize(t.Public(), SessionSnapshot.JsonOptions);
+        Assert.DoesNotContain("secret-hash", json);
+        Assert.All(t.Players, p => Assert.DoesNotContain(p.Code, json));
+        Assert.All(t.Current!.Tables, x => Assert.DoesNotContain(x.SessionId.ToString(), json));
+
+        var back = JsonSerializer.Deserialize<Tournament>(json, SessionSnapshot.JsonOptions)!;
+        Assert.Equal(t.Standings().Select(r => (r.Rank, r.Player, r.Total)), back.Standings().Select(r => (r.Rank, r.Player, r.Total)));
+        Assert.True(back.Player(3)!.HasPhone);
+        Assert.Equal(TimeSpan.FromMinutes(15), back.Current!.Clock!.Left);
+    }
+
+    [Fact]
+    public void Rules_that_make_no_sense_are_refused()
+    {
+        Assert.Empty(Rules(TournamentFormat.RoundRobinThenElimination).Validate());
+        Assert.NotEmpty((Rules(TournamentFormat.RoundRobin) with { Ranking = RankingRule.Elimination }).Validate());
+        Assert.NotEmpty((Rules(TournamentFormat.RoundRobinThenElimination) with { Qualifiers = 6 }).Validate());
+        Assert.NotEmpty((Rules(TournamentFormat.RoundRobin) with { Game = SettingsSnapshot.From(JapaneseSettings.Default with { Length = new TimeLimit(60) }) }).Validate());
+        Assert.NotEmpty(new TournamentRules().Validate());
+    }
+}

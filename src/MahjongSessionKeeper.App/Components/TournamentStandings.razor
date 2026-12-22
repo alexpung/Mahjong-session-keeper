@@ -1,0 +1,61 @@
+@* The tournament's ranking: on the players' phones, the organizer's page and the big screen. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<table class="standings">
+    <thead>
+        <tr>
+            <th scope="col">#</th>
+            <th scope="col" class="standings-name">@L.H("Player", "玩家", "プレイヤー")</th>
+            @if (Rounds)
+            {
+                @foreach (var r in Finished)
+                {
+                    <th scope="col" class="standings-round">@(r.Final ? L.T("F", "決", "決") : L.T($"R{r.Number}", $"{r.Number}", $"{r.Number}"))</th>
+                }
+            }
+            <th scope="col">@L.H("Total", "總分", "合計")</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in Rows ?? Tournament.Standings())
+        {
+            <tr class="@(row.Player == Me ? "me" : "") @(row.OutAfter is not null || row.Withdrawn ? "out" : "")">
+                <td>@row.Rank</td>
+                <th scope="row" class="standings-name">
+                    @Tournament.NameOf(row.Player)
+                    @if (row.Withdrawn)
+                    {
+                        <small>@L.H("left", "已退出", "棄権")</small>
+                    }
+                    else if (row.OutAfter is { } round)
+                    {
+                        <small>@L.H($"out after round {round}", $"第 {round} 輪出局", $"{round}回戦で敗退")</small>
+                    }
+                </th>
+                @if (Rounds)
+                {
+                    @foreach (var points in row.Points)
+                    {
+                        <td class="standings-round @(points < 0 ? "down" : "")">@(points is { } p ? TournamentText.Points(Tournament, p) : "–")</td>
+                    }
+                }
+                <td class="standings-total @(row.Total < 0 ? "down" : "")">@TournamentText.Points(Tournament, row.Total)</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+
+    /// <summary>The player to mark.</summary>
+    [Parameter] public int? Me { get; set; }
+
+    /// <summary>Some of the standings only, for a page of the big screen.</summary>
+    [Parameter] public IReadOnlyList<StandingRow>? Rows { get; set; }
+
+    /// <summary>With the points of every round.</summary>
+    [Parameter] public bool Rounds { get; set; } = true;
+
+    private IEnumerable<TournamentRound> Finished => Tournament.Rounds.Where(r => r.State == RoundState.Finished);
+}

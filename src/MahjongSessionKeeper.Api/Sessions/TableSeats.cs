@@ -155,6 +155,7 @@ public static class TableSeats
             // As it is now that it's this phone's turn; the code may just have been replaced.
             if (await store.GetAsync(found.Id, ct) is not { } document || document.ShareCode != found.ShareCode)
                 return Results.Problem("No table has that code, or it has been changed.", statusCode: StatusCodes.Status404NotFound);
+            if (document.Tournament is not null) return Conflict("This is a tournament table: declare from the tournament page.");
             var (changed, answer) = change(document, key);
             if (changed is not null)
             {

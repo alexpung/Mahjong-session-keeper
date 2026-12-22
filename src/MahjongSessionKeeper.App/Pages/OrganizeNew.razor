@@ -1,0 +1,132 @@
+@page "/organize/new"
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject Account Account
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>@L.T("New tournament", "新比賽", "新しい大会") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page tournament">
+    <header class="page-header with-back">
+        <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+        <LanguagePicker />
+        <h1>@L.H("New tournament", "新比賽", "新しい大会")</h1>
+    </header>
+
+    @if (!Account.IsConfigured)
+    {
+        <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+    }
+    else
+    {
+        <form class="settings" @onsubmit="Create">
+            <label class="field">
+                <span>@L.H("Tournament name", "比賽名稱", "大会名")</span>
+                <input type="text" maxlength="@Tournament.MaxNameLength" autocomplete="off" value="@name" @oninput='e => name = (string?)e.Value ?? ""' />
+            </label>
+
+            <fieldset class="settings-group">
+                <legend>@L.H("How players enter", "玩家報名方式", "エントリー方法")</legend>
+                <label class="choice">
+                    <input type="radio" name="t-entry" checked="@(entry == EntryMode.SharedCode)" @onchange="() => entry = EntryMode.SharedCode" />
+                    <span>@L.H("One code on the big screen: each player enters it with a nickname", "大螢幕顯示一個代碼，玩家輸入代碼和暱稱", "大画面のコードを、各自がニックネームと一緒に入力")</span>
+                </label>
+                <label class="choice">
+                    <input type="radio" name="t-entry" checked="@(entry == EntryMode.NameList)" @onchange="() => entry = EntryMode.NameList" />
+                    <span>@L.H("I have a list of names: each player gets their own code", "我有玩家名單，每人獲發一個專屬代碼", "名簿がある：一人ずつ専用コードを発行")</span>
+                </label>
+                @if (entry == EntryMode.NameList)
+                {
+                    <label class="field">
+                        <span class="sub-label">@L.H("Player names, one a line (you can also add them later)", "玩家名單，每行一個（亦可稍後加入）", "プレイヤー名（1行に1人、あとからでも追加できます）")</span>
+                        <textarea rows="6" value="@list" @oninput='e => list = (string?)e.Value ?? ""'></textarea>
+                    </label>
+                    @if (Tournament.ReadNames(list).Count is > 0 and var count)
+                    {
+                        <p class="hint small">@L.H(count == 1 ? "1 player" : $"{count} players", $"{count} 位玩家", $"{count}人")</p>
+                    }
+                }
+            </fieldset>
+
+            <TournamentRulesFields Form="form" Changed="StateHasChanged" />
+
+            <label class="field">
+                <span>@L.H("Ruleset")</span>
+                <select value="@ruleset" @onchange="e => ruleset = Enum.Parse<RulesetKind>((string)e.Value!)">
+                    <option value="@RulesetKind.Japanese">@L.T(Rulesets.Get(RulesetKind.Japanese).Name)</option>
+                    <option value="@RulesetKind.ZungJung">@L.T(Rulesets.Get(RulesetKind.ZungJung).Name)</option>
+                </select>
+            </label>
+            @if (ruleset == RulesetKind.ZungJung)
+            {
+                <ZungJungSettingsEditor Form="zungJung" RoundsOnly="true" Changed="StateHasChanged" />
+            }
+            else
+            {
+                <JapaneseSettingsEditor Form="japanese" RoundsOnly="true" Changed="StateHasChanged" />
+            }
+
+            <ErrorList Errors="Errors" />
+            <button type="submit" class="primary" disabled="@(busy || Errors.Count > 0)">@(busy ? L.H("Creating…", "建立中…", "作成中…") : L.H("Create the tournament", "建立比賽", "大会を作成"))</button>
+            @if (error is not null)
+            {
+                <p class="errors" role="alert">@L.H(error)</p>
+            }
+        </form>
+    }
+</main>
+
+@code {
+    private readonly Guid id = Guid.NewGuid(); // the same on every try, so an answer lost on the way doesn't make two
+    private string name = "";
+    private string list = "";
+    private EntryMode entry;
+    private RulesetKind ruleset = RulesetKind.Japanese;
+    private readonly TournamentForm form = new();
+    private readonly JapaneseForm japanese = new();
+    private readonly ZungJungForm zungJung = new();
+    private bool busy;
+    private bool created;
+    private string? error;
+
+    private IReadOnlyList<string> Errors
+    {
+        get
+        {
+            var game = ruleset == RulesetKind.ZungJung ? zungJung.Validate() : japanese.Validate();
+            return game.Count > 0 ? game : Rules.Validate();
+        }
+    }
+
+    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()));
+
+    private async Task Create()
+    {
+        if (busy || Errors.Count > 0) return;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "Give the tournament a name.";
+            return;
+        }
+        (busy, error) = (true, null);
+        try
+        {
+            if (!created) await Api.CreateTournamentAsync(id, new(name, Rules, entry));
+            created = true;
+            if (entry == EntryMode.NameList && Tournament.ReadNames(list).Count > 0)
+                await Api.RunTournamentAsync(id, new(OrganizerAction.AddPlayers, Text: list));
+            Nav.NavigateTo($"organize/{id}");
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

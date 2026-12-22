@@ -1,5 +1,6 @@
 using MahjongSessionKeeper.Api.Hosting;
 using MahjongSessionKeeper.Api.Sessions;
+using MahjongSessionKeeper.Api.Tournaments;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Http.Json;
 
@@ -22,7 +23,8 @@ var storage = builder.Configuration.GetSection(StorageOptions.Section).Get<Stora
 if (cosmos.IsConfigured)
 {
     builder.Services.AddSingleton(_ => CosmosSessionStore.CreateClient(cosmos));
-    builder.Services.AddSingleton<ISessionStore, CosmosSessionStore>();
+    builder.Services.AddSingleton<CosmosSessionStore>();
+    builder.Services.AddSingleton<ISessionStore>(sp => sp.GetRequiredService<CosmosSessionStore>());
 }
 else
 {
@@ -33,7 +35,8 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOptions>()?.AllowedOrigins ?? "")
         .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header, TableSeats.Header).AllowAnyMethod()
+    policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header, TableSeats.Header,
+            TournamentEndpoints.JudgeHeader).AllowAnyMethod()
         .WithExposedHeaders("ETag", "Retry-After");
 }));
 
@@ -44,6 +47,7 @@ builder.Services.Configure<JsonOptions>(o =>
 builder.Services.AddProblemDetails();
 builder.Services.AddGuestAccess(builder.Configuration);
 builder.Services.AddKeeperAccess(builder.Configuration);
+builder.Services.AddTournaments(builder.Configuration, cosmos.IsConfigured);
 
 var app = builder.Build();
 
@@ -64,6 +68,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapSessionEndpoints();
 app.MapGuestEndpoints();
 app.MapTableSeats();
+app.MapTournamentEndpoints();
 
 app.Run();
 

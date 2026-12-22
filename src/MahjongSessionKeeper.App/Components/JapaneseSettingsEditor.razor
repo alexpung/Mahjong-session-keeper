@@ -26,11 +26,14 @@
                @onchange="() => Set(() => { Form.LengthChoice = SessionLengthChoice.Rounds; Form.Rounds = JapaneseSettings.EastOnly; })" />
         <span>@L.H("East round only (tonpuusen)", "東風戰", "東風戦")</span>
     </label>
-    <label class="choice">
-        <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
-               @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
-        <span>@L.H("Limited by time")</span>
-    </label>
+    @if (!RoundsOnly)
+    {
+        <label class="choice">
+            <input type="radio" name="jp-length" checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
+                   @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
+            <span>@L.H("Limited by time")</span>
+        </label>
+    }
     @if (Form.LengthChoice == SessionLengthChoice.Time)
     {
         <label class="field nested">
@@ -158,6 +161,9 @@
 
 @code {
     [Parameter, EditorRequired] public JapaneseForm Form { get; set; } = default!;
+
+    /// <summary>For a tournament, whose own clock limits the time: no game limited by time.</summary>
+    [Parameter] public bool RoundsOnly { get; set; }
 
     /// <summary>Raised after any value changes, so the parent can re-validate.</summary>
     [Parameter] public EventCallback Changed { get; set; }

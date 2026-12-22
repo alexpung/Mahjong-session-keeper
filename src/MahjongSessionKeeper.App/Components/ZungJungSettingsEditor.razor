@@ -84,12 +84,15 @@
         }
     }
 
-    <label class="choice">
-        <input type="radio" name="zj-length"
-               checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
-               @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
-        <span>@L.H("Limited by time")</span>
-    </label>
+    @if (!RoundsOnly)
+    {
+        <label class="choice">
+            <input type="radio" name="zj-length"
+                   checked="@(Form.LengthChoice == SessionLengthChoice.Time)"
+                   @onchange="() => Set(() => Form.LengthChoice = SessionLengthChoice.Time)" />
+            <span>@L.H("Limited by time")</span>
+        </label>
+    }
 
     @if (Form.LengthChoice == SessionLengthChoice.Time)
     {
@@ -130,6 +133,9 @@
 
 @code {
     [Parameter, EditorRequired] public ZungJungForm Form { get; set; } = default!;
+
+    /// <summary>For a tournament, whose own clock limits the time: no game limited by time.</summary>
+    [Parameter] public bool RoundsOnly { get; set; }
 
     /// <summary>Raised after any value changes, so the parent can re-validate.</summary>
     [Parameter] public EventCallback Changed { get; set; }

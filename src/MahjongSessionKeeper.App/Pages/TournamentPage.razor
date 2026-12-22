@@ -1,0 +1,387 @@
+@page "/tournament/{Code}"
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject Account Account
+@inject ApiClient Api
+@inject TournamentCodes Codes
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* The tournament on a phone: a player's seat each round and everything they declare at their table, a judge's
+   corrections, or just the pairings and standings for anyone with the code. *@
+
+<PageTitle>@(view?.Tournament.Name ?? L.T("Tournament", "比賽", "大会")) – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page guest tournament">
+    @if (declaring is { } d)
+    {
+        <WinEntry @key="d" Session="d.Session" Also="d.Also" Winner="d.Seat" OnWin="SendWin" OnCancel="() => declaring = null"
+                  Note="@L.T("Check it first: it is recorded at once, and only a judge can undo it.", "請先核對：送出後即時記錄，只有裁判可以撤銷。", "先に確認してください。すぐに記録され、取り消せるのは審判だけです。")" />
+    }
+    else
+    {
+        @if (shown is { } w)
+        {
+            <WinScreen @key="w" Session="w.Session" HandIndex="w.Index" Seconds="0" Sets="true" OnClose="() => shown = null" />
+        }
+        @if (guide && view is not null)
+        {
+            @if (settings is JapaneseSettings riichiRules)
+            {
+                <RiichiYakuGuide Settings="riichiRules" OnClose="() => guide = false" />
+            }
+            else
+            {
+                <PatternGuide Settings="@(settings as ZungJungSettings)" OnClose="() => guide = false" />
+            }
+        }
+        <header class="page-header with-back">
+            <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+            <div class="guest-tools">
+                @if (view is not null)
+                {
+                    <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                }
+                <LanguagePicker />
+            </div>
+            @if (view is { } head)
+            {
+                <h1>@head.Tournament.Name</h1>
+                <p>@TournamentText.Stage(L, head.Tournament)</p>
+            }
+        </header>
+
+        @if (!Account.IsConfigured)
+        {
+            <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+        }
+        else if (view is not { } v)
+        {
+            <p class="@(follower?.Problem is null ? "hint" : "errors")" role="status">@(follower?.Problem is { } p ? L.H(p) : L.H("Loading…", "載入中…", "読み込み中…"))</p>
+        }
+        else
+        {
+            var t = v.Tournament;
+            @if (follower!.Problem is { } problem)
+            {
+                <p class="notice" role="status">@L.H(problem)</p>
+            }
+            @if (t.Current is { State: not RoundState.Finished } timed)
+            {
+                <RoundTimer Clock="timed.Clock" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(timed.State == RoundState.Paired)" />
+            }
+
+            @if (v.Me is { } me && t.Player(me) is { } player)
+            {
+                @if (t.IsOver)
+                {
+                    var row = t.Standings().First(r => r.Player == me);
+                    <section class="my-place">
+                        <p>@L.H($"{player.Name}, you finished", $"{player.Name}，你的最終名次", $"{player.Name}さんの最終順位")</p>
+                        <strong>@L.T($"#{row.Rank}", $"第 {row.Rank} 名", $"{row.Rank}位")</strong>
+                        <p>@TournamentText.Points(t, row.Total)</p>
+                    </section>
+                }
+                else if (player.Withdrawn)
+                {
+                    <p class="banner">@L.H($"{player.Name}, you have left this tournament. Ask the organizer if that isn't right.", $"{player.Name}，你已退出比賽。如有錯誤，請向主辦查詢。", $"{player.Name}さんは棄権扱いです。間違いなら主催者に伝えてください。")</p>
+                }
+                else if (t.Rounds.Any(r => r.Out.Contains(me)))
+                {
+                    <p class="banner">@L.H($"{player.Name}, you are out of the elimination rounds. Thank you for playing!", $"{player.Name}，你已在淘汰賽出局，多謝參與！", $"{player.Name}さんは敗退しました。ご参加ありがとうございました！")</p>
+                }
+                else if (t.Current is null)
+                {
+                    <section class="my-place">
+                        <p>@L.H("You're entered as", "你已報名，名稱為", "エントリー完了")</p>
+                        <strong>@player.Name</strong>
+                        <p>@L.H("Keep this page open: your table and seat appear here when the round is paired.", "請保持開啟此頁：編排好後，你的牌桌和座位會在此顯示。", "このページを開いたままにしてください。組み合わせが決まると卓と席が表示されます。")</p>
+                    </section>
+                }
+                else if (t.Current.TableOf(me) is { } table)
+                {
+                    var seat = table.Seats.ToList().IndexOf(me);
+                    <section class="my-place seated @(t.Current.State == RoundState.Playing ? "compact" : "")">
+                        <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
+                        <div class="my-place-seat">
+                            <div><small>@L.H("Table", "牌桌", "卓")</small><strong>@table.Number</strong></div>
+                            <div><small>@L.H("Seat", "座位", "席")</small><strong>@TournamentText.Seat(L, seat)</strong></div>
+                        </div>
+                        <p>@L.H("Table code", "牌桌代碼", "卓コード") <b translate="no">@ShareCode.Display(table.Code)</b></p>
+                    </section>
+                    @if (t.Current.State == RoundState.Paired)
+                    {
+                        <ol class="table-mates">
+                            @for (var i = 0; i < table.Seats.Count; i++)
+                            {
+                                <li class="@(i == seat ? "me" : "")"><span class="pairing-wind">@L.WindMark((Wind)i)</span> @t.NameOf(table.Seats[i])</li>
+                            }
+                        </ol>
+                        <p class="hint">@L.H("Take your seat. You can declare here once the organizer starts the round.", "請就座。主辦開始本輪後，你便可在此宣告。", "席についてください。主催者が開始すると、ここから宣言できます。")</p>
+                    }
+                    else if (t.Current.State == RoundState.Finished)
+                    {
+                        <p class="hint">@L.H("This round is over. Your next table appears here.", "本輪已完結。下一輪的牌桌會在此顯示。", "この回戦は終了しました。次の卓はここに表示されます。")</p>
+                    }
+                    else if (game is { } s)
+                    {
+                        @if (s.IsOver)
+                        {
+                            <section class="banner" role="status"><strong>@L.H("Your table has finished.", "你的牌桌已完成。", "この卓は終了しました。")</strong> @L.H(s.EndReason!) @L.H("Check the scores now: a judge can still correct them.", "請即核對分數，裁判仍可更正。", "点数を確認してください。審判が訂正できます。")</section>
+                        }
+                        else if (s.IsLastHand(DateTimeOffset.UtcNow + follower.Offset))
+                        {
+                            <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
+                        }
+                        <h2 class="round-title">@SessionText.Round(L, s)</h2>
+                        @if (!s.IsOver || s.CanAddRonWinner)
+                        {
+                            <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)"
+                                    OnTenpai="ready => Declare(PlayerAction.Tenpai, ready)" OnDraw="action => Declare(action)" />
+                        }
+                        <ol class="seats" aria-label="@L.T("Players")">
+                            @foreach (var i in s.IsOver ? Enumerable.Range(0, 4).OrderBy(x => SessionText.Rank(s, x)) : Enumerable.Range(0, 4).Select(x => (s.DealerSeat + x) % 4))
+                            {
+                                <li class="seat @(i == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[i] ? "in-riichi" : "") @(i == seat ? "mine" : "")">
+                                    <span class="seat-wind @(s.IsOver ? "rank" : "")">@(s.IsOver ? SessionText.Rank(s, i).ToString() : L.WindMark(s.SeatWind(i)))</span>
+                                    <span class="seat-name">
+                                        @s.Players[i]
+                                        @if (i == s.DealerSeat && !s.IsOver)
+                                        {
+                                            <small>@L.H("Dealer")</small>
+                                        }
+                                    </span>
+                                    <span class="seat-score @(s.Scores[i] < 0 ? "negative" : "")">
+                                        @s.Scores[i].ToString("N0")
+                                        @if (s.IsOver && s.FinalPoints is { } final)
+                                        {
+                                            <small class="@(final[i] >= 0 ? "up" : "down")">@RiichiText.Points(final[i])</small>
+                                        }
+                                        else if (s.LastHandDeltas[i] is not 0 and var last)
+                                        {
+                                            <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
+                                        }
+                                    </span>
+                                </li>
+                            }
+                        </ol>
+                        @if (s.Hands.Count > 0)
+                        {
+                            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+                        }
+                        <p class="hint">@L.H("Something wrong? Call a judge: only a judge can undo or correct a hand.", "有錯誤？請找裁判：只有裁判可以撤銷或更正。", "間違いがあれば審判を呼んでください。取り消しや訂正ができるのは審判だけです。")</p>
+                        <ScoreSheet Session="s" OnShowHand="i => shown = new(s, i)" />
+                    }
+                }
+                else if (t.Current.Byes.Contains(me))
+                {
+                    <section class="my-place">
+                        <p>@player.Name</p>
+                        <strong>@L.H("You sit out this round", "你本輪輪空", "今回はお休みです")</strong>
+                        <p>@L.H("The number of players isn't a multiple of 4. Your next table appears here.", "人數不是 4 的倍數。下一輪的牌桌會在此顯示。", "人数が4の倍数ではないためです。次の卓はここに表示されます。")</p>
+                    </section>
+                }
+            }
+            else if (!v.Judge && !t.IsOver)
+            {
+                @if (t.Entry == EntryMode.SharedCode && t.EntryOpen && !t.Started)
+                {
+                    <form class="settings-group" @onsubmit="Join">
+                        <h2>@L.H("Enter the tournament", "報名參賽", "大会にエントリー")</h2>
+                        <label class="field">
+                            <span class="sub-label">@L.H("Your nickname", "你的暱稱", "ニックネーム")</span>
+                            <input type="text" maxlength="@GameSession.MaxNameLength" autocomplete="nickname" value="@nickname" @oninput='e => nickname = (string?)e.Value ?? ""' />
+                        </label>
+                        <button type="submit" class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(nickname))">@L.H("Enter", "報名", "エントリー")</button>
+                    </form>
+                }
+                <section class="settings-group">
+                    <h2>@L.H("Have your own code?", "有專屬代碼？", "専用コードをお持ちの方")</h2>
+                    <p class="hint">@(t.Entry == EntryMode.NameList
+                        ? L.H("Enter the code the organizer gave you to play from this phone.", "輸入主辦給你的代碼，便可用這部手機參賽。", "主催者から受け取ったコードを入力すると、このスマホで参加できます。")
+                        : L.H("Already entered on another phone? Your own code moves your entry to this one.", "已用另一部手機報名？輸入你的專屬代碼便可轉到這部手機。", "別のスマホでエントリー済みの方は、専用コードでこのスマホに移せます。"))</p>
+                    <ShareCodeForm Label="Your code" LabelChinese="你的代碼" LabelJapanese="あなたのコード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Busy="busy" OnSubmit="UseCode" />
+                </section>
+            }
+            @if (error is not null)
+            {
+                <p class="errors" role="alert">@L.H(error)</p>
+            }
+
+            @if (v.Judge && t.Current is { State: not RoundState.Finished } judged)
+            {
+                <section class="judging">
+                    <h2>@L.H("Judge", "裁判", "審判")</h2>
+                    <p class="hint">@L.H("Choose a table to undo or correct something, or to declare for a player without a phone.", "選擇牌桌，以撤銷、更正，或代沒有手機的玩家宣告。", "卓を選んで、取り消し・訂正や、スマホのない人の代わりの宣言ができます。")</p>
+                    <div class="table-buttons">
+                        @foreach (var table in judged.Tables)
+                        {
+                            <button type="button" class="@(judging == table.Number ? "selected" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number</button>
+                        }
+                    </div>
+                    @if (judged.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
+                    {
+                        <JudgeTable @key="chosen.Code" Code="@v.Code" Table="chosen" JudgeCode="@judgeCode" CanAct="@(judged.State == RoundState.Playing)" />
+                    }
+                </section>
+            }
+
+            @if (t.Current is { } round)
+            {
+                <details class="fold" open="@(v.Me is null)">
+                    <summary>@L.H("All tables", "所有牌桌", "全卓") · @TournamentText.Round(L, t, round)</summary>
+                    <TournamentPairings Tournament="t" Round="round" Live="v.Live" Me="v.Me" />
+                </details>
+            }
+            @if (t.Rounds.Any(r => r.State == RoundState.Finished))
+            {
+                <details class="fold" open>
+                    <summary>@L.H("Standings", "排名", "順位表")</summary>
+                    <div class="scroll-x"><TournamentStandings Tournament="t" Me="v.Me" /></div>
+                </details>
+            }
+            @if (!t.Started)
+            {
+                <details class="fold" open="@(v.Me is null)">
+                    <summary>@L.H($"Players ({t.Players.Count})", $"玩家（{t.Players.Count}）", $"プレイヤー（{t.Players.Count}）")</summary>
+                    <p class="entrants">@string.Join(L.IsCjk ? "、" : ", ", t.Players.Select(p => p.Name))</p>
+                </details>
+            }
+            <details class="fold">
+                <summary>@L.H("Rules", "規則", "ルール")</summary>
+                <ul>
+                    @foreach (var line in TournamentText.Summary(L, t.Rules))
+                    {
+                        <li>@line</li>
+                    }
+                </ul>
+            </details>
+            @if (v.MyCode is { } mine)
+            {
+                <details class="fold">
+                    <summary>@L.H("My code, to change phones", "我的代碼（更換手機用）", "マイコード（機種変更用）")</summary>
+                    <p class="share-code-value" translate="no">@ShareCode.Display(mine)</p>
+                    <p class="hint">@L.H("Enter it on another phone to play from there. Keep it to yourself.", "在另一部手機輸入便可改用該手機參賽。請勿告訴別人。", "別のスマホで入力すると、そちらで参加できます。人には見せないでください。")</p>
+                </details>
+            }
+            <p class="hint"><a href="tournament/@v.Code/screen">@L.H("Big screen", "大螢幕", "大画面")</a></p>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private sealed record Declaring(GameSession Session, int Seat, bool Also);
+    private sealed record Shown(GameSession Session, int Index);
+
+    private Follower<TournamentView>? follower;
+    private string? following;
+    private TournamentView? view => follower?.Value;
+    private GameSession? game;
+    private RulesetSettings? settings;
+    private string? judgeCode;
+    private Declaring? declaring;
+    private Shown? shown;
+    private int? judging;
+    private bool guide;
+    private bool busy;
+    private string nickname = "";
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Account.IsConfigured) return;
+        var code = ShareCode.Normalize(Code) ?? Code;
+        if (code == following) return;
+        following = code;
+        if (follower is not null) await follower.DisposeAsync();
+        judgeCode = await Codes.JudgeCodeAsync(code);
+        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, live: true, judgeCode, etag, ct), v => v.Now);
+        follower.Changed += before => InvokeAsync(() => OnChanged(before));
+        follower.Start();
+    }
+
+    private async Task OnChanged(TournamentView? before)
+    {
+        if (!ReferenceEquals(before, view))
+        {
+            game = view?.Table?.ToSession();
+            settings = view?.Tournament.Rules.Game.ToSettings();
+            if (before is null && view is { } first) await Codes.KeepAsync(first.Code, first.Tournament.Name);
+            if (view?.Tournament.Current?.Number != before?.Tournament.Current?.Number) judging = null;
+            // The seat comes up: get the player's attention, where the phone can.
+            if (before is not null && view is { Me: { } me, Tournament.Current: { State: RoundState.Paired } paired } && before.Tournament.Current?.Number != paired.Number && paired.TableOf(me) is not null)
+            {
+                try { await JS.InvokeVoidAsync("navigator.vibrate", 400); } catch (JSException) { } // iPhones can't
+            }
+        }
+        StateHasChanged();
+    }
+
+    private Task Join() => Try(async () => await Api.EnterTournamentAsync(following!, nickname));
+
+    private Task UseCode(string typed) => Try(async () =>
+    {
+        if (ShareCode.Normalize(typed) is not { } code) throw new ApiException("That isn't a code: it has 8 letters and digits, like ABCD-2345.");
+        var answer = await Api.EnterTournamentAsync(code, null);
+        if (answer.Kind == EntryKind.Judge)
+        {
+            await Codes.KeepAsync(answer.Code, answer.Name, code);
+            if (answer.Code == following) judgeCode = code;
+        }
+        if (answer.Code != following) Nav.NavigateTo($"tournament/{answer.Code}");
+    });
+
+    private async Task Try(Func<Task> action)
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+            follower?.Refresh();
+        }
+    }
+
+    private Task<string?> Declare(PlayerAction action, bool ready = false) =>
+        game is { } s ? Send(new(action, s.Hands.Count, Ready: ready)) : Task.FromResult<string?>(null);
+
+    private async Task<string?> SendWin(WinEntry.Entered won)
+    {
+        if (declaring is not { } d) return null;
+        var problem = await Send(new(PlayerAction.Win, d.Also ? d.Session.LastHandStart : d.Session.Hands.Count, won.Win));
+        if (problem is null) declaring = null;
+        return problem;
+    }
+
+    private async Task<string?> Send(PlayerCall call)
+    {
+        try
+        {
+            await Api.DeclareAsync(following!, call);
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
+        finally
+        {
+            follower?.Refresh();
+        }
+    }
+
+    public ValueTask DisposeAsync() => follower?.DisposeAsync() ?? ValueTask.CompletedTask;
+}

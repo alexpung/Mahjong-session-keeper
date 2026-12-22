@@ -1,0 +1,99 @@
+@page "/tournament"
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject Account Account
+@inject ApiClient Api
+@inject TournamentCodes Codes
+@inject NavigationManager Nav
+
+<PageTitle>@L.T("Tournaments", "比賽", "大会") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page tournament">
+    <header class="page-header with-back">
+        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <LanguagePicker />
+        <h1>@L.H("Tournaments", "比賽", "大会")</h1>
+    </header>
+
+    @if (!Account.IsConfigured)
+    {
+        <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
+    }
+    else
+    {
+        <section class="settings-group">
+            <h2>@L.H("Playing or judging?", "參賽或擔任裁判？", "参加する方・審判の方")</h2>
+            <p class="hint">@L.H("Enter the code on the big screen, or the one the organizer gave you.", "輸入大螢幕上的代碼，或主辦給你的代碼。", "大画面のコード、または主催者から受け取ったコードを入力してください。")</p>
+            <ShareCodeForm Label="Tournament code" LabelChinese="比賽代碼" LabelJapanese="大会コード" ButtonText="Enter" ButtonChinese="進入" ButtonJapanese="入る" Problem="@problem" Busy="busy" OnSubmit="Enter" />
+            @foreach (var e in entered)
+            {
+                <a class="button tournament-row" href="tournament/@e.Code">@e.Name @if (e.JudgeCode is not null)
+                    {
+                        <small>@L.H("judge", "裁判", "審判")</small>
+                    }</a>
+            }
+        </section>
+
+        <section class="settings-group">
+            <h2>@L.H("Organizing?", "主辦比賽？", "主催する方")</h2>
+            <a class="button primary" href="organize/new">@L.H("New tournament", "新比賽", "新しい大会")</a>
+            @foreach (var t in mine)
+            {
+                <a class="button tournament-row" href="organize/@t.Id">
+                    @t.Name
+                    <small>@L.T($"{t.Players} players", $"{t.Players} 人", $"{t.Players}人") · @(t.IsOver ? L.T("finished", "已完結", "終了") : t.Rounds == 0 ? L.T("not started", "未開始", "開始前") : L.T($"round {t.Rounds}", $"第 {t.Rounds} 輪", $"{t.Rounds}回戦")) · @L.When(t.UpdatedAt)</small>
+                </a>
+            }
+            @if (listProblem is not null)
+            {
+                <p class="hint">@L.H(listProblem)</p>
+            }
+            <p class="hint small">@L.H("Run it from another phone or computer by using the same key there (at the bottom of the home page).", "想用其他手機或電腦管理，請在該裝置使用同一個密鑰（主頁底部）。", "別のスマホやパソコンで運営するには、同じパスキーを使ってください（ホームの一番下）。")</p>
+        </section>
+    }
+</main>
+
+@code {
+    private IReadOnlyList<TournamentCodes.Entry> entered = [];
+    private List<TournamentSummary> mine = [];
+    private string? problem;
+    private string? listProblem;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Account.IsConfigured) return;
+        entered = await Codes.AllAsync();
+        try
+        {
+            mine = await Api.ListTournamentsAsync();
+        }
+        catch (ApiException e)
+        {
+            listProblem = e.Message;
+        }
+    }
+
+    private async Task Enter(string typed)
+    {
+        if (ShareCode.Normalize(typed) is not { } code)
+        {
+            problem = "That isn't a code: it has 8 letters and digits, like ABCD-2345.";
+            return;
+        }
+        (busy, problem) = (true, null);
+        try
+        {
+            var answer = await Api.EnterTournamentAsync(code, null);
+            await Codes.KeepAsync(answer.Code, answer.Name, answer.Kind == EntryKind.Judge ? code : null);
+            Nav.NavigateTo($"tournament/{answer.Code}");
+        }
+        catch (ApiException e)
+        {
+            problem = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

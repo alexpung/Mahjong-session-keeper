@@ -1,0 +1,286 @@
+@* A judge's (or the organizer's) view of one table: everything the players may declare, for any seat, and what only a
+   judge may do: undo, penalties, the final scores. *@
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@if (watcher.Session is not { } s)
+{
+    <p class="hint" role="status">@(watcher.Problem is { } p ? L.H(p) : L.H("Loading…", "載入中…", "読み込み中…"))</p>
+}
+else if (entering is { } e)
+{
+    <WinEntry @key="e" Session="e.Session" Also="e.Also" OnWin="RecordWin" OnNagashi="RecordNagashi" OnCancel="() => entering = null" />
+}
+else
+{
+    <section class="judge-table" aria-label="@L.T($"Judge table {Table.Number}", $"裁判：第 {Table.Number} 桌", $"審判：{Table.Number}卓")">
+        <div class="judge-head">
+            <h3>@TournamentText.Table(L, Table.Number) · @SessionText.Round(L, s)</h3>
+            <a href="watch/@Table.Code?view=phone" target="_blank">@L.H("All hands", "全部牌局", "全局の記録")</a>
+        </div>
+        @if (s.IsOver)
+        {
+            <p class="banner">@L.H("Session over.") @L.H(s.EndReason!)</p>
+        }
+        <ol class="seats">
+            @for (var i = 0; i < GameSession.PlayerCount; i++)
+            {
+                var seat = i;
+                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                    <span class="seat-wind">@(s.IsOver ? SessionText.Rank(s, seat).ToString() : L.WindMark(s.SeatWind(seat)))</span>
+                    <span class="seat-name">@s.Players[seat]</span>
+                    <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
+                        @s.Scores[seat].ToString("N0")
+                        @if (s.LastHandDeltas[seat] is not 0 and var last)
+                        {
+                            <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
+                        }
+                    </span>
+                    @if (Riichi && !s.IsOver)
+                    {
+                        <button type="button" class="riichi-toggle @(s.PendingRiichi[seat] ? "on" : "") @(asking == $"riichi{seat}" ? "asking" : "")" aria-pressed="@s.PendingRiichi[seat]" disabled="@busy"
+                                @onclick='() => Twice($"riichi{seat}", new(JudgeAction.Riichi, s.Hands.Count, seat))'>
+                            @(asking == $"riichi{seat}" ? s.PendingRiichi[seat] ? L.H("Take back?", "取消？", "取消？") : L.H("Sure?", "確定？", "確定？") : L.H("Riichi", "立直", "リーチ"))
+                        </button>
+                    }
+                </li>
+            }
+        </ol>
+        @if (s.Hands.Count > 0)
+        {
+            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+        }
+
+        @if (CanAct)
+        {
+            <div class="actions">
+                @if (s.Hands.Count > 0 || s.EndedEarlyAt is not null)
+                {
+                    <button type="button" class="button @(asking == "undo" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("undo", new(JudgeAction.Undo, s.Hands.Count))'>
+                        @if (asking == "undo")
+                        {
+                            @L.H("Tap again to undo", "再按一次撤銷", "もう一度押すと取り消します")
+                        }
+                        else
+                        {
+                            @(s.EndedEarlyAt is not null ? L.H("Reopen this table's game", "重開這桌的對局", "この卓の対局を再開") : L.H("Undo last hand"))
+                        }
+                    </button>
+                }
+                @if (!s.IsOver)
+                {
+                    <button type="button" class="button" @onclick="() => entering = new(s, false)">@L.H("Declare winner")</button>
+                    <button type="button" class="button" @onclick='() => Open("draw")'>@L.H("Draw (no winner)")</button>
+                }
+                @if (s.CanAddRonWinner)
+                {
+                    var from = s.Players[s.LastRonWinners[0].Discarder!.Value];
+                    <button type="button" class="button" @onclick="() => entering = new(s, true)">@L.H($"Someone else also won on {from}'s discard", $"{from} 的捨牌另有人和牌", $"{from}の捨て牌で他にも和了（ダブロン）")</button>
+                }
+                <button type="button" class="button" @onclick='() => Open("adjust")'>@L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正")</button>
+                <button type="button" class="button" @onclick='() => Open("scores")'>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</button>
+                @if (!s.IsOver)
+                {
+                    <button type="button" class="button @(asking == "end" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("end", new(JudgeAction.End, s.Hands.Count))'>
+                        @(asking == "end" ? L.H("Tap again to end it", "再按一次結束", "もう一度押すと終了します") : L.H("End this table's game", "結束這桌的對局", "この卓の対局を終了"))
+                    </button>
+                }
+            </div>
+
+            @if (panel == "draw" && !s.IsOver)
+            {
+                <section class="draw-panel">
+                    @if (Riichi)
+                    {
+                        <h2>@L.H("Who was ready (tenpai)?", "邊個聽牌？", "聴牌したのは？")</h2>
+                        @for (var i = 0; i < GameSession.PlayerCount; i++)
+                        {
+                            var seat = i;
+                            <label class="choice">
+                                <input type="checkbox" checked="@(s.PendingRiichi[seat] || tenpai[seat])" disabled="@s.PendingRiichi[seat]" @onchange="() => tenpai[seat] ^= true" />
+                                <span>@s.Players[seat]</span>
+                            </label>
+                        }
+                    }
+                    <button type="button" class="primary" disabled="@busy" @onclick="() => Send(new(JudgeAction.Draw, s.Hands.Count, Tenpai: [.. tenpai]))">@L.H("Record draw", "記錄流局", "流局を記録")</button>
+                    @if (s.Settings is JapaneseSettings { AbortiveDraws: true })
+                    {
+                        <button type="button" disabled="@busy" @onclick="() => Send(new(JudgeAction.AbortiveDraw, s.Hands.Count))">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
+                    }
+                </section>
+            }
+            else if (panel == "adjust")
+            {
+                <section class="draw-panel judge-form">
+                    <h2>@L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正")</h2>
+                    <select aria-label="@L.T("Player", "玩家", "プレイヤー")" value="@who" @onchange="e => who = int.Parse((string)e.Value!)">
+                        @for (var i = 0; i < GameSession.PlayerCount; i++)
+                        {
+                            <option value="@i">@s.Players[i]</option>
+                        }
+                    </select>
+                    <label class="field">
+                        <span class="sub-label">@L.H("Points: minus to take off, plus to add", "分數：減號為扣分，正數為加分", "点数：マイナスで減点、プラスで加点")</span>
+                        <input type="text" inputmode="text" placeholder="-8000" value="@amount" @oninput='e => amount = (string?)e.Value ?? ""' />
+                    </label>
+                    <label class="field">
+                        <span class="sub-label">@L.H("Reason", "原因", "理由")</span>
+                        <input type="text" maxlength="@PointAdjustment.MaxNoteLength" value="@note" @oninput='e => note = (string?)e.Value ?? ""' />
+                    </label>
+                    <button type="button" class="primary" disabled="@(busy || Number(amount) is null or 0)"
+                            @onclick="() => Send(new(JudgeAction.Adjust, s.Hands.Count, who, Amount: Number(amount) ?? 0, Note: note))">@L.H("Apply", "套用", "適用")</button>
+                </section>
+            }
+            else if (panel == "scores")
+            {
+                <section class="draw-panel judge-form">
+                    <h2>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</h2>
+                    <p class="hint small">@L.H("For a table that kept score another way. This ends the table's game.", "適用於用其他方法記分的牌桌。輸入後該桌對局便結束。", "別の方法で記録した卓に使います。この卓の対局は終了します。")</p>
+                    @for (var i = 0; i < GameSession.PlayerCount; i++)
+                    {
+                        var seat = i;
+                        <label class="field judge-score">
+                            <span>@s.Players[seat]</span>
+                            <input type="text" inputmode="text" value="@finals[seat]" @oninput='e => finals[seat] = (string?)e.Value ?? ""' />
+                        </label>
+                    }
+                    @if (finals.All(f => Number(f) is not null))
+                    {
+                        var sum = finals.Sum(f => Number(f)!.Value);
+                        var expected = 4 * s.Settings.StartingScore;
+                        <p class="hint small @(sum == expected ? "" : "down")">@L.H($"Total {sum:N0}; the players started with {expected:N0}.", $"合計 {sum:N0}；起始合共 {expected:N0}。", $"合計{sum:N0}点（開始時は合計{expected:N0}点）。")</p>
+                    }
+                    <button type="button" class="primary" disabled="@(busy || finals.Any(f => Number(f) is null))"
+                            @onclick="() => Send(new(JudgeAction.SetScores, s.Hands.Count, Scores: [.. finals.Select(f => Number(f)!.Value)]))">@L.H("Save the scores", "儲存分數", "得点を保存")</button>
+                </section>
+            }
+        }
+        else
+        {
+            <p class="hint">@L.H("Tables can be corrected while the round is being played.", "只可在本輪進行期間更正牌桌。", "卓の訂正は回戦の進行中にできます。")</p>
+        }
+        @if (error is not null)
+        {
+            <p class="errors" role="alert">@L.H(error)</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    [Parameter, EditorRequired] public TournamentTable Table { get; set; } = default!;
+
+    /// <summary>The judge's code; null on the organizer's phone, whose key does.</summary>
+    [Parameter] public string? JudgeCode { get; set; }
+
+    /// <summary>The round is being played.</summary>
+    [Parameter] public bool CanAct { get; set; }
+
+    private sealed record Entering(GameSession Session, bool Also);
+
+    private TableWatcher watcher = default!;
+    private Entering? entering;
+    private string? panel;
+    private string? asking;
+    private int askedAt;
+    private string? error;
+    private bool busy;
+    private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
+    private readonly string[] finals = new string[GameSession.PlayerCount];
+    private int who;
+    private string amount = "";
+    private string note = "";
+
+    private bool Riichi => watcher.Session?.Settings is JapaneseSettings;
+
+    protected override void OnInitialized()
+    {
+        watcher = new TableWatcher(Api, JS);
+        watcher.Changed += _ => InvokeAsync(() =>
+        {
+            // The table moved on: a question about the hand before is off.
+            if (watcher.Session?.Hands.Count != askedAt) asking = null;
+            StateHasChanged();
+        });
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (watcher.Code != Table.Code) await watcher.StartAsync(Table.Code, TimeSpan.FromSeconds(3));
+    }
+
+    private void Open(string which)
+    {
+        panel = panel == which ? null : which;
+        asking = null;
+        error = null;
+        Array.Clear(tenpai);
+        (amount, note) = ("", "");
+        for (var i = 0; i < finals.Length; i++) finals[i] = watcher.Session!.Scores[i].ToString();
+    }
+
+    /// <summary>The first tap asks, the second does it.</summary>
+    private async Task Twice(string what, JudgeCall call)
+    {
+        if (asking != what || askedAt != call.Hand)
+        {
+            (asking, askedAt) = (what, call.Hand);
+            return;
+        }
+        await Send(call);
+    }
+
+    private async Task Send(JudgeCall call)
+    {
+        busy = true;
+        error = await Try(call);
+        busy = false;
+        asking = null;
+        if (error is null) panel = null;
+    }
+
+    private async Task<string?> Try(JudgeCall call)
+    {
+        try
+        {
+            await Api.JudgeAsync(Code, Table.Number, call, JudgeCode);
+            return null;
+        }
+        catch (ApiException e)
+        {
+            return e.Message;
+        }
+        finally
+        {
+            watcher.Refresh();
+        }
+    }
+
+    private async Task<string?> RecordWin(WinEntry.Entered won)
+    {
+        if (entering is not { } e) return null;
+        var problem = await Try(new(JudgeAction.Win, e.Also ? e.Session.LastHandStart : e.Session.Hands.Count, won.Winner, won.Win));
+        if (problem is null) entering = null;
+        return problem;
+    }
+
+    private void RecordNagashi(int seat, bool[]? ready)
+    {
+        var hand = entering!.Session.Hands.Count;
+        entering = null;
+        _ = InvokeAsync(async () =>
+        {
+            await Send(new(JudgeAction.Nagashi, hand, seat, Tenpai: ready));
+            StateHasChanged();
+        });
+    }
+
+    private static int? Number(string? typed) =>
+        int.TryParse((typed ?? "").Trim().Replace('−', '-').Replace(",", ""), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    public ValueTask DisposeAsync() => watcher.DisposeAsync();
+}

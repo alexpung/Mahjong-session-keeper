@@ -147,6 +147,25 @@
             </ol>
             <p>@L.H("Each win fills the screen for a while. In “Display control” the scorekeeper sets how long, or turns it off. Riichi tables can also have the yaku called out in Japanese: click the screen once to allow sound.", "每次食糊，大螢幕會顯示食糊畫面一段時間。記分者可在「大螢幕控制」設定時間或關閉。日本麻雀還可用日語讀出役種：先按一下螢幕以容許播放聲音。", "和了のたびに、和了画面がしばらく表示されます。表示時間やオン・オフは記録係が「大画面の操作」で設定します。日本麻雀では役の読み上げもできます。音を出すには画面を一度クリックしてください。")</p>
         </section>
+
+        <section id="guide-share-tournament">
+            <h2>@Heading("share-tournament")</h2>
+            <p>@L.H("For many tables at once. There is no scorekeeper: players declare from their phones, and only a judge can undo.", "適合多桌同時進行。不設記分者：玩家用手機宣告，只有裁判可以撤銷。", "多くの卓で同時に行う大会用です。記録係は置かず、プレイヤーがスマホから宣言し、取り消せるのは審判だけです。")</p>
+            <ol>
+                <li>
+                    @L.H("The organizer opens this page and taps “New tournament”:", "主辦開啟以下頁面，按「新比賽」：", "主催者は次のページを開き、「新しい大会」をタップします：")
+                    <a href="tournament">@L.H("Tournaments", "比賽", "大会")</a>.
+                    @L.H("Choose how players enter, the pairing (round robin, elimination, or one then the other), the ranking, the clock and the rules of the games.", "選擇報名方式、賽制（循環賽、淘汰賽，或先循環後淘汰）、排名、計時及牌局規則。", "エントリー方法、対戦方式（総当たり、勝ち抜き、または両方）、順位の決め方、時計、対局のルールを選びます。")
+                </li>
+                <li>@L.H("Players enter on the same page. With one shared code, they type the code on the big screen and a nickname. With a list of names, each types the code made for them: “Copy the list of codes” gives you all of them to hand out.", "玩家在同一頁面報名。如共用一個代碼，輸入大螢幕上的代碼和暱稱；如使用名單，則各自輸入專屬代碼：按「複製代碼列表」可取得全部代碼派發。", "プレイヤーも同じページから入ります。共通コードの場合は、大画面のコードとニックネームを入力します。名簿の場合は、一人ずつ専用コードを入力します。「コード一覧をコピー」で配布用の一覧が得られます。")</li>
+                <li>@L.H("Tap “Open the big screen” on the hall's computer. It shows the entry code, then each round's tables with the clock, then the standings.", "在場地的電腦按「開啟大螢幕」。大螢幕會依次顯示報名代碼、每輪的牌桌和計時，以及排名。", "会場のパソコンで「大画面を開く」を押します。エントリーコード、各回戦の卓と時計、順位表が順に表示されます。")</li>
+                <li>@L.H("Tap “Pair round 1”. Every player's phone shows their table, seat and table code. When everyone is seated, tap “Start the round”.", "按「編排第 1 輪」。每位玩家的手機會顯示牌桌、座位和牌桌代碼。全部就座後，按「開始本輪」。", "「1回戦の組み合わせを作成」をタップすると、各自のスマホに卓・席・卓コードが表示されます。全員が着席したら「回戦を開始」をタップします。")</li>
+                <li>@L.H("Players tap “Riichi”, “I won” or “Draw (no winner)” on their own phones. It is recorded at once. At a riichi draw each player answers “Tenpai” or “Not ready”, and the draw is recorded when all four have.", "玩家在自己的手機按「立直」、「我食糊」或「流局」，結果會即時記錄。日本麻雀流局時，各人回答「聽牌」或「沒有聽牌」，四人都回答後便會記錄。", "プレイヤーは自分のスマホで「リーチ」「和了」「流局」をタップします。すぐに記録されます。日本麻雀の流局では各自が「テンパイ」か「ノーテン」を答え、4人がそろうと記録されます。")</li>
+                <li>@L.H("Give judges the judge code; they type it into the same page. They choose a table to undo a hand, give a penalty, enter final scores, or declare for a player without a phone.", "把裁判代碼交給裁判，在同一頁面輸入。裁判可選擇牌桌，以撤銷、罰分、輸入最終分數，或代沒有手機的玩家宣告。", "審判には審判コードを渡し、同じページで入力してもらいます。卓を選んで、局の取り消し、罰符、最終得点の入力、スマホのない人の代わりの宣言ができます。")</li>
+                <li>@L.H("When the tables are done, tap “Finish the round”, check the standings, and pair the next one.", "所有牌桌完成後，按「完結本輪」，核對排名，再編排下一輪。", "全卓が終わったら「回戦を終了」をタップし、順位表を確認して次の組み合わせを作成します。")</li>
+            </ol>
+            <p>@L.H("If the number of players isn't a multiple of 4, the ones left over sit out in turn and score nothing for that round.", "如人數不是 4 的倍數，多出的玩家會輪流輪空，該輪沒有得分。", "人数が4の倍数でない場合、余った人は順番にお休みとなり、その回戦の得点はありません。")</p>
+        </section>
     }
 
     <section id="guide-change">
@@ -202,6 +221,7 @@
         ("riichi", "Riichi tables", "日本麻雀", "日本麻雀の卓"),
         ("share-phone", "Follow on a phone", "用手機觀看", "スマホで見る"),
         ("share-screen", "Show on a big screen", "在大螢幕顯示", "大画面に映す"),
+        ("share-tournament", "Run a tournament", "舉辦比賽", "大会を開く"),
         ("change", "Change the session", "更改牌局", "対局を変更する"),
         ("after", "Saved games and photos", "已儲存的牌局及相片", "保存した対局と写真"),
         ("help", "If something goes wrong", "遇到問題", "困った時は"),

@@ -1,0 +1,53 @@
+@* Who sits where this round, a card for each table: on the big screen, and on phones. *@
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<div class="pairings @Class">
+    @foreach (var table in Tables ?? Round.Tables)
+    {
+        var live = Live?.FirstOrDefault(l => l.Number == table.Number);
+        <section class="pairing @(Me is { } p && table.Seats.Contains(p) ? "me" : "")">
+            <header>
+                <h3>@TournamentText.Table(L, table.Number)</h3>
+                <span class="pairing-code" translate="no" title="@L.T("Table code", "牌桌代碼", "卓コード")">@ShareCode.Display(table.Code)</span>
+            </header>
+            <ol>
+                @for (var seat = 0; seat < table.Seats.Count; seat++)
+                {
+                    <li class="@(table.Seats[seat] == Me ? "me" : "")">
+                        <span class="pairing-wind">@L.WindMark((Wind)seat)</span>
+                        <span class="pairing-name">@Tournament.NameOf(table.Seats[seat])</span>
+                        @if (table.Result is { } result)
+                        {
+                            <span class="pairing-score">@TournamentText.Points(Tournament, result.Points[seat])</span>
+                        }
+                        else if (live is not null && (live.Hands > 0 || live.Over) && Round.State == RoundState.Playing)
+                        {
+                            <span class="pairing-score">@live.Scores[seat].ToString("N0")</span>
+                        }
+                    </li>
+                }
+            </ol>
+            @if (live is not null && Round.State == RoundState.Playing)
+            {
+                <p class="pairing-state @(live.Over ? "over" : "")">@(live.Over ? L.H("Finished", "已完", "終了") : L.RoundMarkup(live.Position))</p>
+            }
+        </section>
+    }
+</div>
+@if (Round.Byes.Count > 0 && Tables is null)
+{
+    <p class="pairings-byes">@L.H("Sitting out this round:", "本輪輪空：", "今回お休み：") @string.Join(L.IsCjk ? "、" : ", ", Round.Byes.Select(Tournament.NameOf))</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter, EditorRequired] public TournamentRound Round { get; set; } = default!;
+    [Parameter] public IReadOnlyList<LiveTable>? Live { get; set; }
+    [Parameter] public int? Me { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Some of the tables only, for a page of the big screen.</summary>
+    [Parameter] public IReadOnlyList<TournamentTable>? Tables { get; set; }
+}

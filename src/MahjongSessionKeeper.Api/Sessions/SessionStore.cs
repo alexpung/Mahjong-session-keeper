@@ -10,10 +10,12 @@ namespace MahjongSessionKeeper.Api.Sessions;
 /// A saved game: the hash of the keeper key it was saved with (see <see cref="KeeperKeys"/>), the code guests
 /// use to watch it (see <see cref="ShareCodes"/>), and how many seconds after <see cref="UpdatedAt"/> the
 /// database removes it (<see cref="Ttl"/>, Cosmos DB's time to live). Nothing about who the players are
-/// besides the names typed in for the game.
+/// besides the names typed in for the game. A tournament's table (<see cref="Tournament"/>) has no owner key: it is
+/// changed only through the tournament.
 /// </summary>
 public sealed record SessionDocument(Guid Id, string? OwnerKeyHash, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
-    string? ShareCode = null, int? Ttl = null, IReadOnlyList<string?>? Seats = null, IReadOnlyList<TableCall>? Calls = null)
+    string? ShareCode = null, int? Ttl = null, IReadOnlyList<string?>? Seats = null, IReadOnlyList<TableCall>? Calls = null,
+    Guid? Tournament = null)
 {
     /// <summary>Who holds each seat: the hash of the guest key of the phone that claimed it (see <see cref="TableSeats"/>), or null.</summary>
     public string? SeatHolder(int seat) => Seats is { } s && seat >= 0 && seat < s.Count ? s[seat] : null;
