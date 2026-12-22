@@ -338,7 +338,7 @@
         following = code;
         if (follower is not null) await follower.DisposeAsync();
         judgeCode = await Codes.JudgeCodeAsync(code);
-        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, live: true, judgeCode, etag, ct), v => v.Now);
+        follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now);
         follower.Changed += before => InvokeAsync(() => OnChanged(before));
         follower.Start();
     }

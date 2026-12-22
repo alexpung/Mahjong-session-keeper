@@ -119,9 +119,21 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
 /// <param name="Judge">This phone may correct tables.</param>
 /// <param name="Live">The tables of the current round, when asked for.</param>
 /// <param name="BigHands">The hands to show off now, biggest first, when the tables are asked for.</param>
+/// <param name="SameTournament">The tournament itself is left out: it is as in the copy the caller holds (see <see cref="Onto"/>).</param>
+/// <param name="SameTable">So is the player's own table.</param>
 public sealed record TournamentView(string Code, Tournament Tournament, DateTimeOffset Now, int? Me = null, string? MyCode = null,
     SessionSnapshot? Table = null, bool? Tenpai = null, bool Judge = false, IReadOnlyList<LiveTable>? Live = null,
-    IReadOnlyList<BigHand>? BigHands = null);
+    IReadOnlyList<BigHand>? BigHands = null, bool SameTournament = false, bool SameTable = false)
+{
+    /// <summary>This answer made whole with what was left out of it, from the copy it was asked with.</summary>
+    public TournamentView Onto(TournamentView held) => this with
+    {
+        Tournament = SameTournament ? held.Tournament : Tournament,
+        Table = SameTable ? held.Table : Table,
+        SameTournament = false,
+        SameTable = false,
+    };
+}
 
 /// <summary>A tournament as its organizer sees it: with every player's code.</summary>
 public sealed record OrganizerView(Guid Id, string Code, string JudgeCode, Tournament Tournament, DateTimeOffset Now, DateTimeOffset ExpiresAt,

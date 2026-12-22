@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
@@ -42,6 +43,11 @@ public sealed class TournamentService : IDisposable
     private readonly TimeProvider clock;
     private readonly SessionLocks locks = new();
     private readonly GuestGuard guard;
+
+    // Worked out once for each saved copy of a table, not for every phone that asks.
+    private readonly ConditionalWeakTable<SessionDocument, LiveTable> liveTables = [];
+    private readonly ConditionalWeakTable<SessionDocument, IReadOnlyList<TableHand>> tableHands = [];
+
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
     public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests,
@@ -121,7 +127,7 @@ public sealed class TournamentService : IDisposable
         var live = new List<LiveTable>();
         foreach (var table in t.Current?.Tables ?? [])
             if (await GetTableAsync(table.SessionId, ct) is { } d)
-                live.Add(LiveTable.Of(table.Number, d.Snapshot.ToSession()));
+                live.Add(liveTables.GetValue(d, x => LiveTable.Of(table.Number, x.Snapshot.ToSession())));
         return live;
     }
 
@@ -130,7 +136,7 @@ public sealed class TournamentService : IDisposable
         var playing = new Dictionary<Guid, IReadOnlyList<TableHand>>();
         if (t.Current is { State: RoundState.Playing } round && t.Rules.Showcase.DuringRounds)
             foreach (var table in round.Tables)
-                if (await GetTableAsync(table.SessionId, ct) is { } d) playing[table.SessionId] = BigHands.Of(d.Snapshot.ToSession());
+                if (await GetTableAsync(table.SessionId, ct) is { } d) playing[table.SessionId] = tableHands.GetValue(d, x => BigHands.Of(x.Snapshot.ToSession()));
         return t.HandsToShow(table => playing.GetValueOrDefault(table.SessionId, []));
     }
 

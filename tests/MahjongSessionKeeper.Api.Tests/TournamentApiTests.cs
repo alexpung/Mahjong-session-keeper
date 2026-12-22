@@ -290,11 +290,11 @@ public sealed class TournamentApiTests : IDisposable
         var (code, _, seats) = await Playing();
         var first = await seats[0].GetAsync($"/api/tournament/{code}?live=true");
         var again = new HttpRequestMessage(HttpMethod.Get, $"/api/tournament/{code}?live=true");
-        again.Headers.TryAddWithoutValidation("If-None-Match", first.Headers.ETag!.ToString());
-        Assert.Equal(HttpStatusCode.NotModified, (await seats[0].SendAsync(again)).StatusCode);
+        again.Headers.TryAddWithoutValidation(TournamentEndpoints.HaveHeader, first.Headers.ETag!.ToString());
+        Assert.Equal(HttpStatusCode.NoContent, (await seats[0].SendAsync(again)).StatusCode);
         await Call(seats[2], code, new(PlayerAction.Riichi, 0));
         again = new HttpRequestMessage(HttpMethod.Get, $"/api/tournament/{code}?live=true");
-        again.Headers.TryAddWithoutValidation("If-None-Match", first.Headers.ETag!.ToString());
+        again.Headers.TryAddWithoutValidation(TournamentEndpoints.HaveHeader, first.Headers.ETag!.ToString());
         Assert.Equal(HttpStatusCode.OK, (await seats[0].SendAsync(again)).StatusCode);
 
         var options = Microsoft.Extensions.Options.Options.Create(new Hosting.StorageOptions { Directory = factory.DataDirectory });
@@ -302,6 +302,67 @@ public sealed class TournamentApiTests : IDisposable
         var saved = await store.FindAsync(code, default);
         Assert.Equal(4, saved!.Snapshot.Tournament.Players.Count);
         Assert.Equal(RoundState.Playing, saved.Snapshot.Tournament.Current!.State);
+    }
+
+    [Fact]
+    public async Task Phones_that_ask_for_changes_get_only_those_and_end_up_with_the_same()
+    {
+        var made = await Create(EntryMode.NameList, Rules() with { Showcase = new() { DuringRounds = true } });
+        var list = await Do(new(OrganizerAction.AddPlayers, Text: string.Join('\n', Enumerable.Range(1, 8).Select(i => $"P{i}"))));
+        var phones = new Dictionary<int, HttpClient>();
+        foreach (var p in list.Tournament.Players)
+        {
+            phones[p.Id] = Phone();
+            await Enter(phones[p.Id], p.Code);
+        }
+        await Do(new(OrganizerAction.Pair));
+        var tables = (await Do(new(OrganizerAction.StartRound))).Tournament.Current!.Tables;
+        var me = phones[tables[0].Seats[0]];
+        var path = $"/api/tournament/{made.Code}?live=true";
+
+        var first = await me.GetAsync(path);
+        var (tag, held) = (first.Headers.ETag!.ToString(), (await first.Content.ReadFromJsonAsync<TournamentView>(Json))!);
+        async Task<TournamentView> Ask()
+        {
+            var ask = new HttpRequestMessage(HttpMethod.Get, path + "&changes=true");
+            ask.Headers.TryAddWithoutValidation(TournamentEndpoints.HaveHeader, tag);
+            var answer = await me.SendAsync(ask);
+            Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+            var news = (await answer.Content.ReadFromJsonAsync<TournamentView>(Json))!;
+            (tag, held) = (answer.Headers.ETag!.ToString(), news.Onto(held));
+            var whole = (await me.GetFromJsonAsync<TournamentView>(path, Json))!;
+            Assert.Equal(JsonSerializer.Serialize(whole with { Now = default }, Json), JsonSerializer.Serialize(held with { Now = default }, Json));
+            return news;
+        }
+
+        // Another table: neither the tournament nor this player's own table.
+        await Call(phones[tables[1].Seats[1]], made.Code, new(PlayerAction.Win, 0, Mangan(0) with { Han = 6 }));
+        Assert.True(await Ask() is { SameTournament: true, SameTable: true, Tournament: null, Table: null, BigHands.Count: 1 });
+        // Their own table.
+        await Call(phones[tables[0].Seats[1]], made.Code, new(PlayerAction.Win, 0, Mangan(0)));
+        Assert.True(await Ask() is { SameTournament: true, SameTable: false, Table: not null });
+        // The tournament.
+        await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.True(await Ask() is { SameTournament: false, Tournament: not null });
+        await Do(new(OrganizerAction.Pair));
+        Assert.True(await Ask() is { SameTournament: false, SameTable: false });
+
+        // A tag that isn't one of ours, and one from before this phone played for someone, get everything.
+        tag = "\"zz-1\"";
+        Assert.False((await Ask()).SameTournament);
+        var seen = await Phone().GetAsync(path);
+        var mixed = new HttpRequestMessage(HttpMethod.Get, path + "&changes=true");
+        mixed.Headers.TryAddWithoutValidation(TournamentEndpoints.HaveHeader, seen.Headers.ETag!.ToString());
+        Assert.False((await (await me.SendAsync(mixed)).Content.ReadFromJsonAsync<TournamentView>(Json))!.SameTournament);
+    }
+
+    [Fact]
+    public async Task Answers_are_compressed()
+    {
+        var (code, _, _) = await Playing();
+        var ask = new HttpRequestMessage(HttpMethod.Get, $"/api/tournament/{code}?live=true");
+        ask.Headers.TryAddWithoutValidation("Accept-Encoding", "br");
+        Assert.Equal(["br"], (await factory.CreateClient().SendAsync(ask)).Content.Headers.ContentEncoding);
     }
 
     [Fact]

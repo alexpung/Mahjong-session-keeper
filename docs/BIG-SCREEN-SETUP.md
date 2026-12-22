@@ -86,6 +86,10 @@ versions App Service offers in your region.
 60 CPU minutes a day, plenty for a game night. For instant responses, deploy with `-p sku=B1`
 (always on, a few pounds or dollars a month).
 
+The free plan also stops the site for the rest of the day (UTC) after about 165 MB of outgoing data. A game night uses
+little of that, but a 40-player, 6-round tournament needs up to about 155 MB when every phone stays on the page, so
+move to B1 for a tournament's day (App Service plan > Scale up) and back afterwards.
+
 ## 2. Let GitHub deploy to Azure (no passwords)
 
 GitHub Actions signs in to Azure with OpenID Connect: Azure trusts this repository's `main` branch, so

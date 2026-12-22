@@ -172,6 +172,9 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
 
     private const string JudgeHeader = "X-Judge-Code";
 
+    /// <summary>The tag of the copy held. Not If-None-Match, which costs an extra request each time (see the server).</summary>
+    private const string HaveHeader = "X-Have";
+
     /// <summary>This phone's tournaments: those made with its keeper key.</summary>
     public Task<List<TournamentSummary>> ListTournamentsAsync(CancellationToken ct = default) =>
         SendAsync<List<TournamentSummary>>(new HttpRequestMessage(HttpMethod.Get, "api/tournaments"), ct);
@@ -197,10 +200,14 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     }
 
     /// <summary>A tournament by its code, as this phone may see it; null when it hasn't changed since <paramref name="etag"/>.</summary>
-    /// <param name="live">With where every table is.</param>
-    public async Task<(TournamentView? View, string? ETag)> WatchTournamentAsync(string code, bool live, string? judgeCode, string? etag, CancellationToken ct = default) =>
-        await GetIfChangedAsync<TournamentView>(await AsMyselfAsync(
-            new HttpRequestMessage(HttpMethod.Get, $"api/tournament/{Uri.EscapeDataString(code)}{(live ? "?live=true" : "")}"), judgeCode), etag, ct, keeper: false);
+    /// <param name="held">The copy that <paramref name="etag"/> came with: only what changed since is sent.</param>
+    public async Task<(TournamentView? View, string? ETag)> WatchTournamentAsync(string code, string? judgeCode, string? etag, TournamentView? held, CancellationToken ct = default)
+    {
+        var changes = etag is not null && held is not null;
+        var (view, tag) = await GetIfChangedAsync<TournamentView>(await AsMyselfAsync(
+            new HttpRequestMessage(HttpMethod.Get, $"api/tournament/{Uri.EscapeDataString(code)}?live=true{(changes ? "&changes=true" : "")}"), judgeCode), etag, ct, keeper: false);
+        return (changes ? view?.Onto(held!) : view, tag);
+    }
 
     /// <summary>Declares something at this player's table: it is recorded at once.</summary>
     public async Task DeclareAsync(string code, PlayerCall call, CancellationToken ct = default) =>
@@ -234,9 +241,9 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
             if (account.Key is not { } key) throw new ApiException("The score server isn't set up for this site.", HttpStatusCode.Unauthorized);
             request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
         }
-        if (etag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        if (etag is not null) request.Headers.TryAddWithoutValidation(HaveHeader, etag);
         var response = await AskAsync(request, ct);
-        if (response.StatusCode == HttpStatusCode.NotModified) return (null, etag);
+        if (response.StatusCode == HttpStatusCode.NoContent) return (null, etag);
         return (await ReadAsync<T>(response, ct), response.Headers.ETag?.ToString());
     }
 

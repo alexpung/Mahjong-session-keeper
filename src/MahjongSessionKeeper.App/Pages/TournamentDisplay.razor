@@ -218,7 +218,7 @@
         following = code;
         hands = new ShownHands(Api);
         if (follower is not null) await follower.DisposeAsync();
-        follower = new(JS, TimeSpan.FromSeconds(3), (etag, ct) => Api.WatchTournamentAsync(code, live: true, null, etag, ct), v => v.Now);
+        follower = new(JS, TimeSpan.FromSeconds(3), (etag, ct) => Api.WatchTournamentAsync(code, null, etag, follower?.Value, ct), v => v.Now);
         follower.Changed += before => InvokeAsync(async () =>
         {
             // Something else to show starts at its first page.

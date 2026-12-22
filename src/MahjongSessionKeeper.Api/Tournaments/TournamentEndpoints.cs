@@ -16,6 +16,12 @@ namespace MahjongSessionKeeper.Api.Tournaments;
 public static class TournamentEndpoints
 {
     public const string JudgeHeader = "X-Judge-Code";
+
+    /// <summary>
+    /// The tag of the copy the caller holds, in place of If-None-Match: with that one, browsers ask leave (an OPTIONS
+    /// request) before every single request to another site, however long they were told to remember the answer.
+    /// </summary>
+    public const string HaveHeader = "X-Have";
     public const string RateLimitPolicy = "tournaments";
     private const long MaxBodyBytes = 64 * 1024;
 
@@ -104,7 +110,7 @@ public static class TournamentEndpoints
             return As(EntryKind.Player);
         });
 
-        open.MapGet("/{code}", async (string code, HttpContext http, TournamentService tournaments, bool? live, CancellationToken ct) =>
+        open.MapGet("/{code}", async (string code, HttpContext http, TournamentService tournaments, bool? live, bool? changes, CancellationToken ct) =>
         {
             if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
             var t = d.Snapshot.Tournament;
@@ -115,6 +121,11 @@ public static class TournamentEndpoints
             var all = live == true;
             var tag = Unchanged(http, d.UpdatedAt.UtcTicks, table?.UpdatedAt.UtcTicks ?? 0, all ? await tournaments.TablesChangedAsync(t, ct) : 0, me?.Id ?? 0, judge ? 1 : 0);
             if (tag is not null) return tag;
+            // With ?changes=true, what the caller's copy already has right is left out: most news is a score at some other table.
+            var held = changes == true ? Held(http) : [];
+            var samePhone = held.Length == 5 && held[3] == (me?.Id ?? 0);
+            var sameTournament = samePhone && held[0] == d.UpdatedAt.UtcTicks;
+            var sameTable = samePhone && table is not null && held[1] == table.UpdatedAt.UtcTicks;
 
             bool? tenpai = null;
             if (table is not null)
@@ -122,9 +133,9 @@ public static class TournamentEndpoints
                 var seat = t.Current!.TableOf(me!.Id)!.Seats.ToList().IndexOf(me.Id);
                 tenpai = table.Calls?.LastOrDefault(c => c.Kind == TableCallKind.Tenpai && c.Seat == seat && c.Hand == table.Snapshot.Hands.Count)?.Ready;
             }
-            return Results.Ok(new TournamentView(d.TournamentCode, t.Public(), tournaments.Now, me?.Id, me?.Code,
-                table is null ? null : table.Snapshot with { Id = GuestEndpoints.GuestId(table.ShareCode!) }, tenpai, judge,
-                all ? await tournaments.LiveAsync(t, ct) : null, all ? await tournaments.HandsToShowAsync(t, ct) : null));
+            return Results.Ok(new TournamentView(d.TournamentCode, sameTournament ? null! : t.Public(), tournaments.Now, me?.Id, me?.Code,
+                table is null || sameTable ? null : table.Snapshot with { Id = GuestEndpoints.GuestId(table.ShareCode!) }, tenpai, judge,
+                all ? await tournaments.LiveAsync(t, ct) : null, all ? await tournaments.HandsToShowAsync(t, ct) : null, sameTournament, sameTable));
         });
 
         // A player declares something at their own table: recorded at once.
@@ -168,13 +179,23 @@ public static class TournamentEndpoints
         return new OrganizerView(d.Id, d.TournamentCode, d.JudgeCode, shown, tournaments.Now, d.ExpiresAt, await tournaments.LiveAsync(t, ct));
     }
 
-    /// <summary>Tags the answer by what it is made from; a 304 when the caller already has it, otherwise null.</summary>
+    /// <summary>Tags the answer by what it is made from; an answer without content when the caller already has it, otherwise null.</summary>
     private static IResult? Unchanged(HttpContext http, params long[] parts)
     {
         var etag = $"\"{string.Join('-', parts.Select(p => p.ToString("x")))}\"";
         http.Response.Headers.ETag = etag;
-        http.Response.Headers.CacheControl = "no-cache";
-        return http.Request.Headers.IfNoneMatch.Contains(etag) ? Results.StatusCode(StatusCodes.Status304NotModified) : null;
+        http.Response.Headers.CacheControl = "no-store"; // the app keeps its own copy
+        return http.Request.Headers[HaveHeader] == etag ? Results.NoContent() : null;
+    }
+
+    /// <summary>The parts of the tag the caller sent, as <see cref="Unchanged"/> made it; empty when it isn't one.</summary>
+    private static long[] Held(HttpContext http)
+    {
+        var parts = http.Request.Headers[HaveHeader].ToString().Trim('"').Split('-');
+        var held = new long[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+            if (!long.TryParse(parts[i], System.Globalization.NumberStyles.AllowHexSpecifier, null, out held[i])) return [];
+        return held;
     }
 
     /// <summary>Turns refusals into answers the apps can show.</summary>

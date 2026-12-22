@@ -5,7 +5,7 @@ namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
 /// Keeps asking the server for something while the page is in sight: a tournament, for its players, its organizer
-/// or the big screen. The server answers "not modified" while nothing has changed.
+/// or the big screen. The server answers without content while nothing has changed.
 /// </summary>
 /// <param name="ask">Asks for it, given the tag of the copy held; null when that is still right.</param>
 /// <param name="serverTime">The server's time in an answer, for clocks that agree across the hall.</param>
