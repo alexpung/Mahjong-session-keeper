@@ -145,13 +145,16 @@
             <div class="hall-standings @(rows.Length > RowsPerColumn ? "two" : "")">
                 @foreach (var column in rows.Chunk(RowsPerColumn))
                 {
-                    <TournamentStandings Tournament="t" Rows="column" Rounds="@(t.Rounds.Count <= 4)" />
+                    <TournamentStandings Tournament="t" Rows="column" Rounds="@(t.Rounds.Count + t.CarriedOver.Count <= 4)" />
                 }
             </div>
-            @if (Pages(all.Count, RowsPerColumn * 2) is > 1 and var pages)
-            {
-                <footer class="hall-foot"><span class="hall-page">@(turn.Index + 1) / @pages</span></footer>
-            }
+            <footer class="hall-foot">
+                @if (Pages(all.Count, RowsPerColumn * 2) is > 1 and var pages)
+                {
+                    <span class="hall-page">@(turn.Index + 1) / @pages</span>
+                }
+                <CarryOverNote Tournament="t" Made="@(t.Rounds.Count + t.CarriedOver.Count > 4)" />
+            </footer>
         }
     }
 </div>

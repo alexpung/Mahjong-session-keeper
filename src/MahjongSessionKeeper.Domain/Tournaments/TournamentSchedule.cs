@@ -29,11 +29,16 @@ public sealed record RoundLength(int? Minutes, int ExtraHands = 0, int? GameRoun
 /// <param name="Round">The round's number, with <see cref="PlannedRounds.One"/>.</param>
 public sealed record RoundPlan(PlannedRounds For, RoundLength Length, int? Round = null);
 
+/// <summary>The end of a stage: everyone's points so far are added up, and this much of them counts from then on.</summary>
+/// <param name="AfterRound">The last round of the stage; null for the last round-robin round, where elimination rounds follow.</param>
+public sealed record CarryOver(int Percent, int? AfterRound = null);
+
 /// <summary>The planned times, shown before the start. The organizer still starts each round.</summary>
 public sealed record TournamentSchedule
 {
     public const int MaxBreaks = 20;
     public const int MaxRoundPlans = 20;
+    public const int MaxCarryOvers = 20;
     public const int MaxGapMinutes = 120;
     public const int MaxNameLength = 40;
 
@@ -51,6 +56,9 @@ public sealed record TournamentSchedule
     /// <summary>The rounds that are longer, shorter or untimed, unlike the others.</summary>
     public IReadOnlyList<RoundPlan> Rounds { get; init; } = [];
 
+    /// <summary>Where only part of the points goes on to the next stage.</summary>
+    public IReadOnlyList<CarryOver> CarryOvers { get; init; } = [];
+
     public IEnumerable<string> Validate()
     {
         if (GapMinutes is < 0 or > MaxGapMinutes) yield return $"Enter 0 to {MaxGapMinutes} minutes between rounds.";
@@ -65,6 +73,9 @@ public sealed record TournamentSchedule
             var days = Breaks.Where(b => b.Until is not null).OrderBy(b => b.AfterRound).Select(b => b.Until).Prepend(StartsAt).Where(at => at is not null).ToList();
             if (days.Zip(days.Skip(1)).Any(d => d.First >= d.Second)) yield return "A break must end after the first round's start and after the breaks before it.";
         }
+        if (CarryOvers is null || CarryOvers.Count > MaxCarryOvers || CarryOvers.Any(c => c is null or { AfterRound: < 1 or > Tournament.MaxPlayers }))
+            yield return "A tournament setting is out of range.";
+        else if (CarryOvers.Any(c => c.Percent is < 0 or > 100)) yield return "Enter a carry-over from 0 to 100 percent.";
         if (Rounds is null || Rounds.Count > MaxRoundPlans || Rounds.Any(r => r is not { Length: not null } || !Enum.IsDefined(r.For)))
         {
             yield return "A tournament setting is out of range.";

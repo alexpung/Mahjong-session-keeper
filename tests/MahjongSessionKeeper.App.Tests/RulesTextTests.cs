@@ -112,4 +112,22 @@ public class RulesTextTests
         Assert.Equal([tenths, 20, 10, -10], rules.PlacePoints!);
         Assert.Equal(rules.PlacePoints!, TournamentForm.From(rules).ToRules(rules.Game, new(), new()).PlacePoints!);
     }
+
+    [Fact]
+    public void Carry_overs_survive_the_form_and_are_told_to_the_players()
+    {
+        var form = new ScheduleForm();
+        var rules = new TournamentRules { Format = TournamentFormat.RoundRobinThenElimination, Rounds = 4 };
+        form.AddCarryOver(rules);
+        form.AddCarryOver(rules);
+        form.CarryOvers[1].Percent = 0;
+        form.CarryOvers[1].AfterRound = 6;
+        var schedule = ScheduleForm.From(form.ToSchedule()).ToSchedule();
+        Assert.Equal([new CarryOver(50), new CarryOver(0, 6)], schedule.CarryOvers);
+        var text = string.Join("\n", TournamentText.Summary(English, rules with { Schedule = schedule }));
+        Assert.Contains("After the round robin, points so far are added up and 50% of them carry over.", text);
+        Assert.Contains("After round 6, everyone starts again from 0 points.", text);
+        form.CarryOvers[0].Percent = null;
+        Assert.NotEmpty(form.ToSchedule().Validate());
+    }
 }

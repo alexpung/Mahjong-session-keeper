@@ -377,6 +377,11 @@ section.banner p {
         justify-self: start;
     }
 
+.standings .standings-carried {
+    font-weight: 600;
+    opacity: 1;
+}
+
 .break-now {
     display: grid;
     grid-template-columns: 5rem 1fr;
@@ -1151,6 +1156,14 @@ button.link.danger {
 .hall .timetable.very.long {
     font-size: 1.9vmin;
 }
+
+.hall .standings-note {
+    font-size: 2.2vmin;
+}
+
+    .hall .standings-note .en2 {
+        font-size: 0.85em;
+    }
 
 .hall-standings {
     flex: 1;

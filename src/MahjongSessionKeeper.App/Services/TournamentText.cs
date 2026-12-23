@@ -123,6 +123,11 @@ public static class TournamentText
         var n = r.Schedule.Breaks.Count;
         var breaks = n == 0 ? new Words("", "", "") : new($" · breaks: {n}", $"・休息 {n} 次", $"・休憩{n}回");
         if (Own(r).Count is > 0 and var own) breaks = new($" · different rounds: {own}{breaks.En}", $"・另設長度 {own} 項{breaks.Zh}", $"・個別の長さ{own}件{breaks.Ja}");
+        if (r.CarryOvers is { Count: > 0 } carry)
+        {
+            var kept = string.Join(", ", carry.Select(c => $"{c.Percent}%"));
+            breaks = new($"{breaks.En} · carry-over: {kept}", $"{breaks.Zh}・保留分數 {kept}", $"{breaks.Ja}・持ち越し{kept}");
+        }
         if (r.RoundMinutes is not { } minutes) return L.H("No clock" + breaks.En, "不計時" + breaks.Zh, "時計なし" + breaks.Ja);
         var length = Length(minutes);
         return L.H($"{length.En} a round{breaks.En}", $"每輪 {length.Zh}{breaks.Zh}", $"1回戦{length.Ja}{breaks.Ja}");
@@ -167,6 +172,14 @@ public static class TournamentText
             : r.Ranking == RankingRule.TotalScore
             ? L.H("Ranked by total score.", "按總分排名。", "順位は合計点で決まります。")
             : L.H("Ranked by how far you get, and in the final by place at the table.", "按晉級輪次排名，決賽按桌上名次。", "順位は勝ち残った順、決勝は卓の着順で決まります。");
+        foreach (var (round, percent) in r.CarryOvers)
+        {
+            var after = r.Format == TournamentFormat.RoundRobinThenElimination && round == r.Rounds
+                ? new Words("After the round robin", "循環賽後", "予選のあと") : new($"After round {round}", $"第 {round} 輪後", $"{round}回戦のあと");
+            yield return (percent == 0
+                ? new Words($"{after.En}, everyone starts again from 0 points.", $"{after.Zh}，所有人由 0 分重新開始。", $"{after.Ja}、全員0ポイントから再開します。")
+                : new($"{after.En}, points so far are added up and {percent}% of them carry over.", $"{after.Zh}，至今分數加總後保留 {percent}%。", $"{after.Ja}、それまでの合計の{percent}%を持ち越します。")).In(L);
+        }
         if (r.RoundMinutes is { } minutes)
             yield return r.ExtraHands == 0
                 ? L.H($"{minutes} minutes a round; when time is up, finish the hand.", $"每輪 {minutes} 分鐘；時間到便打完該局。", $"1回戦{minutes}分。時間になったらその局で終了です。")

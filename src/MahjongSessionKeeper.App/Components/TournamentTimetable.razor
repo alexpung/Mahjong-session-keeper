@@ -47,6 +47,14 @@
                 }
             </span>
         </li>
+        @if (item.Break is null && !ReferenceEquals(item, items[^1]) && Tournament.Rules.CarryOvers.FirstOrDefault(c => c.AfterRound == item.Number) is { AfterRound: > 0 } carry)
+        {
+            <li class="timetable-carry @(item.Done ? "done" : "")">
+                <span class="timetable-time"></span>
+                <span class="timetable-what">@L.H($"{carry.Percent}% of points carry over", $"保留 {carry.Percent}% 分數", $"ポイントの{carry.Percent}%を持ち越し")</span>
+                <span class="timetable-length"></span>
+            </li>
+        }
     }
 </ol>
 @if (Tournament.Rules.HasElimination && !Tournament.Rounds.Any(r => r.Elimination) && Note)

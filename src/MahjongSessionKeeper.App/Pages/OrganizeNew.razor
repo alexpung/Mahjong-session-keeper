@@ -43,6 +43,7 @@
                     <TournamentRulesFields Form="form" Format="false" Changed="StateHasChanged" />
                     <RoundPlanFields Form="schedule" Rules="Rules" Changed="StateHasChanged" />
                     <ScheduleFields Form="schedule" Changed="StateHasChanged" />
+                    <CarryOverFields Form="schedule" Rules="Rules" Changed="StateHasChanged" />
                     break;
                 case "hands":
                     <ShowcaseFields @bind-Value="showcase" Riichi="@(ruleset == RulesetKind.Japanese)" />

@@ -11,6 +11,10 @@
                 @foreach (var r in Finished)
                 {
                     <th scope="col" class="standings-round">@(r.Final ? (L.Mode == Language.English ? "F" : "決") : (L.Mode == Language.English ? $"R{r.Number}" : $"{r.Number}"))</th>
+                    @if (Carried.FirstOrDefault(c => c.AfterRound == r.Number) is { AfterRound: > 0 } carry)
+                    {
+                        <th scope="col" class="standings-round standings-carried" title="@L.T("Carried over", "保留分數", "持ち越し")">×@(carry.Percent)%</th>
+                    }
                 }
             }
             @if (PlacePoints)
@@ -42,9 +46,15 @@
                 </th>
                 @if (Rounds)
                 {
-                    @foreach (var points in row.Points)
+                    var kept = 0;
+                    @foreach (var (r, points) in Finished.Zip(row.Points))
                     {
                         <td class="standings-round @(points < 0 ? "down" : "")">@(points is { } p ? TournamentText.Points(Tournament, p) : "–")</td>
+                        @if (Carried.Any(c => c.AfterRound == r.Number))
+                        {
+                            var left = row.Carried![kept++];
+                            <td class="standings-round standings-carried @(left < 0 ? "down" : "")">@TournamentText.Points(Tournament, left)</td>
+                        }
                     }
                 }
                 @if (PlacePoints)
@@ -56,6 +66,10 @@
         }
     </tbody>
 </table>
+@if (Rows is null)
+{
+    <CarryOverNote Tournament="Tournament" Made="!Rounds" />
+}
 
 @code {
     [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
@@ -70,6 +84,8 @@
     [Parameter] public bool Rounds { get; set; } = true;
 
     private bool PlacePoints => Tournament.Rules.PlacePoints is not null;
+
+    private IReadOnlyList<(int AfterRound, int Percent)> Carried => Tournament.CarriedOver;
 
     private IEnumerable<TournamentRound> Finished => Tournament.Rounds.Where(r => r.State == RoundState.Finished);
 }

@@ -97,6 +97,72 @@ public sealed class TournamentTests
             Assert.Single((ByPlace with { PlacePoints = wrong }).Validate());
     }
 
+    private static TournamentRules Carrying(TournamentRules rules, params CarryOver[] carryOvers) => rules with { Schedule = new() { CarryOvers = carryOvers } };
+
+    [Fact]
+    public void Part_of_the_points_carries_over_once_the_next_round_is_paired()
+    {
+        var t = Make(4, Carrying(Rules(TournamentFormat.RoundRobin) with { Rounds = 3 }, new CarryOver(50, 1), new CarryOver(10, 2)));
+        t = Play(t.PairNextRound(new Random(1), Code));
+        Assert.Equal([500, 100, -200, -400], t.Standings().Select(r => r.Total));
+        Assert.Equal(50, t.CarryingOver);
+        t = t.PairNextRound(new Random(1), Code);
+        Assert.Null(t.CarryingOver);
+        Assert.Equal([250, 50, -100, -200], t.Standings().Select(r => r.Total));
+        Assert.Equal([500, 100, -200, -400], t.Unpair().Standings().Select(r => r.Total));
+        t = Play(t);
+        Assert.Equal([750, 150, -300, -600], t.Standings().Select(r => r.Total));
+        t = Play(t.PairNextRound(new Random(1), Code));
+        Assert.Equal([575, 115, -230, -460], t.Standings().Select(r => r.Total));
+        Assert.Equal([250, 75], t.Standings()[0].Carried!);
+        Assert.Equal([500, 500, 500], t.Standings()[0].Points);
+    }
+
+    [Fact]
+    public void Carrying_over_after_the_round_robin_follows_its_length_and_leaves_the_cut_alone()
+    {
+        var t = Make(8, Carrying(Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 3, Qualifiers = 4 }, new CarryOver(0))).ChangeRounds(1);
+        t = Play(t.PairNextRound(new Random(1), Code));
+        var through = t.In.Select(p => p.Id).ToList();
+        Assert.Equal(4, through.Count);
+        Assert.Equal(through.Order(), t.Standings().Take(4).Select(r => r.Player).Order());
+        t = t.PairNextRound(new Random(1), Code);
+        Assert.All(t.Standings(), r => Assert.Equal(0, r.Total));
+        t = Play(t);
+        Assert.Equal(500, t.Standings()[0].Total);
+    }
+
+    [Fact]
+    public void Place_points_and_the_score_both_carry_over_rounded_as_they_are_shown()
+    {
+        var t = Finish(Make(4, Carrying(ByPlace with { PlacePoints = [45, 20, 10, 0] }, new CarryOver(50, 1))).PairNextRound(new Random(1), Code), [25, 5, -5, -25]);
+        var rows = t.PairNextRound(new Random(1), Code).Standings();
+        Assert.Equal([23, 10, 5, 0], rows.Select(r => r.Total)); // 2.25 is shown as 2.3
+        Assert.Equal([130, 30, -30, -130], rows.Select(r => r.Score)); // whole points
+    }
+
+    [Fact]
+    public void Carry_overs_are_checked()
+    {
+        var rules = Rules(TournamentFormat.RoundRobinThenElimination);
+        Assert.Empty(Carrying(rules, new(0), new(100, 1)).Validate());
+        foreach (var wrong in new CarryOver[][] { [new(101)], [new(-1)], [new(50, 0)], [null!], [new(50), new(25, rules.Rounds)], [new(50, 2), new(25, 2)] })
+            Assert.Single(Carrying(rules, wrong).Validate());
+        Assert.Single((rules with { Schedule = new() { CarryOvers = null! } }).Validate());
+        // Nothing comes after the last round of a round robin.
+        Assert.Empty(Carrying(rules with { Format = TournamentFormat.RoundRobin }, new(50), new(50, 4)).CarryOvers);
+    }
+
+    [Fact]
+    public void Carry_overs_come_back_from_storage()
+    {
+        var rules = Carrying(Rules(TournamentFormat.RoundRobinThenElimination), new CarryOver(50), new CarryOver(25, 6));
+        var json = JsonSerializer.Serialize(rules, JsonSerializerOptions.Web);
+        Assert.Equal([(4, 50), (6, 25)], JsonSerializer.Deserialize<TournamentRules>(json, JsonSerializerOptions.Web)!.CarryOvers);
+        // Saved before there were any.
+        Assert.Empty(JsonSerializer.Deserialize<TournamentRules>("""{"schedule":{"gapMinutes":10}}""", JsonSerializerOptions.Web)!.CarryOvers);
+    }
+
     private static void CheckRound(Tournament t)
     {
         var r = t.Current!;

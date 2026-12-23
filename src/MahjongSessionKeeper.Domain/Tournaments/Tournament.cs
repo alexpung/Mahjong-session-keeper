@@ -132,8 +132,10 @@ public enum TournamentScreen
 
 /// <param name="Points">Points in each round, in tenths; null where they didn't play.</param>
 /// <param name="Score">The sum of their scores, in tenths, where place points count and it only breaks ties.</param>
+/// <param name="Carried">What was left of the points at each of <see cref="Tournament.CarriedOver"/>.</param>
 /// <param name="OutAfter">The round after which they went out, or null.</param>
-public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IReadOnlyList<int?> Points, int? OutAfter, bool Withdrawn, bool Disqualified = false, int Score = 0);
+public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IReadOnlyList<int?> Points, int? OutAfter, bool Withdrawn, bool Disqualified = false, int Score = 0,
+    IReadOnlyList<int>? Carried = null);
 
 /// <summary>
 /// A tournament: its players, rules and rounds. Immutable, like <see cref="GameSession"/>. It is also what is saved
@@ -663,6 +665,23 @@ public sealed partial record Tournament
             : result.Scores.Count(s => s > result.Scores[seat]) + 1;
 
     /// <summary>
+    /// The carry-overs made so far. One is made when the next round is paired: until then the standings are those of the
+    /// stage just played, and they decide who goes on.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<(int AfterRound, int Percent)> CarriedOver => [.. Rules.CarryOvers.Where(c => c.AfterRound < Rounds.Count)];
+
+    /// <summary>The carry-over that comes with the next pairing.</summary>
+    [JsonIgnore] public int? CarryingOver =>
+        !IsOver && Current is { State: RoundState.Finished } last && Rules.CarryOvers.Where(c => c.AfterRound == last.Number).ToList() is [var next, ..] ? next.Percent : null;
+
+    /// <summary>Part of a total, to the smallest step it is shown in: whole points, or tenths in riichi and of place points.</summary>
+    private int Part(int total, int percent, bool placePoints)
+    {
+        var step = placePoints || Rules.Game.Ruleset == RulesetKind.Japanese ? 1 : 10;
+        return (int)Math.Round((decimal)total * percent / (100 * step), MidpointRounding.AwayFromZero) * step;
+    }
+
+    /// <summary>
     /// Everyone, best first. By total score: points over all rounds (with place points the scores next), then first places. By elimination: those who got
     /// further first (at the final table by their place there), and those who went out together by total score.
     /// Replacement players aren't ranked.
@@ -672,11 +691,13 @@ public sealed partial record Tournament
         var finished = Rounds.Where(r => r.State == RoundState.Finished).ToList();
         var outAfter = Rounds.SelectMany(r => r.Out.Select(p => (Player: p, r.Number))).ToDictionary(x => x.Player, x => x.Number);
         var final = finished.LastOrDefault(r => r.Final)?.Tables[0];
+        var carriedOver = CarriedOver;
 
         var rows = Entrants.Select(p =>
         {
             var points = new List<int?>();
-            var (firsts, score) = (0, 0);
+            var carried = new List<int>();
+            var (total, firsts, score) = (0, 0, 0);
             foreach (var r in finished)
             {
                 var table = r.TableOf(p.Id);
@@ -684,11 +705,18 @@ public sealed partial record Tournament
                 if (Rules.PlacePoints is not null) score += r.ReplacementOf(p.Id) is { } gap ? PenaltyOf(gap) : table?.Result?.Points[seat] ?? 0;
                 points.Add(r.ReplacementOf(p.Id) is { } absence ? Rules.PlacePoints is null ? PenaltyOf(absence) : 0
                     : table?.Result is { } counted ? PointsOf(counted, seat) : null);
+                total += points[^1] ?? 0;
+                foreach (var (_, percent) in carriedOver.Where(c => c.AfterRound == r.Number))
+                {
+                    total = Part(total, percent, Rules.PlacePoints is not null);
+                    score = Part(score, percent, false);
+                    carried.Add(total);
+                }
                 // Nobody came first at a table that didn't play.
                 if (table?.Result is { } result && PlaceOf(result, seat) == 1 && (result.Scores.Distinct().Count() > 1 || result.Points.Max() > 0)) firsts++;
             }
             int? gone = outAfter.TryGetValue(p.Id, out var number) ? number : null;
-            var row = new StandingRow(0, p.Id, points.Sum() ?? 0, firsts, points, gone, p.Withdrawn, p.Disqualified, score);
+            var row = new StandingRow(0, p.Id, total, firsts, points, gone, p.Withdrawn, p.Disqualified, score, carried);
             var byRound = Rules.Ranking == RankingRule.Elimination && Rules.HasElimination;
             // Those who played the final keep their place there, even if they left afterwards; nobody else gets ahead of them.
             var place = byRound && final?.Seats.ToList().IndexOf(p.Id) is { } at and >= 0 ? PlaceOf(final.Result!, at) : TableSize + 1;

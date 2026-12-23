@@ -1,0 +1,20 @@
+@* Under the standings: what the carry-over between stages does to them. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@if (Tournament.CarryingOver is { } coming)
+{
+    <p class="hint small standings-note">@(coming == 0
+        ? L.H("When the next round is paired, everyone starts again from 0.", "編排下一輪後，所有人由 0 分重新開始。", "次の回戦の組み合わせができると、全員0から再開します。")
+        : L.H($"When the next round is paired, {coming}% of these points carry over.", $"編排下一輪後，保留以上分數的 {coming}%。", $"次の回戦の組み合わせができると、このポイントの{coming}%が持ち越されます。"))</p>
+}
+else if (Made && Tournament.CarriedOver is [.., var last])
+{
+    <p class="hint small standings-note">@L.H($"With {last.Percent}% of the points after round {last.AfterRound}.", $"已計算第 {last.AfterRound} 輪後保留 {last.Percent}% 分數。", $"第{last.AfterRound}回戦終了時のポイントの{last.Percent}%を含みます。")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+
+    /// <summary>Also one already made: where the standings have no column for it.</summary>
+    [Parameter] public bool Made { get; set; }
+}

@@ -97,6 +97,14 @@ public sealed record TournamentRules
             ?? (elimination ? Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.Elimination) : null))?.Length
         ?? UsualLength;
 
+    /// <summary>The carry-overs that can happen, with the round each comes after: not after the last round of a round robin.</summary>
+    [JsonIgnore] public IReadOnlyList<(int AfterRound, int Percent)> CarryOvers =>
+    [
+        .. Schedule.CarryOvers.Where(c => c.AfterRound is not null || Format == TournamentFormat.RoundRobinThenElimination)
+            .Select(c => (AfterRound: c.AfterRound ?? Rounds, c.Percent))
+            .Where(c => HasElimination || c.AfterRound < Rounds).OrderBy(c => c.AfterRound),
+    ];
+
     [JsonIgnore] public RoundLength UsualLength => new(RoundMinutes, ExtraHands);
 
     /// <summary>What is wrong with the rules; empty when they are fine.</summary>
@@ -134,6 +142,8 @@ public sealed record TournamentRules
         else
         {
             errors.AddRange(Schedule.Validate());
+            if (Schedule.CarryOvers?.All(c => c is not null) == true && CarryOvers.DistinctBy(c => c.AfterRound).Count() < CarryOvers.Count)
+                errors.Add("There can be only one carry-over after a round.");
             if (Schedule.Rounds?.Any(p => p?.Length?.GameRounds is < RoundLimit.MinRounds or > RoundLimit.MaxRounds) == true)
                 errors.Add($"Enter {RoundLimit.MinRounds} to {RoundLimit.MaxRounds} rounds.");
         }

@@ -179,6 +179,8 @@ public static partial class Translations
 
         // Tournaments
         ["A break must end after the first round's start and after the breaks before it."] = new("休息結束時間必須在第一輪開始及之前的休息之後。", "休憩の終了時刻は、1回戦の開始時刻と前の休憩より後にしてください。"),
+        ["There can be only one carry-over after a round."] = new("每輪之後只可設定一次分數保留。", "1つの回戦のあとに設定できる持ち越しは1回だけです。"),
+        ["Enter a carry-over from 0 to 100 percent."] = new("請輸入 0 至 100 的保留百分比。", "持ち越しの割合は0～100で入力してください。"),
         ["There can be only one break after a round."] = new("每輪之後只可有一次休息。", "1つの回戦のあとに設定できる休憩は1回だけです。"),
         ["A round can have only one length of its own."] = new("每輪只可另設一個長度。", "1つの回戦に設定できる個別の長さは1つだけです。"),
         ["Enter the number of the round with its own length."] = new("請輸入另設長度的是第幾輪。", "長さを変える回戦の番号を入力してください。"),
