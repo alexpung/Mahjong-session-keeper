@@ -268,7 +268,7 @@
             {
                 <details class="fold" open="@(t.Current is null || t.Break is not null)">
                     <summary>@L.H("Schedule", "時間表", "タイムテーブル")</summary>
-                    <TournamentTimetable Tournament="t" />
+                    <TournamentTimetable Tournament="t" Offset="follower.Offset" />
                 </details>
             }
             @if (t.Current is { } round)

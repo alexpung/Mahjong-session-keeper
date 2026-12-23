@@ -251,7 +251,7 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.End => before.End(),
             OrganizerAction.Show => before.Show(Enum.IsDefined(c.Screen) ? c.Screen : TournamentScreen.Auto),
             OrganizerAction.NewJudgeCode => before,
-            OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule),
+            OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule, now),
             OrganizerAction.StartBreak => before.StartBreak(c.Number ?? 0, string.IsNullOrWhiteSpace(c.Text) ? null : c.Text.Trim(), now),
             OrganizerAction.EndBreak => before.EndBreak(),
             OrganizerAction.ChangeShowcase => before.ChangeShowcase(c.Showcase),

@@ -200,9 +200,9 @@
                     <section class="settings-group">
                         @if (planning is null)
                         {
-                            <TournamentTimetable Tournament="t" />
+                            <TournamentTimetable Tournament="t" Offset="follower.Offset" />
                             <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the start time or breaks", "更改開始時間或休息", "開始時刻・休憩を変更")</button>
-                            @if (t.Break is null && t.Current is { State: not RoundState.Playing })
+                            @if (t.Break is null && t.CanStartBreak)
                             {
                                 <div class="break-now">
                                     <input type="number" inputmode="numeric" min="1" aria-label="@L.T("Minutes of break", "休息分鐘", "休憩時間（分）")" value="@breakMinutes" @oninput="e => breakMinutes = int.TryParse(e.Value as string, out var n) ? n : null" />
@@ -315,6 +315,11 @@
                                 <a href="@To("replacements")">@(4 - players % 4 - t.Substitutes.Count is var more && more == 1
                                     ? L.H("Add 1 replacement player so that nobody does", "加入 1 位替補玩家便無人輪空", "代打ちを1人追加すると、お休みがなくなります")
                                     : L.H($"Add {more} replacement players so that nobody does", $"加入 {more} 位替補玩家便無人輪空", $"代打ちを{more}人追加すると、お休みがなくなります"))</a></p>
+                        }
+                        else if (t.Started && players < 4)
+                        {
+                            <p class="hint">@L.H($"Players left: {players}. A round needs at least 4, so the tournament ends here.", $"尚餘 {players} 位玩家。每輪最少需要 4 人，比賽須在此結束。", $"残り{players}人です。回戦には4人以上が必要なため、ここで大会を終了してください。")</p>
+                            <button type="button" class="@Ask("end")" disabled="@busy" @onclick='() => Twice("end", new(OrganizerAction.End))'>@(asking == "end" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("End the tournament here", "在此結束比賽", "ここで大会を終了"))</button>
                         }
                         <button type="button" class="primary" disabled="@(busy || players < 4)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players == 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
                     }
@@ -448,9 +453,13 @@
                             {
                                 <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.FreePhone, player.Id))">@L.H("Free the phone, with a new code", "解除手機並更換代碼", "スマホを解除して新しいコードを発行")</button>
                             }
-                            @if (player.Withdrawn)
+                            @if (t.IsGoneForGood(player))
                             {
-                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.Restore, player.Id))">@L.H("Bring back", "恢復參賽", "復帰させる")</button>
+                                <p class="hint small">@L.H("Out for good: a round was played without them, or others have gone out since.", "已確定退出：其後已有一輪開始或有其他玩家出局。", "棄権が確定しています：その後に回戦が行われたか、敗退者が決まりました。")</p>
+                            }
+                            else if (player.Withdrawn)
+                            {
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.Restore, player.Id))">@(player.Substitute ? L.H("Available again", "可再上場", "また入れる") : L.H("Undo leaving", "撤銷退出", "棄権を取り消す"))</button>
                             }
                             else
                             {

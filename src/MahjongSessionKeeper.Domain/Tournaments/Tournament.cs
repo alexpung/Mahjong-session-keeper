@@ -100,6 +100,9 @@ public sealed record TournamentRound
     public IReadOnlyList<int> BroughtBack { get; init; } = [];
 
     public TournamentTable? TableOf(int player) => Tables.FirstOrDefault(t => t.Seats.Contains(player));
+
+    /// <summary>At a table, or sitting out in turn.</summary>
+    public bool Has(int player) => Byes.Contains(player) || TableOf(player) is not null;
 }
 
 /// <summary>What the organizer has the big screen show.</summary>
@@ -319,8 +322,22 @@ public sealed partial record Tournament
         return With(entry with { WithdrawnAfter = Rounds.Count(r => r.State == RoundState.Finished) });
     }
 
-    /// <summary>Brings back a player who had left.</summary>
-    public Tournament Restore(int player) => With(Need(player) with { WithdrawnAfter = null });
+    /// <summary>
+    /// Leaving is final once a round was played without them, or once others went out. Replacement players don't compete:
+    /// they come and go.
+    /// </summary>
+    public bool IsGoneForGood(TournamentPlayer player) => player is { Substitute: false, WithdrawnAfter: { } left } &&
+        Rounds.Any(r => r.Number > left && r.State != RoundState.Paired && (r.Out.Count > 0 || !r.Has(player.Id)));
+
+    /// <summary>Undoes a player's leaving, for a removal by mistake.</summary>
+    public Tournament Restore(int player)
+    {
+        var entry = Need(player);
+        if (!entry.Withdrawn) return this;
+        if (IsGoneForGood(entry)) throw new InvalidOperationException("This player has missed a round or others have gone out since they left, so they are out for good.");
+        if (!entry.Substitute && Current is { State: RoundState.Paired }) throw new InvalidOperationException("Take back the pairing first, then bring the player back.");
+        return With(entry with { WithdrawnAfter = null });
+    }
 
     public Tournament OpenEntry(bool open) => this with { EntryOpen = open };
 
@@ -401,9 +418,9 @@ public sealed partial record Tournament
         var ranked = Standings().Select(r => r.Player).Where(players.Contains).ToList();
         var shuffled = players.ToArray();
         random.Shuffle(shuffled);
-        var byes = shuffled.OrderBy(p => satOut.GetValueOrDefault(p)).ThenBy(p => elimination && Started ? ranked.IndexOf(p) : 0)
-            .Take(substitutes.Count > 0 ? 0 : players.Count % TableSize).ToList();
-        List<int> playing = [.. players.Except(byes), .. substitutes];
+        List<int> SitOut() => [.. shuffled.OrderBy(p => satOut.GetValueOrDefault(p)).ThenBy(p => elimination && Started ? ranked.IndexOf(p) : 0)
+            .Take(substitutes.Count > 0 ? 0 : players.Count % TableSize)];
+        var byes = SitOut();
 
         List<int[]> tables;
         if (elimination && Started)
@@ -413,9 +430,26 @@ public sealed partial record Tournament
         }
         else
         {
-            var order = playing.ToArray();
-            new Random(Seed).Shuffle(order);
-            tables = Pairing.RoundRobin(playing, again ? int.MaxValue : Rounds.Count, order, MeetingsToAvoid(substitutes), random);
+            var met = MeetingsToAvoid(substitutes);
+            List<int[]> Draw()
+            {
+                List<int> playing = [.. players.Except(byes), .. substitutes];
+                var order = playing.ToArray();
+                new Random(Seed).Shuffle(order);
+                return Pairing.RoundRobin(playing, again ? int.MaxValue : Rounds.Count, order, met, random);
+            }
+            tables = Draw();
+            // Who sits out settles who is left to meet: of several fair choices, the one that keeps most players apart.
+            var cost = Pairing.Cost(tables, met);
+            for (var draw = 1; draw < 20 && cost > 0 && byes.Count > 0; draw++)
+            {
+                var (before, tablesBefore) = (byes, tables);
+                random.Shuffle(shuffled);
+                byes = SitOut();
+                tables = Draw();
+                if (Pairing.Cost(tables, met) is var now && now < cost) cost = now;
+                else (byes, tables) = (before, tablesBefore);
+            }
         }
 
         var seated = SeatCounts();
@@ -480,8 +514,7 @@ public sealed partial record Tournament
     public Tournament Swap(int a, int b)
     {
         if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("The round has already started.");
-        bool Placed(int p) => round.Byes.Contains(p) || round.TableOf(p) is not null;
-        if (a == b || !Placed(a) || !Placed(b)) throw new InvalidOperationException("Choose two players of this round.");
+        if (a == b || !round.Has(a) || !round.Has(b)) throw new InvalidOperationException("Choose two players of this round.");
         int Other(int p) => p == a ? b : p == b ? a : p;
         return WithCurrent(round with
         {
@@ -534,7 +567,13 @@ public sealed partial record Tournament
     public Tournament ReopenRound()
     {
         if (Current is not { State: RoundState.Finished } round) throw new InvalidOperationException("No finished round to go back to.");
-        return WithCurrent(round with { State = RoundState.Playing, FinishedAt = null, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with { EndedEarly = false, Break = null };
+        return WithCurrent(round with { State = RoundState.Playing, FinishedAt = null, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with
+        {
+            EndedEarly = false,
+            Break = null,
+            // Who left after it has now left during it: who goes out is decided again, without them.
+            Players = [.. Players.Select(p => p.WithdrawnAfter == round.Number ? p with { WithdrawnAfter = round.Number - 1 } : p)],
+        };
     }
 
     /// <summary>Ends the tournament where it stands, between rounds.</summary>

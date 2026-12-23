@@ -204,6 +204,8 @@ public static partial class Translations
         ["Enter the code the organizer gave you: each player has their own."] = new("請輸入主辦給你的代碼：每位玩家各有專屬代碼。", "主催者から受け取ったコードを入力してください。コードは一人ずつ違います。"),
         ["Entry is closed. Ask the organizer."] = new("報名已截止，請向主辦查詢。", "受付は終了しました。主催者に聞いてください。"),
         ["Take back the pairing first, then remove the player."] = new("請先收回編排，再移除玩家。", "先に組み合わせを取り消してから、プレイヤーを外してください。"),
+        ["Take back the pairing first, then bring the player back."] = new("請先收回編排，再恢復該玩家。", "先に組み合わせを取り消してから、プレイヤーを復帰させてください。"),
+        ["This player has missed a round or others have gone out since they left, so they are out for good."] = new("該玩家退出後已缺席一輪或已有其他玩家出局，因此不能再參賽。", "棄権後に欠場した回戦があるか、敗退者が決まったため、もう復帰できません。"),
         ["There is no such player."] = new("沒有這位玩家。", "そのプレイヤーはいません。"),
         ["The tournament is over."] = new("比賽已結束。", "大会は終了しました。"),
         ["Finish the round being played first."] = new("請先完結進行中的一輪。", "先に進行中の回戦を終了してください。"),
