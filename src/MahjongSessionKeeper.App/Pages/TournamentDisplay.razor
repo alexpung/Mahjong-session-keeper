@@ -125,7 +125,7 @@
         }
         else if (show == TournamentScreen.Pairings && t.Current is { } round)
         {
-            <TournamentPairings Tournament="t" Round="round" Live="v.Live" Tables="[.. round.Tables.Skip(turn.Index * TablesPerPage).Take(TablesPerPage)]"
+            <TournamentPairings Tournament="t" Round="round" Offset="follower.Offset" Live="v.Live" Tables="[.. round.Tables.Skip(turn.Index * TablesPerPage).Take(TablesPerPage)]"
                                 Class="@(round.Tables.Count switch { 1 => "one", 2 => "pair", <= 4 => "four", <= 6 => "six", _ => "" })" />
             <footer class="hall-foot">
                 @if (round.Byes.Count > 0)

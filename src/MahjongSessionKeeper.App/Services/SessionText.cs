@@ -52,53 +52,53 @@ public static class SessionText
     }
 
     /// <summary>"Ben won 40 on Cai's discard" / 「Ben 食糊 40 分（Cai 出銃）」 / 「Ben ロン 40点（Cai 放銃）」, or a draw.</summary>
-    public static string Outcome(Lang L, GameSession s, HandRecord hand)
+    public static string Outcome(Lang L, GameSession s, int index)
     {
-        var (en, zh, ja) = OutcomeText(s, hand);
+        var (en, zh, ja) = OutcomeText(s, s.Hands[index], s.PlayersAt(index));
         return L.T(en, zh, ja);
     }
 
     /// <summary>As <see cref="Outcome"/>, with the English quieter when both languages show.</summary>
-    public static MarkupString OutcomeMarkup(Lang L, GameSession s, HandRecord hand)
+    public static MarkupString OutcomeMarkup(Lang L, GameSession s, int index)
     {
-        var (en, zh, ja) = OutcomeText(s, hand);
+        var (en, zh, ja) = OutcomeText(s, s.Hands[index], s.PlayersAt(index));
         return L.H(en, zh, ja);
     }
 
-    private static (string En, string Zh, string Ja) OutcomeText(GameSession s, HandRecord hand) => hand switch
+    private static (string En, string Zh, string Ja) OutcomeText(GameSession s, HandRecord hand, IReadOnlyList<string> players) => hand switch
     {
         WinRecord { HanFu: not null, SelfDrawn: true } w =>
-            ($"{s.Players[w.Winner]} won {w.HandValue:N0} by tsumo", $"{s.Players[w.Winner]} 自摸 {w.HandValue:N0} 點",
-             $"{s.Players[w.Winner]} ツモ {w.HandValue:N0}点"),
+            ($"{players[w.Winner]} won {w.HandValue:N0} by tsumo", $"{players[w.Winner]} 自摸 {w.HandValue:N0} 點",
+             $"{players[w.Winner]} ツモ {w.HandValue:N0}点"),
         WinRecord { HanFu: not null, SameDiscard: true, Discarder: { } d } w =>
-            ($"{s.Players[w.Winner]} also won {w.HandValue:N0} on {s.Players[d]}'s discard",
-             $"{s.Players[w.Winner]} 同時和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",
-             $"{s.Players[w.Winner]} もロン {w.HandValue:N0}点（{s.Players[d]} 放銃）"),
+            ($"{players[w.Winner]} also won {w.HandValue:N0} on {players[d]}'s discard",
+             $"{players[w.Winner]} 同時和 {w.HandValue:N0} 點（{players[d]} 放銃）",
+             $"{players[w.Winner]} もロン {w.HandValue:N0}点（{players[d]} 放銃）"),
         WinRecord { HanFu: not null, Discarder: { } d } w =>
-            ($"{s.Players[w.Winner]} won {w.HandValue:N0} on {s.Players[d]}'s discard",
-             $"{s.Players[w.Winner]} 和 {w.HandValue:N0} 點（{s.Players[d]} 放銃）",
-             $"{s.Players[w.Winner]} ロン {w.HandValue:N0}点（{s.Players[d]} 放銃）"),
+            ($"{players[w.Winner]} won {w.HandValue:N0} on {players[d]}'s discard",
+             $"{players[w.Winner]} 和 {w.HandValue:N0} 點（{players[d]} 放銃）",
+             $"{players[w.Winner]} ロン {w.HandValue:N0}点（{players[d]} 放銃）"),
         DrawRecord { Abortive: true } => ("Abortive draw", "途中流局", "途中流局"),
         DrawRecord d when d.Nagashi.Any(n => n) =>
-            ($"Nagashi mangan: {Names(s, d.Nagashi)}", $"流局滿貫：{Names(s, d.Nagashi)}", $"流し満貫：{Names(s, d.Nagashi)}"),
+            ($"Nagashi mangan: {Names(players, d.Nagashi)}", $"流局滿貫：{Names(players, d.Nagashi)}", $"流し満貫：{Names(players, d.Nagashi)}"),
         DrawRecord d when s.Settings is JapaneseSettings => d.Tenpai.Any(t => t)
-            ? ($"Draw: {Names(s, d.Tenpai)} ready", $"流局：{Names(s, d.Tenpai)} 聽牌", $"流局：{Names(s, d.Tenpai)} 聴牌")
+            ? ($"Draw: {Names(players, d.Tenpai)} ready", $"流局：{Names(players, d.Tenpai)} 聽牌", $"流局：{Names(players, d.Tenpai)} 聴牌")
             : ("Draw: nobody ready", "流局：全員不聽", "流局：全員ノーテン"),
         WinRecord { SelfDrawn: true } w =>
-            ($"{s.Players[w.Winner]} won {w.HandValue} by self-draw", $"{s.Players[w.Winner]} 自摸 {w.HandValue} 分",
-             $"{s.Players[w.Winner]} ツモ {w.HandValue}点"),
+            ($"{players[w.Winner]} won {w.HandValue} by self-draw", $"{players[w.Winner]} 自摸 {w.HandValue} 分",
+             $"{players[w.Winner]} ツモ {w.HandValue}点"),
         WinRecord { Discarder: { } d } w =>
-            ($"{s.Players[w.Winner]} won {w.HandValue} on {s.Players[d]}'s discard",
-             $"{s.Players[w.Winner]} 食糊 {w.HandValue} 分（{s.Players[d]} 出銃）",
-             $"{s.Players[w.Winner]} ロン {w.HandValue}点（{s.Players[d]} 放銃）"),
+            ($"{players[w.Winner]} won {w.HandValue} on {players[d]}'s discard",
+             $"{players[w.Winner]} 食糊 {w.HandValue} 分（{players[d]} 出銃）",
+             $"{players[w.Winner]} ロン {w.HandValue}点（{players[d]} 放銃）"),
         WinRecord w =>
-            ($"{s.Players[w.Winner]} won {w.HandValue} on a discard", $"{s.Players[w.Winner]} 食糊 {w.HandValue} 分",
-             $"{s.Players[w.Winner]} ロン {w.HandValue}点"),
+            ($"{players[w.Winner]} won {w.HandValue} on a discard", $"{players[w.Winner]} 食糊 {w.HandValue} 分",
+             $"{players[w.Winner]} ロン {w.HandValue}点"),
         _ => ("Draw", "流局", "流局"),
     };
 
-    private static string Names(GameSession s, IReadOnlyList<bool> seats) =>
-        string.Join(", ", Enumerable.Range(0, GameSession.PlayerCount).Where(i => seats[i]).Select(i => s.Players[i]));
+    private static string Names(IReadOnlyList<string> players, IReadOnlyList<bool> seats) =>
+        string.Join(", ", Enumerable.Range(0, GameSession.PlayerCount).Where(i => seats[i]).Select(i => players[i]));
 
     /// <summary>The patterns of a won hand in the current language.</summary>
     public static string Patterns(Lang L, WinRecord w, string separator) =>
@@ -120,7 +120,7 @@ public static class SessionText
             _ => "",
         };
         var colon = L.IsCjk ? "：" : ": ";
-        return $"{L.Round(s, index)}{colon}{Outcome(L, s, hand)}{patterns}";
+        return $"{L.Round(s, index)}{colon}{Outcome(L, s, index)}{patterns}";
     }
 
     private static string HanFuPrefix(Lang L, GameSession s, WinRecord w, string separator) =>

@@ -26,7 +26,8 @@ public sealed record HandShowcase
 /// <param name="Points">What the hand paid, without honba or sticks.</param>
 /// <param name="Size">What it is ranked by: see <see cref="BigHands.Of"/>.</param>
 /// <param name="Big">Big enough to show during the tournament.</param>
-public sealed record TableHand(int Hand, int Seat, int Points, int Size, bool Big);
+/// <param name="Former">The player who won it, when someone else has taken their seat since.</param>
+public sealed record TableHand(int Hand, int Seat, int Points, int Size, bool Big, int? Former = null);
 
 /// <summary>One of the biggest hands: everything there is to see of it is in the table's own record, under <see cref="Code"/>.</summary>
 public sealed record BigHand(int Round, int Table, string Code, int Hand, int Player, int Points);
@@ -57,7 +58,7 @@ public static class BigHands
                 size = basic * 100 + Math.Min(win.HanFu?.Han ?? 0, 99);
                 big = basic >= BigRiichiHand;
             }
-            hands.Add(new(i, win.Winner, win.HandValue, size, big));
+            hands.Add(new(i, win.Winner, win.HandValue, size, big, session.FormerAt(win.Winner, i)?.Id));
         }
         return [.. hands.OrderByDescending(h => h.Size).ThenByDescending(h => h.Points).Take(HandShowcase.Most)];
     }
@@ -89,7 +90,7 @@ public sealed partial record Tournament
 
     private static IReadOnlyList<BigHand> Biggest(IEnumerable<TournamentRound> rounds, Func<TournamentTable, IReadOnlyList<TableHand>> of, int count) =>
     [
-        .. rounds.SelectMany(r => r.Tables.SelectMany(t => of(t).Select(h => (Hand: h, Shown: new BigHand(r.Number, t.Number, t.Code, h.Hand, t.Seats[h.Seat], h.Points)))))
+        .. rounds.SelectMany(r => r.Tables.SelectMany(t => of(t).Select(h => (Hand: h, Shown: new BigHand(r.Number, t.Number, t.Code, h.Hand, h.Former ?? t.Seats[h.Seat], h.Points)))))
             .OrderByDescending(x => x.Hand.Size).ThenByDescending(x => x.Hand.Points).Take(count).Select(x => x.Shown),
     ];
 }

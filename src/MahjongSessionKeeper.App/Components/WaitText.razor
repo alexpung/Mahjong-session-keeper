@@ -1,0 +1,25 @@
+@* Text about a missing player that changes by itself the moment the wait for them is over. *@
+@implements IDisposable
+
+@ChildContent(Over)
+
+@code {
+    /// <summary>When the wait ends; null before the round starts.</summary>
+    [Parameter] public DateTimeOffset? Ends { get; set; }
+
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter] public TimeSpan Offset { get; set; }
+
+    /// <summary>The text, told whether the wait is over.</summary>
+    [Parameter, EditorRequired] public RenderFragment<bool> ChildContent { get; set; } = default!;
+
+    private Timer? timer;
+    private bool shown;
+
+    private bool Over => shown = Ends <= DateTimeOffset.UtcNow + Offset;
+
+    protected override void OnInitialized() =>
+        timer = new Timer(_ => InvokeAsync(() => { if (shown != Ends <= DateTimeOffset.UtcNow + Offset) StateHasChanged(); }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    public void Dispose() => timer?.Dispose();
+}

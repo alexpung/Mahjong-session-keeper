@@ -13,6 +13,7 @@
    Voice on, each yaku is called out as its line comes up, then the limit. *@
 @{
     var w = (WinRecord)Session.Hands[HandIndex];
+    var players = Session.PlayersAt(HandIndex);
     var d = w.Details;
     var tileIndex = 0;
     var red = d is null ? null : new RedFivePool(d);
@@ -51,7 +52,7 @@
 }
 
 <div class="win-screen @(w.SelfDrawn ? "self-drawn" : "on-discard") lang-@L.Mode.ToString().ToLowerInvariant()" role="dialog" aria-modal="true"
-     aria-label="@SessionText.Outcome(L, Session, w)" tabindex="-1" @ref="root"
+     aria-label="@SessionText.Outcome(L, Session, HandIndex)" tabindex="-1" @ref="root"
      @onclick="Close" @onkeydown="Close" style="--seconds:@(Seconds)s">
     <div class="win-stage">
     @* The scenery: the gold dragon frame and its pedestal (win.css), light behind the winner. *@
@@ -77,9 +78,9 @@
             }
         </div>
         <div class="win-who">
-            <p class="win-winner @(Session.Players[w.Winner].Length > 10 ? "long-name" : "")">
+            <p class="win-winner @(players[w.Winner].Length > 10 ? "long-name" : "")">
                 <span class="win-wind @(english ? "word" : "")">@(english ? WinnerWind.ToString() : Lang.WindChar(WinnerWind))</span>
-                <span class="win-name">@Session.Players[w.Winner]</span>
+                <span class="win-name">@players[w.Winner]</span>
             </p>
             @if (w.Discarder is { } discarder)
             {
@@ -92,7 +93,7 @@
                     {
                         @("Dealt in by ")
                     }
-                    <strong>@Session.Players[discarder]</strong>
+                    <strong>@players[discarder]</strong>
                 </p>
             }
             else if (w.SelfDrawn)
@@ -229,7 +230,7 @@
         {
             var delta = w.Deltas[seat];
             <span class="win-payment @(seat == w.Winner ? "winner" : "") @(delta > 0 ? "up" : delta < 0 ? "down" : "")" style="--q:@seat">
-                <span class="win-payment-name">@Session.Players[seat]</span>
+                <span class="win-payment-name">@players[seat]</span>
                 <strong>@Labels.Signed(delta)</strong>
             </span>
         }

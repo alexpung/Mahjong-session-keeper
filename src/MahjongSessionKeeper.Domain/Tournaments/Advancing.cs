@@ -50,7 +50,7 @@ public sealed partial record Tournament
         var now = WithCurrent(round with
         {
             State = RoundState.Finished,
-            Tables = [.. round.Tables.Select(t => t with { Result = live.FirstOrDefault(l => l.Number == t.Number) is { Points: { } points, Places: { } places } l ? new(l.Scores, points, places) : null })],
+            Tables = [.. round.Tables.Select(t => t with { Result = live.FirstOrDefault(l => l.Number == t.Number) is { Points: { } points, Places: { } places } l ? new(l.Scores, points, places) { FormerPenalties = l.FormerPenalties } : null })],
         });
         var order = now.Standings().Where(r => left.Contains(r.Player)).ToList();
         var at = order.FindIndex(r => r.Player == player);

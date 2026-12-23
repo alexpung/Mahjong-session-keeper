@@ -249,7 +249,7 @@ public sealed partial record Tournament
             if (playing.Final) yield break;
             left = Staying(left, playing.Tables.Count, playing.Byes.Count);
         }
-        if (!Rules.HasElimination || left < TableSize) yield break;
+        if (!Rules.HasElimination || left + SubstitutesFor(left) < TableSize) yield break;
         while (left > TableSize)
         {
             yield return (++number, true, false);

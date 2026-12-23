@@ -22,7 +22,7 @@
                             }
                             @if (Round.State != RoundState.Finished && Round.Awaited.FirstOrDefault(a => a.Player == table.Seats[seat]) is { } awaited)
                             {
-                                <small class="awaited">@(Round.WaitEnds(awaited)?.ToLocalTime().ToString("HH:mm") is { } until ? L.H($"expected by {until}", $"等候至 {until}", $"{until}まで待機") : L.H("missing", "未到", "不在"))</small>
+                                <WaitText Ends="Round.WaitEnds(awaited)" Offset="Offset" Context="over"><small class="awaited">@(over ? L.H("wait over", "等候時間已過", "待ち時間終了") : Round.WaitEnds(awaited)?.ToLocalTime().ToString("HH:mm") is { } until ? L.H($"expected by {until}", $"等候至 {until}", $"{until}まで待機") : L.H("missing", "未到", "不在"))</small></WaitText>
                             }
                         </span>
                         @if (table.Result is { } result)
@@ -53,6 +53,9 @@
     [Parameter, EditorRequired] public TournamentRound Round { get; set; } = default!;
     [Parameter] public IReadOnlyList<LiveTable>? Live { get; set; }
     [Parameter] public int? Me { get; set; }
+
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter] public TimeSpan Offset { get; set; }
 
     [Parameter] public string? Class { get; set; }
 
