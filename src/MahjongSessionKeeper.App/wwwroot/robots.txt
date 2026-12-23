@@ -1,0 +1,12 @@
+# https://mjkeeper.win/robots.txt (RFC 9309)
+# Everyone may read the public pages: home, guides, terms.
+# Pages of one game, table or tournament are for the people playing or watching it.
+
+User-agent: *
+Allow: /
+Disallow: /watch/
+Disallow: /display/
+Disallow: /tournament/
+Disallow: /organize/
+Disallow: /games
+Disallow: /session
