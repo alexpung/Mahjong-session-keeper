@@ -451,10 +451,10 @@
         <ul class="roster">
             @foreach (var player in players)
             {
-                <li class="@(player.Withdrawn ? "out" : "")">
+                <li class="@(player is { Withdrawn: true, Disqualified: false } ? "out" : "")">
                     <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
                         <span>@player.Name</span>
-                        <span class="roster-phone">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : player.Disqualified ? L.H("disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
+                        <span class="roster-phone @(player.Disqualified ? "disqualified-mark" : "")">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : player.Disqualified ? L.H("Disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
                         @if (showCodes && HandOutCodes.NeedsCode(player))
                         {
                             <b translate="no">@ShareCode.Display(player.Code)</b>

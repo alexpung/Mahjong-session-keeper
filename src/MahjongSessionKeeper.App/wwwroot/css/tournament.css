@@ -527,6 +527,25 @@ section.banner p {
         opacity: 0.65;
     }
 
+    /* Not faded like the others who are out: this is to be seen. */
+    .standings tr.disqualified:not(.me) {
+        background: rgba(255, 138, 128, 0.12);
+    }
+
+.roster-phone.disqualified-mark,
+.standings .standings-name small.disqualified-mark {
+    width: fit-content;
+    padding: 0.1em 0.5em;
+    border-radius: 0.6em;
+    background: var(--danger);
+    color: #35100c;
+    font-weight: 700;
+}
+
+    .disqualified-mark .en2 {
+        color: inherit;
+    }
+
 /* On a phone the rounds slide under the total, which stays in sight. */
 .scroll-x .standings th:last-child,
 .scroll-x .standings td:last-child {
@@ -537,6 +556,10 @@ section.banner p {
 
 .scroll-x .standings tr.me td:last-child {
     background: linear-gradient(rgba(232, 184, 74, 0.15), rgba(232, 184, 74, 0.15)), var(--surface);
+}
+
+.scroll-x .standings tr.disqualified:not(.me) td:last-child {
+    background: linear-gradient(rgba(255, 138, 128, 0.12), rgba(255, 138, 128, 0.12)), var(--surface);
 }
 
 .scroll-x .standings tr.out {
@@ -559,6 +582,10 @@ section.banner p {
         display: block;
         margin-left: 0;
         white-space: normal;
+    }
+
+    .scroll-x .standings .standings-name small.disqualified-mark {
+        font-size: 0.68em;
     }
 }
 
