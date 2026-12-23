@@ -42,11 +42,13 @@ public sealed class TournamentCodes(IJSRuntime js)
         await WriteAsync();
     }
 
-    public async Task ForgetAsync(string code)
+    /// <summary>For a tournament the server says it doesn't have, never for one that just can't be reached.</summary>
+    public async Task<Entry?> ForgetAsync(string code)
     {
-        await AllAsync();
-        entries!.RemoveAll(e => e.Code == code);
+        if ((await AllAsync()).FirstOrDefault(e => e.Code == code) is not { } entry) return null;
+        entries = [.. entries!.Where(e => e.Code != code)];
         await WriteAsync();
+        return entry;
     }
 
     private async Task WriteAsync()

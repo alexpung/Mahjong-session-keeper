@@ -605,6 +605,20 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Phones_asking_for_a_deleted_tournament_do_not_shut_the_hall_out()
+    {
+        using var strict = new ApiFactory { ExtraSettings = new Dictionary<string, string?> { ["Tournaments:FailedCodesAllowed"] = "3" } };
+        var keeper = strict.Keeper();
+        var made = (await (await keeper.PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json)).Content.ReadFromJsonAsync<OrganizerView>(Json))!;
+        Assert.Equal(HttpStatusCode.NoContent, (await keeper.DeleteAsync($"/api/tournaments/{id}")).StatusCode);
+        var phone = strict.CreateClient();
+        phone.DefaultRequestHeaders.Add(TableSeats.Header, KeeperKeys.New());
+        for (var i = 0; i < 10; i++)
+            Assert.Equal(HttpStatusCode.NotFound, (await phone.GetAsync($"/api/tournament/{made.Code}?live=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Enter(phone, ShareCodes.New())).Status);
+    }
+
+    [Fact]
     public async Task The_big_screen_gets_the_big_hands_the_organizer_wants_shown()
     {
         var (code, _, seats) = await Playing();

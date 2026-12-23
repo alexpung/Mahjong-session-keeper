@@ -206,6 +206,7 @@ public static partial class Translations
         ["Hands aren't declared under these rules. A judge enters the final scores."] = new("此規則不用宣告，由裁判輸入最終分數。", "このルールでは宣言はありません。審判が最終得点を入力します。"),
         ["Give the tournament a name."] = new("請輸入比賽名稱。", "大会名を入力してください。"),
         ["No tournament has that code. Check it with the organizer."] = new("沒有比賽使用這個代碼，請向主辦確認。", "そのコードの大会はありません。主催者に確認してください。"),
+        ["This tournament is no longer available: the organizer deleted it, or it has expired."] = new("此比賽已不存在：主辦已將其刪除，或保存期限已過。", "この大会はもうありません。主催者が削除したか、保存期間が過ぎました。"),
         ["A tournament setting is out of range."] = new("比賽設定超出範圍。", "大会の設定が範囲外です。"),
         ["The rules can't change once the first round is paired."] = new("編排第一輪後不能更改規則。", "1回戦の組み合わせを作成したあとは、ルールを変更できません。"),
         ["The round-robin rounds are over."] = new("循環賽已完結。", "総当たりは終了しています。"),

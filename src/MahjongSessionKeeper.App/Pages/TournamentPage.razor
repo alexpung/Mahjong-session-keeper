@@ -85,6 +85,14 @@
         {
             <p class="errors">@L.H("The score server isn't set up for this site yet.")</p>
         }
+        else if (removed is not null)
+        {
+            <section class="banner" role="status">
+                <strong>@removed</strong>
+                <p>@L.H("This tournament is no longer available: the organizer deleted it, or it has expired.") @L.H("It has been removed from your list.", "已從你的列表移除。", "一覧から削除しました。")</p>
+            </section>
+            <a class="button primary" href="tournament">@L.H("Back to Tournaments", "返回比賽頁面", "大会ページに戻る")</a>
+        }
         else if (view is not { } v)
         {
             <p class="@(follower?.Problem is null ? "hint" : "errors")" role="status">@(follower?.Problem is { } p ? L.H(p) : L.H("Loading…", "載入中…", "読み込み中…"))</p>
@@ -428,6 +436,9 @@
     private GameSession? game;
     private RulesetSettings? settings;
     private string? judgeCode;
+
+    /// <summary>The name of a tournament this phone had entered and the server no longer has; null while all is well.</summary>
+    private string? removed;
     private ShownHands? hands;
     private Declaring? declaring;
     private Shown? shown;
@@ -444,17 +455,24 @@
         if (code == following) return;
         following = code;
         if (follower is not null) await follower.DisposeAsync();
+        removed = null;
         judgeCode = await Codes.JudgeCodeAsync(code);
         follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now,
             (_, news) => Live.FollowTournament(code, news),
             // Scores at other tables only move the standings a little; a judge's table has its own watcher.
             canWait: table => table != 0 && (view is not { Me: { } me, Tournament.Current: { } round } || round.TableOf(round.ReplacementOf(me)?.Substitute ?? me)?.Number != table));
-        follower.Changed += before => InvokeAsync(() => OnChanged(before));
+        follower.Changed += before => InvokeAsync(() => following == code ? OnChanged(before) : Task.CompletedTask);
         follower.Start();
     }
 
     private async Task OnChanged(TournamentView? before)
     {
+        if (follower is { Gone: true })
+        {
+            // Nothing on this phone can be sent any more, and its entry in the list leads nowhere.
+            (declaring, shown, guide) = (null, null, false);
+            if (await Codes.ForgetAsync(following!) is { } entry) removed = entry.Name;
+        }
         if (!ReferenceEquals(before, view))
         {
             game = view?.Table?.ToSession();
