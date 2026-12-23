@@ -10,3 +10,5 @@ Disallow: /tournament/
 Disallow: /organize/
 Disallow: /games
 Disallow: /session
+
+Sitemap: https://mjkeeper.win/sitemap.xml

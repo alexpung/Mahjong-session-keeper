@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages. The GitHub Pages workflow also makes a file for each one, so that it answers 200. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://mjkeeper.win/</loc></url>
+  <url><loc>https://mjkeeper.win/guide</loc></url>
+  <url><loc>https://mjkeeper.win/guide/tournament</loc></url>
+  <url><loc>https://mjkeeper.win/terms</loc></url>
+  <url><loc>https://mjkeeper.win/tournament</loc></url>
+</urlset>
