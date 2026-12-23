@@ -6,7 +6,7 @@
     <header class="page-header with-back">
         <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
         <h1>@L.H("Terms of use", "使用條款", "利用規約")</h1>
-        <p>@L.H("Last updated 20 December 2026.", "最後更新：2026 年 12 月 20 日。", "最終更新：2026年12月20日。")</p>
+        <p>@L.H("Last updated 23 December 2026.", "最後更新：2026 年 12 月 23 日。", "最終更新：2026年12月23日。")</p>
     </header>
 
     <p>
@@ -30,9 +30,9 @@
     </p>
     <ul>
         <li>
-            @L.H("Each game (the names you type in, the scores and the hands) is saved on your phone. Hand photos stay on your phone unless you share them yourself.",
-                 "每局（你輸入的名字、分數及牌）都儲存在你的手機上。牌相留在你的手機上，除非你自行分享。",
-                 "各対局（入力した名前、点数、手牌）はスマホに保存されます。手牌の写真は、ご自身で共有しない限りスマホから出ません。")
+            @L.H("Each game you keep (the names you type in, the scores and the hands) is saved on your phone. Hand photos stay on your phone unless you share them yourself.",
+                 "你記錄的每局（你輸入的名字、分數及牌）都儲存在你的手機上。牌相留在你的手機上，除非你自行分享。",
+                 "記録した各対局（入力した名前、点数、手牌）はスマホに保存されます。手牌の写真は、ご自身で共有しない限りスマホから出ません。")
         </li>
         <li>
             @L.H("The game is also kept on the app's server under a random key your phone makes, so another phone, a display or watchers can follow it. It is deleted 60 days after its last change, or sooner when you take it out of the cloud.",
@@ -46,11 +46,69 @@
         </li>
     </ul>
 
+    <h2>@L.H("Playing in a tournament", "參加比賽", "大会に参加する方へ")</h2>
+    <ul>
+        <li>
+            @L.H("A tournament is kept on the app's server: the players' names or nicknames, seats, scores, hands and penalties, and who left or was disqualified.",
+                 "比賽儲存在本應用程式的伺服器上，包括玩家的名字或暱稱、座位、分數、牌、罰分，以及誰退出或被取消資格。",
+                 "大会はアプリのサーバーに保存されます。内容は、プレイヤーの名前またはニックネーム、席、点数、手牌、罰符、棄権や失格の記録です。")
+        </li>
+        <li>
+            @L.H("Anyone with the tournament's code can see all of this, and the code may be on a big screen in the hall. The big screen can also show names, standings and big hands. Use a nickname if you don't want your real name seen.",
+                 "任何人有比賽代碼便可看到以上全部內容，而代碼可能會在場地的大螢幕上顯示。大螢幕亦可顯示名字、排名及大牌。如不想公開真實姓名，請使用暱稱。",
+                 "大会コードを知っている人は誰でも、これらをすべて見られます。コードは会場の大画面に表示されることがあり、大画面には名前、順位表、高い手も表示されることがあります。本名を見られたくない場合はニックネームをお使いください。")
+        </li>
+        <li>
+            @L.H("To have your name changed or taken out, ask the organizer. Before the first round is paired your entry can be removed. After that your name can be changed, but the records of rounds already finished keep the old one until the tournament is deleted.",
+                 "如要更改或移除你的名字，請聯絡主辦。編排第一輪前，可移除你的報名；其後可更改名字，但已完結各輪的紀錄會保留舊名字，直至比賽被刪除。",
+                 "名前の変更や削除は主催者に依頼してください。1回戦の組み合わせを作る前なら、エントリーを削除できます。その後は名前の変更はできますが、終了した回戦の記録には、大会が削除されるまで元の名前が残ります。")
+        </li>
+        <li>
+            @L.H("A tournament is deleted 60 days after its last change, or at once when its organizer deletes it.",
+                 "比賽會在最後更改後 60 天刪除，或在主辦刪除比賽時即時刪除。",
+                 "大会は、最後の変更から60日後、または主催者が削除した時点で消去されます。")
+        </li>
+        <li>
+            @L.H("If a judge or organizer turns on alerts for a locked phone, the server keeps that phone's notification address with the tournament until they are turned off or the tournament is deleted. Each alert holds the tournament's name, the table number and the name of the player who called. It is sent encrypted through the maker of the phone's browser, such as Apple or Google.",
+                 "如裁判或主辦開啟手機鎖定時的通知，伺服器會把該手機的通知位址與比賽一起儲存，直至關閉通知或比賽被刪除。每則通知包含比賽名稱、桌號及叫裁判的玩家名字，加密後經手機瀏覽器的開發商（例如 Apple 或 Google）傳送。",
+                 "審判や主催者がロック中の通知をオンにすると、オフにするか大会が削除されるまで、そのスマホの通知用アドレスが大会とともにサーバーに保存されます。通知には大会名、卓番号、審判を呼んだプレイヤーの名前が含まれ、暗号化したうえでブラウザの提供元（AppleやGoogleなど）を通じて送られます。")
+        </li>
+    </ul>
+
+    <h2>@L.H("Organizing a tournament", "主辦比賽", "大会を主催する方へ")</h2>
+    <ul>
+        <li>
+            @L.H("The tournament is yours, not the app makers'. You are responsible for its rules, pairings, judges' decisions, penalties, results, and any entry fees and prizes. The app's makers take no part in it and don't settle disputes.",
+                 "比賽由你主辦，與本應用程式的製作者無關。規則、編排、裁判的決定、罰分、賽果，以及任何報名費和獎品，均由你負責。製作者不參與比賽，亦不會處理爭議。",
+                 "大会を運営するのは主催者であり、本アプリの制作者ではありません。ルール、組み合わせ、審判の判断、罰符、結果、参加費や賞品がある場合はその扱いについて、主催者が責任を負います。制作者は大会に関与せず、争いの仲裁も行いません。")
+        </li>
+        <li>
+            @L.H("Tell players that their names and results can be seen by others, and only enter the names of people who agree to it.",
+                 "請告知玩家，其他人可看到他們的名字及成績；只輸入已同意者的名字。",
+                 "名前と結果が他の人に見えることをプレイヤーに伝え、同意した人の名前だけを入力してください。")
+        </li>
+        <li>
+            @L.H("Follow the laws that apply where you hold it, including those on privacy, prizes and gambling.",
+                 "請遵守舉行地點適用的法律，包括有關私隱、獎品及賭博的法律。",
+                 "個人情報、賞品、賭博に関するものを含め、開催地の法令を守ってください。")
+        </li>
+        <li>
+            @L.H("Keep your key to yourself and give the judge code only to your judges. Anyone who has them can change the results.",
+                 "請妥善保管你的密鑰，並只把裁判代碼交給裁判。任何人取得密鑰或代碼，便可更改賽果。",
+                 "パスキーは他の人に教えず、審判コードは審判だけに渡してください。これらを知っている人は結果を変更できます。")
+        </li>
+        <li>
+            @L.H("Check the standings before you announce them, and have another way to keep score. The connection or the server can fail, and a call for a judge may not reach a phone.",
+                 "公布排名前請先核對，並準備其他記分方法。網絡或伺服器可能會中斷，叫裁判的通知亦可能無法送達手機。",
+                 "順位は発表する前に確認し、別の記録方法も用意してください。通信やサーバーが止まることや、審判の呼び出しがスマホに届かないことがあります。")
+        </li>
+    </ul>
+
     <h2>@L.H("No liability", "免責聲明", "免責事項")</h2>
     <p>
-        @L.H("To the fullest extent the law allows, the makers of the app are not liable for any loss or damage arising from its use or from being unable to use it, including wrong scores, lost games or data, and disputes between players. You use the app at your own risk, and no claim for damages can be made against its makers.",
-             "在法律容許的最大範圍內，本應用程式的製作者對因使用或無法使用本應用程式而引致的任何損失或損害概不負責，包括分數錯誤、牌局或資料遺失，以及玩家之間的爭議。你須自行承擔使用本應用程式的風險，並不得向其製作者提出任何損害賠償申索。",
-             "法律で認められる最大限の範囲で、本アプリの制作者は、本アプリの利用または利用できなかったことにより生じたいかなる損失・損害（誤った点数、対局やデータの消失、プレイヤー間の争いを含む）についても責任を負いません。本アプリはご自身の責任でご利用ください。制作者に対して損害賠償を請求することはできません。")
+        @L.H("To the fullest extent the law allows, the makers of the app are not liable for any loss or damage arising from its use or from being unable to use it, including wrong scores, lost games or data, tournament results, and disputes between players, judges or organizers. You use the app at your own risk, and no claim for damages can be made against its makers.",
+             "在法律容許的最大範圍內，本應用程式的製作者對因使用或無法使用本應用程式而引致的任何損失或損害概不負責，包括分數錯誤、牌局或資料遺失、比賽結果，以及玩家、裁判或主辦之間的爭議。你須自行承擔使用本應用程式的風險，並不得向其製作者提出任何損害賠償申索。",
+             "法律で認められる最大限の範囲で、本アプリの制作者は、本アプリの利用または利用できなかったことにより生じたいかなる損失・損害（誤った点数、対局やデータの消失、大会の結果、プレイヤー・審判・主催者の間の争いを含む）についても責任を負いません。本アプリはご自身の責任でご利用ください。制作者に対して損害賠償を請求することはできません。")
     </p>
 
     <h2>@L.H("Changes", "條款更改", "規約の変更")</h2>
