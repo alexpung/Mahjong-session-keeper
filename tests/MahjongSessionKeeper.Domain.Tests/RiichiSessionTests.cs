@@ -334,4 +334,78 @@ public class RiichiSessionTests
         Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, false, T0, nagashi: [true, false, false, false]));
         Assert.Throws<InvalidOperationException>(() => New().RecordNagashiWin(2, T0));
     }
+
+    private static GameSession Stick(GameSession s, int seat, int points = 1000) =>
+        s.ApplyAdjustment(seat, AdjustmentPayment.IntoPool, points, null, AdjustmentReason.WrongCall, null, T0);
+
+    private static GameSession Saved(GameSession s) => SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+
+    [Fact]
+    public void A_penalty_stick_waits_in_the_pool_for_the_next_winner()
+    {
+        var s = Stick(New(), 1);
+        Assert.Equal([25000, 24000, 25000, 25000], s.Scores.ToArray());
+        Assert.Equal(1, s.Pot);
+
+        // It stays through a draw, together with a riichi stick, and the next winner takes both.
+        s = Saved(s.ToggleRiichi(3).RecordRiichiDraw(Nobody, abortive: true, T0));
+        Assert.Equal(2, s.Pot);
+        s = Saved(Win(s, 2, 1)); // 1,000 + 300 honba + 2,000
+        Assert.Equal([25000, 22700, 28300, 24000], s.Scores.ToArray());
+        Assert.Equal(0, s.Pot);
+        Assert.Equal(100000, s.Scores.Sum());
+    }
+
+    [Fact]
+    public void Penalty_sticks_can_be_taken_back_until_someone_wins_them()
+    {
+        var s = Stick(New(), 1, 2000);
+        Assert.Equal(0, s.RemoveAdjustment(0).Pot);
+        s = s.RecordRiichiDraw(Nobody, abortive: true, T0);
+        Assert.True(s.CanRemoveAdjustment(0));
+        s = Win(s, 0, 2);
+        Assert.False(s.CanRemoveAdjustment(0));
+        Assert.Throws<InvalidOperationException>(() => s.RemoveAdjustment(0));
+        Assert.Equal(25000, s.UndoLastHand().RemoveAdjustment(0).Scores[1]);
+    }
+
+    [Fact]
+    public void A_penalty_after_the_hand_is_back_on_the_table_when_that_hand_is_undone()
+    {
+        var s = Stick(Win(New(), 2, 0), 1);
+        Assert.Equal(1, s.Pot);
+        s = Saved(s.UndoLastHand());
+        Assert.Equal(1, s.Pot);
+        Assert.Equal(27000, Saved(Win(s, 2, 0)).Scores[2]); // 1,000 and the stick
+    }
+
+    [Fact]
+    public void A_penalty_between_the_winners_of_one_discard_goes_to_the_next_hand()
+    {
+        var before = Stick(New(), 3);
+        var s = Stick(Win(before, 1, 0), 2).RecordRiichiWin(2, 0, new RiichiValue(1, 30), [], T0, sameDiscard: true);
+        s = Saved(s);
+        Assert.Equal([23000, 27000, 25000, 24000], s.Scores.ToArray()); // Ben, first in turn, takes only Dan's stick
+        Assert.Equal(1, s.Pot);
+        Assert.True(s.CanRemoveAdjustment(1));
+        Assert.Equal(1, Saved(s.UndoLastHand()).Pot);
+    }
+
+    [Fact]
+    public void Penalty_sticks_left_at_the_end_follow_the_rule_for_riichi_sticks()
+    {
+        Assert.Equal([26000, 24000, 25000, 25000], Stick(New(), 1).EndNow(T0).Scores.ToArray());
+        Assert.Equal([25000, 24000, 25000, 25000], Stick(New(JapaneseSettings.Default with { LeftoverSticksToFirst = false }), 1).EndNow(T0).Scores.ToArray());
+    }
+
+    [Fact]
+    public void Only_whole_sticks_and_only_in_riichi()
+    {
+        Assert.Throws<ArgumentException>(() => Stick(New(), 1, 500));
+        var zungJung = GameSession.Start(MahjongSessionKeeper.Domain.Rules.ZungJung.ZungJungSettings.Default, Names, new Random(1), T0);
+        Assert.Throws<InvalidOperationException>(() => Stick(zungJung, 1));
+        var snapshot = SessionSnapshot.From(Stick(New(), 1));
+        Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { Deltas = [0, 1000, 0, 0] }] }).ToSession());
+        Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { AfterHand = 3 }] }).ToSession());
+    }
 }

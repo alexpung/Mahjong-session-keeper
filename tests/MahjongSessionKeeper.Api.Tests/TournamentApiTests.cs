@@ -563,6 +563,26 @@ public sealed class TournamentApiTests : IDisposable
         Assert.True((await View(seats[1], code)).Tenpai);
     }
 
+    [Fact]
+    public async Task A_judge_puts_a_penalty_stick_in_the_pool()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: DateTimeOffset.UnixEpoch))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Judge(judge, code, new(JudgeAction.PoolPenalty, 0, 1, Amount: 500))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.PoolPenalty, 0, 1, Amount: 1000))).StatusCode);
+        var table = await Table(seats[0], code);
+        Assert.Equal((1, 24000), (table.Pot, table.Scores[1]));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[2], code, new(PlayerAction.Win, 0, Mangan(0)))).StatusCode);
+        Assert.Equal(34000, (await Table(seats[0], code)).Scores[2]);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: table.Adjustments[0].At))).StatusCode);
+
+        await Judge(judge, code, new(JudgeAction.Undo, 1));
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: table.Adjustments[0].At))).StatusCode);
+        Assert.Equal(0, (await Table(seats[0], code)).Pot);
+    }
+
     /// <summary>A database that has saved, but takes a moment to say so.</summary>
     private sealed class SlowToAnswer(ISessionStore inner) : ISessionStore
     {

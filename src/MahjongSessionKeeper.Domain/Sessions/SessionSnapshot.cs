@@ -115,6 +115,8 @@ public sealed record SessionSnapshot
         var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
         if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || DrawCalled || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
+        if (adjustments.Any(a => a.ToPool && (settings is not JapaneseSettings || a.AfterHand > hands.Count)))
+            throw new FormatException("The penalty sticks don't fit the session.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
             HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled,
             RoundEndsAt, ExtraHands);
@@ -124,7 +126,7 @@ public sealed record SessionSnapshot
 
     /// <summary>
     /// A hand's payments add up to zero, except for riichi sticks: a draw leaves them on the table and a win
-    /// takes those left from earlier hands.
+    /// takes those left from earlier hands or put there as penalties.
     /// </summary>
     private static void CheckSticks(GameSession session)
     {
@@ -527,9 +529,13 @@ public sealed record AdjustmentSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AtEnd { get; init; }
 
+    /// <summary>Set when the points lie on the table as sticks.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ToPool { get; init; }
+
     public static AdjustmentSnapshot From(PointAdjustment a) => new()
     {
-        At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd,
+        At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd, ToPool = a.ToPool,
     };
 
     internal PointAdjustment ToAdjustment(int index)
@@ -539,6 +545,8 @@ public sealed record AdjustmentSnapshot
         if (AfterHand < 0) throw new FormatException($"{label}: the hand count is negative.");
         if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs(d) > PointAdjustment.MaxAmount * GameSession.PlayerCount))
             throw new FormatException($"{label}: the points must be four numbers.");
+        if (ToPool && (AtEnd || Deltas[Seat] >= 0 || Deltas[Seat] % JapaneseSettings.RiichiStick != 0 || Deltas.Where((d, i) => i != Seat).Any(d => d != 0)))
+            throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
         string? note;
         try
         {
@@ -548,6 +556,6 @@ public sealed record AdjustmentSnapshot
         {
             throw new FormatException($"{label}: {e.Message}", e);
         }
-        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd);
+        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool);
     }
 }

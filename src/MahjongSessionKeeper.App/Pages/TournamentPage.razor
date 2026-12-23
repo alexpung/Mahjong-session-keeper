@@ -198,6 +198,10 @@
                                 </li>
                             }
                         </ol>
+                        @if (!s.IsOver && s.Pot > 0)
+                        {
+                            <p class="hint">@L.H("In the pool", "供託", "供託"): @RiichiText.Sticks(L, s.Pot)</p>
+                        }
                         @if (s.Hands.Count > 0)
                         {
                             <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>

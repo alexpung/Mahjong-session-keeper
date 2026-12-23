@@ -51,6 +51,10 @@ else
                 </li>
             }
         </ol>
+        @if (!s.IsOver && s.Pot > 0)
+        {
+            <p class="hint">@L.H("In the pool", "供託", "供託"): @RiichiText.Sticks(L, s.Pot)</p>
+        }
         @if (s.Hands.Count > 0)
         {
             <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
@@ -124,34 +128,41 @@ else
                             <option value="@i">@s.Players[i]</option>
                         }
                     </select>
-                    @foreach (var kind in new[] { true, false })
+                    @foreach (var kind in Riichi ? new[] { JudgeAction.Penalty, JudgeAction.PoolPenalty, JudgeAction.Adjust } : [JudgeAction.Penalty, JudgeAction.Adjust])
                     {
                         <label class="choice">
-                            <input type="radio" name="judge-adjust" checked="@(penalty == kind)" @onchange="() => penalty = kind" />
-                            <span>@(kind ? L.H("Penalty: off the result, the table score and places stay", "罰分：從結果扣除，牌桌分數及名次不變", "罰符：結果から減点、卓の点数と順位はそのまま")
+                            <input type="radio" name="judge-adjust" checked="@(settle == kind)" @onchange="() => Settle(kind)" />
+                            <span>@(kind == JudgeAction.PoolPenalty ? L.H("Stick into the pool: 1,000 for the next winner, for a small slip such as a wrong call", "放立直棒到供託：1,000 分由下一位和牌者取得，適用於輕微犯規，例如錯誤叫牌", "供託：1,000点を次の和了者へ。誤発声などの軽い違反に")
+                                : kind == JudgeAction.Penalty ? L.H("Penalty: off the result, the table score and places stay", "罰分：從結果扣除，牌桌分數及名次不變", "罰符：結果から減点、卓の点数と順位はそのまま")
                                 : L.H("Correction: changes the table score", "更正：更改牌桌分數", "訂正：卓の点数を変える"))</span>
                         </label>
                     }
                     <label class="field">
-                        <span class="sub-label">@(penalty ? L.H("Points to take off", "扣除分數", "減点する点数") : L.H("Points: minus to take off, plus to add", "分數：減號為扣分，正數為加分", "点数：マイナスで減点、プラスで加点"))</span>
-                        <input type="text" inputmode="text" placeholder="@(penalty ? Riichi ? "20000" : "200" : "-8000")" value="@amount" @oninput='e => amount = (string?)e.Value ?? ""' />
+                        <span class="sub-label">@(settle != JudgeAction.Adjust ? L.H("Points to take off", "扣除分數", "減点する点数") : L.H("Points: minus to take off, plus to add", "分數：減號為扣分，正數為加分", "点数：マイナスで減点、プラスで加点"))</span>
+                        <input type="text" inputmode="text" placeholder="@(settle == JudgeAction.Penalty ? Riichi ? "20000" : "200" : settle == JudgeAction.PoolPenalty ? "1000" : "-8000")" value="@amount" @oninput='e => amount = (string?)e.Value ?? ""' />
                     </label>
                     <label class="field">
                         <span class="sub-label">@L.H("Reason", "原因", "理由")</span>
                         <input type="text" maxlength="@PointAdjustment.MaxNoteLength" value="@note" @oninput='e => note = (string?)e.Value ?? ""' />
                     </label>
                     <button type="button" class="primary" disabled="@(busy || Number(amount) is null or 0)"
-                            @onclick="() => Send(penalty ? new(JudgeAction.Penalty, s.Hands.Count, who, Amount: Math.Abs(Number(amount) ?? 0), Note: note)
-                                : new(JudgeAction.Adjust, s.Hands.Count, who, Amount: Number(amount) ?? 0, Note: note))">@L.H("Apply", "套用", "適用")</button>
-                    @if (s.Adjustments.Any(a => a.AtEnd))
+                            @onclick="() => Send(new(settle, s.Hands.Count, who, Amount: settle == JudgeAction.Adjust ? Number(amount) ?? 0 : Math.Abs(Number(amount) ?? 0), Note: note))">@L.H("Apply", "套用", "適用")</button>
+                    @if (s.Adjustments.Any(a => a.AtEnd || a.ToPool))
                     {
                         <ol class="penalty-list">
-                            @foreach (var given in s.Adjustments.Where(a => a.AtEnd))
+                            @foreach (var given in s.Adjustments.Where(a => a.AtEnd || a.ToPool))
                             {
                                 var key = $"penalty{given.At.Ticks}";
                                 <li>
                                     <span>@AdjustmentText.Describe(L, s, given)</span>
-                                    <button type="button" class="link @(asking == key ? "danger" : "")" disabled="@busy" @onclick="() => Twice(key, new(JudgeAction.CancelPenalty, s.Hands.Count, Given: given.At))">@(asking == key ? L.H("Tap again", "再按一次", "もう一度") : L.H("Take back", "撤銷", "取り消す"))</button>
+                                    @if (s.CanRemoveAdjustment(s.Adjustments.IndexOf(given)))
+                                    {
+                                        <button type="button" class="link @(asking == key ? "danger" : "")" disabled="@busy" @onclick="() => Twice(key, new(JudgeAction.CancelPenalty, s.Hands.Count, Given: given.At))">@(asking == key ? L.H("Tap again", "再按一次", "もう一度") : L.H("Take back", "撤銷", "取り消す"))</button>
+                                    }
+                                    else
+                                    {
+                                        <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
+                                    }
                                 </li>
                             }
                         </ol>
@@ -215,7 +226,8 @@ else
     private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
     private readonly string[] finals = new string[GameSession.PlayerCount];
     private int who;
-    private bool penalty = true;
+    private const string Stick = "1000";
+    private JudgeAction settle = JudgeAction.Penalty;
     private string amount = "";
     private string note = "";
 
@@ -243,8 +255,16 @@ else
         asking = null;
         error = null;
         Array.Clear(tenpai);
-        (amount, note) = ("", "");
+        (amount, note) = (settle == JudgeAction.PoolPenalty ? Stick : "", "");
         for (var i = 0; i < finals.Length; i++) finals[i] = watcher.Session!.Scores[i].ToString();
+    }
+
+    /// <summary>How the penalty is settled; one stick is the usual amount for the pool.</summary>
+    private void Settle(JudgeAction kind)
+    {
+        if (kind == JudgeAction.PoolPenalty && amount == "") amount = Stick;
+        else if (settle == JudgeAction.PoolPenalty && amount == Stick) amount = "";
+        settle = kind;
     }
 
     /// <summary>The first tap asks, the second does it.</summary>

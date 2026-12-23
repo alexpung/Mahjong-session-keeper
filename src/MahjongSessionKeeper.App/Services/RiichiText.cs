@@ -87,9 +87,12 @@ public static class RiichiText
     {
         var parts = new List<string>();
         if (p.Honba > 0) parts.Add(L.T($"{p.Honba} honba", $"{p.Honba}本場", $"{p.Honba}本場"));
-        if (pot > 0) parts.Add(L.T(pot == 1 ? "1 riichi stick" : $"{pot} riichi sticks", $"立直棒 {pot} 支", $"供託{pot}本"));
+        if (pot > 0) parts.Add(Sticks(L, pot));
         return string.Join(" · ", parts);
     }
+
+    public static string Sticks(Lang L, int pot) =>
+        L.T(pot == 1 ? "1 riichi stick" : $"{pot} riichi sticks", $"立直棒 {pot} 支", $"供託{pot}本");
 
     public static string PresetName(Lang L, RiichiPreset p) => p switch
     {

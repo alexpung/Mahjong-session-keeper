@@ -225,7 +225,7 @@ public sealed record GameSession
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Hands.Count);
-        var position = new HandPosition(0, 0);
+        var position = new HandPosition(0, 0, Pot: PenaltySticks(-1, 0));
         var i = 0;
         while (i < index)
         {
@@ -233,10 +233,15 @@ public sealed record GameSession
             var last = GroupEnd(i);
             if (last >= index) return position with { Pot = 0 }; // a later winner of the same discard
             position = Next(position, Hands.Skip(i).Take(last - i + 1).ToList());
+            position = position with { Pot = position.Pot + PenaltySticks(i, last + 1) };
             i = last + 1;
         }
         return position;
     }
+
+    /// <summary>Sticks put on the table as penalties once hand <paramref name="over"/> was over, up to while hand <paramref name="playing"/> was played.</summary>
+    private int PenaltySticks(int over, int playing) =>
+        Adjustments.Where(a => a.ToPool && a.AfterHand > over && a.AfterHand <= playing).Sum(a => a.Sticks);
 
     /// <summary>The last record of the hand that record <paramref name="first"/> starts (more than one with a double ron).</summary>
     private int GroupEnd(int first)
@@ -280,7 +285,7 @@ public sealed record GameSession
 
     public int DealerSeat => Position.Dealer;
 
-    /// <summary>Riichi sticks on the table: those left from earlier hands and those declared this hand.</summary>
+    /// <summary>Sticks on the table: those left from earlier hands or put there as penalties, and the riichi declared this hand.</summary>
     public int Pot => Position.Pot + PendingRiichi.Count(r => r);
 
     /// <summary>
@@ -687,7 +692,13 @@ public sealed record GameSession
             DrawRecord d => d.Riichi,
             _ => HandRecords.NoSeats,
         };
-        return this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null, PendingRiichi = riichi };
+        var hands = Hands.RemoveAt(Hands.Count - 1);
+        return this with
+        {
+            Hands = hands, EndedEarlyAt = null, PendingRiichi = riichi,
+            // Penalty sticks put down since are still on the table, for the hand that is played over.
+            Adjustments = [.. Adjustments.Select(a => a.ToPool && a.AfterHand > hands.Count ? a with { AfterHand = hands.Count } : a)],
+        };
     }
 
     /// <summary>Turns the big-screen layout by a quarter per step (negative turns back).</summary>
@@ -714,14 +725,22 @@ public sealed record GameSession
     /// the session is over too, for a penalty found in its last hand.
     /// </summary>
     public GameSession ApplyAdjustment(int seat, AdjustmentPayment payment, int amount, int? to,
-        AdjustmentReason reason, string? note, DateTimeOffset now) =>
-        this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
+        AdjustmentReason reason, string? note, DateTimeOffset now)
+    {
+        if (payment == AdjustmentPayment.IntoPool && Settings is not JapaneseSettings) throw new InvalidOperationException("Sticks are for riichi rules.");
+        return this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
+    }
+
+    /// <summary>False for penalty sticks that a winner has already taken: that hand has to be undone first.</summary>
+    public bool CanRemoveAdjustment(int index) =>
+        Adjustments[index] is not { ToPool: true } a || !Hands.Skip(a.AfterHand).Any(h => h is WinRecord { SameDiscard: false });
 
     /// <summary>Takes back an adjustment, by its place in <see cref="Adjustments"/>.</summary>
     public GameSession RemoveAdjustment(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Adjustments.Count);
+        if (!CanRemoveAdjustment(index)) throw new InvalidOperationException("A winner has already taken that stick. Undo the hand first.");
         return this with { Adjustments = Adjustments.RemoveAt(index) };
     }
 

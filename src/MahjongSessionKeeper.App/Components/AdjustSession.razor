@@ -2,6 +2,7 @@
    lasts, as fewer (or more) rounds, or a timed session's end moved by a few minutes or set to a clock time;
    and penalties or point corrections, with a reason from the usual riichi cases or the keeper's own. *@
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Sessions
 @inject SessionState Sessions
@@ -121,8 +122,8 @@
                 }
                 <label class="field">
                     <span>@L.H("How", "方式", "方法")</span>
-                    <select value="@payment" @onchange="e => payment = Enum.Parse<AdjustmentPayment>((string)e.Value!)">
-                        @foreach (var p in AdjustmentText.Payments)
+                    <select value="@payment" @onchange="e => ChoosePayment(Enum.Parse<AdjustmentPayment>((string)e.Value!))">
+                        @foreach (var p in AdjustmentText.Payments(Riichi))
                         {
                             <option value="@p">@AdjustmentText.Payment(L, p)</option>
                         }
@@ -144,7 +145,7 @@
                 }
                 <label class="field">
                     <span>@(payment is AdjustmentPayment.PaysEachPlayer or AdjustmentPayment.PaysEachDealerDouble ? L.H("Points to each player", "每人分數", "1人あたりの点数") : L.H("Points", "分數", "点数"))</span>
-                    <input type="number" inputmode="numeric" min="1" max="@PointAdjustment.MaxAmount" required @bind="amount" @bind:event="oninput" />
+                    <input type="number" inputmode="numeric" min="@Least" step="@Least" max="@PointAdjustment.MaxAmount" required @bind="amount" @bind:event="oninput" />
                 </label>
                 @if (AdjustmentText.Guide(L, reason) is { } guide)
                 {
@@ -158,6 +159,10 @@
                             var d = preview.Deltas[seat];
                             if (d == 0) continue;
                             <span class="@(d > 0 ? "up" : "down")">@Session.Players[seat] @Labels.Signed(d)</span>
+                        }
+                        @if (preview.ToPool)
+                        {
+                            <small>@L.H("for the next winner", "由下一位和牌者取得", "次の和了者へ")</small>
                         }
                         @if (preview.AtEnd)
                         {
@@ -181,7 +186,11 @@
                         var index = i;
                         <li>
                             <span>@AdjustmentText.Describe(L, Session, Session.Adjustments[index])</span>
-                            @if (removing == index)
+                            @if (!Session.CanRemoveAdjustment(index))
+                            {
+                                <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
+                            }
+                            else if (removing == index)
                             {
                                 <button type="button" class="link danger" @onclick="() => Remove(index)">@L.H("Tap to remove", "再按一下移除", "もう一度タップで削除")</button>
                             }
@@ -204,7 +213,7 @@
     private string? note;
     private int? removing;
     private AdjustmentReason reason = AdjustmentReason.FalseWin;
-    private AdjustmentPayment payment = AdjustmentText.UsualPayment(AdjustmentReason.FalseWin);
+    private AdjustmentPayment payment = AdjustmentText.UsualPayment(AdjustmentReason.FalseWin, true);
     private (string En, string Zh, string Ja)? penaltyError;
 
     private static int? Seat(object? value) => int.TryParse(value as string, out var seat) ? seat : null;
@@ -212,8 +221,19 @@
     private void ChooseReason(ChangeEventArgs e)
     {
         reason = Enum.Parse<AdjustmentReason>((string)e.Value!);
-        payment = AdjustmentText.UsualPayment(reason);
+        ChoosePayment(AdjustmentText.UsualPayment(reason, Riichi));
         penaltyError = null;
+    }
+
+    private bool Riichi => Session.Settings is JapaneseSettings;
+
+    /// <summary>The least that can be paid, and the step: whole sticks into the pool.</summary>
+    private int Least => payment == AdjustmentPayment.IntoPool ? JapaneseSettings.RiichiStick : 1;
+
+    private void ChoosePayment(AdjustmentPayment chosen)
+    {
+        payment = chosen;
+        if (chosen == AdjustmentPayment.IntoPool) amount ??= JapaneseSettings.RiichiStick;
     }
 
     /// <summary>What the adjustment would do, or null while the form isn't complete.</summary>

@@ -99,12 +99,13 @@ public static class TableRules
                 JudgeAction.CancelDraw => s.CallDraw(false),
                 JudgeAction.Adjust => Adjust(s, Seat(call), call.Amount, call.Note, now),
                 JudgeAction.Penalty => Penalize(s, Seat(call), call.Amount, call.Note, now),
+                JudgeAction.PoolPenalty => IntoPool(s, Seat(call), call.Amount, call.Note, now),
                 JudgeAction.CancelPenalty => CancelPenalty(s, call.Given),
                 JudgeAction.SetScores => SetScores(s, call.Scores, now),
                 JudgeAction.End => s.EndNow(now),
                 _ => throw new FormatException("Unknown action."),
             };
-            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.CancelPenalty ? table.Calls : null);
+            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.PoolPenalty or JudgeAction.CancelPenalty ? table.Calls : null);
         }
         catch (ArgumentException e)
         {
@@ -131,9 +132,13 @@ public static class TableRules
         amount is < 1 or > PointAdjustment.MaxAmount ? throw new FormatException("Enter the points of the penalty.")
             : s.ApplyAdjustment(seat, AdjustmentPayment.DeductAtEnd, amount, null, string.IsNullOrWhiteSpace(note) ? AdjustmentReason.Conduct : AdjustmentReason.Other, note, now);
 
+    private static GameSession IntoPool(GameSession s, int seat, int amount, string? note, DateTimeOffset now) =>
+        amount is < 1 or > PointAdjustment.MaxAmount ? throw new FormatException("Enter the points of the penalty.")
+            : s.ApplyAdjustment(seat, AdjustmentPayment.IntoPool, amount, null, string.IsNullOrWhiteSpace(note) ? AdjustmentReason.WrongCall : AdjustmentReason.Other, note, now);
+
     private static GameSession CancelPenalty(GameSession s, DateTimeOffset? given)
     {
-        var at = s.Adjustments.FindIndex(a => a.AtEnd && a.At == given);
+        var at = s.Adjustments.FindIndex(a => (a.AtEnd || a.ToPool) && a.At == given);
         return at >= 0 ? s.RemoveAdjustment(at) : throw new InvalidOperationException("That penalty has already been taken back.");
     }
 
