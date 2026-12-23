@@ -248,6 +248,7 @@ public static partial class Translations
         ["Those scores can't be entered. Correct the players one by one."] = new("無法輸入這些分數，請逐一更正玩家的分數。", "その点数は入力できません。1人ずつ訂正してください。"),
         ["This phone isn't playing in the tournament. Enter your own code first."] = new("這部手機未有參賽，請先輸入你的專屬代碼。", "このスマホは大会に参加していません。先に専用コードを入力してください。"),
         ["The table no longer needs a judge."] = new("這桌已不需要裁判。", "この卓の審判の呼び出しは取り消されました。"),
+        ["The table has called a judge again."] = new("這桌再次叫裁判。", "この卓がもう一度審判を呼びました。"),
         ["Another judge is already on the way."] = new("已有其他裁判前往。", "別の審判がすでに向かっています。"),
         ["This browser's notifications can't be used."] = new("無法使用此瀏覽器的通知。", "このブラウザの通知は利用できません。"),
         ["Only a judge can do that."] = new("只有裁判可以這樣做。", "審判だけができる操作です。"),
