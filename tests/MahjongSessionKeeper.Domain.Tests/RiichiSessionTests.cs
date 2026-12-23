@@ -212,6 +212,8 @@ public class RiichiSessionTests
         s = s.RecordRiichiWin(1, 0, new RiichiValue(2, 30), [], T0);
         s = s.RecordRiichiWin(2, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
         s = s.RecordRiichiWin(3, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
+        Assert.Equal([false, true, true, true], Enumerable.Range(0, 4).Select(seat => s.HasWon(seat, s.LastHandStart)));
+        Assert.False(s.HasWon(1, s.Hands.Count));
         var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
         Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
 

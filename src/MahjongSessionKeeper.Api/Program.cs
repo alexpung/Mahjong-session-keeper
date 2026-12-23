@@ -40,7 +40,7 @@ var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOpt
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header, TableSeats.Header,
-            TournamentEndpoints.JudgeHeader, TournamentEndpoints.HaveHeader).AllowAnyMethod()
+            TournamentEndpoints.JudgeHeader, TournamentEndpoints.HaveHeader, Once.Header).AllowAnyMethod()
         .WithExposedHeaders("ETag", "Retry-After")
         // Browsers ask leave before every request from another site, and forget it after 5 seconds unless told otherwise.
         .SetPreflightMaxAge(TimeSpan.FromHours(2));

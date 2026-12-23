@@ -59,7 +59,13 @@ public sealed class Live(ApiOptions options, IJSRuntime js)
         var topic = following.Topic;
         following.Topic = null;
         if (followings.Count == 0) _ = CloseWhenUnusedAsync();
-        else if (topic is not null && followings.All(f => f.Topic != topic) && connection is { State: HubConnectionState.Connected } open)
+        else if (topic is not null && connection is { State: HubConnectionState.Connected } open) Leave(open, following, topic);
+    }
+
+    /// <summary>Leaves a topic, unless another page follows the same thing, or has just asked to.</summary>
+    private void Leave(HubConnection open, Following left, string topic)
+    {
+        if (!followings.Any(f => f.Method == left.Method && f.Arguments.SequenceEqual(left.Arguments)))
             _ = QuietlyAsync(() => open.InvokeAsync("Unfollow", topic));
     }
 
@@ -140,7 +146,12 @@ public sealed class Live(ApiOptions options, IJSRuntime js)
         await QuietlyAsync(async () =>
         {
             var topic = (string?)await open.InvokeCoreAsync(following.Method, typeof(string), following.Arguments);
-            if (topic is null || connection != open || !followings.Contains(following)) return;
+            if (topic is null || connection != open) return;
+            if (!followings.Contains(following))
+            {
+                Leave(open, following, topic); // stopped before the answer came
+                return;
+            }
             following.Topic = topic;
             following.Tell(Missed); // changed between the last look and now, perhaps
         });

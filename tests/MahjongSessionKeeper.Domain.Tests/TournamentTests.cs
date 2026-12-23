@@ -373,6 +373,7 @@ public sealed class TournamentTests
         var t = Tournament.Create("Open", Rules(TournamentFormat.RoundRobin), EntryMode.SharedCode, new Random(1));
         t = t.Join(" Ann ", "phone-a", Code);
         Assert.Equal("Ann", t.Players[0].Name);
+        Assert.Same(t, t.Join("Ann", "phone-a", Code)); // sent again: the first answer got lost
         Assert.Throws<InvalidOperationException>(() => t.Join("Ben", "phone-a", Code));
         Assert.Throws<InvalidOperationException>(() => t.Join("ANN", "phone-b", Code));
         Assert.Throws<InvalidOperationException>(() => t.OpenEntry(false).Join("Ben", "phone-b", Code));

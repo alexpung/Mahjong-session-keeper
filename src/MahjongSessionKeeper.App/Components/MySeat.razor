@@ -221,6 +221,7 @@
     private bool busy;
     private string? error;
     private int lastHand = -1;
+    private bool wasInRiichi;
 
     protected override void OnParametersSet()
     {
@@ -230,7 +231,12 @@
             lastHand = Session.Hands.Count;
             confirming = false;
             confirmingDraw = null;
+            error = null;
         }
+        // Declared after all: only the answer to it was lost.
+        var inRiichi = Seat is { } mine && Session.PendingRiichi[mine];
+        if (inRiichi && !wasInRiichi && !busy) (error, confirming) = (null, false);
+        wasInRiichi = inRiichi;
     }
 
     private async Task ClaimAsync(int? seat)

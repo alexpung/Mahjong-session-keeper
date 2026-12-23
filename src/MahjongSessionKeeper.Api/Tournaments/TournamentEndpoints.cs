@@ -31,6 +31,7 @@ public static class TournamentEndpoints
         if (cosmos) services.AddSingleton<ITournamentStore, CosmosTournamentStore>();
         else services.AddSingleton<ITournamentStore, FileTournamentStore>();
         services.AddSingleton<TournamentService>();
+        services.AddSingleton<Once>();
         var perMinute = configuration.GetSection(TournamentOptions.Section).Get<TournamentOptions>()?.RequestsPerMinute ?? new TournamentOptions().RequestsPerMinute;
         services.AddRateLimiter(o => o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetSlidingWindowLimiter(GuestGuard.ClientKey(http),
             _ => new SlidingWindowRateLimiterOptions { PermitLimit = Math.Max(1, perMinute), Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 })));
@@ -63,7 +64,7 @@ public static class TournamentEndpoints
                 case KeeperGuard.Verdict.TooMany: return TooMany(http, "Too many new games from here. Try again later.");
                 case KeeperGuard.Verdict.Busy: return Busy(http);
             }
-            return Results.Ok(await ViewAsync(await tournaments.CreateAsync(id, owner, setup, options.Value.KeepDays * 24 * 60 * 60, ct), tournaments, ct));
+            return Results.Ok(await ViewAsync(await tournaments.CreateAsync(id, owner, setup, options.Value.KeepDays * 24 * 60 * 60), tournaments, ct));
         });
 
         mine.MapGet("/{id:guid}", async (Guid id, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
@@ -73,16 +74,19 @@ public static class TournamentEndpoints
             return Unchanged(http, d.UpdatedAt.UtcTicks, await tournaments.TablesChangedAsync(d.Snapshot.Tournament, ct)) ?? Results.Ok(await ViewAsync(d, tournaments, ct));
         });
 
-        mine.MapPost("/{id:guid}", async (Guid id, [FromBody] OrganizerCommand command, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
+        mine.MapPost("/{id:guid}", async (Guid id, [FromBody] OrganizerCommand command, HttpContext http, TournamentService tournaments, Once once, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
-            return await tournaments.CommandAsync(id, owner, command, ct) is { } d ? Results.Ok(await ViewAsync(d, tournaments, ct)) : Results.NotFound();
+            TournamentDocument? d = null;
+            if (!await once.RunAsync(http, owner, async () => d = await tournaments.CommandAsync(id, owner, command)))
+                d = await tournaments.GetAsync(id, ct) is { } now && now.OrganizerKeyHash == owner ? now : null;
+            return d is null ? Results.NotFound() : Results.Ok(await ViewAsync(d, tournaments, ct));
         });
 
         mine.MapDelete("/{id:guid}", async (Guid id, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
-            await tournaments.DeleteAsync(id, owner, ct);
+            await tournaments.DeleteAsync(id, owner);
             return Results.NoContent();
         });
 
@@ -101,12 +105,12 @@ public static class TournamentEndpoints
             if (code == d.JudgeCode) return As(EntryKind.Judge);
             if (d.Snapshot.Tournament.Players.Any(p => p.Code == code || p.UsedCode == code))
             {
-                await tournaments.EnterAsync(d.Id, t => tournaments.UseCode(t, code, phone), ct);
+                await tournaments.EnterAsync(d.Id, t => tournaments.UseCode(t, code, phone));
                 return As(EntryKind.Player);
             }
             if (entry.Name is null)
                 return As(d.Snapshot.Tournament.Players.Any(p => p.Phone == phone) ? EntryKind.Player : EntryKind.Tournament);
-            await tournaments.EnterAsync(d.Id, t => tournaments.Join(t, entry.Name, phone), ct);
+            await tournaments.EnterAsync(d.Id, t => tournaments.Join(t, entry.Name, phone));
             return As(EntryKind.Player);
         });
 
@@ -139,25 +143,25 @@ public static class TournamentEndpoints
         });
 
         // A player declares something at their own table: recorded at once.
-        open.MapPost("/{code}/call", async (string code, [FromBody] PlayerCall call, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
+        open.MapPost("/{code}/call", async (string code, [FromBody] PlayerCall call, HttpContext http, TournamentService tournaments, Once once, CancellationToken ct) =>
         {
             if (TableSeats.GuestOf(http) is not { } phone) return NoGuestKey();
             if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
             if (d.Snapshot.Tournament.Players.FirstOrDefault(p => p.Phone == phone) is not { } player)
                 return Results.Problem("This phone isn't playing in the tournament. Enter your own code first.", statusCode: StatusCodes.Status403Forbidden);
-            await tournaments.ChangeTableAsync(d.Id, round => round.TableOf(player.Id),
-                (document, table) => TableRules.Apply(document, table.Seats.ToList().IndexOf(player.Id), call, tournaments.Now), ct);
+            await once.RunAsync(http, phone, () => tournaments.ChangeTableAsync(d.Id, round => round.TableOf(player.Id),
+                (document, table) => TableRules.Apply(document, table.Seats.ToList().IndexOf(player.Id), call, tournaments.Now)));
             return Results.NoContent();
         });
 
         // A judge (or the organizer) corrects a table.
         open.MapPost("/{code}/tables/{number:int}/judge", async (string code, int number, [FromBody] JudgeCall call, HttpContext http,
-            TournamentService tournaments, CancellationToken ct) =>
+            TournamentService tournaments, Once once, CancellationToken ct) =>
         {
             if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
             if (!IsJudge(http, d)) return Results.Problem("Only a judge can do that.", statusCode: StatusCodes.Status403Forbidden);
-            await tournaments.ChangeTableAsync(d.Id, round => round.Tables.FirstOrDefault(t => t.Number == number),
-                (document, _) => TableRules.Apply(document, call, tournaments.Now), ct);
+            await once.RunAsync(http, $"judge:{d.Id}", () => tournaments.ChangeTableAsync(d.Id, round => round.Tables.FirstOrDefault(t => t.Number == number),
+                (document, _) => TableRules.Apply(document, call, tournaments.Now)));
             return Results.NoContent();
         });
     }

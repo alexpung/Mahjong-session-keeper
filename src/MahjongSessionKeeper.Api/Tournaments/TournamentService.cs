@@ -195,26 +195,32 @@ public sealed class TournamentService : IDisposable
 
     // ---- Changing ----
 
+    /// <summary>
+    /// A change that has begun is finished even when the phone that asked for it drops off the network: stopped halfway,
+    /// it could be in the database while the copy in memory, and everyone who follows it, still have the old state.
+    /// </summary>
+    private static readonly CancellationToken ToTheEnd = CancellationToken.None;
+
     /// <summary>A code nothing else has: codes for tables, tournaments, players and judges are all typed into the same boxes.</summary>
     private static string NewCode() => ShareCodes.New();
 
-    public async Task<TournamentDocument> CreateAsync(Guid id, string owner, TournamentSetup setup, int keepSeconds, CancellationToken ct)
+    public async Task<TournamentDocument> CreateAsync(Guid id, string owner, TournamentSetup setup, int keepSeconds)
     {
-        using var turn = await locks.EnterAsync(id, ct);
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
         // Asked again after an answer that got lost: the tournament is already there.
-        if (await store.GetAsync(id, ct) is { Snapshot.Tournament: not null } existing && !existing.IsExpired(Now))
+        if (await store.GetAsync(id, ToTheEnd) is { Snapshot.Tournament: not null } existing && !existing.IsExpired(Now))
             return existing.OrganizerKeyHash == owner ? existing : throw new InvalidOperationException("This tournament was made with another key; only that key can change it.");
         var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared);
         var document = new TournamentDocument(id, owner, NewCode(), NewCode(), [], Now, keepSeconds, new(made));
-        await SaveAsync(document, ct);
+        await SaveAsync(document);
         return document;
     }
 
     /// <summary>The organizer does something; the tables' games follow.</summary>
-    public async Task<TournamentDocument?> CommandAsync(Guid id, string owner, OrganizerCommand c, CancellationToken ct)
+    public async Task<TournamentDocument?> CommandAsync(Guid id, string owner, OrganizerCommand c)
     {
-        using var turn = await locks.EnterAsync(id, ct);
-        if (await GetAsync(id, ct) is not { } document || document.OrganizerKeyHash != owner) return null;
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is not { } document || document.OrganizerKeyHash != owner) return null;
         var before = document.Snapshot.Tournament;
         var now = Now;
         if (c.Action == OrganizerAction.NewJudgeCode)
@@ -240,7 +246,7 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.StartRound => before.StartRound(now),
             OrganizerAction.RunClock => before.RunClock(c.On, now),
             OrganizerAction.AddTime => before.AddTime(Math.Clamp(c.Number ?? 0, -TournamentRules.MaxRoundMinutes, TournamentRules.MaxRoundMinutes), now),
-            OrganizerAction.FinishRound => await FinishAsync(before, c.On, now, ct),
+            OrganizerAction.FinishRound => await FinishAsync(before, c.On, now),
             OrganizerAction.ReopenRound => before.ReopenRound(),
             OrganizerAction.End => before.End(),
             OrganizerAction.Show => before.Show(Enum.IsDefined(c.Screen) ? c.Screen : TournamentScreen.Auto),
@@ -255,99 +261,99 @@ public sealed class TournamentService : IDisposable
         switch (c.Action)
         {
             case OrganizerAction.Pair or OrganizerAction.PairAgain or OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound:
-                await SetTablesAsync(document, before, after, now, ct);
+                await SetTablesAsync(document, before, after, now);
                 break;
             case OrganizerAction.RunClock or OrganizerAction.AddTime when after.Current?.State == RoundState.Playing:
                 foreach (var table in after.Current!.Tables)
-                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.Rules.ExtraHands), ct);
+                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.Rules.ExtraHands));
                 break;
             case OrganizerAction.Rename when after.Current?.TableOf(Player(c)) is { } table:
-                await ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(after.NameOf)] }).ToSession(), ct);
+                await ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(after.NameOf)] }).ToSession());
                 break;
         }
         document = document.With(after, now);
-        await SaveAsync(document, ct);
+        await SaveAsync(document);
         return document;
     }
 
     private static int Player(OrganizerCommand c) => c.Player ?? 0;
 
     /// <summary>Starts a fresh game at each table of the current round, and drops those of tables that are gone.</summary>
-    private async Task SetTablesAsync(TournamentDocument document, Tournament before, Tournament after, DateTimeOffset now, CancellationToken ct)
+    private async Task SetTablesAsync(TournamentDocument document, Tournament before, Tournament after, DateTimeOffset now)
     {
         var tables = after.Current is { State: not RoundState.Finished } round ? round.Tables : [];
         if (before.Current is { State: RoundState.Paired } old)
             foreach (var gone in old.Tables.ExceptBy(tables.Select(t => t.SessionId), t => t.SessionId))
-                await DropTableAsync(gone, ct);
+                await DropTableAsync(gone);
         var settings = after.Rules.Game.ToSettings();
         foreach (var t in tables)
         {
             var game = GameSession.StartSeated(t.SessionId, settings, [.. t.Seats.Select(after.NameOf)], now)
                 .LetPlayersDeclare(true).WithRoundClock(after.Current!.Clock?.EndsAt, after.Rules.ExtraHands);
-            using var turn = await tableLocks.EnterAsync(t.SessionId, ct);
-            await SaveTableAsync(new SessionDocument(t.SessionId, null, now, SessionSnapshot.From(game), t.Code, document.Ttl, Tournament: document.Id), ct);
+            using var turn = await tableLocks.EnterAsync(t.SessionId, ToTheEnd);
+            await SaveTableAsync(new SessionDocument(t.SessionId, null, now, SessionSnapshot.From(game), t.Code, document.Ttl, Tournament: document.Id));
         }
     }
 
     /// <summary>The results of the round. Tables still playing are ended when <paramref name="force"/> says so.</summary>
-    private async Task<Tournament> FinishAsync(Tournament t, bool force, DateTimeOffset now, CancellationToken ct)
+    private async Task<Tournament> FinishAsync(Tournament t, bool force, DateTimeOffset now)
     {
         if (t.Current is not { State: RoundState.Playing } round) throw new InvalidOperationException("No round is being played.");
         if (!force)
         {
-            var playing = (await LiveAsync(t, ct)).Count(l => !l.Over);
+            var playing = (await LiveAsync(t, ToTheEnd)).Count(l => !l.Over);
             if (playing > 0) throw new InvalidOperationException("Some tables are still playing.");
         }
         var results = new Dictionary<int, TableResult>();
         foreach (var table in round.Tables)
         {
-            var game = await ChangeTableAsync(table.SessionId, s => s.EndNow(now), ct)
+            var game = await ChangeTableAsync(table.SessionId, s => s.EndNow(now))
                 ?? throw new InvalidOperationException("A table's game is missing. Take the round back and pair it again.");
             results[table.Number] = TableResult.Of(game);
         }
         return t.FinishRound(results, now);
     }
 
-    private async Task<GameSession?> ChangeTableAsync(Guid id, Func<GameSession, GameSession> change, CancellationToken ct)
+    private async Task<GameSession?> ChangeTableAsync(Guid id, Func<GameSession, GameSession> change)
     {
-        using var turn = await tableLocks.EnterAsync(id, ct);
-        if (await GetTableAsync(id, ct) is not { } table) return null;
+        using var turn = await tableLocks.EnterAsync(id, ToTheEnd);
+        if (await GetTableAsync(id, ToTheEnd) is not { } table) return null;
         var before = table.Snapshot.ToSession();
         var after = change(before);
-        if (!ReferenceEquals(before, after)) await SaveTableAsync(table with { Snapshot = SessionSnapshot.From(after), UpdatedAt = Now }, ct);
+        if (!ReferenceEquals(before, after)) await SaveTableAsync(table with { Snapshot = SessionSnapshot.From(after), UpdatedAt = Now });
         return after;
     }
 
-    public async Task<bool> DeleteAsync(Guid id, string owner, CancellationToken ct)
+    public async Task<bool> DeleteAsync(Guid id, string owner)
     {
-        using var turn = await locks.EnterAsync(id, ct);
-        if (await GetAsync(id, ct) is not { } document || document.OrganizerKeyHash != owner) return false;
-        foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table, ct);
-        await store.DeleteAsync(id, ct);
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is not { } document || document.OrganizerKeyHash != owner) return false;
+        foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table);
+        await store.DeleteAsync(id, ToTheEnd);
         cache.Remove(id);
         live.TournamentChanged(id);
         return true;
     }
 
-    private async Task DropTableAsync(TournamentTable table, CancellationToken ct)
+    private async Task DropTableAsync(TournamentTable table)
     {
-        using var turn = await tableLocks.EnterAsync(table.SessionId, ct);
-        await games.DeleteAsync(table.SessionId, ct);
+        using var turn = await tableLocks.EnterAsync(table.SessionId, ToTheEnd);
+        await games.DeleteAsync(table.SessionId, ToTheEnd);
         cache.Remove(("table", table.SessionId));
         guests.Forget(table.Code);
         live.TableChanged(table.SessionId);
     }
 
     /// <summary>A phone's part of the tournament: an entry made, or taken over with the player's own code.</summary>
-    public async Task<TournamentDocument?> EnterAsync(Guid id, Func<Tournament, Tournament> change, CancellationToken ct)
+    public async Task<TournamentDocument?> EnterAsync(Guid id, Func<Tournament, Tournament> change)
     {
-        using var turn = await locks.EnterAsync(id, ct);
-        if (await GetAsync(id, ct) is not { } document) return null;
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is not { } document) return null;
         var before = document.Snapshot.Tournament;
         var after = change(before);
         if (ReferenceEquals(before, after)) return document;
         document = document.With(after, Now);
-        await SaveAsync(document, ct);
+        await SaveAsync(document);
         return document;
     }
 
@@ -358,7 +364,7 @@ public sealed class TournamentService : IDisposable
     /// <summary>A player or a judge does something at a table of the round being played.</summary>
     /// <param name="find">The table meant, in the round as it is once it is this request's turn.</param>
     public async Task ChangeTableAsync(Guid tournament, Func<TournamentRound, TournamentTable?> find,
-        Func<SessionDocument, TournamentTable, SessionDocument> change, CancellationToken ct)
+        Func<SessionDocument, TournamentTable, SessionDocument> change)
     {
         TournamentTable Table(TournamentDocument? d) => d?.Snapshot.Tournament.Current switch
         {
@@ -366,27 +372,27 @@ public sealed class TournamentService : IDisposable
             { State: RoundState.Finished } => throw new InvalidOperationException("The round is over. Ask the organizer to go back to it if something is wrong."),
             _ => throw new InvalidOperationException("The round hasn't started yet."),
         };
-        var id = Table(await GetAsync(tournament, ct)).SessionId;
-        using var turn = await tableLocks.EnterAsync(id, ct);
+        var id = Table(await GetAsync(tournament, ToTheEnd)).SessionId;
+        using var turn = await tableLocks.EnterAsync(id, ToTheEnd);
         // The round may have ended while this waited.
-        var table = Table(await GetAsync(tournament, ct));
-        if (table.SessionId != id || await GetTableAsync(id, ct) is not { } document) throw new InvalidOperationException("The table has moved on since. Look at it again.");
+        var table = Table(await GetAsync(tournament, ToTheEnd));
+        if (table.SessionId != id || await GetTableAsync(id, ToTheEnd) is not { } document) throw new InvalidOperationException("The table has moved on since. Look at it again.");
         var changed = change(document, table);
         if (ReferenceEquals(changed, document)) return;
-        await SaveTableAsync(changed with { UpdatedAt = Now }, ct);
+        await SaveTableAsync(changed with { UpdatedAt = Now });
         live.TournamentChanged(tournament, table.Number);
     }
 
-    private async Task SaveAsync(TournamentDocument document, CancellationToken ct)
+    private async Task SaveAsync(TournamentDocument document)
     {
-        await store.SaveAsync(document, ct);
+        await store.SaveAsync(document, ToTheEnd);
         lock (cache) Remember(document);
         live.TournamentChanged(document.Id);
     }
 
-    private async Task SaveTableAsync(SessionDocument table, CancellationToken ct)
+    private async Task SaveTableAsync(SessionDocument table)
     {
-        await games.SaveAsync(table, ct);
+        await games.SaveAsync(table, ToTheEnd);
         lock (cache) RememberTable(table);
         guests.Changed(table);
         live.TableChanged(table.Id);

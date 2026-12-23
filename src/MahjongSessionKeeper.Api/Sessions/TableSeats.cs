@@ -162,7 +162,8 @@ public static class TableSeats
             if (changed is not null)
             {
                 changed = changed with { UpdatedAt = Now };
-                await store.SaveAsync(changed, ct);
+                // Goes through also when the phone drops off meanwhile: everyone following has to hear of it.
+                await store.SaveAsync(changed, CancellationToken.None);
                 guard.Changed(changed);
                 live.TableChanged(changed.Id);
                 live.CallsChanged(changed.Id);

@@ -329,7 +329,11 @@
 @code {
     [Parameter] public string Code { get; set; } = "";
 
-    private sealed record Declaring(GameSession Session, int Seat, bool Also);
+    private sealed record Declaring(GameSession Session, int Seat, bool Also)
+    {
+        public int Hand => Also ? Session.LastHandStart : Session.Hands.Count;
+    }
+
     private sealed record Shown(GameSession Session, int Index);
 
     private Follower<TournamentView>? follower;
@@ -370,6 +374,10 @@
             game = view?.Table?.ToSession();
             settings = view?.Tournament.Rules.Game.ToSettings();
             if (before is null && view is { } first) await Codes.KeepAsync(first.Code, first.Tournament.Name);
+            // The win being entered is on the table already: it arrived, and only the answer got lost.
+            if (declaring is { } d && game is { } g && g.Id == d.Session.Id && g.HasWon(d.Seat, d.Hand)) declaring = null;
+            // What went wrong with entering no longer matters once they are in.
+            if (before is not null && view?.Me != before.Me) error = null;
             if (view?.Tournament.Current?.Number != before?.Tournament.Current?.Number) judging = null;
             // The seat comes up: get the player's attention, where the phone can.
             if (before is not null && view is { Me: { } me, Tournament.Current: { State: RoundState.Paired } paired } && before.Tournament.Current?.Number != paired.Number && paired.TableOf(me) is not null)
@@ -424,7 +432,7 @@
     private async Task<string?> SendWin(WinEntry.Entered won)
     {
         if (declaring is not { } d) return null;
-        var problem = await Send(new(PlayerAction.Win, d.Also ? d.Session.LastHandStart : d.Session.Hands.Count, won.Win));
+        var problem = await Send(new(PlayerAction.Win, d.Hand, won.Win));
         if (problem is null) declaring = null;
         return problem;
     }

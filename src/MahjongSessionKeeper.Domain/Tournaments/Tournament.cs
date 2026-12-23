@@ -275,6 +275,8 @@ public sealed partial record Tournament
     /// <summary>A player enters with the shared code: their nickname, for this phone.</summary>
     public Tournament Join(string? name, string phone, Func<string> newCode)
     {
+        // Sent again after an answer that got lost: they are in.
+        if (Players.Any(p => p.Phone == phone && p.Name == name?.Trim())) return this;
         if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
         if (Entry != EntryMode.SharedCode) throw new InvalidOperationException("Enter the code the organizer gave you: each player has their own.");
         if (!EntryOpen || Started) throw new InvalidOperationException("Entry is closed. Ask the organizer.");

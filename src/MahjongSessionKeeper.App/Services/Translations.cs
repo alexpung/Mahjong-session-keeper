@@ -73,6 +73,7 @@ public static partial class Translations
         ["live on the display"] = new("大螢幕即時顯示", "大画面に表示中"),
         ["Not saved:"] = new("未儲存：", "未保存："),
         ["Can't reach the score server. Check the connection."] = new("無法連接記分伺服器，請檢查網絡。", "スコアサーバーに接続できません。接続を確認してください。"),
+        ["The score server's answer couldn't be read."] = new("無法讀取記分伺服器的回應。", "スコアサーバーの応答を読み取れませんでした。"),
         ["The score server took too long to answer."] = new("記分伺服器回應太慢。", "スコアサーバーの応答に時間がかかりすぎました。"),
         ["The session id doesn't match the address."] = new("牌局編號與網址不符。", "対局のIDがアドレスと一致しません。"),
 

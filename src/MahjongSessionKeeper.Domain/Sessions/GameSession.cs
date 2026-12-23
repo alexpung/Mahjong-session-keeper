@@ -510,6 +510,10 @@ public sealed record GameSession
     /// </summary>
     public bool IsLastRonHand(int hand) => CanAddRonWinner && hand == GroupStart(Hands.Count - 1);
 
+    /// <summary>Whether <paramref name="seat"/> has a win recorded for the hand with this number, alone or with others on the same discard.</summary>
+    public bool HasWon(int seat, int hand) =>
+        Hands.Skip(hand).TakeWhile((h, i) => i == 0 || h is WinRecord { SameDiscard: true }).OfType<WinRecord>().Any(w => w.Winner == seat);
+
     /// <summary>The number the hand just played had while it was being played: see <see cref="IsLastRonHand"/>.</summary>
     public int LastHandStart => Hands.Count == 0 ? 0 : GroupStart(Hands.Count - 1);
 

@@ -48,6 +48,13 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
 {
     private static readonly JsonSerializerOptions Json = SessionSnapshot.JsonOptions;
 
+    /// <summary>
+    /// The last change whose answer never came, and the id it was sent with: it may have arrived all the same. Sent
+    /// again, it goes with the same id, and the server doesn't do it twice.
+    /// </summary>
+    private (string What, string Id)? unsure;
+    private const string RequestIdHeader = "X-Request-Id";
+
     private HttpClient? http;
 
     private HttpClient Http => http ??= new HttpClient { BaseAddress = options.BaseUri, Timeout = TimeSpan.FromSeconds(30) };
@@ -187,7 +194,7 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
         GetIfChangedAsync<OrganizerView>(new HttpRequestMessage(HttpMethod.Get, $"api/tournaments/{id}"), etag, ct);
 
     public Task<OrganizerView> RunTournamentAsync(Guid id, OrganizerCommand command, CancellationToken ct = default) =>
-        SendAsync<OrganizerView>(new HttpRequestMessage(HttpMethod.Post, $"api/tournaments/{id}") { Content = JsonContent.Create(command, options: Json) }, ct);
+        OnceAsync(HttpMethod.Post, $"api/tournaments/{id}", command, request => SendAsync<OrganizerView>(request, ct));
 
     public Task DeleteTournamentAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Delete, $"api/tournaments/{id}"), ct);
@@ -210,21 +217,37 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     }
 
     /// <summary>Declares something at this player's table: it is recorded at once.</summary>
-    public async Task DeclareAsync(string code, PlayerCall call, CancellationToken ct = default) =>
-        await ReadAsync<JsonElement>(await AskAsync(await AsMyselfAsync(new HttpRequestMessage(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/call")
-        {
-            Content = JsonContent.Create(call, options: Json),
-        }, null), ct), ct);
+    public Task DeclareAsync(string code, PlayerCall call, CancellationToken ct = default) =>
+        OnceAsync(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/call", call,
+            async request => await ReadAsync<JsonElement>(await AskAsync(await AsMyselfAsync(request, null), ct), ct));
 
     /// <summary>Corrects a table, as a judge or as the organizer (whose keeper key goes along when there is no judge code).</summary>
-    public async Task JudgeAsync(string code, int table, JudgeCall call, string? judgeCode, CancellationToken ct = default)
-    {
-        var request = await AsMyselfAsync(new HttpRequestMessage(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/tables/{table}/judge")
+    public Task JudgeAsync(string code, int table, JudgeCall call, string? judgeCode, CancellationToken ct = default) =>
+        OnceAsync(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/tables/{table}/judge", call, async request =>
         {
-            Content = JsonContent.Create(call, options: Json),
-        }, judgeCode);
-        if (judgeCode is null && account.Key is { } key) request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
-        await ReadAsync<JsonElement>(await AskAsync(request, ct), ct);
+            await AsMyselfAsync(request, judgeCode);
+            if (judgeCode is null && account.Key is { } key) request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
+            return await ReadAsync<JsonElement>(await AskAsync(request, ct), ct);
+        });
+
+    /// <summary>Sends a change that must not count twice when it is sent again after its answer got lost.</summary>
+    private async Task<T> OnceAsync<T>(HttpMethod method, string address, object body, Func<HttpRequestMessage, Task<T>> send)
+    {
+        var what = $"{method} {address} {JsonSerializer.Serialize(body, body.GetType(), Json)}";
+        var id = unsure is { } before && before.What == what ? before.Id : Guid.NewGuid().ToString("N");
+        var request = new HttpRequestMessage(method, address) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        request.Headers.TryAddWithoutValidation(RequestIdHeader, id);
+        try
+        {
+            var answer = await send(request);
+            unsure = null;
+            return answer;
+        }
+        catch (ApiException e)
+        {
+            unsure = e.IsTransient ? (what, id) : null;
+            throw;
+        }
     }
 
     private async Task<HttpRequestMessage> AsMyselfAsync(HttpRequestMessage request, string? judgeCode)
@@ -317,6 +340,14 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
             throw new ApiException(message, response.StatusCode);
         }
         if (typeof(T) == typeof(JsonElement) && (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)) return default!;
-        return (await response.Content.ReadFromJsonAsync<T>(Json, ct))!;
+        try
+        {
+            return (await response.Content.ReadFromJsonAsync<T>(Json, ct))!;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            // Something else on the network answered, such as the sign-in page of a venue's wifi.
+            throw new ApiException("The score server's answer couldn't be read.");
+        }
     }
 }
