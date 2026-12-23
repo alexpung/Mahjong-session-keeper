@@ -236,7 +236,23 @@ public class RiichiSessionTests
     {
         var s = New(JapaneseSettings.For(RiichiPreset.Wrc)).ToggleRiichi(1).RecordRiichiDraw([true, true, true, true], abortive: false, T0).EndNow(T0);
         Assert.Equal([30000, 29000, 30000, 30000], s.Scores.ToArray());
-        Assert.Equal([150, -160, 50, -50], s.FinalPoints!.Value.ToArray());
+        // The three level on points share the uma of the first three places.
+        Assert.Equal([50, -160, 50, 50], s.FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void A_penalty_comes_off_the_result_and_leaves_the_places()
+    {
+        var s = Win(New(), 1, 0, han: 5); // Ben 33,000, Ann 17,000
+        var plain = s.EndNow(T0);
+        var fined = s.ApplyAdjustment(1, AdjustmentPayment.DeductAtEnd, 20000, null, AdjustmentReason.FalseWin, null, T0).EndNow(T0);
+        Assert.Equal(plain.Scores.ToArray(), fined.Scores.ToArray());
+        Assert.Equal(plain.Placings, fined.Placings);
+        Assert.Equal([-330, 230, 50, -150], fined.FinalPoints!.Value.ToArray());
+
+        // Points taken off the table's score do count for the place.
+        var corrected = s.ApplyAdjustment(1, AdjustmentPayment.LosesPoints, 20000, null, AdjustmentReason.ScoreCorrection, null, T0).EndNow(T0);
+        Assert.Equal(1, corrected.Placings[^1]);
     }
 
     [Fact]

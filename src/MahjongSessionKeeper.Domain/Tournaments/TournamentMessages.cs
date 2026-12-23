@@ -74,17 +74,21 @@ public enum JudgeAction
     AbortiveDraw,
     Nagashi,
     CancelDraw,
-    /// <summary>A penalty or correction: points added to a seat, or taken off it.</summary>
+    /// <summary>A correction: points added to a seat's score at the table, or taken off it.</summary>
     Adjust,
     /// <summary>Enters the final scores, for a table that kept score some other way, and ends its game.</summary>
     SetScores,
     End,
+    /// <summary>A penalty of <see cref="JudgeCall.Amount"/> points: it comes off the result, not the score at the table.</summary>
+    Penalty,
+    /// <summary>Takes back the penalty given at <see cref="JudgeCall.Given"/>.</summary>
+    CancelPenalty,
 }
 
 /// <summary>Something a judge does at a table.</summary>
 /// <param name="Hand">How many hands were recorded when the judge looked: refused when the table has moved on.</param>
 public sealed record JudgeCall(JudgeAction Action, int Hand, int? Seat = null, WinDeclaration? Win = null, IReadOnlyList<bool>? Tenpai = null,
-    int Amount = 0, string? Note = null, IReadOnlyList<int>? Scores = null);
+    int Amount = 0, string? Note = null, IReadOnlyList<int>? Scores = null, DateTimeOffset? Given = null);
 
 /// <summary>A code someone entered: a tournament's, a player's own or a judge's.</summary>
 /// <param name="Name">The nickname, to enter as a player with the tournament's code.</param>

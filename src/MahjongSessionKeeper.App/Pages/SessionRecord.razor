@@ -54,9 +54,9 @@
                         </li>
                     }
                 </ol>
-                @if (!s.IsOver && s.EndDeductions.Any(d => d != 0))
+                @if (s.Penalties.Any(d => d != 0))
                 {
-                    <p class="hint">@L.H("Deductions from the final score count when the session ends.", "終局扣分會在牌局結束時計算。", "終局時の減点は対局終了時に反映されます。")</p>
+                    <p class="hint">@L.H("Points off the result don't change the table score or anyone's place.", "從結果扣除的分數不影響牌桌分數及名次。", "結果からの減点は、卓の点数や順位には影響しません。")</p>
                 }
             </section>
         }

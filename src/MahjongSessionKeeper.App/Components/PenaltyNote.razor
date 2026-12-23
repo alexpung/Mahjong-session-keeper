@@ -1,0 +1,15 @@
+@* Under a player's name: penalties, which come off the result and not the score at the table. *@
+@using MahjongSessionKeeper.Domain.Sessions
+
+@if (Session.Penalties[Seat] is < 0 and var penalty)
+{
+    <small class="end-deduction">@L.H($"Penalty {penalty:N0}", $"罰分 {penalty:N0}", $"罰符 {penalty:N0}")@(Result is { } result ? L.H($", result {result:N0}", $"，結果 {result:N0}", $"、結果 {result:N0}") : default)</small>
+}
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public int Seat { get; set; }
+
+    /// <summary>Once the game is over; riichi shows its result in points already.</summary>
+    private int? Result => Session.IsOver && Session.FinalPoints is null ? Session.Scores[Seat] + Session.Penalties[Seat] : null;
+}

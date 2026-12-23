@@ -238,6 +238,43 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(7, summary.Players);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_penalty_comes_off_the_tournament_points_but_not_the_table(bool zungJung)
+    {
+        var (code, judgeCode, seats) = await Playing(Rules(zungJung));
+        var judge = Phone(judgeCode);
+        var win = zungJung ? new WinDeclaration { SelfDrawn = true, HandValue = 40, Patterns = [] } : Mangan(null);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, win))).StatusCode);
+        var before = (await View(judge, code, live: true)).Live![0];
+        var amount = zungJung ? 500 : 50000;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 1, Amount: amount, Note: "Chombo"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 3, Amount: amount))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 1, Amount: -5))).StatusCode);
+        var s = await Table(seats[0], code);
+        Assert.False(s.IsOver);
+        var mistaken = s.Adjustments.Single(a => a.Seat == 3).At;
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: mistaken))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: mistaken))).StatusCode);
+
+        var result = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament.Current!.Tables[0].Result!;
+        Assert.Equal(before.Scores, result.Scores);
+        Assert.Equal(before.Places, result.Places);
+        Assert.Equal(before.Points!.Select((p, seat) => seat == 1 ? p - (zungJung ? 5000 : 500) : p), result.Points);
+    }
+
+    [Fact]
+    public async Task A_penalty_at_a_table_that_never_played_is_all_that_counts()
+    {
+        var (code, judgeCode, _) = await Playing();
+        await Judge(Phone(judgeCode), code, new(JudgeAction.Penalty, 0, Seat: 0, Amount: 20000, Note: "Late"));
+        var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
+        Assert.Equal(new[] { -200, 0, 0, 0 }, done.Current!.Tables[0].Result!.Points);
+        Assert.All(done.Standings(), r => Assert.Equal(0, r.Firsts));
+    }
+
     [Fact]
     public async Task Riichi_needs_the_points_for_the_stick()
     {

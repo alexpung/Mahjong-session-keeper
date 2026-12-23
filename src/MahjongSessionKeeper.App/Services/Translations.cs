@@ -179,6 +179,8 @@ public static partial class Translations
         // Tournaments
         ["There can be only one break after a round."] = new("每輪之後只可有一次休息。", "1つの回戦のあとに設定できる休憩は1回だけです。"),
         ["A break can start once a round is finished."] = new("一輪完結後才可開始休息。", "休憩は回戦が終わってから始められます。"),
+        ["Enter the points of the penalty."] = new("請輸入罰分。", "罰符の点数を入力してください。"),
+        ["That penalty has already been taken back."] = new("該罰分已被撤銷。", "その罰符はすでに取り消されています。"),
         ["At least 4 players are needed."] = new("最少需要 4 位玩家。", "4人以上必要です。"),
         ["That isn't a code: it has 8 letters and digits, like ABCD-2345."] = new("這不是代碼：代碼有 8 個英文字母和數字，例如 ABCD-2345。", "コードではありません。コードは ABCD-2345 のような8文字の英数字です。"),
         ["Give the tournament a name."] = new("請輸入比賽名稱。", "大会名を入力してください。"),

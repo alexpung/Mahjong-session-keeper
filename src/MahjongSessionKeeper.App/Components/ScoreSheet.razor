@@ -6,7 +6,7 @@
    the foot and, on a win, a button to see its win screen. *@
 <section class="info-card score-sheet" aria-label="@L.T("Score sheet", "計分表", "点数表")">
     <h2>@L.H("Score sheet", "計分表", "点数表")</h2>
-    @if (Session.Hands.Count == 0 && !Counted.Any())
+    @if (Session.Hands.Count == 0 && Session.Adjustments.Count == 0)
     {
         <p class="info-empty">@L.H("No hands yet.", "尚未有牌局。", "まだ局がありません。")</p>
     }
@@ -69,7 +69,7 @@
                     @if (Counted.Any())
                     {
                         <tr class="sheet-adjustments">
-                            <th scope="row" class="sheet-hand">@L.H("Penalties", "罰分", "罰符")</th>
+                            <th scope="row" class="sheet-hand">@L.H("Adjusted", "調整", "調整")</th>
                             @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                             {
                                 var sum = Counted.Sum(a => a.Deltas[seat]);
@@ -97,6 +97,28 @@
                         }
                         <td></td>
                     </tr>
+                    @if (Session.Penalties.Any(p => p != 0))
+                    {
+                        <tr>
+                            <th scope="row" class="sheet-hand">@L.H("Penalty", "罰分", "罰符")</th>
+                            @foreach (var penalty in Session.Penalties)
+                            {
+                                <td class="@(penalty < 0 ? "down" : "")">@(penalty == 0 ? "–" : Labels.Signed(penalty))</td>
+                            }
+                            <td></td>
+                        </tr>
+                        @if (Session.IsOver)
+                        {
+                            <tr class="sheet-scores">
+                                <th scope="row" class="sheet-hand">@L.H("Result", "結果", "結果")</th>
+                                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                                {
+                                    <td>@(Session.FinalPoints is { } final ? RiichiText.Points(final[seat]) : (Session.Scores[seat] + Session.Penalties[seat]).ToString("N0"))</td>
+                                }
+                                <td></td>
+                            </tr>
+                        }
+                    }
                 </tfoot>
             </table>
         </div>
@@ -110,8 +132,8 @@
     /// <summary>Opens the win screen of a hand (by its index). Without it the sheet has no buttons.</summary>
     [Parameter] public EventCallback<int> OnShowHand { get; set; }
 
-    /// <summary>The penalties and corrections in the scores now: deductions kept for the end count once it is over.</summary>
-    private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => !a.AtEnd || Session.IsOver);
+    /// <summary>What changed the scores at the table outside a hand. Penalties have a row of their own.</summary>
+    private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => !a.AtEnd);
 
     /// <summary>The first hand of the two rounds (East and South, then West and North) that hand <paramref name="last"/> closes.</summary>
     private int BlockStart(int last)

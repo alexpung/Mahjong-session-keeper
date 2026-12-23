@@ -30,10 +30,12 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
         var places = new int[GameSession.PlayerCount];
         for (var i = 0; i < places.Length; i++) places[over.Placings[i]] = i + 1;
-        // A game nobody played a hand of counts for nothing, not for the uma of the starting seats.
-        var points = session.Hands.Count == 0 && session.Adjustments.Count == 0 ? new int[GameSession.PlayerCount]
+        // Penalties come off the points only: the scores and places at the table stay.
+        var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
+        // A game nobody played a hand of counts for nothing else, not for the uma of the starting seats.
+        var points = session.Hands.Count == 0 && session.Adjustments.All(a => a.AtEnd) ? penalties.ToArray()
             : over.FinalPoints is { } final ? final.ToArray()
-            : over.Scores.Select(s => (s - over.Settings.StartingScore) * 10).ToArray();
+            : over.Scores.Zip(penalties, (s, p) => (s - over.Settings.StartingScore) * 10 + p).ToArray();
         return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session));
     }
 }
@@ -602,7 +604,7 @@ public sealed partial record Tournament
                 var seat = table?.Seats.ToList().IndexOf(p.Id) ?? -1;
                 points.Add(table?.Result?.Points[seat]);
                 // Nobody came first at a table that didn't play.
-                if (table?.Result is { } result && result.Places[seat] == 1 && result.Points.Any(x => x != 0)) firsts++;
+                if (table?.Result is { } result && result.Places[seat] == 1 && (result.Scores.Distinct().Count() > 1 || result.Points.Max() > 0)) firsts++;
             }
             int? gone = outAfter.TryGetValue(p.Id, out var number) ? number : null;
             var row = new StandingRow(0, p.Id, points.Sum() ?? 0, firsts, points, gone, p.Withdrawn);

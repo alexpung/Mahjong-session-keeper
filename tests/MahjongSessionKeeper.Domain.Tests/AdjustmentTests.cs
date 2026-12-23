@@ -49,13 +49,14 @@ public class AdjustmentTests
     }
 
     [Fact]
-    public void A_deduction_at_the_end_counts_once_the_session_is_over()
+    public void A_penalty_is_kept_apart_from_the_scores()
     {
         var s = NewSession().ApplyAdjustment(0, AdjustmentPayment.DeductAtEnd, 200, null, AdjustmentReason.NotenRiichi, null, T0);
         Assert.Equal([1000, 1000, 1000, 1000], s.Scores.ToArray());
-        Assert.Equal([-200, 0, 0, 0], s.EndDeductions.ToArray());
+        Assert.Equal([-200, 0, 0, 0], s.Penalties.ToArray());
         var over = s.EndNow(T0);
-        Assert.Equal([800, 1000, 1000, 1000], over.Scores.ToArray());
+        Assert.Equal([1000, 1000, 1000, 1000], over.Scores.ToArray());
+        Assert.Equal([-200, 0, 0, 0], over.Penalties.ToArray());
     }
 
     [Fact]

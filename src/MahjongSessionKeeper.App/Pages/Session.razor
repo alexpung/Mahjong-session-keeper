@@ -134,10 +134,7 @@
                         {
                             <small class="you">@L.H("You", "你", "自分")</small>
                         }
-                        @if (!s.IsOver && s.EndDeductions[seat] is < 0 and var deduction)
-                        {
-                            <small class="end-deduction">@L.H($"{deduction:N0} at the end", $"終局 {deduction:N0}", $"終局時 {deduction:N0}")</small>
-                        }
+                        <PenaltyNote Session="s" Seat="seat" />
                     </span>
                     <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
                         @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, Mine.Seat))

@@ -133,6 +133,7 @@
                             {
                                 <small class="big-riichi">@L.H("Riichi", "立直", "リーチ")</small>
                             }
+                            <PenaltyNote Session="s" Seat="seat" />
                         </div>
                         <div class="big-seat-score @(s.Scores[seat] < 0 ? "negative" : "")">@s.Scores[seat].ToString("N0")</div>
                         @if (s.IsOver && s.FinalPoints is { } final)

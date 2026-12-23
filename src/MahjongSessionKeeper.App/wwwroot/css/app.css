@@ -2955,7 +2955,7 @@ input[type=time] {
             color: var(--danger);
         }
 
-.seat-name small.end-deduction {
+.seat-name small.end-deduction, .big-seat-name small.end-deduction {
     color: var(--danger);
 }
 

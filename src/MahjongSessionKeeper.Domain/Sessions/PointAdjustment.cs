@@ -55,8 +55,8 @@ public enum AdjustmentPayment
     GainsPoints,
 
     /// <summary>
-    /// The amount comes off the player's final score when the session ends (WRC-style chombo); the scores
-    /// during play don't change.
+    /// A penalty kept apart from the table's scores: it comes off the player's result, after any uma, and their
+    /// place stays (chombo at WRC and EMA tournaments).
     /// </summary>
     DeductAtEnd,
 }
@@ -69,7 +69,7 @@ public enum AdjustmentPayment
 /// <param name="Note">The scorekeeper's explanation; required for <see cref="AdjustmentReason.Other"/>.</param>
 /// <param name="Deltas">Point change for each seat.</param>
 /// <param name="AfterHand">How many hands had been played when it was made, to list it in order.</param>
-/// <param name="AtEnd">True when the points come off only the final score, once the session is over.</param>
+/// <param name="AtEnd">True for a penalty that comes off the result only, not the score at the table.</param>
 public sealed record PointAdjustment(
     int Seat,
     AdjustmentReason Reason,

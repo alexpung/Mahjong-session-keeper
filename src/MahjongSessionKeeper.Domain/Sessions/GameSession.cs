@@ -152,16 +152,14 @@ public sealed record GameSession
     // ---- Derived state ----
 
     /// <summary>
-    /// Current score of each seat. Deductions kept for the end (<see cref="PointAdjustment.AtEnd"/>) count
-    /// once the session is over.
+    /// Current score of each seat at the table. <see cref="Penalties"/> stay out of it: they come off the result.
     /// </summary>
     public ImmutableArray<int> Scores
     {
         get
         {
-            var over = IsOver;
-            var scores = Sum(over ? Adjustments : Adjustments.Where(a => !a.AtEnd)).ToArray();
-            if (over && Settings is JapaneseSettings { LeftoverSticksToFirst: true } j && Pot > 0)
+            var scores = PlayScores.ToArray();
+            if (IsOver && Settings is JapaneseSettings { LeftoverSticksToFirst: true } j && Pot > 0)
             {
                 var play = PlayScores;
                 var first = j.SplitTies
@@ -174,8 +172,11 @@ public sealed record GameSession
         }
     }
 
-    /// <summary>Points each seat will lose when the session ends (zero or negative).</summary>
-    public ImmutableArray<int> EndDeductions
+    /// <summary>
+    /// Each seat's penalties (zero or negative): <see cref="PointAdjustment.AtEnd"/>. They are kept apart from the
+    /// table's scores, so that they change nobody's place, and come off the result.
+    /// </summary>
+    public ImmutableArray<int> Penalties
     {
         get
         {
@@ -187,7 +188,7 @@ public sealed record GameSession
         }
     }
 
-    /// <summary>The scores of play: hands and adjustments, without deductions kept for the end.</summary>
+    /// <summary>The scores of play: hands and adjustments, without the penalties or the sticks left over.</summary>
     private ImmutableArray<int> PlayScores => Sum(Adjustments.Where(a => !a.AtEnd));
 
     private ImmutableArray<int> Sum(IEnumerable<PointAdjustment> adjustments)
@@ -284,7 +285,7 @@ public sealed record GameSession
 
     /// <summary>
     /// Final result points for riichi, in tenths (523 is +52.3): (score − return score) / 1,000, plus the uma for
-    /// the player's place, plus the oka for first. Null for other rules.
+    /// the player's place, plus the oka for first, less any <see cref="Penalties"/>. Null for other rules.
     /// </summary>
     public ImmutableArray<int>? FinalPoints
     {
@@ -305,6 +306,8 @@ public sealed record GameSession
             // First place takes up what rounding to hundreds leaves over. Points that went to nobody (a penalty, riichi
             // sticks left on the table) stay out: they are no gain for first place.
             points[order[0]] += (scores.Sum() - j.StartingScore * PlayerCount) / 100 - points.Sum();
+            var penalties = Penalties;
+            for (var seat = 0; seat < PlayerCount; seat++) points[seat] += penalties[seat] / 100;
             return [.. points];
         }
     }

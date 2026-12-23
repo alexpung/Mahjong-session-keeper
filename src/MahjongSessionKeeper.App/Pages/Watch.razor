@@ -121,6 +121,7 @@
                             {
                                 <small>@L.H("Dealer")</small>
                             }
+                            <PenaltyNote Session="s" Seat="seat" />
                         </span>
                         <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
                             @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, watcher.MySeat))

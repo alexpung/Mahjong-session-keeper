@@ -1176,3 +1176,9 @@ button.link.danger {
     font-size: 0.75em;
     font-weight: 400;
 }
+
+/* Under the score, clear of the riichi button on the narrowest phones. */
+.judge-table .seat.with-riichi .seat-score small {
+    display: block;
+    margin: 0;
+}
