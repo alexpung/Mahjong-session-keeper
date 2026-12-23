@@ -130,7 +130,7 @@ public sealed class TournamentService : IDisposable
         var live = new List<LiveTable>();
         foreach (var table in t.Current?.Tables ?? [])
             if (await GetTableAsync(table.SessionId, ct) is { } d)
-                live.Add(liveTables.GetValue(d, x => LiveTable.Of(table.Number, x.Snapshot.ToSession())));
+                live.Add(liveTables.GetValue(d, x => LiveTable.Of(table.Number, x.Snapshot.ToSession(), x.JudgeWanted)));
         return live;
     }
 

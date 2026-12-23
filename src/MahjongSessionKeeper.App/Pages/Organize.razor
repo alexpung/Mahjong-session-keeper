@@ -46,6 +46,10 @@
         {
             <p class="notice" role="status">@L.H(problem)</p>
         }
+        @if (t.Current is { State: RoundState.Playing })
+        {
+            <JudgeAlerts Tournament="t" Live="v.Live" Code="@v.Code" Offset="follower.Offset" OnAnswered="_ => follower.Refresh()" />
+        }
 
         @switch (Title is null ? "" : Section)
         {
@@ -60,7 +64,7 @@
                                 @foreach (var table in round.Tables)
                                 {
                                     var over = v.Live.Any(l => l.Number == table.Number && l.Over);
-                                    <button type="button" class="@(judging == table.Number ? "selected" : "") @(over ? "over" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(over ? " ✓" : "")</button>
+                                    <button type="button" class="@(judging == table.Number ? "selected" : "") @(over ? "over" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(over ? " ✓" : "")@(v.Live.Any(l => l.Number == table.Number && l.JudgeWanted is not null) ? " !" : "")</button>
                                 }
                             </div>
                             @if (round.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
