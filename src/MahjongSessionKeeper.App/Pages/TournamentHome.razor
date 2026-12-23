@@ -1,4 +1,5 @@
 @page "/tournament"
+@using System.Net
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject Account Account
 @inject ApiClient Api
@@ -37,6 +38,11 @@
                         <small>@L.H("judge", "裁判", "審判")</small>
                     }</a>
             }
+            @if (removed.Count > 0)
+            {
+                var names = string.Join(", ", removed);
+                <p class="hint" role="status">@L.H($"Removed from this list, because the organizer deleted it or it has expired: {names}", $"主辦已刪除或保存期限已過，已從列表移除：{names}", $"主催者が削除したか保存期間が過ぎたため、一覧から削除しました：{names}")</p>
+            }
         </section>
 
         <section class="settings-group">
@@ -62,6 +68,7 @@
 
 @code {
     private IReadOnlyList<TournamentCodes.Entry> entered = [];
+    private readonly List<string> removed = [];
     private List<TournamentSummary> mine = [];
     private string? problem;
     private string? listProblem;
@@ -74,6 +81,7 @@
     {
         if (!Account.IsConfigured) return;
         entered = await Codes.AllAsync();
+        _ = DropGoneAsync();
         try
         {
             mine = await Api.ListTournamentsAsync();
@@ -81,6 +89,29 @@
         catch (ApiException e)
         {
             listProblem = e.Message;
+        }
+    }
+
+    /// <summary>Takes tournaments the server no longer has off the list. One it can't be asked about stays.</summary>
+    private async Task DropGoneAsync()
+    {
+        foreach (var e in entered)
+        {
+            try
+            {
+                await Api.EnterTournamentAsync(e.Code, null); // without a name this only looks
+            }
+            catch (ApiException x) when (x.Status == HttpStatusCode.NotFound)
+            {
+                await Codes.ForgetAsync(e.Code);
+                entered = await Codes.AllAsync();
+                removed.Add(e.Name);
+                StateHasChanged();
+            }
+            catch (ApiException)
+            {
+                return; // no connection, or asked too often: next time
+            }
         }
     }
 

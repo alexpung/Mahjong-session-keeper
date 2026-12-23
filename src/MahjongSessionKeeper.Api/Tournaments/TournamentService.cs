@@ -54,6 +54,12 @@ public sealed class TournamentService : IDisposable
     private readonly ConditionalWeakTable<SessionDocument, LiveTable> liveTables = [];
     private readonly ConditionalWeakTable<SessionDocument, IReadOnlyList<TableHand>> tableHands = [];
 
+    /// <summary>
+    /// How long the code of a deleted tournament is known as such. Every phone in the hall still asks with it: those aren't
+    /// wrong codes, which would shut the hall out before each phone has heard that the tournament is gone.
+    /// </summary>
+    private static readonly TimeSpan RememberDeletedFor = TimeSpan.FromDays(1);
+
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
     // Reads of the database on their way, by what they are for: see ReadOnceAsync.
@@ -105,6 +111,7 @@ public sealed class TournamentService : IDisposable
     public async Task<TournamentDocument?> FindAsync(string? typed, HttpContext http, CancellationToken ct)
     {
         var code = ShareCodes.Normalize(typed);
+        if (code is not null && cache.TryGetValue(("deleted", code), out _)) return null;
         if (code is not null && cache.TryGetValue(code, out Guid known) && await GetAsync(known, ct) is { } hit && hit.Has(code)) return hit;
 
         var client = GuestGuard.LockoutKey(http);
@@ -413,6 +420,7 @@ public sealed class TournamentService : IDisposable
         foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table);
         await store.DeleteAsync(id, ToTheEnd);
         cache.Remove(id);
+        cache.Set(("deleted", document.TournamentCode), true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = RememberDeletedFor, Size = 1 });
         live.TournamentChanged(id);
         return true;
     }

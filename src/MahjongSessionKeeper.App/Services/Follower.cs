@@ -16,6 +16,9 @@ namespace MahjongSessionKeeper.App.Services;
 public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, CancellationToken, Task<(T? Value, string? ETag)>> ask,
     Func<T, DateTimeOffset> serverTime, Func<T, Action<int>, Live.Following> follow, Func<int, bool>? canWait = null) : IAsyncDisposable where T : class
 {
+    /// <summary>For something this phone has seen before: its code was right.</summary>
+    private const string NoLongerThere = "This tournament is no longer available: the organizer deleted it, or it has expired.";
+
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(20)];
 
     private CancellationTokenSource? polling;
@@ -121,7 +124,7 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
             catch (ApiException e) when (e.Status == HttpStatusCode.NotFound)
             {
                 var before = Value;
-                (Gone, Value, Problem) = (true, null, "No tournament has that code. Check it with the organizer.");
+                (Gone, Value, Problem) = (true, null, before is null ? "No tournament has that code. Check it with the organizer." : NoLongerThere);
                 following?.Dispose();
                 Changed?.Invoke(before);
                 return;
