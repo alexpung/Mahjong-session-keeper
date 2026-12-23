@@ -80,6 +80,26 @@ export async function play(urls, gapMs, delayMs) {
     return true;
 }
 
+/** Rings for a judge: three rising notes, twice, loud enough for a hall. No clip to fetch first. */
+export function ring() {
+    const c = context();
+    if (!c || c.state !== "running") return false;
+    [0, 0.16, 0.32, 0.8, 0.96, 1.12].forEach((at, i) => {
+        const start = c.currentTime + at;
+        const note = c.createOscillator();
+        const volume = c.createGain();
+        note.type = "triangle";
+        note.frequency.value = [784, 988, 1319][i % 3];
+        volume.gain.setValueAtTime(0.0001, start);
+        volume.gain.exponentialRampToValueAtTime(0.8, start + 0.02);
+        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.3);
+        note.connect(volume).connect(c.destination);
+        note.start(start);
+        note.stop(start + 0.32);
+    });
+    return true;
+}
+
 export function stop() {
     token++;
     for (const s of sources) {

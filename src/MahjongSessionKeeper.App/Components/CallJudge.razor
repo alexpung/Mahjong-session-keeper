@@ -1,0 +1,53 @@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@* On a player's phone, at their table: calls a judge, and says whether one is coming. *@
+<section class="call-judge">
+    @if (Wanted is { Coming: false } waiting)
+    {
+        <p class="my-seat-state on" role="status">@L.H($"{Caller(waiting.Seat)} called a judge. Waiting for one to answer…", $"{Caller(waiting.Seat)} 已叫裁判，等候回應…", $"{Caller(waiting.Seat)}さんが審判を呼びました。応答を待っています…")</p>
+        <button type="button" class="link" disabled="@busy" @onclick="() => SendAsync(PlayerAction.CancelJudge)">@L.H("No longer needed", "不再需要", "呼び出しを取り消す")</button>
+    }
+    else
+    {
+        @if (Wanted is not null)
+        {
+            <p class="my-seat-state on" role="status">@L.H("A judge is on the way.", "裁判正前來。", "審判が向かっています。")</p>
+        }
+        <button type="button" class="button my-seat-also @(asking ? "primary" : "")" disabled="@busy" @onclick="TapAsync">@(asking ? L.H("Tap again to call a judge", "再按一次叫裁判", "もう一度押すと審判を呼びます")
+            : Wanted is not null ? L.H("Call a judge again", "再叫裁判", "もう一度審判を呼ぶ") : L.H("Call a judge", "叫裁判", "審判を呼ぶ"))</button>
+    }
+    @if (error is not null)
+    {
+        <p class="errors" role="alert">@L.H(error)</p>
+    }
+</section>
+
+@code {
+    /// <summary>The table's call, or null.</summary>
+    [Parameter] public JudgeWanted? Wanted { get; set; }
+
+    /// <summary>The name of the player in a seat.</summary>
+    [Parameter, EditorRequired] public Func<int, string> Caller { get; set; } = default!;
+
+    /// <summary>Sends it; answers an error to show, or null.</summary>
+    [Parameter, EditorRequired] public Func<PlayerAction, Task<string?>> OnCall { get; set; } = default!;
+
+    private bool asking;
+    private bool busy;
+    private string? error;
+
+    /// <summary>The first tap asks, the second calls: every judge's phone rings.</summary>
+    private Task TapAsync()
+    {
+        if (asking) return SendAsync(PlayerAction.CallJudge);
+        (asking, error) = (true, null);
+        return Task.CompletedTask;
+    }
+
+    private async Task SendAsync(PlayerAction action)
+    {
+        busy = true;
+        error = await OnCall(action);
+        (busy, asking) = (false, false);
+    }
+}

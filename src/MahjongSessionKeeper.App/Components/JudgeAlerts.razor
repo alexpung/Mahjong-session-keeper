@@ -1,0 +1,166 @@
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@* On a judge's or the organizer's phone while a round is played: the tables calling a judge. It rings until someone
+   answers, and keeps the screen on: a phone that sleeps hears of nothing. *@
+@if (!sound)
+{
+    <button type="button" class="judge-sound" @onclick="TurnSoundOn">@L.H("Tap to hear when a table calls a judge", "按此開啟叫裁判的響聲", "押すと、審判の呼び出し音が鳴るようになります")</button>
+}
+@if (Waiting.Count > 0 || error is not null)
+{
+    <section class="judge-alerts" role="alert">
+        @foreach (var table in Waiting)
+        {
+            var wanted = table.JudgeWanted!;
+            var minutes = (int)Math.Max(0, (DateTimeOffset.UtcNow + Offset - wanted.At).TotalMinutes);
+            <div class="judge-alert" @key="table.Number">
+                <div>
+                    <strong>@L.H($"Table {table.Number} calls a judge", $"第 {table.Number} 桌叫裁判", $"{table.Number}卓が審判を呼んでいます")</strong>
+                    <small>@NameOf(table, wanted.Seat) · @(minutes == 0 ? L.H("just now", "剛剛", "たった今") : L.H($"{minutes} min ago", $"{minutes} 分鐘前", $"{minutes}分前"))</small>
+                </div>
+                <button type="button" class="primary" disabled="@busy" @onclick="() => AnswerAsync(table.Number)">@L.H("I'm going", "我去", "向かいます")</button>
+            </div>
+        }
+        @if (error is not null)
+        {
+            <p>@L.H(error) <button type="button" class="link" @onclick="() => error = null">@L.H("Close")</button></p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter] public IReadOnlyList<LiveTable>? Live { get; set; }
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+
+    /// <summary>The judge's code; null on the organizer's phone, whose key does.</summary>
+    [Parameter] public string? JudgeCode { get; set; }
+
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter] public TimeSpan Offset { get; set; }
+
+    /// <summary>This phone answered a table's call, or found that someone else had.</summary>
+    [Parameter] public EventCallback<int> OnAnswered { get; set; }
+
+    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
+    private const int TicksBetweenRings = 4;
+
+    private readonly CancellationTokenSource gone = new();
+    private readonly HashSet<(int Table, DateTimeOffset At)> rung = [];
+    private IJSObjectReference? voice;
+    private IJSObjectReference? display;
+    private bool sound = true;
+    private bool busy;
+    private string? error;
+    private int ticks;
+
+    /// <summary>Calls nobody has answered, the longest waiting first.</summary>
+    private IReadOnlyList<LiveTable> Waiting => [.. (Live ?? []).Where(l => l.JudgeWanted is { Coming: false }).OrderBy(l => l.JudgeWanted!.At)];
+
+    private string NameOf(LiveTable table, int seat) =>
+        Tournament.Current?.Tables.FirstOrDefault(t => t.Number == table.Number) is { } at ? Tournament.NameOf(at.Seats[seat]) : "?";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                voice = await JS.InvokeAsync<IJSObjectReference>("import", "./js/voice.js");
+                display = await JS.InvokeAsync<IJSObjectReference>("import", "./js/display.js");
+                if (gone.IsCancellationRequested)
+                {
+                    await LetGoAsync();
+                    return;
+                }
+                await display.InvokeVoidAsync("keepAwake");
+                sound = await voice.InvokeAsync<bool>("ready");
+                StateHasChanged();
+            }
+            catch (JSException) { } // no sound here: the calls still show
+            _ = KeepRingingAsync();
+        }
+        if (voice is null) return;
+        var fresh = false;
+        foreach (var table in Waiting) fresh |= rung.Add((table.Number, table.JudgeWanted!.At));
+        if (fresh) await RingAsync();
+    }
+
+    private async Task KeepRingingAsync()
+    {
+        using var timer = new PeriodicTimer(Tick);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(gone.Token))
+            {
+                if (Waiting.Count == 0) ticks = 0;
+                else if (++ticks >= TicksBetweenRings) await RingAsync();
+                if (voice is not null) sound = await voice.InvokeAsync<bool>("ready");
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (JSException) { }
+    }
+
+    private async Task RingAsync()
+    {
+        ticks = 0;
+        try
+        {
+            if (voice is not null) await voice.InvokeVoidAsync("ring");
+            await JS.InvokeVoidAsync("navigator.vibrate", new[] { 300, 150, 300 });
+        }
+        catch (JSException) { } // iPhones can't vibrate
+    }
+
+    private async Task TurnSoundOn()
+    {
+        try
+        {
+            if (voice is null) return;
+            sound = await voice.InvokeAsync<bool>("turnOn");
+            if (sound) await voice.InvokeVoidAsync("ring");
+        }
+        catch (JSException) { }
+    }
+
+    private async Task AnswerAsync(int table)
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            await Api.JudgeAsync(Code, table, new(JudgeAction.Answer, 0), JudgeCode);
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        busy = false;
+        await OnAnswered.InvokeAsync(table);
+    }
+
+    private async Task LetGoAsync()
+    {
+        try
+        {
+            if (display is not null)
+            {
+                await display.InvokeVoidAsync("release");
+                await display.DisposeAsync();
+            }
+            if (voice is not null) await voice.DisposeAsync();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await gone.CancelAsync();
+        await LetGoAsync();
+    }
+}

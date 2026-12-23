@@ -73,6 +73,14 @@
             {
                 <p class="notice" role="status">@L.H(problem)</p>
             }
+            @if (v.Judge && t.Current is { State: RoundState.Playing })
+            {
+                <JudgeAlerts Tournament="t" Live="v.Live" Code="@v.Code" JudgeCode="@judgeCode" Offset="follower.Offset" OnAnswered="n => { judging ??= n; follower.Refresh(); }" />
+            }
+            @if (v.Judge && !t.IsOver)
+            {
+                <JudgePush Code="@v.Code" JudgeCode="@judgeCode" />
+            }
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
                 <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />
@@ -196,6 +204,7 @@
                             <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)"
                                     OnTenpai="ready => Declare(PlayerAction.Tenpai, ready)" OnDraw="action => Declare(action)" />
                         }
+                        <CallJudge Wanted="v.Live?.FirstOrDefault(l => l.Number == table.Number)?.JudgeWanted" Caller="@(i => t.NameOf(table.Seats[i]))" OnCall="action => Declare(action)" />
                         @* Below the buttons, which must stay at hand. *@
                         <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
                         <ol class="seats" aria-label="@L.T("Players")">
@@ -281,7 +290,7 @@
                     <div class="table-buttons">
                         @foreach (var table in judged.Tables)
                         {
-                            <button type="button" class="@(judging == table.Number ? "selected" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number</button>
+                            <button type="button" class="@(judging == table.Number ? "selected" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(v.Live?.Any(l => l.Number == table.Number && l.JudgeWanted is not null) == true ? " !" : "")</button>
                         }
                     </div>
                     @if (judged.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
