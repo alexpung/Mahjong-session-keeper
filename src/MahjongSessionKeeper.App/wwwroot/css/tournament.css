@@ -579,6 +579,35 @@ section.banner p {
         padding: 0.6rem 0.6rem;
     }
 
+/* A player who isn't at their table, on the organizer's page. */
+.missing {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--surface-2);
+
+    p {
+        margin: 0;
+    }
+}
+
+.missing.time-up [role="status"] {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.awaited {
+    margin-left: 0.4em;
+    color: var(--accent);
+}
+
+.missing-fold .field,
+.missing-fold .button-row,
+.missing-fold .hint {
+    margin-top: 0.75rem;
+}
+
 .swap {
     display: flex;
     flex-direction: column;

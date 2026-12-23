@@ -44,7 +44,7 @@ public sealed partial record Tournament
         ArgumentNullException.ThrowIfNull(live);
         if (Current is not { State: not RoundState.Finished, Final: false } round) return null;
         var left = In.Select(p => p.Id).ToHashSet();
-        if (!left.Contains(player)) return null;
+        if (!left.Contains(player) || round.ReplacementOf(player) is not null) return null;
 
         // The round as if it ended now; tables that haven't begun have no result.
         var now = WithCurrent(round with

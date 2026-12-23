@@ -867,4 +867,76 @@ public sealed class TournamentTests
         Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.One, new(60))).Validate());
         Assert.NotEmpty(WithPlans(60, new(PlannedRounds.Final, new(60)), new(PlannedRounds.Final, new(null))).Validate());
     }
+
+    private static TableResult Result(params int[] points) => new([25000, 25000, 25000, 25000], points, [1, 2, 3, 4]);
+
+    private Tournament Missing(TournamentRules rules, out int gone, out int substitute)
+    {
+        var t = Make(8, rules).AddSubstitutes(["Spare"], Code).PairNextRound(new Random(1), Code);
+        gone = t.Current!.Tables[0].Seats[0];
+        substitute = t.Players[^1].Id;
+        return t;
+    }
+
+    [Fact]
+    public void A_table_waits_for_a_missing_player_from_the_start_of_the_round()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out _).WaitFor(1, 10).Arrived(1).WaitFor(1, 15);
+        Assert.Null(t.Current!.WaitEnds(t.Current.Awaited.Single()));
+        t = t.StartRound(T0);
+        Assert.Equal(T0.AddMinutes(15), t.Current!.WaitEnds(t.Current.Awaited.Single()));
+        Assert.Empty(t.Arrived(1).Current!.Absences);
+        Assert.Throws<InvalidOperationException>(() => t.WaitFor(gone, 0));
+        Assert.Throws<InvalidOperationException>(() => t.WaitFor(99, 10));
+    }
+
+    [Fact]
+    public void A_replaced_player_gets_the_penalty_only_and_plays_the_next_round()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out var substitute);
+        Assert.Throws<InvalidOperationException>(() => t.Replace(gone, substitute, 0, false)); // not started: pair again or swap
+        t = t.StartRound(T0).Replace(gone, substitute, 30000, false);
+        Assert.Equal(substitute, t.Current!.Tables[0].Seats[0]);
+        Assert.Throws<InvalidOperationException>(() => t.Replace(t.Current!.Tables[1].Seats[0], substitute, 0, false));
+
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        var row = t.Standings().Single(r => r.Player == gone);
+        Assert.Equal((-300, 0), (row.Total, row.Firsts));
+        Assert.DoesNotContain(t.Standings(), r => r.Player == substitute);
+        Assert.True(t.PairNextRound(new Random(2), Code).Current!.Has(gone));
+    }
+
+    [Fact]
+    public void A_replacement_and_a_disqualification_can_be_undone_while_the_round_is_played()
+    {
+        var before = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out var substitute).StartRound(T0);
+        var t = before.Replace(gone, substitute, 0, true);
+        Assert.True(t.Player(gone) is { Withdrawn: true, Disqualified: true });
+        Assert.True(t.Standings().Single(r => r.Player == gone).Disqualified);
+        var back = t.PutBack(gone);
+        Assert.Equal(before.Current!.Tables[0].Seats, back.Current!.Tables[0].Seats);
+        Assert.True(back.Player(gone) is { Withdrawn: false, Disqualified: false });
+
+        // The replacement has to go in turn: the place stays the first player's.
+        t = t.AddSubstitutes(["Other"], Code);
+        t = t.Replace(substitute, t.Players[^1].Id, 5000, false);
+        Assert.Equal((gone, t.Players[^1].Id), (t.Current!.Absences.Single().Player, t.Current.Absences.Single().Substitute));
+
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        Assert.DoesNotContain(t.In, p => p.Id == gone);
+        t = t.PairNextRound(new Random(2), Code);
+        Assert.Null(t.Current!.TableOf(gone));
+        Assert.Throws<InvalidOperationException>(() => t.StartRound(T0.AddHours(2)).Restore(gone));
+    }
+
+    [Fact]
+    public void A_replaced_player_does_not_go_on_by_place_ahead_of_those_who_played()
+    {
+        var rules = Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 };
+        var t = Missing(rules, out var gone, out var substitute).StartRound(T0).Replace(gone, substitute, 0, false);
+        Assert.Null(t.AdvancingOf(gone, []));
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        Assert.Contains(gone, t.Current!.Out);
+        Assert.Equal(4, t.In.Count);
+    }
 }

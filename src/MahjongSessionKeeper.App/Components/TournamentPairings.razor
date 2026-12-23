@@ -19,6 +19,10 @@
                             {
                                 <small class="substitute">@L.H("replacement", "替補", "代打ち")</small>
                             }
+                            @if (Round.State != RoundState.Finished && Round.Awaited.FirstOrDefault(a => a.Player == table.Seats[seat]) is { } awaited)
+                            {
+                                <small class="awaited">@(Round.WaitEnds(awaited)?.ToLocalTime().ToString("HH:mm") is { } until ? L.H($"expected by {until}", $"等候至 {until}", $"{until}まで待機") : L.H("missing", "未到", "不在"))</small>
+                            }
                         </span>
                         @if (table.Result is { } result)
                         {

@@ -24,6 +24,7 @@
     <section id="guide-roles">
         <h2>@Heading("roles")</h2>
         <p>@L.H("There is no scorekeeper. Players declare from their own phones, the app keeps every table's score, and only a judge can undo.", "不設記分者：玩家用自己的手機宣告，程式會計算每桌的分數，只有裁判可以撤銷。", "記録係は置きません。プレイヤーが自分のスマホから宣言し、全卓の点数はアプリが計算します。取り消せるのは審判だけです。")</p>
+        <p>@L.H("Prefer no phones at the tables? Players can keep score with chips, riichi sticks or paper, and a judge enters each table's result:", "不想玩家在桌上用手機？可用籌碼、點棒或紙筆記分，再由裁判輸入各桌賽果：", "卓でスマホを使いたくない場合は、チップ・点棒・紙などで点数をつけ、審判が各卓の結果を入力できます：") <button type="button" class="link" @onclick='() => JumpTo("nophones")'>@Heading("nophones")</button></p>
         <ul>
             <li>@L.H("The organizer sets up the tournament, pairs each round and runs the clock. One phone is enough.", "主辦負責設定比賽、編排每輪及控制計時，一部手機便足夠。", "主催者は大会を設定し、各回戦の組み合わせと時計を操作します。スマホ1台でできます。")</li>
             <li>@L.H("Players see their table, seat, score and place on their phone, and declare there.", "玩家在手機查看牌桌、座位、分數及名次，並在手機宣告。", "プレイヤーは自分のスマホで卓・席・点数・順位を見て、そこから宣言します。")</li>
@@ -101,6 +102,22 @@
         </ul>
     </section>
 
+    <section id="guide-nophones">
+        <h2>@Heading("nophones")</h2>
+        <p>@L.H("Not everyone has to be on a phone. Tables can keep score any way you like: chips, riichi sticks, a score sheet or anything else. The app still does the pairing, the clock and the standings.", "不必人人用手機。各桌可用任何方法記分：籌碼、點棒、計分紙或其他方式。編排、計時及排名仍由程式處理。", "全員がスマホを使う必要はありません。チップ、点棒、記録用紙など、点数のつけ方は自由です。組み合わせ、時計、順位はアプリが受け持ちます。")</p>
+        <ol>
+            <li>@L.H("Add the players' names yourself under “Players” before the start. Nobody needs to enter a code.", "開始前由你在「玩家」加入名單，無人需要輸入代碼。", "開始前に「プレイヤー」で名前を追加します。コードの入力は不要です。")</li>
+            <li>@L.H("Show the tables, seats and clock on the big screen, or read them out from the organizer page.", "用大螢幕顯示牌桌、座位及計時，或按主辦頁讀出。", "卓・席・時計は大画面に表示するか、主催者ページを見て読み上げます。")</li>
+            <li>@L.H("When a table has finished, its players agree on the final scores and call a judge.", "牌桌完成後，四位玩家核對最終分數，然後通知裁判。", "対局が終わったら、4人で最終得点を確認して審判を呼びます。")</li>
+            <li>@L.H("On their own phone, the judge chooses the table, taps “Enter the final scores”, types the four scores and taps “Save the scores”. The organizer can do the same under “Tables”.", "裁判用自己的手機選擇牌桌，按「輸入最終分數」，輸入四人的分數，再按「儲存分數」。主辦亦可在「牌桌」進行相同操作。", "審判は自分のスマホで卓を選び、「最終得点を入力」を押して4人の点数を入れ、「得点を保存」を押します。主催者も「卓」から同じ操作ができます。")</li>
+        </ol>
+        <ul>
+            <li>@L.H("Enter the points each player holds at the end, with the points they started with. In riichi, the app adds the uma.", "請輸入各人終局時持有的分數，包括起始分數。日本麻雀的順位馬由程式計算。", "終局時の持ち点を、開始時の点数も含めて入力します。日本麻雀のウマはアプリが加算します。")</li>
+            <li>@L.H("The app shows the total of the four scores, so that a counting mistake stands out.", "程式會顯示四人合計，方便發現計算錯誤。", "4人の合計が表示されるので、数え間違いに気づけます。")</li>
+            <li>@L.H("Tables can differ: some can declare on phones while others keep score by hand. Tables without phones have no live scores and no big hands to show.", "各桌可用不同方法：有些用手機宣告，有些自行記分。沒有用手機的牌桌不會有即時分數及大牌顯示。", "卓ごとに変えてもかまいません。スマホを使わない卓では、途中の点数と高い手は表示されません。")</li>
+        </ul>
+    </section>
+
     <section id="guide-time">
         <h2>@Heading("time")</h2>
         <ul>
@@ -118,7 +135,9 @@
         <ul>
             <li>@L.H("If the number of players isn't a multiple of 4, the ones left over sit out in turn and score nothing for that round. To avoid that, add names under “Replacement players”, before the start or between rounds: they fill the last table, on their own phone or with a judge's help, and aren't in the standings.", "如人數不是 4 的倍數，多出的玩家會輪流輪空，該輪沒有得分。如想避免，可在開始前或各輪之間，於「替補玩家」加入名單：他們會補滿最後一桌，可用自己的手機或由裁判代為宣告，並不計入排名。", "人数が4の倍数でない場合、余った人は順番にお休みとなり、その回戦の得点はありません。お休みをなくすには、開始前か回戦の間に「代打ちプレイヤー」に名前を追加します。最後の卓に入り、自分のスマホか審判の代理で宣言し、順位には含まれません。")</li>
             <li>@L.H("Someone hasn't turned up? Before you start the round, take the pairing back, remove them under “Players”, and pair again. If they are only late, swap them with a player who sits out.", "有人未到？開始該輪前，先收回編排，在「玩家」移除該玩家，再重新編排。如只是遲到，可與輪空的玩家對調。", "来ていない人がいる時は、回戦を始める前に組み合わせを取り消し、「プレイヤー」でその人を外してから組み直します。遅れているだけなら、お休みの人と入れ替えます。")</li>
-            <li>@L.H("Start the round only when every seat is filled. Seats can't be changed after that.", "請待所有座位坐滿後才開始該輪，開始後不能更換座位。", "全員が着席してから回戦を開始してください。開始後は席を変えられません。")</li>
+            <li>@L.H("If everyone else is waiting, start without them. Tap “A player is missing” on the organizer page, choose the player and how long to wait from the start of the round, usually 10 to 15 minutes, and tap “Wait for them”. The player and their table see until when.", "如其他人都在等，可先開始該輪。在主辦頁按「有玩家未到」，選擇玩家及由該輪開始起計的等候時間（通常 10 至 15 分鐘），再按「等候」。該玩家及其牌桌會看到等候至何時。", "ほかの人を待たせている時は、先に回戦を始められます。主催者ページの「プレイヤーがいない」で人と待ち時間（回戦開始から。通常10〜15分）を選び、「待つ」を押します。本人と同じ卓の人に、何時まで待つかが表示されます。")</li>
+            <li>@L.H("When they arrive, tap “They're here”, with a penalty for being late if your rules have one. If they don't, tap “Replace them”: choose a replacement player or type a name, set the penalty, and choose whether the player can play from the next round or is disqualified. The replacement plays on with the score as it is.", "到達後按「已到場」，如規則訂明遲到罰分可一併輸入。如仍未到，按「安排替補」：選擇替補玩家或輸入名稱、設定罰分，再選擇該玩家下一輪起可再上場或取消資格。替補沿用現時分數。", "来たら「到着しました」を押します。遅刻の罰符がある場合は入力します。来なければ「代打ちを入れる」を押し、代打ちを選ぶか名前を入力し、罰符と、次の回戦から参加できるか失格かを決めます。代打ちは今の点数のまま続けます。")</li>
+            <li>@L.H("The same works for a player who has to stop during a round: choose “Replace now”.", "玩家在該輪中途不能繼續時亦可照樣處理：選擇「立即安排替補」。", "回戦の途中で続けられなくなった人も同じです。「すぐに代打ちを入れる」を選んでください。")</li>
             <li>@L.H("When someone drops out, tap their name under “Players”, then “Leaves the tournament”. They keep their results and aren't paired again; if the round is already paired, take the pairing back first. When a player who qualified leaves, the best of those who just missed out takes the place. Leaving is final: “Undo leaving” is for a mistake, and only works until they have missed a round or others have gone out.", "有玩家退出時，在「玩家」按其名字，再按「退出比賽」。其賽果會保留，之後不再編排；如該輪已編排，請先收回編排。已晉級的玩家退出時，由剛出局者中成績最好的一位補上。退出後不可再參賽：「撤銷退出」只供按錯時使用，缺席一輪或有其他玩家出局後便不能撤銷。", "途中で抜ける人がいたら、「プレイヤー」で名前を押し、「棄権」を押します。結果は残り、以後の組み合わせには入りません。すでに組み合わせ済みなら、先に取り消してください。勝ち抜けた人が抜けたときは、直前に敗退した中で最も成績の良い人が代わりに入ります。棄権した人は大会に戻れません。「棄権を取り消す」は押し間違い用で、1回戦でも欠場するか、敗退者が決まると使えません。")</li>
         </ul>
     </section>
@@ -164,6 +183,7 @@
         ("round", "Run a round", "進行一輪", "回戦を進める"),
         ("player", "For players", "玩家須知", "プレイヤーの方へ"),
         ("judge", "For judges", "裁判須知", "審判の方へ"),
+        ("nophones", "Keeping score without phones", "不用手機記分", "スマホを使わずに記録する"),
         ("time", "Schedule, breaks and days", "時間表、休息及多天比賽", "タイムテーブル・休憩・複数日"),
         ("people", "Odd numbers, no-shows and drop-outs", "人數不足、缺席及退出", "人数の端数・欠席・棄権"),
         ("end", "The end", "比賽結束", "大会の終わり"),

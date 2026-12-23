@@ -11,8 +11,9 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <param name="WithdrawnAfter">How many rounds had been finished when they left the tournament, or null.</param>
 /// <param name="UsedCode">The code this phone entered with. It works once: only this phone may use it again.</param>
 /// <param name="Substitute">A replacement player: fills a table when the entrants don't make whole ones, and isn't ranked.</param>
+/// <param name="Disqualified">They didn't leave by themselves.</param>
 public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null, string? UsedCode = null,
-    bool Substitute = false)
+    bool Substitute = false, bool Disqualified = false)
 {
     public bool HasPhone => Phone is not null;
     public bool Withdrawn => WithdrawnAfter is not null;
@@ -76,7 +77,7 @@ public sealed record RoundClock(TimeSpan Left, DateTimeOffset? EndsAt = null)
     }
 }
 
-public sealed record TournamentRound
+public sealed partial record TournamentRound
 {
     public int Number { get; init; }
     public bool Elimination { get; init; }
@@ -104,8 +105,8 @@ public sealed record TournamentRound
 
     public TournamentTable? TableOf(int player) => Tables.FirstOrDefault(t => t.Seats.Contains(player));
 
-    /// <summary>At a table, or sitting out in turn.</summary>
-    public bool Has(int player) => Byes.Contains(player) || TableOf(player) is not null;
+    /// <summary>At a table, replaced there, or sitting out in turn.</summary>
+    public bool Has(int player) => Byes.Contains(player) || TableOf(player) is not null || ReplacementOf(player) is not null;
 }
 
 /// <summary>What the organizer has the big screen show.</summary>
@@ -121,7 +122,7 @@ public enum TournamentScreen
 
 /// <param name="Points">Points in each round, in tenths; null where they didn't play.</param>
 /// <param name="OutAfter">The round after which they went out, or null.</param>
-public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IReadOnlyList<int?> Points, int? OutAfter, bool Withdrawn);
+public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IReadOnlyList<int?> Points, int? OutAfter, bool Withdrawn, bool Disqualified = false);
 
 /// <summary>
 /// A tournament: its players, rules and rounds. Immutable, like <see cref="GameSession"/>. It is also what is saved
@@ -339,7 +340,7 @@ public sealed partial record Tournament
         if (!entry.Withdrawn) return this;
         if (IsGoneForGood(entry)) throw new InvalidOperationException("This player has missed a round or others have gone out since they left, so they are out for good.");
         if (!entry.Substitute && Current is { State: RoundState.Paired }) throw new InvalidOperationException("Take back the pairing first, then bring the player back.");
-        return With(entry with { WithdrawnAfter = null });
+        return With(entry with { WithdrawnAfter = null, Disqualified = false });
     }
 
     public Tournament OpenEntry(bool open) => this with { EntryOpen = open };
@@ -525,6 +526,8 @@ public sealed partial record Tournament
         return WithCurrent(round with
         {
             Byes = [.. round.Byes.Select(Other)],
+            // Nobody waits for a player who sits out.
+            Absences = [.. round.Absences.Where(x => !round.Byes.Select(Other).Contains(x.Player))],
             Tables = [.. round.Tables.Select(t => t with { Seats = [.. t.Seats.Select(Other)] })],
         });
     }
@@ -617,6 +620,7 @@ public sealed partial record Tournament
             stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
             (int Place, int Points) Round(int player)
             {
+                if (round.ReplacementOf(player) is { } absence) return (TableSize + 1, PenaltyOf(absence));
                 if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);
                 var seat = table.Seats.ToList().IndexOf(player);
                 return (result.Places[seat], result.Points[seat]);
@@ -649,12 +653,12 @@ public sealed partial record Tournament
             {
                 var table = r.TableOf(p.Id);
                 var seat = table?.Seats.ToList().IndexOf(p.Id) ?? -1;
-                points.Add(table?.Result?.Points[seat]);
+                points.Add(r.ReplacementOf(p.Id) is { } absence ? PenaltyOf(absence) : table?.Result?.Points[seat]);
                 // Nobody came first at a table that didn't play.
                 if (table?.Result is { } result && result.Places[seat] == 1 && (result.Scores.Distinct().Count() > 1 || result.Points.Max() > 0)) firsts++;
             }
             int? gone = outAfter.TryGetValue(p.Id, out var number) ? number : null;
-            var row = new StandingRow(0, p.Id, points.Sum() ?? 0, firsts, points, gone, p.Withdrawn);
+            var row = new StandingRow(0, p.Id, points.Sum() ?? 0, firsts, points, gone, p.Withdrawn, p.Disqualified);
             var byRound = Rules.Ranking == RankingRule.Elimination && Rules.HasElimination;
             // Those who played the final keep their place there, even if they left afterwards; nobody else gets ahead of them.
             var place = byRound && final?.Seats.ToList().IndexOf(p.Id) is { } at and >= 0 ? final.Result!.Places[at] : TableSize + 1;

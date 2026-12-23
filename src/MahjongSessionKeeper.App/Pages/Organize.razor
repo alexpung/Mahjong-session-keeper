@@ -361,6 +361,10 @@
                                 : L.H("Finish the round now", "立即完結本輪", "今すぐ回戦を終了"))</button>
                         }
                     }
+                    @if (t.Current is { State: not RoundState.Finished })
+                    {
+                        <MissingPlayers Tournament="t" Offset="follower.Offset" Busy="busy" Run="Run" />
+                    }
                 </section>
 
                 <nav class="menu-tiles" aria-label="@L.T("Menu", "選單", "メニュー")">
@@ -440,7 +444,7 @@
                 <li class="@(player.Withdrawn ? "out" : "")">
                     <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
                         <span>@player.Name</span>
-                        <span class="roster-phone">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
+                        <span class="roster-phone">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : player.Disqualified ? L.H("disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
                         @if (showCodes && HandOutCodes.NeedsCode(player))
                         {
                             <b translate="no">@ShareCode.Display(player.Code)</b>
@@ -546,6 +550,7 @@
         finally
         {
             busy = false;
+            StateHasChanged(); // also when a part of the page asked
         }
     }
 

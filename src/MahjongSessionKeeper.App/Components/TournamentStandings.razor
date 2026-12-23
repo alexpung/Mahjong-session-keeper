@@ -25,7 +25,7 @@
                     @Tournament.NameOf(row.Player)
                     @if (row.Withdrawn)
                     {
-                        <small>@L.H("left", "已退出", "棄権")</small>
+                        <small>@(row.Disqualified ? L.H("disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権"))</small>
                     }
                     else if (row.OutAfter is { } round)
                     {

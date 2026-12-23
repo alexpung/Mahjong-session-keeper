@@ -128,7 +128,7 @@ public static class TableRules
             : s.ApplyAdjustment(seat, amount > 0 ? AdjustmentPayment.GainsPoints : AdjustmentPayment.LosesPoints, Math.Abs(amount), null, AdjustmentReason.Other, note, now);
     }
 
-    private static GameSession Penalize(GameSession s, int seat, int amount, string? note, DateTimeOffset now) =>
+    internal static GameSession Penalize(GameSession s, int seat, int amount, string? note, DateTimeOffset now) =>
         amount is < 1 or > PointAdjustment.MaxAmount ? throw new FormatException("Enter the points of the penalty.")
             : s.ApplyAdjustment(seat, AdjustmentPayment.DeductAtEnd, amount, null, string.IsNullOrWhiteSpace(note) ? AdjustmentReason.Conduct : AdjustmentReason.Other, note, now);
 
