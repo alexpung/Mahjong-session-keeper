@@ -15,13 +15,6 @@
             : L.H("Missing, and the wait is over.", "未到，等候時間已過。", "不在のまま待ち時間が過ぎました。"))</p>
         @if (replacing != a.Player)
         {
-            @if (Playing && Round.StartedAt is { } began)
-            {
-                <label class="field">
-                    <span class="sub-label">@L.H($"Penalty for being late (optional), {Late(began)} min so far", $"遲到罰分（可不填），已遲 {Late(began)} 分鐘", $"遅刻の罰符（任意）、現在{Late(began)}分遅れ")</span>
-                    <input type="number" inputmode="numeric" min="0" value="@late.GetValueOrDefault(a.Player)" @oninput="e => late[a.Player] = Number(e)" />
-                </label>
-            }
             <div class="button-row">
                 <button type="button" disabled="@Busy" @onclick="() => Here(a.Player)">@L.H("They're here", "已到場", "到着しました")</button>
                 @if (Playing)
@@ -30,6 +23,25 @@
                 }
             </div>
         }
+    </section>
+}
+
+@foreach (var (player, minutes) in arrived.Where(a => Playing && Round.TableOf(a.Key) is not null))
+{
+    <section class="missing">
+        <p role="status"><b>@L.H($"{Tournament.NameOf(player)} was {minutes} min late.", $"{Tournament.NameOf(player)} 遲到 {minutes} 分鐘。", $"{Tournament.NameOf(player)}さんは{minutes}分遅れました。")</b></p>
+        <label class="field">
+            <span class="sub-label">@L.H("Penalty, off their result for this round", "罰分（從本輪結果扣除）", "罰符（この回戦の結果から引く）")</span>
+            <input type="number" inputmode="numeric" min="0" value="@late.GetValueOrDefault(player)" @oninput="e => late[player] = Number(e)" />
+        </label>
+        @if (Riichi)
+        {
+            <p class="hint small">@L.H("The European rules (EMA 2025) take 1,000 for each minute, up to 10 minutes.", "歐洲規則（EMA 2025）每遲 1 分鐘扣 1,000 點，最多計 10 分鐘。", "欧州ルール（EMA 2025）では1分につき1,000点、10分までです。")</p>
+        }
+        <div class="button-row">
+            <button type="button" class="primary" disabled="@(Busy || late.GetValueOrDefault(player) is not > 0)" @onclick="() => Penalize(player)">@L.H("Give the penalty", "罰分", "罰符を科す")</button>
+            <button type="button" @onclick="() => arrived.Remove(player)">@L.H("No penalty", "不罰分", "罰符なし")</button>
+        </div>
     </section>
 }
 
@@ -144,6 +156,8 @@
     private int? penalty;
     private bool disqualify;
     private int? undoing;
+    /// <summary>Players who came after the round had started: how many minutes, until a penalty is given or not.</summary>
+    private readonly Dictionary<int, int> arrived = [];
     private readonly Dictionary<int, int?> late = [];
     private Timer? timer;
 
@@ -185,7 +199,16 @@
 
     private async Task Here(int player)
     {
-        if (await Run(new(OrganizerAction.Arrived, player, Number: late.GetValueOrDefault(player)))) late.Remove(player);
+        // Counted when they tap: the table can play on while the penalty is decided.
+        var minutes = Playing && Round.StartedAt is { } began ? Late(began) : 0;
+        if (!await Run(new(OrganizerAction.Arrived, player)) || minutes == 0) return;
+        arrived[player] = minutes;
+        late[player] = Riichi ? Math.Min(minutes, 10) * 1000 : null;
+    }
+
+    private async Task Penalize(int player)
+    {
+        if (await Run(new(OrganizerAction.Arrived, player, Number: late.GetValueOrDefault(player)))) arrived.Remove(player);
     }
 
     private async Task Replace(int player)
