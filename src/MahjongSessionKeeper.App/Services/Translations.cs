@@ -513,6 +513,7 @@ public static partial class Translations
         ("Adjustment {0} is empty.", "第 {0} 項調整是空的。", "調整{0}が空です。"),
         ("A session can have at most {0} adjustments.", "一場牌局最多只可有 {0} 項調整。", "1つの対局の調整は最大{0}件です。"),
         ("{0}: the player isn't a seat.", "{0}：該玩家不是座位。", "{0}：プレイヤーが席ではありません。"),
+        ("{0}: the name isn't valid.", "{0}：名稱無效。", "{0}：名前が正しくありません。"),
         ("{0}: the hand count is negative.", "{0}：局數是負數。", "{0}：局数がマイナスです。"),
         ("{0}: the sticks are 1,000 points each, from one player.", "{0}：每支棒為 1,000 分，並由一位玩家支付。", "{0}：棒は1本1,000点で、1人が出します。"),
         ("{0}: the points must be four numbers.", "{0}：分數必須是四個數字。", "{0}：点数は4つの数でなければなりません。"),

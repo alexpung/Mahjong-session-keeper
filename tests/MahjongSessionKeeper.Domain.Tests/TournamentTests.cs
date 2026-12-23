@@ -930,6 +930,28 @@ public sealed class TournamentTests
     }
 
     [Fact]
+    public void A_replaced_players_penalties_at_the_table_count_for_them_while_the_round_is_played_too()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobinThenElimination) with { Qualifiers = 4 }, out var gone, out var substitute).StartRound(T0);
+        var other = t.Current!.Tables[0].Seats[1];
+        var game = GameSession.StartSeated(Guid.NewGuid(), t.CurrentGame.ToSettings(), [.. t.Current.Tables[0].Seats.Select(t.NameOf)], T0)
+            .ApplyAdjustment(0, AdjustmentPayment.DeductAtEnd, 20000, null, AdjustmentReason.FalseWin, null, T0)
+            .ApplyAdjustment(1, AdjustmentPayment.DeductAtEnd, 1000, null, AdjustmentReason.Conduct, null, T0)
+            .ChangeSeat(0, new(gone, "Gone"), substitute);
+        t = t.Replace(gone, substitute, 5000, false);
+        game = SessionSnapshot.FromJson(SessionSnapshot.From(game).ToJson()).ToSession();
+        Assert.Equal([0, -1000, 0, 0], game.Penalties.ToArray());
+
+        var live = LiveTable.Of(1, game);
+        Assert.Equal([0, -10, 0, 0], live.Points!);
+        Assert.Equal(20000, t.Current!.EarlierPenalty(t.Current.ReplacementOf(gone)!, [live]));
+        Assert.Equal(7, t.AdvancingOf(other, [live])!.Place); // ahead of the replaced player only
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = TableResult.Of(game), [2] = Result(0, 0, 0, 0) }, T0.AddHours(1));
+        Assert.Equal(-250, t.Standings().Single(r => r.Player == gone).Total);
+        Assert.Equal(20000, t.Current!.EarlierPenalty(t.Current.ReplacementOf(gone)!));
+    }
+
+    [Fact]
     public void A_replaced_player_does_not_go_on_by_place_ahead_of_those_who_played()
     {
         var rules = Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 };
@@ -1000,6 +1022,11 @@ public sealed class TournamentTests
         Assert.Throws<InvalidOperationException>(() => t.AddPlayers(["One more"], Code));
         t = t.AddSubstitutes([.. Enumerable.Range(1, Tournament.MaxSubstitutes).Select(i => $"S{i}")], Code);
         Assert.Throws<InvalidOperationException>(() => t.AddSubstitutes(["One more"], Code));
+
+        // Whoever has left makes room, and can't come back once it is taken.
+        t = t.PairNextRound(new Random(1), Code).StartRound(T0).Replace(1, 161, 0, false);
+        t = t.FinishRound(Results(t), T0.AddHours(1)).Remove(161).AddSubstitutes(["One more"], Code);
+        Assert.Throws<InvalidOperationException>(() => t.Restore(161));
     }
 
     [Theory]

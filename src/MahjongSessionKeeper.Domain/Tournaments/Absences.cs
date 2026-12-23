@@ -7,14 +7,9 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <summary>A player missing from their table: waited for, or replaced for the rest of the round.</summary>
 /// <param name="GraceMinutes">How long the table waits, from the start of the round.</param>
 /// <param name="Substitute">Who plays in their place, or null while they are waited for.</param>
-/// <param name="Penalty">Points off their tournament result for the round, once replaced.</param>
+/// <param name="Penalty">Points off their tournament result for the round, for being replaced. Those they were given at the table come on top.</param>
 /// <param name="Hands">How many hands their table had played by then: what was won in those is still theirs.</param>
-/// <param name="Earlier">Points of the penalties they had been given at the table by then: those are still theirs too.</param>
-public sealed record Absence(int Player, int GraceMinutes, int? Substitute = null, int Penalty = 0, int Hands = 0, int Earlier = 0)
-{
-    /// <summary>All that comes off their result for the round.</summary>
-    [JsonIgnore] public int AllPenalties => Penalty + Earlier;
-}
+public sealed record Absence(int Player, int GraceMinutes, int? Substitute = null, int Penalty = 0, int Hands = 0);
 
 public sealed partial record TournamentRound
 {
@@ -34,6 +29,16 @@ public sealed partial record TournamentRound
         ArgumentNullException.ThrowIfNull(hand);
         var seated = table.Seats[hand.Seat];
         return Absences.FirstOrDefault(a => a.Substitute == seated && hand.Hand < a.Hands)?.Player ?? seated;
+    }
+
+    /// <summary>Points of the penalties a replaced player had been given at the table: those are still theirs.</summary>
+    /// <param name="live">The tables as they stand, while the round is being played.</param>
+    public int EarlierPenalty(Absence absence, IReadOnlyList<LiveTable>? live = null)
+    {
+        ArgumentNullException.ThrowIfNull(absence);
+        if (absence.Substitute is not { } substitute || TableOf(substitute) is not { } table) return 0;
+        var former = table.Result is { } result ? result.FormerPenalties : live?.FirstOrDefault(l => l.Number == table.Number)?.FormerPenalties;
+        return former?.GetValueOrDefault(absence.Player) ?? 0;
     }
 
     /// <summary>When the wait for a missing player is over; null until the round starts.</summary>
@@ -74,8 +79,7 @@ public sealed partial record Tournament
     /// </summary>
     /// <param name="substitute">A replacement player who isn't at a table.</param>
     /// <param name="hands">How many hands their table has played.</param>
-    /// <param name="earlier">Points of the penalties they have been given at the table.</param>
-    public Tournament Replace(int player, int substitute, int penalty, bool disqualify, int hands = 0, int earlier = 0)
+    public Tournament Replace(int player, int substitute, int penalty, bool disqualify, int hands = 0)
     {
         if (Current is not { State: RoundState.Playing } round) throw new InvalidOperationException("No round is being played.");
         if (round.TableOf(player) is null) throw new InvalidOperationException("That player isn't at a table in this round.");
@@ -87,7 +91,7 @@ public sealed partial record Tournament
             return WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player).Select(a => a.Substitute == player ? a with { Substitute = substitute } : a)] });
 
         var grace = round.Absences.FirstOrDefault(a => a.Player == player)?.GraceMinutes ?? 0;
-        var after = WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player), new(player, grace, substitute, penalty, hands, earlier)] });
+        var after = WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player), new(player, grace, substitute, penalty, hands)] });
         return disqualify ? after.With(Need(player) with { WithdrawnAfter = Need(player).WithdrawnAfter ?? FinishedRounds, Disqualified = true }) : after;
     }
 
@@ -106,5 +110,9 @@ public sealed partial record Tournament
     private TournamentRound Unfinished() => Current is { State: not RoundState.Finished } round ? round : throw new InvalidOperationException("No round is being played.");
 
     /// <summary>A replaced player's result for the round, in tenths.</summary>
-    private int PenaltyOf(Absence absence) => Rules.Game.Ruleset == RulesetKind.Japanese ? -absence.AllPenalties / 100 : -absence.AllPenalties * 10;
+    private int PenaltyOf(TournamentRound round, Absence absence)
+    {
+        var points = absence.Penalty + round.EarlierPenalty(absence);
+        return Rules.Game.Ruleset == RulesetKind.Japanese ? -points / 100 : -points * 10;
+    }
 }

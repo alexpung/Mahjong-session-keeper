@@ -140,7 +140,7 @@
                     <section class="my-place">
                         <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
                         <strong>@L.H("Someone plays in your place this round", "本輪由替補代你上場", "この回戦は代打ちが入っています")</strong>
-                        @if (absence.AllPenalties is > 0 and var points)
+                        @if (absence.Penalty + t.Current.EarlierPenalty(absence, v.Live) is > 0 and var points)
                         {
                             <p>@L.H($"Penalty: {points:N0}", $"罰分：{points:N0}", $"罰符：{points:N0}")</p>
                         }
@@ -416,7 +416,7 @@
         follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now,
             (_, news) => Live.FollowTournament(code, news),
             // Scores at other tables only move the standings a little; a judge's table has its own watcher.
-            canWait: table => table != 0 && (view?.Me is not { } me || view.Tournament.Current?.TableOf(me)?.Number != table));
+            canWait: table => table != 0 && (view is not { Me: { } me, Tournament.Current: { } round } || round.TableOf(round.ReplacementOf(me)?.Substitute ?? me)?.Number != table));
         follower.Changed += before => InvokeAsync(() => OnChanged(before));
         follower.Start();
     }

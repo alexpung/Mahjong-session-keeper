@@ -272,14 +272,12 @@ public sealed class TournamentService : IDisposable
                 foreach (var table in after.Current!.Tables)
                     await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.LengthOf(after.Current).ExtraHands));
                 break;
-            case OrganizerAction.Rename when after.Current?.TableOf(Player(c)) is { } table:
-                await NameSeatsAsync(after, table);
+            case OrganizerAction.Rename when after.Current is { } round:
+                // Not only where they sit now: they may have been replaced at another table.
+                foreach (var table in round.Tables) await NameSeatsAsync(after, table);
                 break;
-            case OrganizerAction.Replace:
-                await NameSeatsAsync(after, after.Current!.Tables.Single(t => t.Number == before.Current!.TableOf(Player(c))!.Number));
-                break;
-            case OrganizerAction.PutBack:
-                await NameSeatsAsync(after, after.Current!.TableOf(Player(c))!);
+            case OrganizerAction.Replace or OrganizerAction.PutBack:
+                await ChangeSeatsAsync(before, after);
                 break;
             case OrganizerAction.Arrived when c.Number is > 0 and var late && after.Current is { State: RoundState.Playing } round && round.TableOf(Player(c)) is { } table:
                 try
@@ -306,12 +304,35 @@ public sealed class TournamentService : IDisposable
         if (game is { IsOver: true }) throw new InvalidOperationException("That table has finished its game.");
         if (!string.IsNullOrWhiteSpace(c.Text)) t = t.AddSubstitutes([c.Text], NewCode);
         return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On,
-            game?.Hands.Count ?? 0, -(game?.Penalties[table!.Seats.ToList().IndexOf(Player(c))] ?? 0));
+            game?.Hands.Count ?? 0);
     }
 
-    /// <summary>The table's game shows the names of those who sit there now.</summary>
-    private Task<GameSession?> NameSeatsAsync(Tournament t, TournamentTable table) =>
-        ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(t.NameOf)] }).ToSession());
+    /// <summary>The seats of the current round that someone else has now: the players who left them take their penalties along.</summary>
+    private async Task ChangeSeatsAsync(Tournament before, Tournament after)
+    {
+        foreach (var (old, table) in before.Current!.Tables.Zip(after.Current!.Tables).Where(t => !t.First.Seats.SequenceEqual(t.Second.Seats)))
+            await ChangeTableAsync(table.SessionId, s =>
+            {
+                for (var seat = 0; seat < table.Seats.Count; seat++)
+                    if (old.Seats[seat] != table.Seats[seat]) s = s.ChangeSeat(seat, new(old.Seats[seat], after.NameOf(old.Seats[seat])), table.Seats[seat]);
+                return Named(s, after, table);
+            });
+    }
+
+    private Task<GameSession?> NameSeatsAsync(Tournament t, TournamentTable table) => ChangeTableAsync(table.SessionId, s => Named(s, t, table));
+
+    /// <summary>The table's game shows the names of those who sit there now, and of those whose penalties it keeps.</summary>
+    private static GameSession Named(GameSession s, Tournament t, TournamentTable table)
+    {
+        string[] names = [.. table.Seats.Select(t.NameOf)];
+        if (names.SequenceEqual(s.Players) && s.Adjustments.All(a => a.Former is null || a.Former.Name == t.NameOf(a.Former.Id))) return s;
+        var game = SessionSnapshot.From(s);
+        return (game with
+        {
+            Players = names,
+            Adjustments = game.Adjustments?.Select(a => a.Former is { } former ? a with { Former = former with { Name = t.NameOf(former.Id) } } : a).ToList(),
+        }).ToSession();
+    }
 
     /// <summary>Starts a fresh game at each table of the current round, and drops those of tables that are gone.</summary>
     private async Task SetTablesAsync(TournamentDocument document, Tournament before, Tournament after, DateTimeOffset now)

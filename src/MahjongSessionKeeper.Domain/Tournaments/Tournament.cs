@@ -26,6 +26,10 @@ public sealed record TournamentPlayer(int Id, string Name, string Code, string? 
 public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> Points, IReadOnlyList<int> Places,
     IReadOnlyList<TableHand>? BigHands = null)
 {
+    /// <summary>The penalties of players who were replaced at the table, by player: they aren't in <see cref="Points"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
+
     public static TableResult Of(GameSession session)
     {
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
@@ -37,7 +41,10 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var points = session.Hands.Count == 0 && session.Adjustments.All(a => a.AtEnd) ? penalties.ToArray()
             : over.FinalPoints is { } final ? final.ToArray()
             : over.Scores.Zip(penalties, (s, p) => (s - over.Settings.StartingScore) * 10 + p).ToArray();
-        return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session));
+        return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session))
+        {
+            FormerPenalties = session.FormerPenalties is { Count: > 0 } former ? former : null,
+        };
     }
 }
 
@@ -133,8 +140,11 @@ public sealed partial record Tournament
 {
     public const int MaxPlayers = 160;
 
-    /// <summary>Replacement players come on top: a full tournament needs them as much as any other.</summary>
-    public const int MaxSubstitutes = 40;
+    /// <summary>
+    /// Replacement players come on top of <see cref="MaxPlayers"/>. They only fill up to 3 seats and play for those who
+    /// leave during a round, so a few are enough. Those who have left don't count.
+    /// </summary>
+    public const int MaxSubstitutes = 10;
 
     public const int MaxNameLength = 60;
 
@@ -263,8 +273,8 @@ public sealed partial record Tournament
     private Tournament Add(IReadOnlyList<string> names, Func<string> newCode, bool substitute)
     {
         if (names.Count == 0) throw new InvalidOperationException("Enter at least one name.");
-        if (Players.Count(p => p.Substitute == substitute) + names.Count > (substitute ? MaxSubstitutes : MaxPlayers))
-            throw new InvalidOperationException(substitute ? $"A tournament can have at most {MaxSubstitutes} replacement players." : $"A tournament can have at most {MaxPlayers} players.");
+        if (substitute) CheckRoomForSubstitutes(names.Count);
+        else if (Entrants.Count + names.Count > MaxPlayers) throw new InvalidOperationException($"A tournament can have at most {MaxPlayers} players.");
         var players = Players.ToList();
         foreach (var typed in names)
         {
@@ -272,6 +282,12 @@ public sealed partial record Tournament
             players.Add(new TournamentPlayer(players.Count == 0 ? 1 : players.Max(p => p.Id) + 1, name, newCode(), Substitute: substitute));
         }
         return this with { Players = players };
+    }
+
+    private void CheckRoomForSubstitutes(int more)
+    {
+        if (Players.Count(p => p is { Substitute: true, Withdrawn: false }) + more > MaxSubstitutes)
+            throw new InvalidOperationException($"A tournament can have at most {MaxSubstitutes} replacement players.");
     }
 
     private static string CheckName(string? typed, IEnumerable<TournamentPlayer> players, int? except)
@@ -345,6 +361,7 @@ public sealed partial record Tournament
         if (!entry.Withdrawn) return this;
         if (IsGoneForGood(entry)) throw new InvalidOperationException("This player has missed a round or others have gone out since they left, so they are out for good.");
         if (!entry.Substitute && Current is { State: RoundState.Paired }) throw new InvalidOperationException("Take back the pairing first, then bring the player back.");
+        if (entry.Substitute) CheckRoomForSubstitutes(1);
         return With(entry with { WithdrawnAfter = null, Disqualified = false });
     }
 
@@ -631,7 +648,7 @@ public sealed partial record Tournament
             stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
             (int Place, int Points) Round(int player)
             {
-                if (round.ReplacementOf(player) is { } absence) return (TableSize + 1, PenaltyOf(absence));
+                if (round.ReplacementOf(player) is { } absence) return (TableSize + 1, PenaltyOf(round, absence));
                 if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);
                 var seat = table.Seats.ToList().IndexOf(player);
                 return (result.Places[seat], result.Points[seat]);
@@ -664,7 +681,7 @@ public sealed partial record Tournament
             {
                 var table = r.TableOf(p.Id);
                 var seat = table?.Seats.ToList().IndexOf(p.Id) ?? -1;
-                points.Add(r.ReplacementOf(p.Id) is { } absence ? PenaltyOf(absence) : table?.Result?.Points[seat]);
+                points.Add(r.ReplacementOf(p.Id) is { } absence ? PenaltyOf(r, absence) : table?.Result?.Points[seat]);
                 // Nobody came first at a table that didn't play.
                 if (table?.Result is { } result && result.Places[seat] == 1 && (result.Scores.Distinct().Count() > 1 || result.Points.Max() > 0)) firsts++;
             }

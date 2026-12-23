@@ -143,7 +143,7 @@
                     @if (!t.IsOver)
                     {
                         <label class="field">
-                            <span class="sub-label">@L.H("Add replacement players, one a line", "加入替補玩家，每行一個", "代打ちを追加（1行に1人）")</span>
+                            <span class="sub-label">@L.H($"Add replacement players, one a line, up to {Tournament.MaxSubstitutes}", $"加入替補玩家，每行一個，最多 {Tournament.MaxSubstitutes} 人", $"代打ちを追加（1行に1人、最大{Tournament.MaxSubstitutes}人）")</span>
                             <textarea rows="3" value="@substitutes" @oninput='e => substitutes = (string?)e.Value ?? ""'></textarea>
                         </label>
                         <button type="button" disabled="@(busy || string.IsNullOrWhiteSpace(substitutes))" @onclick="AddSubstitutes">@L.H("Add replacements", "加入替補", "代打ちを追加")</button>
@@ -372,7 +372,7 @@
                     }
                     @if (t.Current is { State: not RoundState.Finished })
                     {
-                        <MissingPlayers Tournament="t" Offset="follower.Offset" Busy="busy" Run="Run" Removing="removing" />
+                        <MissingPlayers Tournament="t" Live="v.Live" Offset="follower.Offset" Busy="busy" Run="Run" Removing="removing" />
                     }
                 </section>
 

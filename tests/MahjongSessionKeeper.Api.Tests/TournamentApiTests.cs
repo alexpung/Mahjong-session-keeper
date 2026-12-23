@@ -708,4 +708,69 @@ public sealed class TournamentApiTests : IDisposable
         var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
         Assert.Equal(points, done.Standings().Single(r => r.Player == gone).Total);
     }
+
+    [Theory]
+    [InlineData(false, 1000, 10)]
+    [InlineData(true, 100, 1000)]
+    public async Task A_penalty_belongs_to_the_player_it_was_given_to_whoever_has_the_seat(bool zungJung, int unit, int tenths)
+    {
+        var (code, judgeCode, seats) = await Playing(Rules(zungJung));
+        var judge = Phone(judgeCode);
+        var first = (await View(seats[0], code)).Me!.Value;
+        async Task Penalty(int units) => Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 0, 0, Amount: units * unit))).StatusCode);
+        async Task PlayOn()
+        {
+            await Do(new(OrganizerAction.ReopenRound));
+            Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Undo, 0))).StatusCode);
+        }
+        async Task<int> OnTheSeat() => (await Table(seats[1], code)).Penalties[0] / unit;
+        async Task<int> Total(Tournament? t = null) => (t ?? (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament).Standings().Single(r => r.Player == first).Total / tenths;
+
+        // Given before they are replaced: theirs, and not their replacement's.
+        await Penalty(1);
+        var nora = (await Do(new(OrganizerAction.Replace, first, Text: "Nora", Number: 10 * unit))).Tournament.Players[^1].Id;
+        Assert.Equal(0, await OnTheSeat());
+        var live = (await View(seats[0], code, live: true)).Live!.Single();
+        Assert.Equal(unit, (await View(seats[0], code)).Tournament.Current is { } now ? now.EarlierPenalty(now.ReplacementOf(first)!, [live]) : 0);
+
+        // The replacement's own penalty is not the first player's, and goes along when another replacement takes over.
+        await Penalty(2);
+        Assert.Equal(-2, await OnTheSeat());
+        var omar = (await Do(new(OrganizerAction.Replace, nora, Text: "Omar"))).Tournament.Players[^1].Id;
+        Assert.Equal(0, await OnTheSeat());
+        await Penalty(4);
+        Assert.Equal(-11, await Total());
+        await PlayOn();
+
+        // The first replacement comes back: their own penalty again, not the other's.
+        await Do(new(OrganizerAction.Replace, omar, nora));
+        Assert.Equal(-2, await OnTheSeat());
+
+        // The judge takes back what the first player was given, under their name as it is now, while someone else plays for them.
+        await Do(new(OrganizerAction.Rename, first, Text: "Renamed"));
+        var given = (await Table(seats[1], code)).Adjustments;
+        Assert.Equal(["Renamed", null, "Omar"], given.Select(a => a.Former?.Name));
+        await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: given[0].At));
+        Assert.Equal(-10, await Total());
+        await PlayOn();
+
+        // Back in their seat, they have only their own.
+        await Penalty(8);
+        await Do(new(OrganizerAction.PutBack, first));
+        Assert.Equal(0, await OnTheSeat());
+        await Penalty(1);
+        Assert.Equal(-1, await OnTheSeat());
+        Assert.Equal(-1, await Total());
+    }
+
+    [Fact]
+    public async Task A_penalty_from_before_a_replacement_comes_back_with_the_player()
+    {
+        var (code, judge, seats) = await Playing();
+        await Judge(Phone(judge), code, new(JudgeAction.Penalty, 0, 0, Amount: 20000));
+        var gone = (await View(seats[0], code)).Me!.Value;
+        await Do(new(OrganizerAction.Replace, gone, Text: "Nora", Number: 30000, On: true));
+        await Do(new(OrganizerAction.PutBack, gone));
+        Assert.Equal(-20000, (await Table(seats[0], code)).Penalties[0]);
+    }
 }

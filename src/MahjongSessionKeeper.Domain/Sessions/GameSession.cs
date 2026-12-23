@@ -173,20 +173,35 @@ public sealed record GameSession
     }
 
     /// <summary>
-    /// Each seat's penalties (zero or negative): <see cref="PointAdjustment.AtEnd"/>. They are kept apart from the
-    /// table's scores, so that they change nobody's place, and come off the result.
+    /// The penalties of the players at each seat (zero or negative): <see cref="PointAdjustment.AtEnd"/>. They are kept
+    /// apart from the table's scores, so that they change nobody's place, and come off the result. Those of players who
+    /// have left their seat aren't among them: see <see cref="FormerPenalties"/>.
     /// </summary>
     public ImmutableArray<int> Penalties
     {
         get
         {
             var total = new int[PlayerCount];
-            foreach (var a in Adjustments.Where(a => a.AtEnd))
+            foreach (var a in Adjustments.Where(a => a is { AtEnd: true, Former: null }))
                 for (var seat = 0; seat < PlayerCount; seat++)
                     total[seat] += a.Deltas[seat];
             return [.. total];
         }
     }
+
+    /// <summary>The penalties (above zero) of players who were replaced here, by their number in the tournament.</summary>
+    public IReadOnlyDictionary<int, int> FormerPenalties =>
+        Adjustments.Where(a => a is { AtEnd: true, Former: not null }).GroupBy(a => a.Former!.Id).ToDictionary(g => g.Key, g => -g.Sum(a => a.Deltas[a.Seat]));
+
+    /// <summary>
+    /// Someone else takes a seat, with the score as it is. A penalty belongs to a player, not to a seat: those of the
+    /// player who leaves go with them, and those the newcomer was given here before are theirs again.
+    /// </summary>
+    /// <param name="newcomer">The newcomer's number in the tournament.</param>
+    public GameSession ChangeSeat(int seat, FormerPlayer leaving, int newcomer) => this with
+    {
+        Adjustments = [.. Adjustments.Select(a => a.Seat != seat ? a : a.Former is null ? a with { Former = leaving } : a.Former.Id == newcomer ? a with { Former = null } : a)],
+    };
 
     /// <summary>The scores of play: hands and adjustments, without the penalties or the sticks left over.</summary>
     private ImmutableArray<int> PlayScores => Sum(Adjustments.Where(a => !a.AtEnd));

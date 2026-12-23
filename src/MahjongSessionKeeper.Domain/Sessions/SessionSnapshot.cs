@@ -533,9 +533,14 @@ public sealed record AdjustmentSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ToPool { get; init; }
 
+    /// <summary>Whom it was given to, when someone else has taken their seat since.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FormerPlayer? Former { get; init; }
+
     public static AdjustmentSnapshot From(PointAdjustment a) => new()
     {
         At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd, ToPool = a.ToPool,
+        Former = a.Former,
     };
 
     internal PointAdjustment ToAdjustment(int index)
@@ -547,6 +552,8 @@ public sealed record AdjustmentSnapshot
             throw new FormatException($"{label}: the points must be four numbers.");
         if (ToPool && (AtEnd || Deltas[Seat] >= 0 || Deltas[Seat] % JapaneseSettings.RiichiStick != 0 || Deltas.Where((d, i) => i != Seat).Any(d => d != 0)))
             throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
+        if (Former is { Name: var name } && (string.IsNullOrWhiteSpace(name) || name.Length > GameSession.MaxNameLength))
+            throw new FormatException($"{label}: the name isn't valid.");
         string? note;
         try
         {
@@ -556,6 +563,6 @@ public sealed record AdjustmentSnapshot
         {
             throw new FormatException($"{label}: {e.Message}", e);
         }
-        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool);
+        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool, Former);
     }
 }

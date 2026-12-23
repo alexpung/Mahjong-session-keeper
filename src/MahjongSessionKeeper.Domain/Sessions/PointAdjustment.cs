@@ -68,6 +68,10 @@ public enum AdjustmentPayment
     IntoPool,
 }
 
+/// <summary>Someone who has left their seat for a replacement player.</summary>
+/// <param name="Id">Their number in the tournament.</param>
+public sealed record FormerPlayer(int Id, string Name);
+
 /// <summary>
 /// Points moved outside a hand: a penalty or a correction. It doesn't count as a hand, so the deal
 /// doesn't pass.
@@ -78,6 +82,7 @@ public enum AdjustmentPayment
 /// <param name="AfterHand">How many hands had been played when it was made, to list it in order.</param>
 /// <param name="AtEnd">True for a penalty that comes off the result only, not the score at the table.</param>
 /// <param name="ToPool">True when the points lie on the table as sticks, for the next winner.</param>
+/// <param name="Former">Whom it was given to, once someone else sits in their seat; null for whoever sits there.</param>
 public sealed record PointAdjustment(
     int Seat,
     AdjustmentReason Reason,
@@ -86,7 +91,8 @@ public sealed record PointAdjustment(
     int AfterHand,
     DateTimeOffset At,
     bool AtEnd = false,
-    bool ToPool = false)
+    bool ToPool = false,
+    FormerPlayer? Former = null)
 {
     public const int MaxAmount = 1_000_000;
     public const int MaxNoteLength = 200;
