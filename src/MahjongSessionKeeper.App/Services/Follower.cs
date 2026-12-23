@@ -151,7 +151,7 @@ public sealed class Follower<T>(IJSRuntime js, TimeSpan every, Func<string?, Can
             visibility ??= await js.InvokeAsync<IJSObjectReference>("import", "./js/visibility.js");
             return await visibility.InvokeAsync<bool>("isHidden");
         }
-        catch (JSException)
+        catch (Exception e) when (e is JSException or ObjectDisposedException) // left while it was asked
         {
             return false;
         }

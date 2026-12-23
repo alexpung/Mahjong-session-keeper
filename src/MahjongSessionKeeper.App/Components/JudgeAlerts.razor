@@ -81,6 +81,7 @@
                 StateHasChanged();
             }
             catch (JSException) { } // no sound here: the calls still show
+            catch (ObjectDisposedException) { return; } // the page was left meanwhile
             _ = KeepRingingAsync();
         }
         if (voice is null) return;
@@ -104,6 +105,7 @@
         }
         catch (OperationCanceledException) { }
         catch (JSException) { }
+        catch (ObjectDisposedException) { }
     }
 
     private async Task RingAsync()
@@ -115,6 +117,7 @@
             await JS.InvokeVoidAsync("navigator.vibrate", new[] { 300, 150, 300 });
         }
         catch (JSException) { } // iPhones can't vibrate
+        catch (ObjectDisposedException) { }
     }
 
     private async Task TurnSoundOn()
