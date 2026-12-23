@@ -321,6 +321,7 @@
                             <span class="sub-label">@L.H("Your nickname", "你的暱稱", "ニックネーム")</span>
                             <input type="text" maxlength="@GameSession.MaxNameLength" autocomplete="nickname" value="@nickname" @oninput='e => nickname = (string?)e.Value ?? ""' />
                         </label>
+                        <p class="hint small"><a href="terms" target="_blank">@L.H("By entering you agree to the terms of use", "報名即表示你同意使用條款", "エントリーすると利用規約に同意したことになります")</a></p>
                         <button type="submit" class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(nickname))">@L.H("Enter", "報名", "エントリー")</button>
                     </form>
                 }
