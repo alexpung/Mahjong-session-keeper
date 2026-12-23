@@ -1334,3 +1334,15 @@ button.link.danger {
 .lang-both .hall-entry-how {
     font-size: 3.2vmin;
 }
+
+/* The points for 1st to 4th place, side by side. */
+.place-points {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+    .place-points input {
+        width: 100%;
+        text-align: center;
+    }

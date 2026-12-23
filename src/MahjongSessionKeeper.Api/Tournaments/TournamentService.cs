@@ -1,3 +1,4 @@
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using System.Runtime.CompilerServices;
 using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Api.Sessions;
@@ -340,7 +341,8 @@ public sealed class TournamentService : IDisposable
         var results = new Dictionary<int, TableResult>();
         foreach (var table in round.Tables)
         {
-            var game = await ChangeTableAsync(table.SessionId, s => s.EndNow(now))
+            // Under the organizer's own rules a table is over only once a judge has entered its scores.
+            var game = await ChangeTableAsync(table.SessionId, s => s.Settings is CustomSettings ? s : s.EndNow(now))
                 ?? throw new InvalidOperationException("A table's game is missing. Take the round back and pair it again.");
             results[table.Number] = TableResult.Of(game);
         }

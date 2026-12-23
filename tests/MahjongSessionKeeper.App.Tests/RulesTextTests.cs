@@ -5,6 +5,7 @@ using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 
 namespace MahjongSessionKeeper.App.Tests;
 
@@ -91,5 +92,24 @@ public class RulesTextTests
         static string Bare(string s) => s.Replace(" ", "").Replace("\n", "");
         Assert.Equal(Bare(text), Bare(string.Concat(parts.SelectMany(p => p))));
         Assert.DoesNotContain(parts.SelectMany(p => p), line => char.IsLowSurrogate(line[0]));
+    }
+
+    [Theory]
+    [InlineData("4", 40, true)]
+    [InlineData(" 3,5 ", 35, true)]
+    [InlineData("1000", 10000, true)]
+    [InlineData("", 0, false)]
+    [InlineData("4.25", 0, false)]
+    [InlineData("99999999999", 0, false)]
+    public void Place_points_are_read_as_typed_or_refused(string typed, int tenths, bool fine)
+    {
+        var form = new TournamentForm { UsePlacePoints = true };
+        form.PlacePoints[0] = typed;
+        form.PlacePoints[3] = "−1";
+        var rules = form.ToRules(SettingsSnapshot.From(ZungJungSettings.Default), new(), new());
+        Assert.Equal(fine, rules.Validate().Count == 0);
+        if (!fine) return;
+        Assert.Equal([tenths, 20, 10, -10], rules.PlacePoints!);
+        Assert.Equal(rules.PlacePoints!, TournamentForm.From(rules).ToRules(rules.Game, new(), new()).PlacePoints!);
     }
 }

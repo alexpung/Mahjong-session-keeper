@@ -27,7 +27,7 @@
                         </span>
                         @if (table.Result is { } result)
                         {
-                            <span class="pairing-score">@TournamentText.Points(Tournament, result.Points[seat])</span>
+                            <span class="pairing-score">@TournamentText.Points(Tournament, Tournament.PointsOf(result, seat))</span>
                         }
                         else if (live is not null && (live.Hands > 0 || live.Over) && Round.State == RoundState.Playing)
                         {

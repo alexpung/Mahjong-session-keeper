@@ -32,6 +32,71 @@ public sealed class TournamentTests
         return t.StartRound(T0).FinishRound(results, T0.AddHours(1));
     }
 
+    private static Tournament Finish(Tournament t, params int[][] scores) => t.StartRound(T0).FinishRound(
+        t.Current!.Tables.Select((x, i) => (x.Number, Result: new TableResult(scores[i], [.. scores[i].Select(s => s * 10)], [1, 2, 3, 4]))).ToDictionary(x => x.Number, x => x.Result), T0.AddHours(1));
+
+    private static readonly TournamentRules ByPlace = Rules(TournamentFormat.RoundRobin) with
+    {
+        Game = new() { Ruleset = RulesetKind.Custom, Rounds = 1, CustomName = "MCR" }, PlacePoints = [40, 20, 10, 0],
+    };
+
+    [Fact]
+    public void Place_points_rank_the_players_and_the_score_breaks_ties()
+    {
+        var t = Make(8, ByPlace).PairNextRound(new Random(1), Code);
+        t = Finish(t, [100, 50, 20, -170], [300, 0, -100, -200]);
+        var rows = t.Standings();
+        var (one, two) = (t.Current!.Tables[0].Seats, t.Current.Tables[1].Seats);
+        Assert.Equal([two[0], one[0], one[1], two[1], one[2], two[2], one[3], two[3]], rows.Select(r => r.Player));
+        Assert.Equal([40, 40, 20, 20, 10, 10, 0, 0], rows.Select(r => r.Total));
+        Assert.Equal([3000, 1000, 500, 0, 200, -1000, -1700, -2000], rows.Select(r => r.Score));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], rows.Select(r => r.Rank));
+    }
+
+    [Theory]
+    [InlineData(new[] { 50, 50, 10, 0 }, new[] { 30, 30, 10, 0 })]
+    [InlineData(new[] { 10, 50, 10, 10 }, new[] { 10, 40, 10, 10 })]
+    [InlineData(new[] { 0, 9, 9, 9 }, new[] { 0, 23, 23, 23 })]
+    [InlineData(new[] { 7, 7, 7, 7 }, new[] { 18, 18, 18, 18 })]
+    public void Players_level_at_a_table_share_the_place_points(int[] scores, int[] points)
+    {
+        var t = Finish(Make(4, ByPlace).PairNextRound(new Random(1), Code), scores);
+        Assert.Equal(points, Enumerable.Range(0, 4).Select(seat => t.PointsOf(t.Current!.Tables[0].Result!, seat)));
+    }
+
+    [Fact]
+    public void Riichi_players_level_at_a_table_share_place_points_only_if_they_share_the_uma()
+    {
+        foreach (var split in new[] { true, false })
+        {
+            var rules = Rules(TournamentFormat.RoundRobin) with { Game = SettingsSnapshot.From(JapaneseSettings.Default with { SplitTies = split }), PlacePoints = [40, 20, 10, 0] };
+            var t = Finish(Make(4, rules).PairNextRound(new Random(1), Code), [30000, 30000, 25000, 15000]);
+            Assert.Equal(split ? 30 : 40, t.PointsOf(t.Current!.Tables[0].Result!, 0));
+        }
+    }
+
+    [Fact]
+    public void A_table_that_never_played_gets_no_place_points_and_a_penalty_leaves_them_alone()
+    {
+        var names = new[] { "A", "B", "C", "D" };
+        var game = GameSession.StartSeated(Guid.NewGuid(), ZungJungSettings.Default, names, T0);
+        var t = Make(4, ByPlace with { Game = SettingsSnapshot.From(ZungJungSettings.Default) }).PairNextRound(new Random(1), Code);
+        Assert.Equal(0, t.PointsOf(TableResult.Of(game), 0));
+        var fined = TableResult.Of(game.RecordWin(0, true, null, 10, ["x"], T0).ApplyAdjustment(0, AdjustmentPayment.DeductAtEnd, 500, null, AdjustmentReason.Conduct, null, T0));
+        Assert.Equal([40, 10, 10, 10], Enumerable.Range(0, 4).Select(seat => t.PointsOf(fined, seat)));
+        t = t.StartRound(T0).FinishRound(new Dictionary<int, TableResult> { [1] = fined }, T0);
+        Assert.Equal((40, 300 - 5000), (t.Standings()[0].Total, t.Standings()[0].Score));
+    }
+
+    [Fact]
+    public void Place_points_must_be_four_and_never_more_for_a_lower_place()
+    {
+        Assert.Empty(ByPlace.Validate());
+        Assert.Empty((ByPlace with { PlacePoints = [30, 10, -10, -30] }).Validate());
+        foreach (var wrong in new int[][] { [], [40, 20, 10], [40, 20, 30, 0], [10010, 0, 0, 0], [int.MaxValue, 0, 0, 0] })
+            Assert.Single((ByPlace with { PlacePoints = wrong }).Validate());
+    }
+
     private static void CheckRound(Tournament t)
     {
         var r = t.Current!;
