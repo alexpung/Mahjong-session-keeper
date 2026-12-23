@@ -21,12 +21,27 @@
                     <strong>@L.H($"Table {table.Number} calls a judge", $"第 {table.Number} 桌叫裁判", $"{table.Number}卓が審判を呼んでいます")</strong>
                     <small>@NameOf(table, wanted.Seat) · @(minutes == 0 ? L.H("just now", "剛剛", "たった今") : L.H($"{minutes} min ago", $"{minutes} 分鐘前", $"{minutes}分前"))</small>
                 </div>
-                <button type="button" class="primary" disabled="@busy" @onclick="() => AnswerAsync(table.Number)">@L.H("I'm going", "我去", "向かいます")</button>
+                <button type="button" class="primary" disabled="@busy" @onclick="() => SendAsync(table.Number, JudgeAction.Answer)">@L.H("I'm going", "我去", "向かいます")</button>
             </div>
         }
         @if (error is not null)
         {
             <p>@L.H(error) <button type="button" class="link" @onclick="() => error = null">@L.H("Close")</button></p>
+        }
+    </section>
+}
+@if (Answered.Count > 0)
+{
+    <section class="judge-answered">
+        @foreach (var table in Answered)
+        {
+            <div class="judge-alert" @key="table.Number">
+                <div>
+                    <strong>@L.H($"Table {table.Number}: a judge is on the way", $"第 {table.Number} 桌：裁判正前往", $"{table.Number}卓：審判が向かっています")</strong>
+                    <small>@NameOf(table, table.JudgeWanted!.Seat)</small>
+                </div>
+                <button type="button" disabled="@busy" @onclick="() => SendAsync(table.Number, JudgeAction.ClearCall)">@L.H("Done", "已處理", "対応済み")</button>
+            </div>
         }
     </section>
 }
@@ -42,8 +57,8 @@
     /// <summary>How far the server's clock is ahead of this device's.</summary>
     [Parameter] public TimeSpan Offset { get; set; }
 
-    /// <summary>This phone answered a table's call, or found that someone else had.</summary>
-    [Parameter] public EventCallback<int> OnAnswered { get; set; }
+    /// <summary>This phone answered or cleared a table's call, or found that someone else had: the table to open, or null when it is dealt with.</summary>
+    [Parameter] public EventCallback<int?> OnAnswered { get; set; }
 
     private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
     private const int TicksBetweenRings = 4;
@@ -59,6 +74,9 @@
 
     /// <summary>Calls nobody has answered, the longest waiting first.</summary>
     private IReadOnlyList<LiveTable> Waiting => [.. (Live ?? []).Where(l => l.JudgeWanted is { Coming: false }).OrderBy(l => l.JudgeWanted!.At)];
+
+    /// <summary>Calls a judge has answered, until they are dealt with.</summary>
+    private IReadOnlyList<LiveTable> Answered => [.. (Live ?? []).Where(l => l.JudgeWanted is { Coming: true }).OrderBy(l => l.JudgeWanted!.At)];
 
     private string NameOf(LiveTable table, int seat) =>
         Tournament.Current?.Tables.FirstOrDefault(t => t.Number == table.Number) is { } at ? Tournament.NameOf(at.Seats[seat]) : "?";
@@ -131,19 +149,19 @@
         catch (JSException) { }
     }
 
-    private async Task AnswerAsync(int table)
+    private async Task SendAsync(int table, JudgeAction action)
     {
         (busy, error) = (true, null);
         try
         {
-            await Api.JudgeAsync(Code, table, new(JudgeAction.Answer, 0), JudgeCode);
+            await Api.JudgeAsync(Code, table, new(action, 0), JudgeCode);
         }
         catch (ApiException e)
         {
             error = e.Message;
         }
         busy = false;
-        await OnAnswered.InvokeAsync(table);
+        await OnAnswered.InvokeAsync(action == JudgeAction.Answer ? table : null);
     }
 
     private async Task LetGoAsync()

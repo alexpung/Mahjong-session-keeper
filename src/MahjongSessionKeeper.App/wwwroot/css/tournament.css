@@ -690,6 +690,15 @@ section.banner p {
         margin: 0.4rem 0 0;
     }
 
+/* Answered already: no need to stay in sight. */
+.judge-answered {
+    margin-bottom: 1rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid #3b5f56;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
 .judge-alert {
     display: flex;
     align-items: center;
