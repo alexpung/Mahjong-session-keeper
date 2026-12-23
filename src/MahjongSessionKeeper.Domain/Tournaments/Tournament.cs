@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 
@@ -34,7 +35,12 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
     {
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
         var places = new int[GameSession.PlayerCount];
-        for (var i = 0; i < places.Length; i++) places[over.Placings[i]] = i + 1;
+        for (var i = 0; i < places.Length; i++)
+        {
+            var seat = over.Placings[i];
+            // The app can't tell who comes first on level scores under rules it doesn't know: they share the place.
+            places[seat] = session.Settings is CustomSettings ? over.Scores.Count(s => s > over.Scores[seat]) + 1 : i + 1;
+        }
         // Penalties come off the points only: the scores and places at the table stay.
         var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
         // A game nobody played a hand of counts for nothing else, not for the uma of the starting seats.

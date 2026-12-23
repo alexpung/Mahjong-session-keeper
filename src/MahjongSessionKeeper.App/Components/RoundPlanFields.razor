@@ -45,16 +45,19 @@
                     </select>
                 </label>
             }
-            <label class="field break-name">
-                <span class="sub-label">@L.H("Length of the game", "牌局長度", "対局の長さ")</span>
-                <select value="@(row.GameRounds ?? 0)" @onchange="e => Set(() => row.GameRounds = Number(e) is > 0 and var n ? n : null)">
-                    <option value="0">@L.T("Same as the other rounds", "與其他輪次相同", "ほかの回戦と同じ")</option>
-                    @foreach (var n in Lengths(row))
-                    {
-                        <option value="@n">@TournamentText.GameLength(L, Rules.Game.Ruleset, n)</option>
-                    }
-                </select>
-            </label>
+            @if (Rules.Game.Ruleset != RulesetKind.Custom)
+            {
+                <label class="field break-name">
+                    <span class="sub-label">@L.H("Length of the game", "牌局長度", "対局の長さ")</span>
+                    <select value="@(row.GameRounds ?? 0)" @onchange="e => Set(() => row.GameRounds = Number(e) is > 0 and var n ? n : null)">
+                        <option value="0">@L.T("Same as the other rounds", "與其他輪次相同", "ほかの回戦と同じ")</option>
+                        @foreach (var n in Lengths(row))
+                        {
+                            <option value="@n">@TournamentText.GameLength(L, Rules.Game.Ruleset, n)</option>
+                        }
+                    </select>
+                </label>
+            }
             <button type="button" class="link" @onclick="() => Set(() => Form.Lengths.Remove(row))">@L.H("Remove", "移除", "削除")</button>
         </div>
     }

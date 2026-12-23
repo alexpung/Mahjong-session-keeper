@@ -72,13 +72,18 @@ public sealed class JapaneseForm
     public RiichiPreset? Matching()
     {
         if (Validate().Count > 0) return null;
-        var mine = ToSettings();
+        return PresetOf(ToSettings());
+    }
+
+    /// <summary>The preset whose rules these are, whatever the game length.</summary>
+    public static RiichiPreset? PresetOf(JapaneseSettings settings)
+    {
+        // A target score that no rule uses doesn't matter.
+        var needsTarget = settings.Length is RoundLimit && (settings.PlayOnUntilReturnScore || settings.DealerMayEndInLead);
+        JapaneseSettings Plain(JapaneseSettings s) => needsTarget ? s : s with { TargetScore = s.ReturnScore };
+        var mine = Plain(settings).ToString();
         foreach (var preset in Enum.GetValues<RiichiPreset>())
-        {
-            var p = JapaneseSettings.For(preset) with { Length = mine.Length };
-            if (!NeedsTarget) p = p with { TargetScore = p.ReturnScore };
-            if (p.ToString() == mine.ToString()) return preset;
-        }
+            if (Plain(JapaneseSettings.For(preset) with { Length = settings.Length }).ToString() == mine) return preset;
         return null;
     }
 

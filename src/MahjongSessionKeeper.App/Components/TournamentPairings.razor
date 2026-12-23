@@ -1,4 +1,5 @@
 @* Who sits where this round, a card for each table: on the big screen, and on phones. *@
+@using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
 
@@ -37,7 +38,7 @@
             </ol>
             @if (live is not null && Round.State == RoundState.Playing)
             {
-                <p class="pairing-state @(live.Over ? "over" : "")">@(live.Over ? L.H("Finished", "已完", "終了") : L.RoundMarkup(live.Position))</p>
+                <p class="pairing-state @(live.Over ? "over" : "")">@(live.Over ? L.H("Finished", "已完", "終了") : Tournament.Rules.Game.Ruleset == RulesetKind.Custom ? L.H("Playing", "進行中", "対局中") : L.RoundMarkup(live.Position))</p>
             }
         </section>
     }

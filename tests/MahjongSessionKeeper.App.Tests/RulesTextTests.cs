@@ -1,0 +1,95 @@
+using MahjongSessionKeeper.App.Forms;
+using MahjongSessionKeeper.App.Services;
+using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Sessions;
+
+namespace MahjongSessionKeeper.App.Tests;
+
+/// <summary>The rules shown to the players say what the game is really set to.</summary>
+public class RulesTextTests
+{
+    private static readonly Lang English = new(null!);
+
+    private static string Text(RulesetSettings s) =>
+        string.Join("\n", RulesText.Groups(English, s).SelectMany(g => g.Rules).Select(r => $"{r.Name}: {r.Value}"));
+
+    [Theory]
+    [InlineData(RiichiPreset.Tenhou)]
+    [InlineData(RiichiPreset.MahjongSoul)]
+    [InlineData(RiichiPreset.MLeague)]
+    [InlineData(RiichiPreset.Wrc)]
+    [InlineData(RiichiPreset.Ema)]
+    public void A_preset_is_named_after_a_trip_through_the_server_at_any_length(RiichiPreset preset)
+    {
+        foreach (var length in new SessionLength[] { new RoundLimit(1), new RoundLimit(2), new TimeLimit(60) })
+            Assert.Equal(preset, JapaneseForm.PresetOf((JapaneseSettings)SettingsSnapshot.From(JapaneseSettings.For(preset) with { Length = length }).ToSettings()));
+        Assert.Null(JapaneseForm.PresetOf(JapaneseSettings.For(preset) with { RedFives = 4 }));
+    }
+
+    [Fact]
+    public void Every_riichi_setting_changes_the_text()
+    {
+        var s = JapaneseSettings.Default;
+        JapaneseSettings[] changed =
+        [
+            s with { Length = new RoundLimit(1) }, s with { Length = new TimeLimit(45) }, s with { StartingScore = 20_000 }, s with { ReturnScore = 25_000 },
+            s with { UmaSmall = 5 }, s with { UmaLarge = 30 }, s with { RedFives = 0 }, s with { OpenTanyao = !s.OpenTanyao }, s with { KiriageMangan = !s.KiriageMangan },
+            s with { KazoeYakuman = !s.KazoeYakuman }, s with { DoubleYakuman = !s.DoubleYakuman }, s with { StackYakuman = !s.StackYakuman },
+            s with { MultipleRon = MultipleRon.HeadBump }, s with { MultipleRon = MultipleRon.AllWinOwnSticksBack }, s with { Renhou = !s.Renhou },
+            s with { SplitTies = !s.SplitTies }, s with { NagashiMangan = !s.NagashiMangan }, s with { NagashiAsWin = !s.NagashiAsWin },
+            s with { AbortiveDraws = !s.AbortiveDraws }, s with { DoubleWindPairFourFu = !s.DoubleWindPairFourFu }, s with { DealerMayEndInLead = !s.DealerMayEndInLead },
+            s with { PlayOnUntilReturnScore = !s.PlayOnUntilReturnScore }, s with { LeftoverSticksToFirst = !s.LeftoverSticksToFirst }, s with { AllowNegativeScores = !s.AllowNegativeScores },
+        ];
+        var texts = changed.Select(Text).Append(Text(s)).ToList();
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+
+        var target = s with { PlayOnUntilReturnScore = true };
+        Assert.NotEqual(Text(target), Text(target with { TargetScore = 35_000 }));
+    }
+
+    [Fact]
+    public void Every_Zung_Jung_setting_changes_the_text()
+    {
+        var s = ZungJungSettings.Default;
+        ZungJungSettings[] changed =
+        [
+            s with { Length = new RoundLimit(2) }, s with { Length = new TimeLimit(45) }, s with { StartingScore = 500 }, s with { AllowNegativeScores = false }, s with { DiscardCap = 30 },
+            s with { DiscardPayout = DiscardPayout.EveryonePaysSame }, s with { ChickenHand = ChickenHandRule.ZeroPoints }, s with { ChickenHand = ChickenHandRule.NotAllowed },
+        ];
+        var texts = changed.Select(Text).Append(Text(s)).ToList();
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    private static readonly CustomSettings American = new() { Length = new RoundLimit(1), StartingScore = 0, Name = "American <Mahjong>", Description = "Use the 2026 card.\n\nJokers: 8." };
+
+    [Fact]
+    public void Rules_in_the_organizers_words_are_shown_as_written()
+    {
+        Assert.Equal("American &lt;Mahjong&gt;", RulesText.Title(English, American).Value);
+        var written = RulesText.Groups(English, American)[0];
+        Assert.Equal(["Use the 2026 card.", "", "Jokers: 8."], written.Rules.Select(r => r.Value.Value));
+        CustomSettings[] changed = [American with { Description = "" }, American with { StartingScore = 100 }];
+        var texts = changed.Select(Text).Append(Text(American)).ToList();
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("A rule that takes a sentence. ", 130)]
+    [InlineData("一條規則佔一句。", 480)]
+    [InlineData("nospaces", 500)]
+    [InlineData("🀄", 1900)]
+    [InlineData("A short line\n", 300)]
+    public void Long_rules_are_cut_into_parts_for_the_big_screen_with_nothing_lost(string piece, int times)
+    {
+        var text = string.Concat(Enumerable.Repeat(piece, times));
+        var parts = RulesText.ScreenParts(text);
+        Assert.InRange(parts.Count, 2, 40);
+        Assert.All(parts, p => Assert.InRange(p.Count, 1, 11));
+        static string Bare(string s) => s.Replace(" ", "").Replace("\n", "");
+        Assert.Equal(Bare(text), Bare(string.Concat(parts.SelectMany(p => p))));
+        Assert.DoesNotContain(parts.SelectMany(p => p), line => char.IsLowSurrogate(line[0]));
+    }
+}

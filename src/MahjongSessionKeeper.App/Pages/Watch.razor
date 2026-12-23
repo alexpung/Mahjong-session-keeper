@@ -1,8 +1,10 @@
 @page "/watch"
 @page "/watch/{Code}"
+@page "/watch/{Code}/{Section}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.Custom
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @inject ApiClient Api
 @inject Live Live
@@ -21,6 +23,18 @@
         @* The player's own win, entered as on the scorekeeper's phone; the table waits behind it. *@
         <WinEntry @key="d" Session="d.Session" Also="d.Also" Winner="d.Seat" OnWin="SendWin" OnCancel="() => declaring = null"
                   Note="@L.T("Check it first: it goes to the scorekeeper's phone, which records it.", "請先核對：送出後，記分手機便會記錄。", "送る前に確認してください。記録係のスマホに送られ、記録されます。")" />
+    }
+    else if (Section == RulesSection && game is { } ruled)
+    {
+        <header class="page-header with-back">
+            <div class="header-row">
+                <a class="back" href="@($"watch/{Code}{Kept}")">‹ @L.H("Back to the table", "返回牌桌", "卓に戻る")</a>
+                <SettingsMenu />
+            </div>
+            <h1>@L.H("Rules", "規則", "ルール")</h1>
+            <p>@RulesText.Title(L, ruled.Settings)</p>
+        </header>
+        <RulesList Settings="ruled.Settings" />
     }
     else
     {
@@ -42,7 +56,14 @@
         <header class="page-header">
             <KeeperBack />
             <div class="guest-tools">
-                <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                @if (demo is null && game is not null)
+                {
+                    <a class="button guest-patterns-button" href="@($"watch/{watcher.Code}/{RulesSection}{Kept}")">@L.H("Rules", "規則", "ルール")</a>
+                }
+                @if (game?.Settings is not CustomSettings)
+                {
+                    <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                }
                 @if (game is null)
                 {
                     <LanguagePicker />
@@ -106,7 +127,7 @@
                 {
                     var last = s.LastHandDeltas[seat];
                     var isGap = !s.IsOver && Points.IsGap(s, seat, watcher.MySeat);
-                    <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
+                    <li class="seat @(seat == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
                         @if (!s.IsOver)
                         {
                             <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -117,7 +138,7 @@
                         }
                         <span class="seat-name">
                             @s.Players[seat]
-                            @if (seat == s.DealerSeat && !s.IsOver)
+                            @if (seat == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings)
                             {
                                 <small>@L.H("Dealer")</small>
                             }
@@ -197,6 +218,10 @@
 
     [Parameter] public string? Code { get; set; }
 
+    /// <summary>"rules" shows the table's rules, on a page of their own; the table goes on behind it.</summary>
+    [Parameter] public string? Section { get; set; }
+    private const string RulesSection = "rules";
+
     /// <summary>"phone" keeps this layout on a big screen too.</summary>
     [SupplyParameterFromQuery] public string? View { get; set; }
 
@@ -258,7 +283,7 @@
     {
         if (demo is not null) return;
         // On a monitor or a TV, show the table as the big-screen display does: readable across the room.
-        if (View != "phone" && await IsBigScreenAsync())
+        if (View != "phone" && Section != RulesSection && await IsBigScreenAsync())
         {
             Nav.NavigateTo(Code is null ? "display" : $"display/{ShareCode.Normalize(Code) ?? Code}", replace: true);
             return;

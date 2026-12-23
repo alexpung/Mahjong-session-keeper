@@ -86,6 +86,57 @@ public sealed class TournamentApiTests : IDisposable
 
     private static async Task<GameSession> Table(HttpClient phone, string code) => (await View(phone, code)).Table!.ToSession();
 
+    private static TournamentRules American() => Rules() with
+    {
+        Game = new() { Ruleset = Domain.Rules.RulesetKind.Custom, Rounds = 1, CustomName = "American Mahjong", CustomDescription = "Use the 2026 card." },
+    };
+
+    [Fact]
+    public async Task Under_rules_the_app_does_not_score_only_a_judge_enters_the_final_scores()
+    {
+        var (code, judgeCode, seats) = await Playing(American());
+        var judge = Phone(judgeCode);
+        foreach (var call in new PlayerCall[] { new(PlayerAction.Win, 0, Mangan(null)), new(PlayerAction.Draw, 0), new(PlayerAction.Riichi, 0) })
+            Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[0], code, call)).StatusCode);
+        foreach (var action in new[] { JudgeAction.Win, JudgeAction.Draw, JudgeAction.Riichi, JudgeAction.Adjust, JudgeAction.End })
+            Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(action, 0, 0, Amount: 100))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[0], code, new(PlayerAction.CallJudge, 0))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.FinishRound))).StatusCode); // no scores yet
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.SetScores, 0, Scores: [10, 20, 30, 40]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 0, 1, Amount: 5))).StatusCode);
+
+        // The wrong table: as if they had never been entered, but the penalty stays.
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Undo, 0))).StatusCode);
+        var again = await Table(seats[0], code);
+        Assert.False(again.IsOver);
+        Assert.Equal([0, 0, 0, 0], again.Scores.ToArray());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.SetScores, 0, Scores: [1, 2, 3, 4]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.SetScores, 0, Scores: [75, -25, -25, 0]))).StatusCode);
+        var table = await Table(seats[0], code);
+        Assert.True(table.IsOver);
+        Assert.Equal([75, -25, -25, 0], table.Scores.ToArray());
+
+        var result = (await Do(new(OrganizerAction.FinishRound))).Tournament.Current!.Tables[0].Result!;
+        Assert.Equal([750, -300, -250, 0], result.Points);
+        Assert.Equal([1, 3, 3, 2], result.Places);
+    }
+
+    [Fact]
+    public async Task Rules_in_the_organizers_words_need_a_name_and_change_until_the_first_pairing()
+    {
+        await Create(EntryMode.NameList, American());
+        await Do(new(OrganizerAction.AddPlayers, Text: "Ann\nBen\nCai\nDee"));
+        foreach (var game in new[] { American().Game with { CustomName = " " }, American().Game with { CustomName = new('a', 61) }, American().Game with { CustomDescription = new('a', 4001) }, American().Game with { StartingScore = -1 } })
+            Assert.False((await Send(new(OrganizerAction.ChangeRules, Rules: American() with { Game = game }))).IsSuccessStatusCode);
+        var longest = new string('牌', 4000);
+        var changed = await Do(new(OrganizerAction.ChangeRules, Rules: American() with { Game = American().Game with { CustomDescription = longest } }));
+        Assert.Equal(longest, changed.Tournament.Rules.Game.CustomDescription);
+        await Do(new(OrganizerAction.Pair));
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeRules, Rules: American()))).StatusCode);
+    }
+
     [Fact]
     public async Task Players_enter_with_the_shared_code_and_a_nickname()
     {

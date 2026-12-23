@@ -101,6 +101,8 @@
                     }
                     <ScoreSheet Session="s" OnShowHand="i => { showInfo = false; StartCelebration(new Celebration(s, i)); }" />
                     <TableInfo Session="s" Now="Clock.GetUtcNow()" />
+                    <h2 class="record-heading">@L.H("Rules", "規則", "ルール") · @RulesText.Title(L, s.Settings)</h2>
+                    <RulesList Settings="s.Settings" />
                 </div>
             </div>
         }

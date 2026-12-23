@@ -13,5 +13,8 @@ public static class Rulesets
         new(RulesetKind.Japanese, "Japanese (Riichi)", IsAvailable: true),
     ];
 
-    public static RulesetInfo Get(RulesetKind kind) => All.Single(r => r.Kind == kind);
+    /// <summary>Only for tournaments, where a judge enters the scores.</summary>
+    public static RulesetInfo Custom { get; } = new(RulesetKind.Custom, "Other rules", IsAvailable: true);
+
+    public static RulesetInfo Get(RulesetKind kind) => kind == RulesetKind.Custom ? Custom : All.Single(r => r.Kind == kind);
 }

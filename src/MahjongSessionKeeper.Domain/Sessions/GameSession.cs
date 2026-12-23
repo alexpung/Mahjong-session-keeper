@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 
 namespace MahjongSessionKeeper.Domain.Sessions;
@@ -390,7 +391,7 @@ public sealed record GameSession
             if (OwnDeadline is { } deadline && Hands.Count > 0 && Hands[^1].FinishedAt >= deadline)
                 return "The time limit has passed.";
             if (EndedEarlyAt is not null)
-                return "The session was ended early.";
+                return Settings is CustomSettings ? "The final scores are in." : "The session was ended early.";
             return null;
         }
     }

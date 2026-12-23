@@ -55,10 +55,15 @@
                             <select value="@ruleset" @onchange="e => ruleset = Enum.Parse<RulesetKind>((string)e.Value!)">
                                 <option value="@RulesetKind.Japanese">@L.T(Rulesets.Get(RulesetKind.Japanese).Name)</option>
                                 <option value="@RulesetKind.ZungJung">@L.T(Rulesets.Get(RulesetKind.ZungJung).Name)</option>
+                                <option value="@RulesetKind.Custom">@L.T("Other rules, such as American Mahjong", "其他規則，例如美式麻雀", "その他のルール（アメリカ麻雀など）")</option>
                             </select>
                         </label>
                     }
-                    @if (ruleset == RulesetKind.ZungJung)
+                    @if (ruleset == RulesetKind.Custom)
+                    {
+                        <CustomSettingsEditor Form="custom" Changed="StateHasChanged" />
+                    }
+                    else if (ruleset == RulesetKind.ZungJung)
                     {
                         <ZungJungSettingsEditor Form="zungJung" Part="Part" RoundsOnly="true" Changed="StateHasChanged" />
                     }
@@ -106,10 +111,13 @@
             <nav class="menu-tiles" aria-label="@L.T("Settings", "設定", "設定")">
                 <MenuTile Href="organize/new/format" Title="@Name("format")" Note="@TournamentText.FormatNote(L, Rules)" />
                 <MenuTile Href="organize/new/clock" Title="@Name("clock")" Note="@TournamentText.ClockNote(L, Rules)" />
-                <MenuTile Href="organize/new/game" Title="@Name("game")" Note="@L.H(Rulesets.Get(ruleset).Name)" />
-                <MenuTile Href="organize/new/points" Title="@Name("points")" Note="@StartNote" />
-                <MenuTile Href="organize/new/scoring" Title="@Name("scoring")" Note="@ScoringNote" />
-                <MenuTile Href="organize/new/hands" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, showcase)" />
+                <MenuTile Href="organize/new/game" Title="@Name("game")" Note="@GameNote" />
+                @if (ruleset != RulesetKind.Custom)
+                {
+                    <MenuTile Href="organize/new/points" Title="@Name("points")" Note="@StartNote" />
+                    <MenuTile Href="organize/new/scoring" Title="@Name("scoring")" Note="@ScoringNote" />
+                    <MenuTile Href="organize/new/hands" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, showcase)" />
+                }
             </nav>
 
             <ErrorList Errors="Errors" />
@@ -135,6 +143,7 @@
     private readonly ScheduleForm schedule = new();
     private readonly JapaneseForm japanese = new();
     private readonly ZungJungForm zungJung = new();
+    private readonly CustomForm custom = new();
     private bool busy;
     private bool created;
     private string? error;
@@ -157,6 +166,8 @@
 
     private SettingsPart Part => Section switch { "points" => SettingsPart.Points, "scoring" => SettingsPart.Scoring, _ => SettingsPart.Game };
 
+    private MarkupString GameNote => ruleset == RulesetKind.Custom && custom.Name.Trim() is { Length: > 0 } called ? TournamentText.Plain(called) : L.H(Rulesets.Get(ruleset).Name);
+
     private MarkupString StartNote
     {
         get
@@ -174,12 +185,22 @@
     {
         get
         {
-            var game = ruleset == RulesetKind.ZungJung ? zungJung.Validate() : japanese.Validate();
+            var game = ruleset switch
+            {
+                RulesetKind.Custom => [],
+                RulesetKind.ZungJung => zungJung.Validate(),
+                _ => japanese.Validate(),
+            };
             return game.Count > 0 ? game : Rules.Validate();
         }
     }
 
-    private TournamentRules Rules => form.ToRules(SettingsSnapshot.From(ruleset == RulesetKind.ZungJung ? zungJung.ToSettings() : japanese.ToSettings()), schedule.ToSchedule(), showcase);
+    private TournamentRules Rules => form.ToRules(ruleset switch
+    {
+        RulesetKind.Custom => custom.ToSnapshot(),
+        RulesetKind.ZungJung => SettingsSnapshot.From(zungJung.ToSettings()),
+        _ => SettingsSnapshot.From(japanese.ToSettings()),
+    }, schedule.ToSchedule(), showcase);
 
     private async Task Create()
     {

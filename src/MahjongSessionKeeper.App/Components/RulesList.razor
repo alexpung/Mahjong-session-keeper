@@ -1,0 +1,54 @@
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@* Every rule the table or tournament is played by, for the players: on their phones and on the big screen. *@
+<div class="rules-list">
+    @foreach (var group in Only is { } one ? Groups.Skip(one).Take(1) : Groups)
+    {
+        <section class="info-card">
+            <h2>@group.Title</h2>
+            @if (group.Written)
+            {
+                <div class="rules-written">
+                    @foreach (var rule in group.Rules)
+                    {
+                        <p>@rule.Value</p>
+                    }
+                </div>
+            }
+            else if (group.Rules.Any(r => r.Name is null))
+            {
+                <ul>
+                    @foreach (var rule in group.Rules)
+                    {
+                        <li>@rule.Value</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <dl>
+                    @foreach (var rule in group.Rules)
+                    {
+                        <div>
+                            <dt>@rule.Name</dt>
+                            <dd>@rule.Value</dd>
+                        </div>
+                    }
+                </dl>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RulesetSettings Settings { get; set; } = default!;
+
+    /// <summary>The tournament's own rules, listed first.</summary>
+    [Parameter] public TournamentRules? Tournament { get; set; }
+
+    /// <summary>Just one of the groups, by index, for a screen that shows them in turn.</summary>
+    [Parameter] public int? Only { get; set; }
+
+    private IReadOnlyList<RuleGroup> Groups => RulesText.Groups(L, Settings, Tournament, screen: Only is not null);
+}

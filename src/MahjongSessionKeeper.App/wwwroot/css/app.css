@@ -3526,3 +3526,67 @@ input[type=time] {
     border-radius: 1.25rem;
     box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
 }
+
+/* ---- The rules of a game, for the players ---- */
+
+.rules-list {
+    display: grid;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+    .rules-list ul {
+        margin: 0;
+        padding-left: 1.1rem;
+    }
+
+    .rules-list li + li {
+        margin-top: 0.35rem;
+    }
+
+    .rules-list dl {
+        margin: 0;
+    }
+
+        .rules-list dl > div {
+            display: grid;
+            grid-template-columns: 1.1fr 1fr;
+            gap: 0.75rem;
+            padding: 0.45rem 0;
+        }
+
+        .rules-list dl > div + div {
+            border-top: 1px solid var(--surface-2);
+        }
+
+    .rules-list dt {
+        color: var(--muted);
+    }
+
+    .rules-list dd {
+        margin: 0;
+        font-weight: 600;
+        text-align: right;
+        overflow-wrap: anywhere;
+    }
+
+/* The organizer's own words: their lines, and an empty line between paragraphs, are kept. */
+.rules-written p {
+    margin: 0;
+    min-height: 0.7em;
+    overflow-wrap: anywhere;
+}
+
+    .rules-written p + p {
+        margin-top: 0.35rem;
+    }
+
+.info-panel .rules-list {
+    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+}
+
+a.guest-patterns-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+}

@@ -5,4 +5,6 @@ public enum RulesetKind
 {
     ZungJung,
     Japanese,
+    /// <summary>Rules the app doesn't score, described by a tournament's organizer.</summary>
+    Custom,
 }

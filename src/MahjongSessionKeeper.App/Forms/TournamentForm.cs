@@ -1,3 +1,4 @@
+using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
 
@@ -37,8 +38,9 @@ public sealed class TournamentForm
     public TournamentRules ToRules(SettingsSnapshot game, TournamentSchedule schedule, HandShowcase showcase) => new()
     {
         Game = game,
-        Schedule = schedule,
-        Showcase = showcase,
+        // Rules the app doesn't score have neither a length it knows nor hands to show.
+        Schedule = game.Ruleset == RulesetKind.Custom ? schedule with { Rounds = [.. schedule.Rounds.Select(p => p with { Length = p.Length with { GameRounds = null } })] } : schedule,
+        Showcase = game.Ruleset == RulesetKind.Custom ? new() { DuringBreaks = false, AtEnd = 0 } : showcase,
         Format = Format,
         Rounds = Rounds ?? 0,
         Qualifiers = Qualifiers ?? 0,

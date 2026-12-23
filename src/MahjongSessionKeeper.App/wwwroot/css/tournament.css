@@ -122,11 +122,6 @@
         overflow-wrap: anywhere;
     }
 
-.rule-list {
-    margin: 0;
-    padding-left: 1.2rem;
-}
-
 /* ---- Clock ---- */
 
 .round-timer {
@@ -1289,4 +1284,89 @@ button.link.danger {
 .judge-table .seat.with-riichi .seat-score small {
     display: block;
     margin: 0;
+}
+
+.rules-link {
+    display: block;
+    text-align: center;
+}
+
+    .rules-link small {
+        display: block;
+        font-weight: 400;
+    }
+
+/* The tools don't squeeze the way back on a narrow phone: they go on a line of their own. */
+.header-row.wraps {
+    flex-wrap: wrap;
+}
+
+/* One part of the rules at a time on the hall's screen, readable across the room. */
+.hall-rules h2 {
+    margin: 0 0 2vmin;
+    font-size: 4vmin;
+}
+
+    .hall-rules h2 small {
+        font-size: 0.7em;
+        font-weight: 400;
+        color: var(--muted);
+    }
+
+.hall-rules .info-card {
+    padding: 1.6vmin 2.5vmin;
+    font-size: 2.4vmin;
+}
+
+.lang-both .hall-rules .info-card {
+    font-size: 2.1vmin;
+}
+
+    .hall-rules .info-card h2 {
+        margin-bottom: 0.8vmin;
+        font-size: 2.2vmin;
+    }
+
+.hall-rules .rules-list ul {
+    display: block;
+    padding-left: 1.2em;
+    list-style: disc;
+}
+
+    .hall-rules .rules-list li {
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        white-space: normal;
+        overflow: visible;
+    }
+
+.hall-rules .rules-list dl > div {
+    gap: 2vmin;
+    padding: 0.8vmin 0;
+}
+
+.hall-rules.full {
+    flex: 1;
+    min-height: 0;
+}
+
+    .hall-rules.full .info-card {
+        padding: 2.5vmin 3vmin;
+        font-size: 3vmin;
+    }
+
+    .hall-rules.full dl {
+        columns: 2;
+        column-gap: 6vmin;
+    }
+
+        .hall-rules.full dl > div {
+            padding: 1.2vmin 0;
+            break-inside: avoid;
+        }
+
+/* With both languages the steps take more lines: the entry code must still be whole. */
+.lang-both .hall-entry-how {
+    font-size: 3.2vmin;
 }
