@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Rules.Custom;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Api.Sessions;
@@ -55,6 +56,9 @@ public sealed class TournamentService : IDisposable
 
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
+    // Reads of the database on their way, by what they are for: see ReadOnceAsync.
+    private readonly ConcurrentDictionary<object, Lazy<Task<object?>>> reading = new();
+
     public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live, WebPush push,
         IOptions<TournamentOptions> options, TimeProvider clock)
     {
@@ -88,12 +92,10 @@ public sealed class TournamentService : IDisposable
     {
         if (!cache.TryGetValue(id, out TournamentDocument? found))
         {
-            Spend();
-            found = await store.GetAsync(id, ct);
-            if (found?.Snapshot?.Tournament is null) return null; // some other item
-            found = Known(found);
+            found = await ReadOnceAsync(id, async () =>
+                await store.GetAsync(id, ToTheEnd) is { Snapshot.Tournament: not null } read ? Known(read) : null, ct); // null: some other item
         }
-        return found!.IsExpired(Now) ? null : found;
+        return found is null || found.IsExpired(Now) ? null : found;
     }
 
     /// <summary>
@@ -109,10 +111,10 @@ public sealed class TournamentService : IDisposable
         if (guard.IsLockedOut(client)) throw new LockedOutException();
         if (code is not null)
         {
-            Spend();
-            if (await store.FindAsync(code, ct) is { } found && !found.IsExpired(Now))
+            if (await ReadOnceAsync(code, async () =>
+                    await store.FindAsync(code, ToTheEnd) is { } read && !read.IsExpired(Now) ? Known(read) : null, ct) is { } found)
             {
-                return Known(found);
+                return found;
             }
         }
         guard.RecordFailure(client);
@@ -122,9 +124,30 @@ public sealed class TournamentService : IDisposable
     public async Task<SessionDocument?> GetTableAsync(Guid session, CancellationToken ct)
     {
         if (cache.TryGetValue(("table", session), out SessionDocument? found)) return found;
-        Spend();
-        found = await games.GetAsync(session, ct);
-        return found is null ? null : KnownTable(found);
+        return await ReadOnceAsync(("table", session), async () => await games.GetAsync(session, ToTheEnd) is { } read ? KnownTable(read) : null, ct);
+    }
+
+    /// <summary>
+    /// Reads something that isn't in memory. A hall's phones all ask at the same moment, just when the copy in memory
+    /// has run out: the first one reads, and the others wait for its answer. If each read for itself, one tournament
+    /// could use up <see cref="TournamentOptions.LookupsPerMinute"/>.
+    /// </summary>
+    private async Task<T?> ReadOnceAsync<T>(object what, Func<Task<T?>> read, CancellationToken ct) where T : class
+    {
+        var mine = new Lazy<Task<object?>>(async () =>
+        {
+            try
+            {
+                Spend();
+                return await read();
+            }
+            finally
+            {
+                reading.TryRemove(what, out _); // what was read is in memory by now
+            }
+        });
+        // The reading isn't stopped when the phone that asked first drops off: others may be waiting for it.
+        return (T?)await reading.GetOrAdd(what, mine).Value.WaitAsync(ct);
     }
 
     public async Task<IReadOnlyList<LiveTable>> LiveAsync(Tournament t, CancellationToken ct)
