@@ -553,6 +553,15 @@ section.banner p {
     }
 }
 
+/* No room beside the name: who left or went out is said below it. */
+@media (max-width: 40rem) {
+    .scroll-x .standings .standings-name small {
+        display: block;
+        margin-left: 0;
+        white-space: normal;
+    }
+}
+
 /* ---- Organizer and judges ---- */
 
 .next-step {

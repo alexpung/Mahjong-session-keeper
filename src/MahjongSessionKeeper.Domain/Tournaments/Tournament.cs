@@ -132,6 +132,10 @@ public sealed record StandingRow(int Rank, int Player, int Total, int Firsts, IR
 public sealed partial record Tournament
 {
     public const int MaxPlayers = 160;
+
+    /// <summary>Replacement players come on top: a full tournament needs them as much as any other.</summary>
+    public const int MaxSubstitutes = 40;
+
     public const int MaxNameLength = 60;
 
     public string Name { get; init; } = "";
@@ -259,7 +263,8 @@ public sealed partial record Tournament
     private Tournament Add(IReadOnlyList<string> names, Func<string> newCode, bool substitute)
     {
         if (names.Count == 0) throw new InvalidOperationException("Enter at least one name.");
-        if (Players.Count + names.Count > MaxPlayers) throw new InvalidOperationException($"A tournament can have at most {MaxPlayers} players.");
+        if (Players.Count(p => p.Substitute == substitute) + names.Count > (substitute ? MaxSubstitutes : MaxPlayers))
+            throw new InvalidOperationException(substitute ? $"A tournament can have at most {MaxSubstitutes} replacement players." : $"A tournament can have at most {MaxPlayers} players.");
         var players = Players.ToList();
         foreach (var typed in names)
         {
@@ -378,6 +383,9 @@ public sealed partial record Tournament
     /// <summary>How many players the next round is for, with those who take the places of players who left.</summary>
     [JsonIgnore] public int NextPlayers => In.Count + ToBringBack().Count;
 
+    /// <summary>Whether the next round has enough players for a table, with replacement players.</summary>
+    [JsonIgnore] public bool CanFillTable => NextPlayers + SubstitutesFor(NextPlayers) >= TableSize;
+
     /// <summary>
     /// A player who qualified has left: the best of those who went out last take the free places, so that every
     /// table is full.
@@ -394,7 +402,9 @@ public sealed partial record Tournament
     public Tournament PairAgain(Random random, Func<string> newCode)
     {
         if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("The round has already started.");
-        return Unpair().PairFilled(random, newCode, round.Elimination, again: true);
+        var t = Unpair().PairFilled(random, newCode, round.Elimination, again: true);
+        // Whoever is missing is still missing, at their new table.
+        return t.WithCurrent(t.Current! with { Absences = [.. round.Absences.Where(a => t.Current.TableOf(a.Player) is not null)] });
     }
 
     /// <summary>Takes the pairing back, before the round starts, to change the players.</summary>
@@ -409,7 +419,7 @@ public sealed partial record Tournament
     private Tournament Pair(Random random, Func<string> newCode, bool elimination, bool again)
     {
         var players = In.Select(p => p.Id).ToList();
-        if (players.Count < TableSize) throw new InvalidOperationException("At least 4 players are needed.");
+        if (players.Count + SubstitutesFor(players.Count) < TableSize) throw new InvalidOperationException("At least 4 players are needed.");
 
         // Replacement players fill the last table, those who have played least first.
         var stoodIn = Rounds.SelectMany(r => r.Tables).SelectMany(t => t.Seats).CountBy(p => p).ToDictionary();
@@ -457,7 +467,7 @@ public sealed partial record Tournament
         }
 
         var seated = SeatCounts();
-        var final = elimination && players.Count == TableSize;
+        var final = elimination && players.Count <= TableSize;
         var length = Rules.LengthOf(Rounds.Count + 1, elimination, final);
         return this with
         {
@@ -566,6 +576,7 @@ public sealed partial record Tournament
             FinishedAt = now,
             Clock = round.Clock?.Stop(now),
             Tables = [.. round.Tables.Select(t => t with { Result = results[t.Number] })],
+            Absences = [.. round.Absences.Where(a => a.Substitute is not null)], // nobody is waited for any more
             Out = [],
         });
         done = done.WithCurrent(done.Current! with { Out = done.GoingOut() });
@@ -637,7 +648,7 @@ public sealed partial record Tournament
     /// <summary>
     /// Everyone, best first. By total score: points over all rounds, then first places. By elimination: those who got
     /// further first (at the final table by their place there), and those who went out together by total score.
-    /// Replacement players aren't ranked.
+    /// Whoever was disqualified comes after everyone else, whatever they scored. Replacement players aren't ranked.
     /// </summary>
     public IReadOnlyList<StandingRow> Standings()
     {
@@ -665,7 +676,7 @@ public sealed partial record Tournament
             var reached = !byRound ? 0 : place <= TableSize ? int.MaxValue : Math.Min(gone ?? int.MaxValue, p.WithdrawnAfter ?? int.MaxValue);
             return (Row: row, Reached: reached, Place: place);
         });
-        var ordered = rows.OrderByDescending(x => x.Reached).ThenBy(x => x.Place).ThenByDescending(x => x.Row.Total)
+        var ordered = rows.OrderBy(x => x.Row.Disqualified).ThenByDescending(x => x.Reached).ThenBy(x => x.Place).ThenByDescending(x => x.Row.Total)
             .ThenByDescending(x => x.Row.Firsts).ThenBy(x => x.Row.Player).ToList();
 
         // Players level on everything share a rank.
@@ -673,7 +684,7 @@ public sealed partial record Tournament
         for (var i = 0; i < ordered.Count; i++)
         {
             var (row, reached, place) = ordered[i];
-            var level = i > 0 && ordered[i - 1] is var b && (b.Reached, b.Place, b.Row.Total, b.Row.Firsts) == (reached, place, row.Total, row.Firsts);
+            var level = i > 0 && ordered[i - 1] is var b && (b.Row.Disqualified, b.Reached, b.Place, b.Row.Total, b.Row.Firsts) == (row.Disqualified, reached, place, row.Total, row.Firsts);
             standings.Add(row with { Rank = level ? standings[^1].Rank : i + 1 });
         }
         return standings;

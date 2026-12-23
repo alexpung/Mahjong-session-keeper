@@ -939,4 +939,77 @@ public sealed class TournamentTests
         Assert.Contains(gone, t.Current!.Out);
         Assert.Equal(4, t.In.Count);
     }
+
+    private static Dictionary<int, TableResult> Results(Tournament t) => t.Current!.Tables.ToDictionary(x => x.Number, _ => Result(400, 100, -100, -400));
+
+    [Fact]
+    public void A_disqualified_player_comes_last_whatever_they_scored()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var leader, out var substitute).StartRound(T0);
+        t = t.FinishRound(Results(t), T0.AddHours(1));
+        Assert.Equal(1, t.Standings().Single(r => r.Player == leader).Rank);
+        t = t.PairNextRound(new Random(2), Code).StartRound(T0.AddHours(2)).Replace(leader, substitute, 0, true);
+        t = t.FinishRound(Results(t), T0.AddHours(3));
+        Assert.Equal((8, leader, 400), (t.Standings()[^1].Rank, t.Standings()[^1].Player, t.Standings()[^1].Total));
+    }
+
+    [Fact]
+    public void Drawing_again_keeps_waiting_for_the_missing_player()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out _).WaitFor(1, 12).PairAgain(new Random(5), Code);
+        Assert.Equal(new Absence(1, 12), Assert.Single(t.Current!.Awaited));
+        t = t.StartRound(T0);
+        Assert.Empty(t.FinishRound(Results(t), T0.AddHours(1)).ReopenRound().Current!.Awaited); // they came, or it doesn't matter any more
+    }
+
+    [Fact]
+    public void Nobody_waits_for_a_replacement_player_once_the_player_is_back()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out var substitute).StartRound(T0);
+        t = t.Replace(gone, substitute, 0, false).WaitFor(substitute, 5).PutBack(gone);
+        Assert.Empty(t.Current!.Absences);
+    }
+
+    [Fact]
+    public void A_big_hand_stays_with_the_player_who_won_it_before_they_were_replaced()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin) with { Showcase = new() { DuringRounds = true } }, out var gone, out var substitute).StartRound(T0)
+            .Replace(gone, substitute, 0, false, hands: 3);
+        var shown = t.HandsToShow(table => table.Number == 1 ? [new(2, 0, 16000, 2, true), new(3, 0, 12000, 1, true)] : []);
+        Assert.Equal([gone, substitute], shown.Select(h => h.Player));
+    }
+
+    [Fact]
+    public void Replacement_players_fill_the_last_table_when_fewer_than_four_are_left()
+    {
+        var t = Make(4, Rules(TournamentFormat.RoundRobin)).AddSubstitutes(["Spare"], Code).PairNextRound(new Random(1), Code).StartRound(T0);
+        t = t.Replace(1, 5, 0, true);
+        t = t.FinishRound(Results(t), T0.AddHours(1));
+        Assert.True(t.CanFillTable);
+        Assert.Contains(5, t.PairNextRound(new Random(2), Code).Current!.Tables.Single().Seats);
+
+        var alone = t.Remove(5);
+        Assert.False(alone.CanFillTable);
+        Assert.Throws<InvalidOperationException>(() => alone.PairNextRound(new Random(2), Code));
+    }
+
+    [Fact]
+    public void A_full_tournament_still_takes_replacement_players()
+    {
+        var t = Make(Tournament.MaxPlayers, Rules(TournamentFormat.RoundRobin));
+        Assert.Throws<InvalidOperationException>(() => t.AddPlayers(["One more"], Code));
+        t = t.AddSubstitutes([.. Enumerable.Range(1, Tournament.MaxSubstitutes).Select(i => $"S{i}")], Code);
+        Assert.Throws<InvalidOperationException>(() => t.AddSubstitutes(["One more"], Code));
+    }
+
+    [Theory]
+    [InlineData(TournamentFormat.RoundRobin, 1, true, false)]
+    [InlineData(TournamentFormat.RoundRobin, 2, false, false)]
+    [InlineData(TournamentFormat.RoundRobinThenElimination, 1, false, true)]
+    [InlineData(TournamentFormat.Elimination, 1, false, true)]
+    public void A_replaced_player_is_told_of_a_next_round_only_when_there_is_one(TournamentFormat format, int rounds, bool last, bool goOut)
+    {
+        var t = Missing(Rules(format) with { Rounds = rounds }, out _, out _);
+        Assert.Equal((last, goOut), (t.IsLastRound, t.PlayersGoOut));
+    }
 }

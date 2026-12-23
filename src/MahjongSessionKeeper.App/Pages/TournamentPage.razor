@@ -94,6 +94,10 @@
                             : L.H("You play when a table needs a fourth player, and you aren't in the standings. When you're needed, your table and seat appear here.", "牌桌人數不足時由你補上，不計入排名。需要你上場時，牌桌和座位會在此顯示。", "卓の人数が足りないときに入り、順位には含まれません。出番になると、卓と席がここに表示されます。"))</p>
                     </section>
                 }
+                else if (player.Disqualified)
+                {
+                    <p class="banner">@L.H($"{player.Name}, you have been disqualified. Ask the organizer if that isn't right.", $"{player.Name}，你已被取消資格。如有錯誤，請向主辦查詢。", $"{player.Name}さんは失格となりました。間違いなら主催者に伝えてください。")</p>
+                }
                 else if (t.IsOver)
                 {
                     var row = t.Standings().First(r => r.Player == me);
@@ -102,10 +106,6 @@
                         <strong>@L.T($"#{row.Rank}", $"第 {row.Rank} 名", $"{row.Rank}位")</strong>
                         <p>@TournamentText.Points(t, row.Total)</p>
                     </section>
-                }
-                else if (player.Disqualified)
-                {
-                    <p class="banner">@L.H($"{player.Name}, you have been disqualified. Ask the organizer if that isn't right.", $"{player.Name}，你已被取消資格。如有錯誤，請向主辦查詢。", $"{player.Name}さんは失格となりました。間違いなら主催者に伝えてください。")</p>
                 }
                 else if (player.Withdrawn)
                 {
@@ -132,7 +132,15 @@
                     <section class="my-place">
                         <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
                         <strong>@L.H("Someone plays in your place this round", "本輪由替補代你上場", "この回戦は代打ちが入っています")</strong>
-                        <p>@(absence.Penalty > 0 ? L.H($"Penalty: {absence.Penalty:N0}", $"罰分：{absence.Penalty:N0}", $"罰符：{absence.Penalty:N0}") : default) @L.H("You can play again from the next round: your table appears here.", "下一輪起可再上場，牌桌會在此顯示。", "次の回戦から参加できます。卓はここに表示されます。")</p>
+                        @if (absence.Penalty > 0)
+                        {
+                            <p>@L.H($"Penalty: {absence.Penalty:N0}", $"罰分：{absence.Penalty:N0}", $"罰符：{absence.Penalty:N0}")</p>
+                        }
+                        @if (!t.IsLastRound)
+                        {
+                            <p>@(t.PlayersGoOut ? L.H("If you advance, your next table appears here.", "如你晉級，下一輪的牌桌會在此顯示。", "進出した場合、次の卓がここに表示されます。")
+                                : L.H("You can play again from the next round: your table appears here.", "下一輪起可再上場，牌桌會在此顯示。", "次の回戦から参加できます。卓はここに表示されます。"))</p>
+                        }
                     </section>
                 }
                 else if (t.Current.TableOf(me) is { } table)
@@ -428,7 +436,7 @@
     private async Task ShowBigHand(BigHand hand)
     {
         hands ??= new ShownHands(Api);
-        if (await hands.LoadAsync(hand)) shown = new(hands.TableOf(hand)!, hand.Hand);
+        if (await hands.LoadAsync(hand, view!.Tournament.NameOf(hand.Player))) shown = new(hands.TableOf(hand)!, hand.Hand);
     }
 
     private Task Join() => Try(async () => await Api.EnterTournamentAsync(following!, nickname));

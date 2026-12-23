@@ -636,4 +636,20 @@ public sealed class TournamentApiTests : IDisposable
         var table = await Table(seats[2], made.Code);
         Assert.True(table.PendingRiichi is [true, true, false, false]);
     }
+
+    [Fact]
+    public async Task A_replaced_player_keeps_the_big_hand_they_won_and_their_phone_loses_the_seat()
+    {
+        var (code, judge, seats) = await Playing();
+        await Do(new(OrganizerAction.ChangeShowcase, Showcase: new() { DuringRounds = true }));
+        var baiman = new WinDeclaration { SelfDrawn = true, Han = 8, Fu = 30, Patterns = [] };
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[0], code, new(PlayerAction.Win, 0, baiman))).StatusCode);
+        var gone = (await View(seats[0], code)).Me!.Value;
+
+        var after = (await Do(new(OrganizerAction.Replace, gone, Text: "Nora", Number: 30000, On: true))).Tournament;
+        Assert.Equal(1, after.Current!.Absences.Single().Hands);
+        Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[0], code, new(PlayerAction.Riichi, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judge), code, new(JudgeAction.Win, 1, 0, baiman))).StatusCode);
+        Assert.Equal([gone, after.Players[^1].Id], (await View(Phone(), code, live: true)).BigHands!.OrderBy(h => h.Hand).Select(h => h.Player));
+    }
 }

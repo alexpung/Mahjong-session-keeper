@@ -89,7 +89,7 @@ public sealed partial record Tournament
 
     private static IReadOnlyList<BigHand> Biggest(IEnumerable<TournamentRound> rounds, Func<TournamentTable, IReadOnlyList<TableHand>> of, int count) =>
     [
-        .. rounds.SelectMany(r => r.Tables.SelectMany(t => of(t).Select(h => (Hand: h, Shown: new BigHand(r.Number, t.Number, t.Code, h.Hand, t.Seats[h.Seat], h.Points)))))
+        .. rounds.SelectMany(r => r.Tables.SelectMany(t => of(t).Select(h => (Hand: h, Shown: new BigHand(r.Number, t.Number, t.Code, h.Hand, r.WinnerOf(t, h), h.Points)))))
             .OrderByDescending(x => x.Hand.Size).ThenByDescending(x => x.Hand.Points).Take(count).Select(x => x.Shown),
     ];
 }

@@ -20,7 +20,7 @@
         @foreach (var row in Rows ?? Tournament.Standings())
         {
             <tr class="@(row.Player == Me ? "me" : "") @(row.OutAfter is not null || row.Withdrawn ? "out" : "")">
-                <td>@row.Rank</td>
+                <td>@(row.Disqualified ? "–" : row.Rank)</td>
                 <th scope="row" class="standings-name">
                     @Tournament.NameOf(row.Player)
                     @if (row.Withdrawn)

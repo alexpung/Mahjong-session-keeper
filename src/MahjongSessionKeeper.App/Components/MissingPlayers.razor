@@ -86,7 +86,9 @@
             }
             <label class="choice">
                 <input type="radio" name="missing-then" checked="@(!disqualify)" @onchange="() => disqualify = false" />
-                <span>@L.H("They can play again from the next round", "下一輪起可再上場", "次の回戦から参加できる")</span>
+                <span>@(Tournament.IsLastRound ? L.H("They keep their place in the standings", "保留在排名內", "順位表には残る")
+                    : Tournament.PlayersGoOut ? L.H("They can play again if they advance", "如能晉級，可再上場", "進出すれば次の回戦に参加できる")
+                    : L.H("They can play again from the next round", "下一輪起可再上場", "次の回戦から参加できる"))</span>
             </label>
             <label class="choice">
                 <input type="radio" name="missing-then" checked="@disqualify" @onchange="() => disqualify = true" />
@@ -184,17 +186,27 @@
         timer = new Timer(_ => InvokeAsync(() => { if (Round.Awaited.Any()) StateHasChanged(); }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
+    protected override void OnParametersSet()
+    {
+        // Another device may have replaced them meanwhile.
+        if (replacing is { } gone && (!Playing || Round.TableOf(gone) is null)) replacing = null;
+        if (Round.TableOf(missing) is null) missing = 0;
+    }
+
     public void Dispose() => timer?.Dispose();
 
     private MarkupString Fate(Absence a)
     {
         var points = $"{a.Penalty:N0}";
+        var back = !Tournament.IsLastRound && !Tournament.PlayersGoOut;
         return (Tournament.Player(a.Player)?.Disqualified == true, a.Penalty > 0) switch
         {
             (true, true) => L.H($"Disqualified. Penalty: {points}", $"已取消資格。罰分：{points}", $"失格。罰符：{points}"),
             (true, false) => L.H("Disqualified.", "已取消資格。", "失格です。"),
-            (false, true) => L.H($"Penalty: {points}. Back in the next round.", $"罰分：{points}。下一輪可再上場。", $"罰符：{points}。次の回戦から参加します。"),
-            _ => L.H("No penalty. Back in the next round.", "沒有罰分。下一輪可再上場。", "罰符なし。次の回戦から参加します。"),
+            (false, true) when back => L.H($"Penalty: {points}. Back in the next round.", $"罰分：{points}。下一輪可再上場。", $"罰符：{points}。次の回戦から参加します。"),
+            (false, true) => L.H($"Penalty: {points}", $"罰分：{points}", $"罰符：{points}"),
+            _ when back => L.H("No penalty. Back in the next round.", "沒有罰分。下一輪可再上場。", "罰符なし。次の回戦から参加します。"),
+            _ => L.H("No penalty.", "沒有罰分。", "罰符なし。"),
         };
     }
 

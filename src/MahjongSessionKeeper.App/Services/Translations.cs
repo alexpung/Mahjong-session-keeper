@@ -540,6 +540,7 @@ public static partial class Translations
         ("Enter a break of 1 to {0} minutes.", "請輸入 1 至 {0} 分鐘的休息時間。", "休憩時間は1〜{0}分で入力してください。"),
         ("The name of a break can be at most {0} characters.", "休息名稱最多 {0} 個字。", "休憩の名前は{0}文字までです。"),
         ("Give the tournament a name of up to {0} characters.", "請輸入比賽名稱，最多 {0} 個字。", "大会名を{0}文字以内で入力してください。"),
+        ("A tournament can have at most {0} replacement players.", "一場比賽最多 {0} 位替補玩家。", "大会の代打ちは最大{0}人です。"),
         ("A tournament can have at most {0} players.", "一場比賽最多 {0} 位玩家。", "大会の参加者は最大{0}人です。"),
         ("There is already a player called {0}.", "已有玩家名為 {0}。", "{0}という名前のプレイヤーはすでにいます。"),
         ("Enter a round time from 5 to {0} minutes.", "請輸入 5 至 {0} 分鐘的每輪時間。", "1回戦の時間は5〜{0}分で入力してください。"),
