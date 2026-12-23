@@ -75,7 +75,11 @@
             }
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                @if (t.Break is null && TournamentText.OwnLength(L, t) is { } own)
+                {
+                    <p class="hint round-own-length">@own</p>
+                }
             }
 
             @if (v.Me is { } me && t.Player(me) is { } player)

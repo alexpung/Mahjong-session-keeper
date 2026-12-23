@@ -5,6 +5,7 @@
 @{
     DateTime? day = null;
     var items = Tournament.Timetable(DateTimeOffset.UtcNow + Offset);
+    var someTimed = items.Any(i => i.Break is null && i.Minutes is not null);
 }
 <ol class="timetable @(items.Count > 20 ? "very long" : items.Count > 9 ? "long" : "")">
     @foreach (var item in items)
@@ -39,6 +40,10 @@
                 else if (item.Minutes is { } minutes)
                 {
                     @TournamentText.Length(L, minutes)
+                }
+                else if (item.Break is null && someTimed)
+                {
+                    @L.H("no clock", "不計時", "時計なし")
                 }
             </span>
         </li>

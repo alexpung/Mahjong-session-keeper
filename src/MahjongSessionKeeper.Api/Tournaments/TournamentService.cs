@@ -265,7 +265,7 @@ public sealed class TournamentService : IDisposable
                 break;
             case OrganizerAction.RunClock or OrganizerAction.AddTime when after.Current?.State == RoundState.Playing:
                 foreach (var table in after.Current!.Tables)
-                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.Rules.ExtraHands));
+                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.LengthOf(after.Current).ExtraHands));
                 break;
             case OrganizerAction.Rename when after.Current?.TableOf(Player(c)) is { } table:
                 await ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(after.NameOf)] }).ToSession());
@@ -285,11 +285,11 @@ public sealed class TournamentService : IDisposable
         if (before.Current is { State: RoundState.Paired } old)
             foreach (var gone in old.Tables.ExceptBy(tables.Select(t => t.SessionId), t => t.SessionId))
                 await DropTableAsync(gone);
-        var settings = after.Rules.Game.ToSettings();
+        var settings = after.CurrentGame.ToSettings();
         foreach (var t in tables)
         {
             var game = GameSession.StartSeated(t.SessionId, settings, [.. t.Seats.Select(after.NameOf)], now)
-                .LetPlayersDeclare(true).WithRoundClock(after.Current!.Clock?.EndsAt, after.Rules.ExtraHands);
+                .LetPlayersDeclare(true).WithRoundClock(after.Current!.Clock?.EndsAt, after.LengthOf(after.Current).ExtraHands);
             using var turn = await tableLocks.EnterAsync(t.SessionId, ToTheEnd);
             await SaveTableAsync(new SessionDocument(t.SessionId, null, now, SessionSnapshot.From(game), t.Code, document.Ttl, Tournament: document.Id));
         }

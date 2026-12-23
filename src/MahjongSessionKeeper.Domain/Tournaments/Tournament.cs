@@ -90,6 +90,9 @@ public sealed record TournamentRound
     /// <summary>Null when rounds aren't timed.</summary>
     public RoundClock? Clock { get; init; }
 
+    /// <summary>The length it was paired with; null in rounds saved before rounds could differ.</summary>
+    public RoundLength? Length { get; init; }
+
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
 
@@ -453,6 +456,8 @@ public sealed partial record Tournament
         }
 
         var seated = SeatCounts();
+        var final = elimination && players.Count == TableSize;
+        var length = Rules.LengthOf(Rounds.Count + 1, elimination, final);
         return this with
         {
             EntryOpen = false,
@@ -464,9 +469,10 @@ public sealed partial record Tournament
                 {
                     Number = Rounds.Count + 1,
                     Elimination = elimination,
-                    Final = elimination && players.Count == TableSize,
+                    Final = final,
+                    Length = length,
                     Byes = byes,
-                    Clock = Rules.RoundMinutes is { } minutes ? new RoundClock(TimeSpan.FromMinutes(minutes)) : null,
+                    Clock = ClockFor(length),
                     Tables = [.. tables.Select((table, i) => new TournamentTable(i + 1, Guid.NewGuid(), newCode(),
                         Pairing.SeatOrder(table, (player, seat) => seated.GetValueOrDefault((player, seat)), random)))],
                 },

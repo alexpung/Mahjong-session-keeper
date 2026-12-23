@@ -47,6 +47,34 @@ public static class TournamentText
             h == 0 ? $"{m} 分鐘" : m == 0 ? $"{h} 小時" : $"{h} 小時 {m} 分", h == 0 ? $"{m}分" : m == 0 ? $"{h}時間" : $"{h}時間{m}分");
     }
 
+    private static Words GameLength(RulesetKind ruleset, int rounds) => (ruleset, rounds) switch
+    {
+        (RulesetKind.Japanese, 1) => new("East round only", "東風戰", "東風戦"),
+        (RulesetKind.Japanese, 2) => new("East and South", "東南戰", "東南戦"),
+        _ => new(rounds == 1 ? "1 wind round a game" : $"{rounds} wind rounds a game", $"每局打 {rounds} 圈", $"1対局{rounds}場"),
+    };
+
+    /// <summary>"East and South", "4 wind rounds a game", as plain text.</summary>
+    public static string GameLength(Lang L, RulesetKind ruleset, int rounds) =>
+        GameLength(ruleset, rounds) is var w ? L.T(w.En, w.Zh, w.Ja) : "";
+
+    /// <summary>"no clock, East and South"; <paramref name="extra"/> adds the hands after time.</summary>
+    private static Words Describe(TournamentRules r, RoundLength length, bool extra = false)
+    {
+        List<Words> parts = [length.Minutes is { } minutes ? Length(minutes) : new("no clock", "不計時", "時計なし")];
+        if (extra && length is { Minutes: not null, ExtraHands: > 0 and var n }) parts.Add(new($"then {n} more after the hand", $"時間到後打完該局再打 {n} 局", $"時間後はその局のあと{n}局"));
+        if (length.GameRounds is { } rounds) parts.Add(GameLength(r.Game.Ruleset, rounds));
+        return new(string.Join(", ", parts.Select(p => p.En)), string.Join("，", parts.Select(p => p.Zh)), string.Join("、", parts.Select(p => p.Ja)));
+    }
+
+    /// <summary>"This round: no clock", for a round unlike the others; else null.</summary>
+    public static MarkupString? OwnLength(Lang L, Tournament t)
+    {
+        if (t.Current is not { State: not RoundState.Finished } round || t.LengthOf(round) is var length && length == t.Rules.UsualLength) return null;
+        var what = Describe(t.Rules, length);
+        return L.H($"This round: {what.En}", $"本輪：{what.Zh}", $"この回戦：{what.Ja}");
+    }
+
     public static MarkupString Stage(Lang L, Tournament t) => t switch
     {
         { IsOver: true } => L.H("Final standings", "最終排名", "最終順位"),
@@ -86,6 +114,7 @@ public static class TournamentText
     {
         var n = r.Schedule.Breaks.Count;
         var breaks = n == 0 ? new Words("", "", "") : new($" · breaks: {n}", $"・休息 {n} 次", $"・休憩{n}回");
+        if (Own(r).Count is > 0 and var own) breaks = new($" · different rounds: {own}{breaks.En}", $"・另設長度 {own} 項{breaks.Zh}", $"・個別の長さ{own}件{breaks.Ja}");
         if (r.RoundMinutes is not { } minutes) return L.H("No clock" + breaks.En, "不計時" + breaks.Zh, "時計なし" + breaks.Ja);
         var length = Length(minutes);
         return L.H($"{length.En} a round{breaks.En}", $"每輪 {length.Zh}{breaks.Zh}", $"1回戦{length.Ja}{breaks.Ja}");
@@ -104,6 +133,9 @@ public static class TournamentText
 
     /// <summary>Text already in the chosen language, made safe to show as markup.</summary>
     public static MarkupString Plain(string text) => new(System.Net.WebUtility.HtmlEncode(text));
+
+    /// <summary>The lengths of their own that count: a final only where there is one.</summary>
+    private static List<RoundPlan> Own(TournamentRules r) => [.. r.Schedule.Rounds.Where(p => p.For == PlannedRounds.One || r.HasElimination)];
 
     /// <summary>What the rules mean for the players, in a sentence or two.</summary>
     public static IEnumerable<MarkupString> Summary(Lang L, TournamentRules r)
@@ -124,6 +156,17 @@ public static class TournamentText
             yield return r.ExtraHands == 0
                 ? L.H($"{minutes} minutes a round; when time is up, finish the hand.", $"每輪 {minutes} 分鐘；時間到便打完該局。", $"1回戦{minutes}分。時間になったらその局で終了です。")
                 : L.H($"{minutes} minutes a round; when time is up, finish the hand and play {r.ExtraHands} more.", $"每輪 {minutes} 分鐘；時間到便打完該局，再打 {r.ExtraHands} 局。", $"1回戦{minutes}分。時間になったらその局のあと{r.ExtraHands}局打って終了です。");
+        foreach (var plan in Own(r))
+        {
+            var what = Describe(r, plan.Length, extra: true);
+            var which = plan.For switch
+            {
+                PlannedRounds.Final => new Words("Final", "決賽", "決勝"),
+                PlannedRounds.Elimination => new("Elimination rounds", "淘汰賽", "決勝トーナメント"),
+                _ => new($"Round {plan.Round}", $"第 {plan.Round} 輪", $"{plan.Round}回戦"),
+            };
+            yield return new Words($"{which.En}: {what.En}" + ".", $"{which.Zh}：{what.Zh}。", $"{which.Ja}：{what.Ja}。").In(L);
+        }
     }
 
     /// <summary>A player's starting seat: "East" / 東.</summary>

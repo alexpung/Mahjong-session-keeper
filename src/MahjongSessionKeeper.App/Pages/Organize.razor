@@ -201,7 +201,7 @@
                         @if (planning is null)
                         {
                             <TournamentTimetable Tournament="t" Offset="follower.Offset" />
-                            <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the start time or breaks", "更改開始時間或休息", "開始時刻・休憩を変更")</button>
+                            <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the times, breaks or round lengths", "更改時間、休息或每輪長度", "時刻・休憩・回戦の長さを変更")</button>
                             @if (t.Break is null && t.CanStartBreak)
                             {
                                 <div class="break-now">
@@ -213,8 +213,9 @@
                         else
                         {
                             var schedule = planning.ToSchedule();
-                            List<string> wrong = [.. schedule.Validate()];
+                            var wrong = (t.Rules with { Schedule = schedule }).Validate();
                             <ScheduleFields Form="planning" Changed="StateHasChanged" />
+                            <RoundPlanFields Form="planning" Rules="t.Rules" Changed="StateHasChanged" />
                             <ErrorList Errors="wrong" />
                             <div class="button-row">
                                 <button type="button" class="primary" disabled="@(busy || wrong.Count > 0)" @onclick="() => SaveSchedule(schedule)">@L.H("Save", "儲存", "保存")</button>
@@ -270,7 +271,11 @@
                 <section class="next-step">
                     @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
                     {
-                        <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                        <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                        @if (t.Break is null && TournamentText.OwnLength(L, t) is { } own)
+                        {
+                            <p class="hint round-own-length">@own</p>
+                        }
                     }
                     @if (t.Break is not null)
                     {

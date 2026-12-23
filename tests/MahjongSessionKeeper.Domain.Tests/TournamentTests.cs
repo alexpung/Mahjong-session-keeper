@@ -810,4 +810,61 @@ public sealed class TournamentTests
         Assert.Empty(t.ChangeShowcase(new() { AtEnd = 0 }).HandsToShow(_ => []));
         Assert.Throws<InvalidOperationException>(() => t.ChangeShowcase(new() { AtEnd = 6 }));
     }
+
+    private static TournamentRules WithPlans(int? usual, params IReadOnlyList<RoundPlan> plans) =>
+        Rules(TournamentFormat.RoundRobinThenElimination) with
+        {
+            Rounds = 2, Qualifiers = 8, OutPerRound = 4, RoundMinutes = usual, ExtraHands = usual is null ? 0 : 1,
+            Schedule = new() { StartsAt = T0, GapMinutes = 10, Rounds = plans },
+        };
+
+    [Fact]
+    public void A_final_can_go_without_a_clock_and_other_rounds_have_their_own()
+    {
+        var rules = WithPlans(60, new(PlannedRounds.Final, new(null, GameRounds: 1)), new(PlannedRounds.Elimination, new(45)), new(PlannedRounds.One, new(30, 2), 2));
+        Assert.Empty(rules.Validate());
+        Assert.Equal(new(60, 1), rules.LengthOf(1, false, false));
+        Assert.Equal(new(30, 2), rules.LengthOf(2, false, false));
+        Assert.Equal(new(45), rules.LengthOf(3, true, false));
+        Assert.Equal(new(null, 0, 1), rules.LengthOf(4, true, true));
+
+        // 60 + 10, 30 + 10, 45 + 10: the final starts at a known time, and ends when it ends.
+        var items = Make(8, rules).Timetable(T0.AddHours(-1));
+        Assert.Equal([0, 70, 110, 165], items.Select(i => (int)(i.StartsAt!.Value - T0).TotalMinutes));
+        Assert.Equal([60, 30, 45, null], items.Select(i => i.Minutes));
+    }
+
+    [Fact]
+    public void Times_after_an_untimed_round_are_only_known_once_it_ends()
+    {
+        var items = Make(8, WithPlans(60, new RoundPlan(PlannedRounds.One, new(null), 1))).Timetable(T0.AddHours(-1));
+        Assert.Equal(T0, items[0].StartsAt);
+        Assert.All(items.Skip(1), i => Assert.Null(i.StartsAt));
+    }
+
+    [Fact]
+    public void A_paired_round_takes_a_changed_length_and_one_being_played_keeps_its_own()
+    {
+        var t = Make(8, WithPlans(60)).PairNextRound(new Random(1), Code);
+        Assert.Equal(60, t.Current!.Clock!.Left.TotalMinutes);
+        var changed = t.ChangeSchedule(t.Rules.Schedule with { Rounds = [new(PlannedRounds.One, new(null, GameRounds: 1), 1)] }, T0);
+        Assert.Null(changed.Current!.Clock);
+        Assert.Equal(1, changed.CurrentGame.Rounds);
+
+        var playing = t.StartRound(T0);
+        var kept = playing.ChangeSchedule(changed.Rules.Schedule, T0);
+        Assert.Equal(playing.Current!.Clock, kept.Current!.Clock);
+        Assert.Equal(60, kept.LengthOf(kept.Current).Minutes);
+        Assert.Equal(60, kept.Timetable(T0)[0].Minutes);
+    }
+
+    [Fact]
+    public void Lengths_that_make_no_sense_are_refused()
+    {
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(2))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(60, 9))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(60, 0, 99))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.One, new(60))).Validate());
+        Assert.NotEmpty(WithPlans(60, new(PlannedRounds.Final, new(60)), new(PlannedRounds.Final, new(null))).Validate());
+    }
 }

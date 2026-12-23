@@ -19,9 +19,22 @@ public sealed class ScheduleForm
         public string Until { get; set; } = "";
     }
 
+    public sealed class LengthRow
+    {
+        public PlannedRounds For { get; set; }
+        public int? Round { get; set; }
+        public bool Clock { get; set; }
+        public int? Minutes { get; set; }
+        public int ExtraHands { get; set; }
+        public int? GameRounds { get; set; }
+    }
+
     public string StartsAt { get; set; } = "";
     public int? GapMinutes { get; set; } = 10;
     public List<BreakRow> Breaks { get; } = [];
+
+    /// <summary>The rounds with a length of their own.</summary>
+    public List<LengthRow> Lengths { get; } = [];
 
     public static ScheduleForm From(TournamentSchedule s)
     {
@@ -30,7 +43,25 @@ public sealed class ScheduleForm
         {
             AfterRound = b.AfterRound, Minutes = b.Until is null ? b.Minutes : 15, Name = b.Name ?? "", UntilSet = b.Until is not null, Until = Typed(b.Until),
         }));
+        form.Lengths.AddRange(s.Rounds.Select(r => new LengthRow
+        {
+            For = r.For, Round = r.Round, Clock = r.Length.Minutes is not null, Minutes = r.Length.Minutes ?? TournamentForm.DefaultMinutes,
+            ExtraHands = r.Length.ExtraHands, GameRounds = r.Length.GameRounds,
+        }));
         return form;
+    }
+
+    /// <summary>Starts out as an untimed final, or as the last round where there is none.</summary>
+    public void AddLength(TournamentRules rules)
+    {
+        var final = rules.HasElimination && Lengths.All(r => r.For != PlannedRounds.Final);
+        Lengths.Add(new()
+        {
+            For = final ? PlannedRounds.Final : PlannedRounds.One,
+            Round = rules.HasRoundRobin ? rules.Rounds : 1,
+            Minutes = rules.RoundMinutes ?? TournamentForm.DefaultMinutes,
+            ExtraHands = rules.ExtraHands,
+        });
     }
 
     public void AddBreak() => Breaks.Add(new() { AfterRound = (Breaks.Max(b => b.AfterRound) ?? 0) + 1 });
@@ -57,5 +88,7 @@ public sealed class ScheduleForm
         GapMinutes = GapMinutes ?? -1,
         Breaks = [.. Breaks.Select(b => new RoundBreak(b.AfterRound ?? 0, b.UntilSet ? 0 : b.Minutes ?? 0,
             string.IsNullOrWhiteSpace(b.Name) ? null : b.Name.Trim(), b.UntilSet ? Time(b.Until) : null)).OrderBy(b => b.AfterRound)],
+        Rounds = [.. Lengths.Select(r => new RoundPlan(r.For, new(r.Clock ? r.Minutes ?? 0 : null, r.Clock ? r.ExtraHands : 0, r.GameRounds),
+            r.For == PlannedRounds.One ? r.Round : null))],
     };
 }

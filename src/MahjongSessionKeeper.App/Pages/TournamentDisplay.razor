@@ -30,10 +30,14 @@
             <div>
                 <p class="hall-name">@t.Name</p>
                 <h1>@(show == TournamentScreen.Schedule && t.Current is null or { State: RoundState.Finished } && t.Break is null ? L.H("Schedule", "時間表", "タイムテーブル") : TournamentText.Stage(L, t))</h1>
+                @if (t.Break is null && t.Current is { State: not RoundState.Finished } && TournamentText.OwnLength(L, t) is { } own)
+                {
+                    <p class="hall-name">@own</p>
+                }
             </div>
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Class="hall-timer" Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                <RoundTimer Class="hall-timer" Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />
             }
         </header>
         @if (follower.Problem is { } problem)
