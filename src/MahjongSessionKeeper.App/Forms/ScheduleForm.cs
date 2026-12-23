@@ -13,6 +13,10 @@ public sealed class ScheduleForm
         public int? AfterRound { get; set; }
         public int? Minutes { get; set; } = 15;
         public string Name { get; set; } = "";
+
+        /// <summary>The next round starts at <see cref="Until"/>, whatever the length: for the next day.</summary>
+        public bool UntilSet { get; set; }
+        public string Until { get; set; } = "";
     }
 
     public string StartsAt { get; set; } = "";
@@ -21,18 +25,37 @@ public sealed class ScheduleForm
 
     public static ScheduleForm From(TournamentSchedule s)
     {
-        var form = new ScheduleForm { StartsAt = s.StartsAt?.ToLocalTime().ToString(Format, CultureInfo.InvariantCulture) ?? "", GapMinutes = s.GapMinutes };
-        form.Breaks.AddRange(s.Breaks.Select(b => new BreakRow { AfterRound = b.AfterRound, Minutes = b.Minutes, Name = b.Name ?? "" }));
+        var form = new ScheduleForm { StartsAt = Typed(s.StartsAt), GapMinutes = s.GapMinutes };
+        form.Breaks.AddRange(s.Breaks.Select(b => new BreakRow
+        {
+            AfterRound = b.AfterRound, Minutes = b.Until is null ? b.Minutes : 15, Name = b.Name ?? "", UntilSet = b.Until is not null, Until = Typed(b.Until),
+        }));
         return form;
     }
 
     public void AddBreak() => Breaks.Add(new() { AfterRound = (Breaks.Max(b => b.AfterRound) ?? 0) + 1 });
 
+    /// <summary>Chooses between a length and a set time; the time starts out as the next day at the hour of the last start.</summary>
+    public void SetUntil(BreakRow row, bool on)
+    {
+        row.UntilSet = on;
+        if (!on || row.Until.Length > 0) return;
+        var before = Breaks.Where(b => b.UntilSet && b != row && b.AfterRound < row.AfterRound).OrderBy(b => b.AfterRound).Select(b => b.Until)
+            .Prepend(StartsAt).Select(Time).LastOrDefault(at => at is not null);
+        row.Until = Typed(before is { } start ? start.AddDays(1) : new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(10)));
+    }
+
+    private static string Typed(DateTimeOffset? at) => at?.ToLocalTime().ToString(Format, CultureInfo.InvariantCulture) ?? "";
+
+    private static DateTimeOffset? Time(string typed) =>
+        DateTime.TryParse(typed, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at) ? new DateTimeOffset(at) : null;
+
     /// <summary>A number left empty counts as one <see cref="TournamentSchedule.Validate"/> refuses.</summary>
     public TournamentSchedule ToSchedule() => new()
     {
-        StartsAt = DateTime.TryParse(StartsAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var at) ? new DateTimeOffset(at) : null,
+        StartsAt = Time(StartsAt),
         GapMinutes = GapMinutes ?? -1,
-        Breaks = [.. Breaks.Select(b => new RoundBreak(b.AfterRound ?? 0, b.Minutes ?? 0, string.IsNullOrWhiteSpace(b.Name) ? null : b.Name.Trim())).OrderBy(b => b.AfterRound)],
+        Breaks = [.. Breaks.Select(b => new RoundBreak(b.AfterRound ?? 0, b.UntilSet ? 0 : b.Minutes ?? 0,
+            string.IsNullOrWhiteSpace(b.Name) ? null : b.Name.Trim(), b.UntilSet ? Time(b.Until) : null)).OrderBy(b => b.AfterRound)],
     };
 }

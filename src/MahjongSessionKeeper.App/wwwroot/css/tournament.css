@@ -377,11 +377,13 @@ section.banner p {
     border-top: 1px solid #2c4a43;
 }
 
-    .break-row .field:nth-of-type(3) {
+    .break-row .break-until,
+    .break-row .break-name {
         grid-column: 1 / -1;
     }
 
     .break-row button {
+        grid-column: 1 / -1;
         justify-self: start;
     }
 

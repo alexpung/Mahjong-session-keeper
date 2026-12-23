@@ -671,20 +671,69 @@ public sealed class TournamentTests
         Assert.Throws<InvalidOperationException>(() => t.StartBreak(10, null, T0));
     }
 
-    [Theory]
-    [InlineData(20)]
-    [InlineData(-20)]
-    public void The_next_day_starts_when_announced_however_the_day_before_ended(int late)
+    /// <summary>Two rounds a day; the second day starts a day after the first.</summary>
+    private static readonly DateTimeOffset Morning = T0.AddDays(1);
+
+    private Tournament TwoDays(int? roundMinutes = 60, bool start = true)
     {
-        const int Night = 16 * 60;
-        var t = Make(4, Timed(2, new RoundBreak(1, Night))).PairNextRound(new Random(1), Code).StartRound(T0.AddMinutes(late));
-        var next = 60 + Night;
-        Assert.Equal(next, Starts(t, late)[2]);
-        t = Play(t with { Rounds = [t.Current! with { State = RoundState.Paired }] }); // over at 60
-        Assert.Equal(T0.AddMinutes(next), t.Break!.Clock.EndsAt);
-        // Finished late or early, the night takes it up.
-        var over = Make(4, Timed(2, new RoundBreak(1, Night)) with { Schedule = new() { StartsAt = T0.AddMinutes(-late), Breaks = [new(1, Night)] } });
-        Assert.Equal(T0.AddMinutes(next - late), Play(over.PairNextRound(new Random(1), Code)).Break!.Clock.EndsAt);
+        var rules = Timed(3, new RoundBreak(1, 0, "Night", Morning));
+        return Make(4, rules with { RoundMinutes = roundMinutes, Schedule = rules.Schedule with { StartsAt = start ? T0 : null } }).PairNextRound(new Random(1), Code);
+    }
+
+    [Theory]
+    [InlineData(-30)]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void The_next_day_starts_at_its_time_however_late_the_day_before_ends(int late)
+    {
+        var t = TwoDays().StartRound(T0.AddMinutes(late));
+        Assert.Equal([late, late + 60 < 60 ? 60 : late + 60, 1440, 1510], Starts(t, late));
+        t = Play(TwoDays()); // over at 60
+        Assert.Equal(Morning, t.Break!.Clock.EndsAt);
+        Assert.Equal([0, 60, 1440, 1510], Starts(t, 70));
+        Assert.Null(t.Timetable(T0)[1].Minutes);
+        Assert.Equal([0, 60, 1450, 1520], Starts(t, 1450)); // the next day begins late
+    }
+
+    [Fact]
+    public void The_next_day_has_its_time_without_a_clock_or_a_first_start()
+    {
+        var starts = TwoDays(null, false).Timetable(T0).Select(i => i.StartsAt).ToArray();
+        Assert.Equal([null, null, Morning, null], starts);
+        Assert.Equal([T0, null, Morning, null], TwoDays(null).Timetable(T0).Select(i => i.StartsAt).ToArray());
+    }
+
+    [Fact]
+    public void Changing_when_the_next_day_starts_moves_the_break_going_on()
+    {
+        var t = Play(TwoDays());
+        var (now, later) = (T0.AddHours(5), Morning.AddMinutes(30));
+        t = t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, "Night", later)] }, now);
+        Assert.Equal(later, t.Break!.Clock.EndsAt);
+        Assert.Equal(later.AddMinutes(5), t.AddTime(5, now).Break!.Clock.EndsAt);
+        // Ended by the organizer, it stays so; taken out of the plan, it is over.
+        Assert.Null(t.EndBreak().ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, null, Morning)] }, now).Break);
+        Assert.Null(t.ChangeSchedule(t.Rules.Schedule with { Breaks = [] }, now).Break);
+    }
+
+    [Fact]
+    public void A_break_until_a_time_already_passed_does_not_start()
+    {
+        var t = TwoDays() with { };
+        t = t with { Rules = t.Rules with { Schedule = t.Rules.Schedule with { Breaks = [new(1, 0, null, T0.AddMinutes(30))] } } };
+        t = Play(t);
+        Assert.Null(t.Break);
+        Assert.Equal([0, 60, 65, 135], Starts(t, 65));
+    }
+
+    [Fact]
+    public void A_week_until_the_next_day_can_be_made_longer()
+    {
+        var t = TwoDays();
+        var week = T0.AddDays(7);
+        t = Play(t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, null, week)] }, T0));
+        Assert.Equal(week, t.AddTime(5, T0.AddHours(2)).Break!.Clock.EndsAt); // not cut to two days
+        Assert.Equal(week.AddMinutes(-5), t.AddTime(-5, T0.AddHours(2)).Break!.Clock.EndsAt);
     }
 
     [Theory]
@@ -702,7 +751,8 @@ public sealed class TournamentTests
     public void Bad_schedules_are_refused()
     {
         var t = Make(4, Rules(TournamentFormat.RoundRobin));
-        foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] } })
+        foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] },
+                new() { StartsAt = T0, Breaks = [new(1, 0, null, T0)] }, new() { Breaks = [new(1, 0, null, Morning), new(2, 0, null, T0)] } })
             Assert.Throws<InvalidOperationException>(() => t.ChangeSchedule(bad, T0));
     }
 

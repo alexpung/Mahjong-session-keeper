@@ -19,13 +19,27 @@
                 <span class="sub-label">@L.H("Break after round", "休息：第幾輪後", "休憩：何回戦のあと")</span>
                 <input type="number" inputmode="numeric" min="1" value="@row.AfterRound" @oninput="e => Set(() => row.AfterRound = Number(e))" />
             </label>
-            <label class="field">
-                <span class="sub-label">@L.H("Minutes", "分鐘", "分")</span>
-                <input type="number" inputmode="numeric" min="1" value="@row.Minutes" @oninput="e => Set(() => row.Minutes = Number(e))" />
-            </label>
-            <label class="field">
+            @if (row.UntilSet)
+            {
+                <label class="field break-until">
+                    <span class="sub-label">@L.H("Next round starts at", "下一輪開始時間", "次の回戦の開始時刻")</span>
+                    <input type="datetime-local" value="@row.Until" @onchange='e => Set(() => row.Until = (string?)e.Value ?? "")' />
+                </label>
+            }
+            else
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("Minutes", "分鐘", "分")</span>
+                    <input type="number" inputmode="numeric" min="1" value="@row.Minutes" @oninput="e => Set(() => row.Minutes = Number(e))" />
+                </label>
+            }
+            <label class="field break-name">
                 <span class="sub-label">@L.H("Name (optional)", "名稱（可不填）", "名前（任意）")</span>
                 <input type="text" maxlength="@TournamentSchedule.MaxNameLength" placeholder="@L.T("Lunch", "午飯", "昼食")" value="@row.Name" @oninput='e => Set(() => row.Name = (string?)e.Value ?? "")' />
+            </label>
+            <label class="choice break-name">
+                <input type="checkbox" checked="@row.UntilSet" @onchange="e => Set(() => Form.SetUntil(row, e.Value is true))" />
+                <span>@L.H("Until a set time, such as the next day", "至指定時間（例如翌日）", "決まった時刻まで（翌日など）")</span>
             </label>
             <button type="button" class="link" @onclick="() => Set(() => Form.Breaks.Remove(row))">@L.H("Remove this break", "移除此休息", "この休憩を削除")</button>
         </div>

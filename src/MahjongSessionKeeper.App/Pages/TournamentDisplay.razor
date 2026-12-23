@@ -29,7 +29,7 @@
         <header class="hall-head">
             <div>
                 <p class="hall-name">@t.Name</p>
-                <h1>@(show == TournamentScreen.Schedule && t.Current is { State: RoundState.Finished } && t.Break is null ? L.H("Schedule", "時間表", "タイムテーブル") : TournamentText.Stage(L, t))</h1>
+                <h1>@(show == TournamentScreen.Schedule && t.Current is null or { State: RoundState.Finished } && t.Break is null ? L.H("Schedule", "時間表", "タイムテーブル") : TournamentText.Stage(L, t))</h1>
             </div>
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
