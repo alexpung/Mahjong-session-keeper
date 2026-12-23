@@ -155,6 +155,49 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_table_calls_a_judge_and_hears_that_one_is_coming()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        async Task<JudgeWanted?> Wanted(HttpClient phone) => (await View(phone, code, live: true)).Live![0].JudgeWanted;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(Phone(), code, new(PlayerAction.CallJudge, 0))).StatusCode); // not a player
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.Answer, 0))).StatusCode); // nobody called
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[2], code, new(PlayerAction.CallJudge, 0))).StatusCode);
+        await Call(seats[1], code, new(PlayerAction.CallJudge, 0)); // called already: the first call stands
+        Assert.Equal((2, false), await Wanted(judge) is { } first ? (first.Seat, first.Coming) : default);
+        Assert.Equal(2, (await organizer.GetFromJsonAsync<OrganizerView>($"/api/tournaments/{id}", Json))!.Live[0].JudgeWanted!.Seat);
+
+        // Play may go on meanwhile; the call stays until someone answers.
+        await Call(seats[0], code, new(PlayerAction.Win, 0, Mangan(1)));
+        Assert.NotNull(await Wanted(judge));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Judge(seats[0], code, new(JudgeAction.Answer, 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Answer, 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(organizer, code, new(JudgeAction.Answer, 0))).StatusCode); // one is enough
+        Assert.True((await Wanted(seats[3]))!.Coming);
+
+        // What the judge does there settles it.
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Undo, 1))).StatusCode);
+        Assert.Null(await Wanted(seats[2]));
+
+        // So does the next hand, when there was nothing to correct; and a call can be taken back.
+        await Call(seats[2], code, new(PlayerAction.CallJudge, 0));
+        await Judge(judge, code, new(JudgeAction.Answer, 0));
+        await Call(seats[0], code, new(PlayerAction.Win, 0, Mangan(1)));
+        Assert.Null(await Wanted(judge));
+        await Call(seats[2], code, new(PlayerAction.CallJudge, 1));
+        await Call(seats[3], code, new(PlayerAction.CancelJudge, 1));
+        Assert.Null(await Wanted(judge));
+
+        // Also when the game is over: that is when the scores are checked.
+        await Judge(judge, code, new(JudgeAction.End, 1));
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[0], code, new(PlayerAction.CallJudge, 1))).StatusCode);
+        Assert.NotNull(await Wanted(judge));
+    }
+
+    [Fact]
     public async Task What_players_declare_is_recorded_at_once_and_only_a_judge_takes_it_back()
     {
         var (code, judgeCode, seats) = await Playing();

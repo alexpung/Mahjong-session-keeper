@@ -46,6 +46,10 @@
         {
             <p class="notice" role="status">@L.H(problem)</p>
         }
+        @if (t.Current is { State: RoundState.Playing })
+        {
+            <JudgeAlerts Tournament="t" Live="v.Live" Code="@v.Code" Offset="follower.Offset" OnAnswered="_ => follower.Refresh()" />
+        }
 
         @switch (Title is null ? "" : Section)
         {
@@ -60,7 +64,7 @@
                                 @foreach (var table in round.Tables)
                                 {
                                     var over = v.Live.Any(l => l.Number == table.Number && l.Over);
-                                    <button type="button" class="@(judging == table.Number ? "selected" : "") @(over ? "over" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(over ? " ✓" : "")</button>
+                                    <button type="button" class="@(judging == table.Number ? "selected" : "") @(over ? "over" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(over ? " ✓" : "")@(v.Live.Any(l => l.Number == table.Number && l.JudgeWanted is not null) ? " !" : "")</button>
                                 }
                             </div>
                             @if (round.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
@@ -183,6 +187,10 @@
                         <button type="button" @onclick="() => showJudge = !showJudge">@(showJudge ? L.H("Hide", "隱藏", "隠す") : L.H("Show", "顯示", "表示"))</button>
                         <button type="button" class="@Ask("judge")" disabled="@busy" @onclick='() => Twice("judge", new(OrganizerAction.NewJudgeCode))'>@(asking == "judge" ? L.H("The old one stops working: tap again", "舊代碼會失效：再按一次", "古いコードは無効になります：もう一度") : L.H("New judge code", "更換裁判代碼", "審判コードを変更"))</button>
                     </div>
+                    @if (!t.IsOver)
+                    {
+                        <JudgePush Code="@v.Code" />
+                    }
                     <p class="hint small">@L.H("Everyone types their code at", "所有人在此輸入代碼：", "コードの入力先：") <b translate="no">@Address</b></p>
                 </section>
                 break;

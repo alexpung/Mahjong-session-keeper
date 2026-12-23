@@ -19,6 +19,14 @@ public static class TableRules
     /// <summary>The table after a player's call.</summary>
     public static SessionDocument Apply(SessionDocument table, int seat, PlayerCall call, DateTimeOffset now)
     {
+        switch (call.Action)
+        {
+            case PlayerAction.CallJudge:
+                return table.JudgeWanted is { Coming: false } ? table : table with { JudgeWanted = new(seat, now) };
+            case PlayerAction.CancelJudge:
+                return table.JudgeWanted is null ? table : table with { JudgeWanted = null };
+        }
+
         var s = table.Snapshot.ToSession();
         var here = call.Hand == s.Hands.Count;
         switch (call.Action)
@@ -77,6 +85,14 @@ public static class TableRules
     /// <summary>The table after a judge's correction.</summary>
     public static SessionDocument Apply(SessionDocument table, JudgeCall call, DateTimeOffset now)
     {
+        if (call.Action == JudgeAction.Answer)
+            return table.JudgeWanted switch
+            {
+                null => throw new InvalidOperationException("The table no longer needs a judge."),
+                { Coming: true } => throw new InvalidOperationException("Another judge is already on the way."),
+                var wanted => table with { JudgeWanted = wanted with { Coming = true } },
+            };
+
         var s = table.Snapshot.ToSession();
         // A win may also be for the hand just over, on the same discard.
         if (call.Hand != s.Hands.Count && !(call.Action == JudgeAction.Win && s.IsLastRonHand(call.Hand)))
@@ -105,7 +121,8 @@ public static class TableRules
                 JudgeAction.End => s.EndNow(now),
                 _ => throw new FormatException("Unknown action."),
             };
-            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.PoolPenalty or JudgeAction.CancelPenalty ? table.Calls : null);
+            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.PoolPenalty or JudgeAction.CancelPenalty ? table.Calls : null)
+                with { JudgeWanted = null }; // a judge is there
         }
         catch (ArgumentException e)
         {
@@ -181,6 +198,8 @@ public static class TableRules
     {
         var snapshot = SessionSnapshot.From(s);
         if (SessionEndpoints.Problem(snapshot) is { } problem) throw new FormatException(problem);
-        return table with { Snapshot = snapshot, Calls = calls is { Count: > 0 } ? calls : null };
+        // Once a judge was on the way, the next hand played means that the matter is settled.
+        var settled = table.JudgeWanted is { Coming: true } && snapshot.Hands.Count != table.Snapshot.Hands.Count;
+        return table with { Snapshot = snapshot, Calls = calls is { Count: > 0 } ? calls : null, JudgeWanted = settled ? null : table.JudgeWanted };
     }
 }

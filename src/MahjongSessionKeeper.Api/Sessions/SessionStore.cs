@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using MahjongSessionKeeper.Api.Hosting;
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 using Microsoft.Extensions.Options;
 
 namespace MahjongSessionKeeper.Api.Sessions;
@@ -15,7 +16,7 @@ namespace MahjongSessionKeeper.Api.Sessions;
 /// </summary>
 public sealed record SessionDocument(Guid Id, string? OwnerKeyHash, DateTimeOffset UpdatedAt, SessionSnapshot Snapshot,
     string? ShareCode = null, int? Ttl = null, IReadOnlyList<string?>? Seats = null, IReadOnlyList<TableCall>? Calls = null,
-    Guid? Tournament = null)
+    Guid? Tournament = null, JudgeWanted? JudgeWanted = null)
 {
     /// <summary>Who holds each seat: the hash of the guest key of the phone that claimed it (see <see cref="TableSeats"/>), or null.</summary>
     public string? SeatHolder(int seat) => Seats is { } s && seat >= 0 && seat < s.Count ? s[seat] : null;

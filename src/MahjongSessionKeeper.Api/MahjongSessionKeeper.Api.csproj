@@ -17,4 +17,8 @@
     <ProjectReference Include="..\MahjongSessionKeeper.Domain\MahjongSessionKeeper.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="MahjongSessionKeeper.Api.Tests" />
+  </ItemGroup>
+
 </Project>

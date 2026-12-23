@@ -68,6 +68,10 @@ public enum PlayerAction
     AbortiveDraw,
     /// <summary>Ready (<see cref="PlayerCall.Ready"/>) or not, at the draw being asked about.</summary>
     Tenpai,
+    /// <summary>Asks for a judge at the table, whatever hand it is at and also once its game is over.</summary>
+    CallJudge,
+    /// <summary>No judge is needed after all.</summary>
+    CancelJudge,
 }
 
 /// <summary>Something a seated player declares from their phone.</summary>
@@ -96,6 +100,8 @@ public enum JudgeAction
     CancelPenalty,
     /// <summary>A small penalty at the table: <see cref="JudgeCall.Amount"/> points as sticks into the pool, for the next winner.</summary>
     PoolPenalty,
+    /// <summary>A judge is on the way to the table that called one.</summary>
+    Answer,
 }
 
 /// <summary>Something a judge does at a table.</summary>
@@ -118,16 +124,32 @@ public enum EntryKind
 /// <param name="Code">The tournament's code.</param>
 public sealed record EntryAnswer(EntryKind Kind, string Code, string Name);
 
+/// <summary>The server's public key, which a browser needs to let it send notifications.</summary>
+public sealed record AlertKey(string Key);
+
+/// <summary>A judge's phone asks for a notification whenever a table calls, also while it is locked; or no longer does.</summary>
+/// <param name="Endpoint">Where the browser's maker takes messages for this phone.</param>
+/// <param name="P256dh">The browser's public key, to encrypt them with; base64url, like <paramref name="Auth"/>.</param>
+/// <param name="Language">The language the app is in on that phone.</param>
+/// <param name="Try">Send one now, to show that it works.</param>
+public sealed record AlertRequest(string? Endpoint, string? P256dh = null, string? Auth = null, string? Language = null, bool On = true, bool Try = false);
+
+/// <summary>A table's call for a judge. It ends when a judge does something there, or once they came and play went on.</summary>
+/// <param name="Seat">Whose phone called.</param>
+/// <param name="Coming">A judge has said they are on the way.</param>
+public sealed record JudgeWanted(int Seat, DateTimeOffset At, bool Coming = false);
+
 /// <summary>Where a table's game is, for the big screen, the players and the judges.</summary>
 /// <param name="Points">What each seat would get for the tournament if the game ended now, in tenths; null before anything has happened.</param>
 /// <param name="Places">Each seat's place if the game ended now.</param>
+/// <param name="JudgeWanted">The table's call for a judge, or null.</param>
 public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands, HandPosition Position, bool Over, bool DrawCalled,
-    IReadOnlyList<int>? Points = null, IReadOnlyList<int>? Places = null)
+    IReadOnlyList<int>? Points = null, IReadOnlyList<int>? Places = null, JudgeWanted? JudgeWanted = null)
 {
-    public static LiveTable Of(int number, GameSession s)
+    public static LiveTable Of(int number, GameSession s, JudgeWanted? wanted = null)
     {
         var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
-        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places);
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted);
     }
 }
 
