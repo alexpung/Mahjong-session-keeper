@@ -142,11 +142,17 @@
                         @foreach (var a in awaited.Where(a => table.Seats.Contains(a.Player)))
                         {
                             var until = t.Current.WaitEnds(a)?.ToLocalTime().ToString("HH:mm");
-                            <p class="banner" role="status">@(a.Player == me
+                            <WaitText Ends="t.Current.WaitEnds(a)" Offset="follower.Offset" Context="over">
+                            <p class="banner" role="status">@(over
+                                ? a.Player == me
+                                    ? L.H($"The wait for you is over. If you are here, go to table {table.Number} now: the organizer may put someone else in your place.", $"等候時間已過。如你已到場，請立即前往第 {table.Number} 桌：主辦或會安排替補。", $"待ち時間が過ぎました。会場にいる場合は、すぐに{table.Number}卓へ来てください。主催者が代打ちを入れることがあります。")
+                                    : L.H($"The wait for {t.NameOf(a.Player)} is over. The organizer decides what happens next.", $"等候 {t.NameOf(a.Player)} 的時間已過，由主辦決定如何處理。", $"{t.NameOf(a.Player)}さんの待ち時間が過ぎました。この後は主催者が決めます。")
+                                : a.Player == me
                                 ? until is null ? L.H($"Go to table {table.Number} now: the round is about to start.", $"請立即前往第 {table.Number} 桌：該輪即將開始。", $"すぐに{table.Number}卓へ来てください。まもなく始まります。")
                                     : L.H($"Your table is waiting for you: go to table {table.Number} by {until}, or someone else plays in your place.", $"你的牌桌正等候你：請於 {until} 前到達第 {table.Number} 桌，否則會由替補上場。", $"卓で待っています。{until}までに{table.Number}卓へ来ないと、代打ちが入ります。")
                                 : until is null ? L.H($"{t.NameOf(a.Player)} is missing.", $"{t.NameOf(a.Player)} 未到。", $"{t.NameOf(a.Player)}さんが来ていません。")
                                     : L.H($"Your table waits for {t.NameOf(a.Player)} until {until}. Tell the organizer when they arrive.", $"你的牌桌等候 {t.NameOf(a.Player)} 至 {until}。到達後請通知主辦。", $"{t.NameOf(a.Player)}さんを{until}まで待ちます。来たら主催者に伝えてください。"))</p>
+                            </WaitText>
                         }
                     }
                     var seat = table.Seats.ToList().IndexOf(me);
@@ -302,7 +308,7 @@
             {
                 <details class="fold" open="@(v.Me is null)">
                     <summary>@L.H("All tables", "所有牌桌", "全卓") · @TournamentText.Round(L, t, round)</summary>
-                    <TournamentPairings Tournament="t" Round="round" Live="v.Live" Me="v.Me" />
+                    <TournamentPairings Tournament="t" Round="round" Offset="follower.Offset" Live="v.Live" Me="v.Me" />
                 </details>
             }
             @if (t.Rounds.Any(r => r.State == RoundState.Finished))

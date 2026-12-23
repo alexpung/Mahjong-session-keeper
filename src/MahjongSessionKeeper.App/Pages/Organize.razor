@@ -100,7 +100,7 @@
                         }
                         @if (judging is null || round.State != RoundState.Playing)
                         {
-                            <TournamentPairings Tournament="t" Round="round" Live="v.Live" />
+                            <TournamentPairings Tournament="t" Round="round" Offset="follower.Offset" Live="v.Live" />
                         }
                     </section>
                 }
