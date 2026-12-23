@@ -303,11 +303,10 @@ public sealed class TournamentService : IDisposable
         var game = table is null ? null : (await GetTableAsync(table.SessionId, ToTheEnd))?.Snapshot.ToSession();
         if (game is { IsOver: true }) throw new InvalidOperationException("That table has finished its game.");
         if (!string.IsNullOrWhiteSpace(c.Text)) t = t.AddSubstitutes([c.Text], NewCode);
-        return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On,
-            game?.Hands.Count ?? 0);
+        return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On);
     }
 
-    /// <summary>The seats of the current round that someone else has now: the players who left them take their penalties along.</summary>
+    /// <summary>The seats of the current round that someone else has now: the penalties and the hands of the players who left them stay theirs.</summary>
     private async Task ChangeSeatsAsync(Tournament before, Tournament after)
     {
         foreach (var (old, table) in before.Current!.Tables.Zip(after.Current!.Tables).Where(t => !t.First.Seats.SequenceEqual(t.Second.Seats)))
@@ -321,16 +320,18 @@ public sealed class TournamentService : IDisposable
 
     private Task<GameSession?> NameSeatsAsync(Tournament t, TournamentTable table) => ChangeTableAsync(table.SessionId, s => Named(s, t, table));
 
-    /// <summary>The table's game shows the names of those who sit there now, and of those whose penalties it keeps.</summary>
+    /// <summary>The table's game shows the names of those who sit there now, and of those who sat there before.</summary>
     private static GameSession Named(GameSession s, Tournament t, TournamentTable table)
     {
         string[] names = [.. table.Seats.Select(t.NameOf)];
-        if (names.SequenceEqual(s.Players) && s.Adjustments.All(a => a.Former is null || a.Former.Name == t.NameOf(a.Former.Id))) return s;
+        FormerPlayer Renamed(FormerPlayer former) => former with { Name = t.NameOf(former.Id) };
+        if (names.SequenceEqual(s.Players) && s.Adjustments.All(a => a.Former is null || a.Former == Renamed(a.Former)) && s.SeatChanges.All(c => c.Leaving == Renamed(c.Leaving))) return s;
         var game = SessionSnapshot.From(s);
         return (game with
         {
             Players = names,
-            Adjustments = game.Adjustments?.Select(a => a.Former is { } former ? a with { Former = former with { Name = t.NameOf(former.Id) } } : a).ToList(),
+            Adjustments = game.Adjustments?.Select(a => a.Former is null ? a : a with { Former = Renamed(a.Former) }).ToList(),
+            SeatChanges = game.SeatChanges?.Select(c => c with { Leaving = Renamed(c.Leaving) }).ToList(),
         }).ToSession();
     }
 

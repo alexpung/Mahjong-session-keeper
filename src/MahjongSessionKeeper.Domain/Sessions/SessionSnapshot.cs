@@ -45,6 +45,10 @@ public sealed record SessionSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AdjustmentSnapshot>? Adjustments { get; init; }
 
+    /// <summary>The seats someone else took during the game; left out when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SeatChange>? SeatChanges { get; init; }
+
     /// <summary>Riichi: the seats that have declared riichi in the hand being played; left out when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? Riichi { get; init; }
@@ -85,6 +89,7 @@ public sealed record SessionSnapshot
             EndsAt = session.EndsAt,
             ScreenTurn = session.ScreenTurn == 0 ? null : session.ScreenTurn,
             Adjustments = session.Adjustments.Count == 0 ? null : [.. session.Adjustments.Select(AdjustmentSnapshot.From)],
+            SeatChanges = session.SeatChanges.IsEmpty ? null : session.SeatChanges,
             Riichi = HandSnapshot.Seats(session.PendingRiichi),
             Announcement = session.Announcement == WinAnnouncement.Default ? null : session.Announcement,
             PlayersDeclare = session.PlayersDeclare,
@@ -117,9 +122,11 @@ public sealed record SessionSnapshot
             throw new FormatException("Riichi details are only for riichi rules.");
         if (adjustments.Any(a => a.ToPool && (settings is not JapaneseSettings || a.AfterHand > hands.Count)))
             throw new FormatException("The penalty sticks don't fit the session.");
+        if (SeatChanges is { } changes && (changes.Count > MaxAdjustments || changes.Any(c => c is not { Seat: >= 0 and < GameSession.PlayerCount, Hands: >= 0, Leaving.IsValid: true })))
+            throw new FormatException("The seat changes don't fit the session.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
             HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled,
-            RoundEndsAt, ExtraHands);
+            RoundEndsAt, ExtraHands, SeatChanges);
         CheckSticks(session);
         return session;
     }
@@ -552,7 +559,7 @@ public sealed record AdjustmentSnapshot
             throw new FormatException($"{label}: the points must be four numbers.");
         if (ToPool && (AtEnd || Deltas[Seat] >= 0 || Deltas[Seat] % JapaneseSettings.RiichiStick != 0 || Deltas.Where((d, i) => i != Seat).Any(d => d != 0)))
             throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
-        if (Former is { Name: var name } && (string.IsNullOrWhiteSpace(name) || name.Length > GameSession.MaxNameLength))
+        if (Former is { IsValid: false })
             throw new FormatException($"{label}: the name isn't valid.");
         string? note;
         try

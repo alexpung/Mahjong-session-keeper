@@ -231,7 +231,7 @@
             // Something else to show starts at its first page.
             if (follower.Value is { } now && (before is null || Showing(now.Tournament) != Showing(before.Tournament) || now.Tournament.Rounds.Count != before.Tournament.Rounds.Count)) page = 0;
             StateHasChanged();
-            foreach (var hand in follower.Value?.BigHands ?? []) await hands.LoadAsync(hand, follower.Value!.Tournament.NameOf(hand.Player));
+            foreach (var hand in follower.Value?.BigHands ?? []) await hands.LoadAsync(hand);
             if (follower.Value is { } v && (Showing(v.Tournament) is TournamentScreen.Pairings or TournamentScreen.Standings) && Turn(v) != showing) Show();
         });
         follower.Start();

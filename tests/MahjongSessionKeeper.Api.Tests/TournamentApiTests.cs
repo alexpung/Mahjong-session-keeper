@@ -690,10 +690,20 @@ public sealed class TournamentApiTests : IDisposable
         var gone = (await View(seats[0], code)).Me!.Value;
 
         var after = (await Do(new(OrganizerAction.Replace, gone, Text: "Nora", Number: 30000, On: true))).Tournament;
-        Assert.Equal(1, after.Current!.Absences.Single().Hands);
         Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[0], code, new(PlayerAction.Riichi, 1))).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judge), code, new(JudgeAction.Win, 1, 0, baiman))).StatusCode);
-        Assert.Equal([gone, after.Players[^1].Id], (await View(Phone(), code, live: true)).BigHands!.OrderBy(h => h.Hand).Select(h => h.Player));
+        async Task<IEnumerable<int>> Shown() => (await View(Phone(), code, live: true)).BigHands!.OrderBy(h => h.Hand).Select(h => h.Player);
+        var nora = after.Players[^1].Id;
+        Assert.Equal([gone, nora], await Shown());
+
+        // Also when the replacement is undone, on the table's own record too, and once the round is over.
+        await Do(new(OrganizerAction.PutBack, gone));
+        await Do(new(OrganizerAction.Rename, nora, Text: "Norah"));
+        Assert.Equal([gone, nora], await Shown());
+        var table = await Table(seats[1], code);
+        Assert.Equal([table.Players[0], "Norah"], Enumerable.Range(0, 2).Select(i => table.PlayersAt(i)[0]));
+        await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.Equal([gone, nora], await Shown());
     }
 
     [Theory]

@@ -189,6 +189,7 @@ public static partial class Translations
         ["That table has finished its game."] = new("該桌已完成牌局。", "その卓の対局は終了しています。"),
         ["A break can start once a round is finished."] = new("一輪完結後才可開始休息。", "休憩は回戦が終わってから始められます。"),
         ["Enter the points of the penalty."] = new("請輸入罰分。", "罰符の点数を入力してください。"),
+        ["The seat changes don't fit the session."] = new("換人紀錄與牌局不符。", "席の交代の記録が対局と合いません。"),
         ["The penalty sticks don't fit the session."] = new("罰分的立直棒與牌局不符。", "罰符の供託が対局と合いません。"),
         ["The sticks are 1,000 points each."] = new("每支棒為 1,000 分。", "棒は1本1,000点です。"),
         ["Sticks are for riichi rules."] = new("只有日麻規則才有立直棒。", "リーチ棒はリーチ麻雀のルールだけです。"),

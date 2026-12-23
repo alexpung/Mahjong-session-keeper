@@ -993,12 +993,36 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void A_big_hand_stays_with_the_player_who_won_it_before_they_were_replaced()
+    public void A_big_hand_belongs_to_the_player_who_won_it_whoever_has_the_seat_since()
     {
-        var t = Missing(Rules(TournamentFormat.RoundRobin) with { Showcase = new() { DuringRounds = true } }, out var gone, out var substitute).StartRound(T0)
-            .Replace(gone, substitute, 0, false, hands: 3);
-        var shown = t.HandsToShow(table => table.Number == 1 ? [new(2, 0, 16000, 2, true), new(3, 0, 12000, 1, true)] : []);
-        Assert.Equal([gone, substitute], shown.Select(h => h.Player));
+        var t = Missing(Rules(TournamentFormat.RoundRobin) with { Showcase = new() { DuringRounds = true } }, out var gone, out var substitute).StartRound(T0);
+        var game = GameSession.StartSeated(Guid.NewGuid(), (JapaneseSettings)t.CurrentGame.ToSettings() with { AllowNegativeScores = true }, [.. t.Current!.Tables[0].Seats.Select(t.NameOf)], T0);
+        var first = game.Players[0];
+        var (hana, ivo) = (new FormerPlayer(substitute, "Hana"), new FormerPlayer(99, "Ivo"));
+        void Win(int han) => game = game.RecordRiichiWin(0, null, new RiichiValue(han, 30), [], T0);
+        IEnumerable<string> Winners() => Enumerable.Range(0, game.Hands.Count).Select(i => game.PlayersAt(i)[0]);
+        IEnumerable<int> Shown() => t.HandsToShow(table => table.Number == 1 ? BigHands.Of(game) : []).Select(h => h.Player);
+
+        // Replaced by Hana before their first hand, back, and then replaced again; Hana by Ivo, and Ivo undone.
+        game = game.ChangeSeat(0, new(gone, first), substitute).ChangeSeat(0, hana, gone);
+        Assert.Empty(game.SeatChanges);
+        Win(13);
+        game = game.ChangeSeat(0, new(gone, first), substitute);
+        Win(11);
+        game = game.ChangeSeat(0, hana, 99).ChangeSeat(0, ivo, gone);
+        Win(8);
+        Assert.Equal([first, "Hana", first], Winners());
+        Assert.Equal([gone, substitute, gone], Shown());
+
+        // It is saved, and a hand put right by a judge is still its player's.
+        game = SessionSnapshot.FromJson(SessionSnapshot.From(game).ToJson()).ToSession().UndoLastHand().UndoLastHand();
+        Win(12);
+        Assert.Equal([first, "Hana"], Winners());
+
+        // Taken back before the seat changes again: played over by whoever comes then.
+        game = game.UndoLastHand().ChangeSeat(0, new(gone, first), 99);
+        Win(12);
+        Assert.Equal((gone, null), (game.FormerAt(0, 0)!.Id, game.FormerAt(0, 1)));
     }
 
     [Fact]

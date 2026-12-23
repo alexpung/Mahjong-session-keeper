@@ -70,7 +70,14 @@ public enum AdjustmentPayment
 
 /// <summary>Someone who has left their seat for a replacement player.</summary>
 /// <param name="Id">Their number in the tournament.</param>
-public sealed record FormerPlayer(int Id, string Name);
+public sealed record FormerPlayer(int Id, string Name)
+{
+    internal bool IsValid => !string.IsNullOrWhiteSpace(Name) && Name.Length <= GameSession.MaxNameLength;
+}
+
+/// <summary>Someone else took a seat during the game.</summary>
+/// <param name="Hands">How many hands had been played: those are of the player who left.</param>
+public sealed record SeatChange(int Seat, int Hands, FormerPlayer Leaving);
 
 /// <summary>
 /// Points moved outside a hand: a penalty or a correction. It doesn't count as a hand, so the deal

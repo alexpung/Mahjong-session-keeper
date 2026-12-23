@@ -254,7 +254,7 @@
                         }
                         @if (s.Hands.Count > 0)
                         {
-                            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+                            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
                         }
                         <p class="hint">@L.H("Something wrong? Call a judge: only a judge can undo or correct a hand.", "有錯誤？請找裁判：只有裁判可以撤銷或更正。", "間違いがあれば審判を呼んでください。取り消しや訂正ができるのは審判だけです。")</p>
                         <ScoreSheet Session="s" OnShowHand="i => shown = new(s, i)" />
@@ -445,7 +445,7 @@
     private async Task ShowBigHand(BigHand hand)
     {
         hands ??= new ShownHands(Api);
-        if (await hands.LoadAsync(hand, view!.Tournament.NameOf(hand.Player))) shown = new(hands.TableOf(hand)!, hand.Hand);
+        if (await hands.LoadAsync(hand)) shown = new(hands.TableOf(hand)!, hand.Hand);
     }
 
     private Task Join() => Try(async () => await Api.EnterTournamentAsync(following!, nickname));

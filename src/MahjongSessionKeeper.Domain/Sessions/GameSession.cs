@@ -45,6 +45,9 @@ public sealed record GameSession
     /// <summary>Penalties and corrections the scorekeeper applied outside the hands, oldest first.</summary>
     public ImmutableList<PointAdjustment> Adjustments { get; private init; } = [];
 
+    /// <summary>The seats someone else took during the game, in order: at a tournament, for a replacement player.</summary>
+    public ImmutableList<SeatChange> SeatChanges { get; private init; } = [];
+
     /// <summary>
     /// When the scorekeeper moved the end of a timed session: the new end. Null keeps the end set by the
     /// time limit, counted from the start.
@@ -118,11 +121,12 @@ public sealed record GameSession
         IEnumerable<string> players, IEnumerable<HandRecord> hands, DateTimeOffset? endedEarlyAt = null, int screenTurn = 0,
         DateTimeOffset? endsAt = null, IEnumerable<PointAdjustment>? adjustments = null, IEnumerable<bool>? pendingRiichi = null,
         WinAnnouncement? announcement = null, bool playersDeclare = false, bool drawCalled = false,
-        DateTimeOffset? roundEndsAt = null, int extraHands = 0) =>
+        DateTimeOffset? roundEndsAt = null, int extraHands = 0, IEnumerable<SeatChange>? seatChanges = null) =>
         new(id, settings, startedAt, [.. players])
         {
             Hands = [.. hands], EndedEarlyAt = endedEarlyAt, ScreenTurn = screenTurn, EndsAt = endsAt,
             Adjustments = [.. adjustments ?? []],
+            SeatChanges = [.. seatChanges ?? []],
             PendingRiichi = pendingRiichi is null ? HandRecords.NoSeats : [.. pendingRiichi],
             Announcement = announcement ?? WinAnnouncement.Default,
             PlayersDeclare = playersDeclare,
@@ -195,13 +199,31 @@ public sealed record GameSession
 
     /// <summary>
     /// Someone else takes a seat, with the score as it is. A penalty belongs to a player, not to a seat: those of the
-    /// player who leaves go with them, and those the newcomer was given here before are theirs again.
+    /// player who leaves go with them, and those the newcomer was given here before are theirs again. So do the hands
+    /// played until now: see <see cref="FormerAt"/>.
     /// </summary>
     /// <param name="newcomer">The newcomer's number in the tournament.</param>
     public GameSession ChangeSeat(int seat, FormerPlayer leaving, int newcomer) => this with
     {
         Adjustments = [.. Adjustments.Select(a => a.Seat != seat ? a : a.Former is null ? a with { Former = leaving } : a.Former.Id == newcomer ? a with { Former = null } : a)],
+        SeatChanges = Left(seat, leaving),
     };
+
+    private ImmutableList<SeatChange> Left(int seat, FormerPlayer leaving)
+    {
+        // Hands taken back since an earlier change are played over by those who came after it.
+        ImmutableList<SeatChange> changes = [.. SeatChanges.Select(c => c.Seat == seat && c.Hands > Hands.Count ? c with { Hands = Hands.Count } : c)];
+        // Whoever leaves without a hand played there has none to keep.
+        var since = changes.Where(c => c.Seat == seat).Select(c => c.Hands).DefaultIfEmpty(0).Max();
+        return Hands.Count > since ? changes.Add(new(seat, Hands.Count, leaving)) : changes;
+    }
+
+    /// <summary>Who had a seat at a hand, when they have left it since; null when whoever sits there now did.</summary>
+    /// <param name="hand">The hand's place in <see cref="Hands"/>.</param>
+    public FormerPlayer? FormerAt(int seat, int hand) => SeatChanges.FirstOrDefault(c => c.Seat == seat && hand < c.Hands)?.Leaving;
+
+    /// <summary>The names of those who played a hand, by seat.</summary>
+    public ImmutableArray<string> PlayersAt(int hand) => SeatChanges.IsEmpty ? Players : [.. Players.Select((name, seat) => FormerAt(seat, hand)?.Name ?? name)];
 
     /// <summary>The scores of play: hands and adjustments, without the penalties or the sticks left over.</summary>
     private ImmutableArray<int> PlayScores => Sum(Adjustments.Where(a => !a.AtEnd));

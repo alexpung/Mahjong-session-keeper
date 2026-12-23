@@ -57,7 +57,7 @@ else
         }
         @if (s.Hands.Count > 0)
         {
-            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
         }
 
         @if (CanAct)

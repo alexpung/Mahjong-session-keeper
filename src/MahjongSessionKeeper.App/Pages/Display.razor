@@ -167,7 +167,7 @@
                         var hand = s.Hands[^1];
                         <div class="centre-last">
                             <p class="centre-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
-                            <p class="centre-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                            <p class="centre-outcome">@SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
                             @if (hand is WinRecord w && RiichiText.Of(L, s, w) is { } hanFu)
                             {
                                 <p class="centre-patterns">@hanFu</p>

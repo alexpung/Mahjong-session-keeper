@@ -8,8 +8,7 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <param name="GraceMinutes">How long the table waits, from the start of the round.</param>
 /// <param name="Substitute">Who plays in their place, or null while they are waited for.</param>
 /// <param name="Penalty">Points off their tournament result for the round, for being replaced. Those they were given at the table come on top.</param>
-/// <param name="Hands">How many hands their table had played by then: what was won in those is still theirs.</param>
-public sealed record Absence(int Player, int GraceMinutes, int? Substitute = null, int Penalty = 0, int Hands = 0);
+public sealed record Absence(int Player, int GraceMinutes, int? Substitute = null, int Penalty = 0);
 
 public sealed partial record TournamentRound
 {
@@ -21,15 +20,6 @@ public sealed partial record TournamentRound
 
     /// <summary>The replaced player's part of this round, or null.</summary>
     public Absence? ReplacementOf(int player) => Absences.FirstOrDefault(a => a.Player == player && a.Substitute is not null);
-
-    /// <summary>Who won a hand at a table: whoever sat there at the time.</summary>
-    public int WinnerOf(TournamentTable table, TableHand hand)
-    {
-        ArgumentNullException.ThrowIfNull(table);
-        ArgumentNullException.ThrowIfNull(hand);
-        var seated = table.Seats[hand.Seat];
-        return Absences.FirstOrDefault(a => a.Substitute == seated && hand.Hand < a.Hands)?.Player ?? seated;
-    }
 
     /// <summary>Points of the penalties a replaced player had been given at the table: those are still theirs.</summary>
     /// <param name="live">The tables as they stand, while the round is being played.</param>
@@ -78,8 +68,7 @@ public sealed partial record Tournament
     /// the penalties for the round, and is back in the next one unless they are disqualified.
     /// </summary>
     /// <param name="substitute">A replacement player who isn't at a table.</param>
-    /// <param name="hands">How many hands their table has played.</param>
-    public Tournament Replace(int player, int substitute, int penalty, bool disqualify, int hands = 0)
+    public Tournament Replace(int player, int substitute, int penalty, bool disqualify)
     {
         if (Current is not { State: RoundState.Playing } round) throw new InvalidOperationException("No round is being played.");
         if (round.TableOf(player) is null) throw new InvalidOperationException("That player isn't at a table in this round.");
@@ -91,7 +80,7 @@ public sealed partial record Tournament
             return WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player).Select(a => a.Substitute == player ? a with { Substitute = substitute } : a)] });
 
         var grace = round.Absences.FirstOrDefault(a => a.Player == player)?.GraceMinutes ?? 0;
-        var after = WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player), new(player, grace, substitute, penalty, hands)] });
+        var after = WithCurrent(round with { Tables = tables, Absences = [.. round.Absences.Where(a => a.Player != player), new(player, grace, substitute, penalty)] });
         return disqualify ? after.With(Need(player) with { WithdrawnAfter = Need(player).WithdrawnAfter ?? FinishedRounds, Disqualified = true }) : after;
     }
 
