@@ -1,0 +1,190 @@
+@page "/guide/tournament"
+@inject IJSRuntime JS
+
+@* How to run, play in and judge a tournament. Linked from the tournament pages and the user guide.
+   Buttons are named here as they read on screen in each language: change both together. *@
+
+<PageTitle>@L.T("Tournament guide", "比賽使用說明", "大会の使い方") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page user-guide">
+    <header class="page-header with-back">
+        <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+        <LanguagePicker />
+        <h1>@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</h1>
+        <p>@L.H("For organizers, players and judges, with many tables playing at once.", "供主辦、玩家及裁判參考，適合多桌同時進行的比賽。", "多くの卓で同時に行う大会の、主催者・プレイヤー・審判向けの説明です。")</p>
+    </header>
+
+    <nav class="guide-jump" aria-label="@L.T("Contents", "目錄", "目次")">
+        @foreach (var (id, en, zh, ja) in Sections)
+        {
+            <button type="button" @onclick="() => JumpTo(id)">@L.H(en, zh, ja)</button>
+        }
+    </nav>
+
+    <section id="guide-roles">
+        <h2>@Heading("roles")</h2>
+        <p>@L.H("There is no scorekeeper. Players declare from their own phones, the app keeps every table's score, and only a judge can undo.", "不設記分者：玩家用自己的手機宣告，程式會計算每桌的分數，只有裁判可以撤銷。", "記録係は置きません。プレイヤーが自分のスマホから宣言し、全卓の点数はアプリが計算します。取り消せるのは審判だけです。")</p>
+        <ul>
+            <li>@L.H("The organizer sets up the tournament, pairs each round and runs the clock. One phone is enough.", "主辦負責設定比賽、編排每輪及控制計時，一部手機便足夠。", "主催者は大会を設定し、各回戦の組み合わせと時計を操作します。スマホ1台でできます。")</li>
+            <li>@L.H("Players see their table, seat, score and place on their phone, and declare there.", "玩家在手機查看牌桌、座位、分數及名次，並在手機宣告。", "プレイヤーは自分のスマホで卓・席・点数・順位を見て、そこから宣言します。")</li>
+            <li>@L.H("Judges correct mistakes, give penalties, and declare for players without a phone.", "裁判負責更正錯誤、罰分，以及代沒有手機的玩家宣告。", "審判は間違いの訂正、罰符、スマホのない人の代わりの宣言をします。")</li>
+            <li>@L.H("A big screen in the hall is optional. It shows the tables, the clock and the standings.", "場地可另設大螢幕，顯示牌桌、計時及排名，並非必需。", "会場の大画面はなくてもかまいません。卓、時計、順位表を表示できます。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-setup">
+        <h2>@Heading("setup")</h2>
+        <ol>
+            <li>
+                @L.H("Open this page and tap “New tournament”:", "開啟以下頁面，按「新比賽」：", "次のページを開き、「新しい大会」をタップします：")
+                <a href="tournament">@L.H("Tournaments", "比賽", "大会")</a>
+            </li>
+            <li>@L.H("Give it a name and choose how players enter: one code for everyone, or a list of names with a code for each player.", "輸入名稱，並選擇報名方式：所有人共用一個代碼，或使用玩家名單，每人一個專屬代碼。", "大会名を入力し、エントリー方法を選びます。全員共通のコードか、名簿を使って一人ずつの専用コードです。")</li>
+            <li>@L.H("The buttons below open the other settings, a page each. Each button shows what is set now.", "下方按鈕各開啟一頁設定，按鈕上會顯示目前的設定。", "その下のボタンから、他の設定を1ページずつ開けます。ボタンには今の設定が表示されます。")</li>
+            <li>@L.H("Tap “Create the tournament”. The rules can be changed until the first round is paired, except the rules of the games.", "按「建立比賽」。編排第一輪前仍可更改賽制，但牌局規則不能更改。", "「大会を作成」をタップします。1回戦の組み合わせを作るまでは対戦方式などを変更できますが、対局のルールは変更できません。")</li>
+        </ol>
+        <h3>@L.H("Pairing", "賽制", "対戦方式")</h3>
+        <ul>
+            <li>@L.H("“Round robin”: everyone plays every round, and opponents repeat as little as possible.", "「循環賽」：所有人每輪都上場，並盡量不重複對手。", "「総当たり（予選のみ）」：全員が毎回戦打ち、同じ相手とはできるだけ当たりません。")</li>
+            <li>@L.H("“Round robin, then elimination”: the best players go on to elimination rounds, down to a final table.", "「循環賽，再淘汰賽」：成績最好的玩家晉級淘汰賽，直至決賽桌。", "「予選のあと決勝トーナメント」：上位の人が決勝トーナメントに進み、最後の1卓まで絞ります。")</li>
+            <li>@L.H("“Elimination”: players go out after every round until one table is left.", "「淘汰賽」：每輪都有玩家出局，直至只剩一桌。", "「勝ち抜き戦」：最後の1卓になるまで、毎回戦で敗退者が出ます。")</li>
+            <li>@L.H("For elimination rounds, choose who goes out: the lowest total points, or the lowest places at each table. The players left always fill whole tables.", "淘汰賽可選擇出局方式：累積總分最低者，或各桌名次較低者。餘下人數必會湊滿整桌。", "決勝トーナメントの敗退は、合計点の低い順か、各卓の着順の低い順から選びます。残る人数は必ず4の倍数になります。")</li>
+            <li>@L.H("Rank everyone by total score, or by how far they got and then by place at the final table.", "排名可按總分，或先按晉級輪次再按決賽桌名次。", "順位は、合計点、または勝ち残った順（決勝は卓の着順）で決めます。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-entry">
+        <h2>@Heading("entry")</h2>
+        <ul>
+            <li>@L.H("Players open the Tournaments page on their phone. With one shared code, they scan the QR code on the big screen, or type the code, and choose a nickname. With a list of names, each player has their own code: “Hand out codes” shows one player's code at a time, to scan or to send, so nobody sees another's. Each code works once; a player finds a new one under “My code” to change phones.", "玩家用手機開啟「比賽」頁面報名。如共用一個代碼，掃描大螢幕上的二維碼或輸入代碼，再填暱稱；如使用名單，則各有專屬代碼：「派發代碼」每次只顯示一位玩家的代碼，可供掃描或傳送，其他人不會看到。代碼只可使用一次；玩家可在「我的代碼」取得新代碼以更換手機。", "プレイヤーはスマホで「大会」のページを開きます。共通コードの場合は、大画面のQRコードを読み取るかコードを入力し、ニックネームを決めます。名簿の場合は一人ずつ専用コードがあり、「コードを渡す」で1人分だけを表示して、読み取ってもらうか送ります。他の人のコードは見えません。使えるのは1回だけで、機種変更用の新しいコードは「マイコード」にあります。")</li>
+            <li>@L.H("A player without a phone can still take part: add their name under “Players” before the start, and a judge declares for them.", "沒有手機的玩家亦可參賽：開始前在「玩家」加入其名字，再由裁判代為宣告。", "スマホのない人も参加できます。開始前に「プレイヤー」に名前を追加し、審判が代わりに宣言します。")</li>
+            <li>@L.H("Under “Big screen”, tap “Open the big screen” on the hall's computer. It shows the entry code, then each round's tables with the clock, then the standings.", "在場地的電腦，於「大螢幕」按「開啟大螢幕」。大螢幕會依次顯示報名代碼、每輪的牌桌和計時，以及排名。", "会場のパソコンで「大画面」の「大画面を開く」を押します。エントリーコード、各回戦の卓と時計、順位表が順に表示されます。")</li>
+            <li>@L.H("Entry closes by itself when you pair the first round. To close it earlier, tap “Close entry” under “Big screen”.", "編排第一輪後，報名會自動截止。如想提早截止，在「大螢幕」按「截止報名」。", "1回戦の組み合わせを作ると、受付は自動で締め切られます。早めに締め切るには「大画面」の「受付を締め切る」を押します。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-round">
+        <h2>@Heading("round")</h2>
+        <p>@L.H("The organizer page always shows the next step first. The buttons under it open everything else: tables, players, the big screen and the codes, standings, schedule, big hands and rules.", "主辦頁面最上方會顯示下一步。下方按鈕可開啟其他頁面：牌桌、玩家、代碼及大螢幕、排名、時間表、大牌及規則。", "主催者ページの一番上には、いつも次の操作が表示されます。その下のボタンから、卓、プレイヤー、コードと大画面、順位表、タイムテーブル、高い手、ルールの各ページを開けます。")</p>
+        <ol>
+            <li>@L.H("Tap “Pair round 1”. Every player's phone shows their table and seat. When everyone is seated, tap “Start the round”.", "按「編排第 1 輪」。每位玩家的手機會顯示牌桌和座位。全部就座後，按「開始本輪」。", "「1回戦の組み合わせを作成」をタップすると、各自のスマホに卓と席が表示されます。全員が着席したら「回戦を開始」をタップします。")</li>
+            <li>@L.H("The clock starts for everyone. You can pause it or add time. When time is up, each table finishes its hand, then plays the extra hands you chose.", "所有人的計時同時開始，可暫停或加時。時間到後，各桌打完該局，再打你所設定的額外局數。", "全員の時計が動き始めます。一時停止や時間の追加もできます。時間になると、各卓はその局を終え、設定した局数だけ続けて終わります。")</li>
+            <li>@L.H("When the tables are done, tap “Finish the round”, check the standings, and pair the next one.", "所有牌桌完成後，按「完結本輪」，核對排名，再編排下一輪。", "全卓が終わったら「回戦を終了」をタップし、順位表を確認して次の組み合わせを作成します。")</li>
+        </ol>
+        <p>@L.H("Not happy with a pairing? Before the round starts, tap “Pair again”, or use “Swap two players” under “Tables”.", "想更改編排？開始前可按「重新編排」，或在「牌桌」使用「對調兩位玩家」。", "組み合わせを変えたい時は、開始前に「組み直す」を押すか、「卓」の「2人を入れ替える」を使います。")</p>
+    </section>
+
+    <section id="guide-player">
+        <h2>@Heading("player")</h2>
+        <ul>
+            <li>@L.H("Keep the tournament page open. Your table and seat appear when the round is paired.", "請保持開啟比賽頁面。編排好後會顯示你的牌桌和座位。", "大会のページを開いたままにしてください。組み合わせが決まると卓と席が表示されます。")</li>
+            <li>@L.H("Tap “Riichi”, “I won” or “Draw (no winner)” when it happens to you. It is recorded at once. At a riichi draw each player answers “Tenpai” or “Not ready”, and the draw is recorded when all four have.", "立直、食糊或流局時，按「立直」、「我食糊」或「流局」，結果會即時記錄。日本麻雀流局時，各人回答「聽牌」或「沒有聽牌」，四人都回答後便會記錄。", "リーチ、和了、流局の時に「リーチ」「和了」「流局」をタップします。すぐに記録されます。日本麻雀の流局では各自が「テンパイ」か「ノーテン」を答え、4人がそろうと記録されます。")</li>
+            <li>@L.H("Only the winner declares a win. On a double ron, each winner declares on their own phone, if the rules allow it.", "只由食糊的玩家宣告。一炮多響時，如規則容許，各和牌者用自己的手機宣告。", "和了を宣言するのは和了った本人だけです。ダブロンの時は、ルールで認めていれば、それぞれが自分のスマホから宣言します。")</li>
+            <li>@L.H("During a round, your phone shows your place so far and what you need to advance, such as “Place 1–2 at your table to advance”. It counts every table as it stands, so it can change until the round is finished.", "對局期間，你的手機會顯示現時名次及晉級條件，例如「取得桌上第 1 至 2 名即可晉級」。名次按各桌現時的分數計算，本輪完結前仍會變動。", "対局中、あなたのスマホに現在の順位と進出の条件（例：「この卓で1～2位なら進出です」）が表示されます。各卓の現在の点数で計算するため、回戦が終わるまで変わることがあります。")</li>
+            <li>@L.H("The standings, the schedule, all the tables and the rules are further down the same page.", "排名、時間表、所有牌桌及規則均在同一頁下方。", "順位表、タイムテーブル、全卓の様子、ルールは同じページの下にあります。")</li>
+            <li>@L.H("Something wrong? Call a judge before playing on. Players can't undo a hand.", "有錯誤？請先找裁判，再繼續打。玩家不能撤銷。", "間違いがあれば、続ける前に審判を呼んでください。プレイヤーは取り消せません。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-judge">
+        <h2>@Heading("judge")</h2>
+        <ol>
+            <li>@L.H("The organizer finds the judge code under “Big screen”. Type it into the Tournaments page to judge from your phone.", "主辦可在「大螢幕」找到裁判代碼。在「比賽」頁面輸入，便可用手機擔任裁判。", "審判コードは主催者ページの「大画面」にあります。「大会」のページで入力すると、スマホで審判ができます。")</li>
+            <li>@L.H("Choose the table by its number. The organizer can do the same under “Tables”.", "按桌號選擇牌桌。主辦亦可在「牌桌」進行相同操作。", "卓番号で卓を選びます。主催者も「卓」から同じ操作ができます。")</li>
+        </ol>
+        <ul>
+            <li>@L.H("“Undo last hand” takes back a wrong hand. Then declare the right one, or let the player do it.", "「撤銷上一局」可取消錯誤的一局，之後由你或玩家重新宣告。", "「前の局を取り消す」で間違えた局を取り消し、審判か本人が正しく宣言し直します。")</li>
+            <li>@L.H("A penalty comes off the player's result only: the table score and everyone's place stay.", "罰分只從該玩家的結果扣除，牌桌分數及名次不變。", "罰符はその人の結果からだけ引かれ、卓の点数と順位は変わりません。")</li>
+            <li>@L.H("At a riichi table, a small slip such as a wrong call can cost a 1,000 stick instead. It goes into the pool, for the next winner.", "日本麻雀的輕微犯規（例如錯誤叫牌），可改為放一支 1,000 分棒到供託，由下一位和牌者取得。", "日本麻雀では、誤発声などの軽い違反は、代わりに1,000点を供託にして次の和了者に渡せます。")</li>
+            <li>@L.H("A correction changes the table score itself.", "更正會直接更改牌桌分數。", "訂正は卓の点数そのものを変えます。")</li>
+            <li>@L.H("“Enter the final scores” is for a table that kept score another way.", "「輸入最終分數」適用於用其他方法記分的牌桌。", "「最終得点を入力」は、別の方法で記録した卓に使います。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-time">
+        <h2>@Heading("time")</h2>
+        <ul>
+            <li>@L.H("Under “Clock and breaks” on the new tournament form, or “Schedule” later, set when the first round starts and add breaks, such as lunch.", "在新比賽的「計時及休息」或之後的「時間表」，可設定第一輪的開始時間，並加入休息（例如午飯）。", "新しい大会の「時計と休憩」、または後から「タイムテーブル」で、1回戦の開始時刻を決め、昼食などの休憩を追加できます。")</li>
+            <li>@L.H("Everyone sees the schedule on their phone and the big screen before the start. When play runs late, the later times move with it.", "所有人在開始前已可在手機和大螢幕看到時間表。如進度延遲，之後的時間會順延。", "タイムテーブルは開始前から各自のスマホと大画面に表示され、進行が遅れると後の時刻も自動でずれます。")</li>
+            <li>@L.H("A break counts down by itself after its round. “Start a break” makes one at any other time between rounds.", "該輪完結後，休息會自動倒數。亦可在各輪之間按「開始休息」臨時休息。", "休憩はその回戦が終わると自動で始まります。回戦の間なら「休憩を始める」でいつでも入れられます。")</li>
+            <li>@L.H("Two days or more: add a break after the last round of the day, tick “Until a set time”, and choose when the next day starts. It starts then, however late the day before ends.", "比賽分多天進行：在當天最後一輪後加入休息，勾選「至指定時間」，再選翌日的開始時間。無論前一天何時結束，翌日都會在該時間開始。", "2日以上の大会では、その日の最後の回戦のあとに休憩を追加し、「決まった時刻まで」にチェックを入れて、翌日の開始時刻を選びます。前の日が遅れても、翌日はその時刻に始まります。")</li>
+            <li>@L.H("The times are a plan: you still start each round yourself.", "時間表只供參考，每輪仍由主辦按鈕開始。", "時刻は予定です。各回戦は主催者が操作して開始します。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-people">
+        <h2>@Heading("people")</h2>
+        <ul>
+            <li>@L.H("If the number of players isn't a multiple of 4, the ones left over sit out in turn and score nothing for that round. To avoid that, add names under “Replacement players”, before the start or between rounds: they fill the last table, on their own phone or with a judge's help, and aren't in the standings.", "如人數不是 4 的倍數，多出的玩家會輪流輪空，該輪沒有得分。如想避免，可在開始前或各輪之間，於「替補玩家」加入名單：他們會補滿最後一桌，可用自己的手機或由裁判代為宣告，並不計入排名。", "人数が4の倍数でない場合、余った人は順番にお休みとなり、その回戦の得点はありません。お休みをなくすには、開始前か回戦の間に「代打ちプレイヤー」に名前を追加します。最後の卓に入り、自分のスマホか審判の代理で宣言し、順位には含まれません。")</li>
+            <li>@L.H("Someone hasn't turned up? Before you start the round, take the pairing back, remove them under “Players”, and pair again. If they are only late, swap them with a player who sits out.", "有人未到？開始該輪前，先收回編排，在「玩家」移除該玩家，再重新編排。如只是遲到，可與輪空的玩家對調。", "来ていない人がいる時は、回戦を始める前に組み合わせを取り消し、「プレイヤー」でその人を外してから組み直します。遅れているだけなら、お休みの人と入れ替えます。")</li>
+            <li>@L.H("Start the round only when every seat is filled. Seats can't be changed after that.", "請待所有座位坐滿後才開始該輪，開始後不能更換座位。", "全員が着席してから回戦を開始してください。開始後は席を変えられません。")</li>
+            <li>@L.H("When someone drops out, tap their name under “Players”, then “Leaves the tournament”. They keep their results and aren't paired again; if the round is already paired, take the pairing back first. When a player who qualified leaves, the best of those who just missed out takes the place. Leaving is final: “Undo leaving” is for a mistake, and only works until they have missed a round or others have gone out.", "有玩家退出時，在「玩家」按其名字，再按「退出比賽」。其賽果會保留，之後不再編排；如該輪已編排，請先收回編排。已晉級的玩家退出時，由剛出局者中成績最好的一位補上。退出後不可再參賽：「撤銷退出」只供按錯時使用，缺席一輪或有其他玩家出局後便不能撤銷。", "途中で抜ける人がいたら、「プレイヤー」で名前を押し、「棄権」を押します。結果は残り、以後の組み合わせには入りません。すでに組み合わせ済みなら、先に取り消してください。勝ち抜けた人が抜けたときは、直前に敗退した中で最も成績の良い人が代わりに入ります。棄権した人は大会に戻れません。「棄権を取り消す」は押し間違い用で、1回戦でも欠場するか、敗退者が決まると使えません。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-end">
+        <h2>@Heading("end")</h2>
+        <ul>
+            <li>@L.H("After the last round, the big screen shows the final standings, and each player's phone shows their place.", "最後一輪完結後，大螢幕會顯示最終排名，玩家手機則顯示各自的名次。", "最後の回戦が終わると、大画面に最終順位、各自のスマホに自分の順位が表示されます。")</li>
+            <li>@L.H("Under “Big hands” you choose when the big screen shows off the biggest hands: during breaks, while a round is played, and when the tournament is over. Players can open the same hands on their phones. The voice is off unless you turn it on.", "在「大牌」可選擇大螢幕何時展示最大的牌：休息時、對局進行中，以及比賽結束後。玩家亦可在手機上查看。語音預設為關閉，可自行開啟。", "「高い手」で、高い手を大画面に表示するタイミングを選べます（休憩中、対局中、大会終了後）。同じ手は各自のスマホでも見られます。音声は初期設定ではオフです。")</li>
+            <li>@L.H("To stop early, finish the round, then choose “End the tournament here” under “Rules, end or delete”.", "如要提早結束，先完結該輪，再在「規則、結束或刪除」按「在此結束比賽」。", "途中で終える時は、回戦を終了してから「ルール・終了・削除」の「ここで大会を終了」を押します。")</li>
+            <li>@L.H("The results are kept for 60 days after the last change.", "賽果會保留至最後更新後 60 天。", "結果は最後の変更から60日間保存されます。")</li>
+        </ul>
+    </section>
+
+    <section id="guide-help">
+        <h2>@Heading("help")</h2>
+        <dl>
+            <dt>@L.H("A player's phone runs out of battery or gets lost", "玩家的手機沒電或遺失", "プレイヤーのスマホの電池が切れた・なくした")</dt>
+            <dd>@L.H("They can carry on from another phone with the code under “My code”. If they can't open it, the organizer taps their name under “Players”, then “Free the phone, with a new code”. Until then a judge can declare for them.", "可用「我的代碼」內的代碼在另一部手機繼續。如無法開啟，主辦在「玩家」按其名字，再按「解除手機並更換代碼」。其間可由裁判代為宣告。", "「マイコード」のコードを使えば別のスマホで続けられます。開けない時は、主催者が「プレイヤー」で名前を押し、「スマホを解除して新しいコードを発行」を押します。それまでは審判が代わりに宣言できます。")</dd>
+            <dt>@L.H("The connection drops", "網絡中斷", "通信が切れた")</dt>
+            <dd>@L.H("Keep the page open: it catches up by itself. A hand that was already declared isn't recorded twice.", "請保持開啟頁面，連線恢復後會自動更新。已宣告的一局不會重複記錄。", "ページを開いたままにしてください。つながると自動で更新されます。宣言済みの局が二重に記録されることはありません。")</dd>
+            <dt>@L.H("One table is still playing and the others wait", "有一桌仍未完成，其他桌在等候", "1卓だけ終わらない")</dt>
+            <dd>@L.H("“Finish the round now” ends every table still playing with the scores it has.", "「立即完結本輪」會以現時分數結束所有未完成的牌桌。", "「今すぐ回戦を終了」を押すと、対局中の卓は今の点数で終了します。")</dd>
+            <dt>@L.H("A mistake is found after the round is finished", "完結該輪後才發現錯誤", "回戦を終了したあとで間違いに気づいた")</dt>
+            <dd>@L.H("Under “Tables”, go back to the round, correct the table, and finish the round again. This works until the next round is paired; if it is, take that pairing back first.", "在「牌桌」返回該輪，更正牌桌後再完結該輪。必須在編排下一輪前進行；如已編排，請先收回編排。", "「卓」からその回戦に戻り、卓を訂正して、もう一度回戦を終了します。次の回戦を組み合わせる前に行ってください。組み合わせ済みなら、先に取り消します。")</dd>
+            <dt>@L.H("Running it from another phone or computer", "用其他手機或電腦管理", "別のスマホやパソコンで運営したい")</dt>
+            <dd>@L.H("Use the same key there: it is at the bottom of the home page. Keep it private, because anyone who has it can change the tournament.", "在該裝置使用同一個密鑰（主頁底部）。請勿公開密鑰：任何人有密鑰都可更改比賽。", "そちらで同じパスキー（ホームの一番下）を使ってください。パスキーがあれば誰でも大会を変更できるので、他の人には教えないでください。")</dd>
+        </dl>
+    </section>
+
+    <p class="user-guide-end"><a class="button primary" href="tournament">@L.H("Go to Tournaments", "前往比賽頁面", "大会のページへ")</a></p>
+    <p><a href="guide">@L.H("The user guide explains entering hands, photos and single games", "一般使用說明：輸入牌、拍照及單場牌局", "手牌の入力、写真、通常の対局については「使い方」へ") ›</a></p>
+
+    <VersionLine />
+</main>
+
+@code {
+    private static readonly (string Id, string English, string Chinese, string Japanese)[] Sections =
+    [
+        ("roles", "Who does what", "各人的角色", "それぞれの役割"),
+        ("setup", "Set it up", "設定比賽", "大会を設定する"),
+        ("entry", "Get everyone in", "玩家報名", "エントリー"),
+        ("round", "Run a round", "進行一輪", "回戦を進める"),
+        ("player", "For players", "玩家須知", "プレイヤーの方へ"),
+        ("judge", "For judges", "裁判須知", "審判の方へ"),
+        ("time", "Schedule, breaks and days", "時間表、休息及多天比賽", "タイムテーブル・休憩・複数日"),
+        ("people", "Odd numbers, no-shows and drop-outs", "人數不足、缺席及退出", "人数の端数・欠席・棄権"),
+        ("end", "The end", "比賽結束", "大会の終わり"),
+        ("help", "If something goes wrong", "遇到問題", "困った時は"),
+    ];
+
+    private MarkupString Heading(string id)
+    {
+        var (_, en, zh, ja) = Sections.First(s => s.Id == id);
+        return L.H(en, zh, ja);
+    }
+
+    private async Task JumpTo(string id)
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/scroll.js");
+            await module.InvokeVoidAsync("scrollToId", $"guide-{id}");
+        }
+        catch (JSException)
+        {
+            // Not scrolled: the page is still there to scroll by hand.
+        }
+    }
+}
