@@ -1,6 +1,7 @@
 using MahjongSessionKeeper.App.Forms;
 using MahjongSessionKeeper.App.Services;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
@@ -60,5 +61,35 @@ public class RulesTextTests
         ];
         var texts = changed.Select(Text).Append(Text(s)).ToList();
         Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    private static readonly CustomSettings American = new() { Length = new RoundLimit(1), StartingScore = 0, Name = "American <Mahjong>", Description = "Use the 2026 card.\n\nJokers: 8." };
+
+    [Fact]
+    public void Rules_in_the_organizers_words_are_shown_as_written()
+    {
+        Assert.Equal("American &lt;Mahjong&gt;", RulesText.Title(English, American).Value);
+        var written = RulesText.Groups(English, American)[0];
+        Assert.Equal(["Use the 2026 card.", "", "Jokers: 8."], written.Rules.Select(r => r.Value.Value));
+        CustomSettings[] changed = [American with { Description = "" }, American with { StartingScore = 100 }];
+        var texts = changed.Select(Text).Append(Text(American)).ToList();
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("A rule that takes a sentence. ", 130)]
+    [InlineData("一條規則佔一句。", 480)]
+    [InlineData("nospaces", 500)]
+    [InlineData("🀄", 1900)]
+    [InlineData("A short line\n", 300)]
+    public void Long_rules_are_cut_into_parts_for_the_big_screen_with_nothing_lost(string piece, int times)
+    {
+        var text = string.Concat(Enumerable.Repeat(piece, times));
+        var parts = RulesText.ScreenParts(text);
+        Assert.InRange(parts.Count, 2, 40);
+        Assert.All(parts, p => Assert.InRange(p.Count, 1, 11));
+        static string Bare(string s) => s.Replace(" ", "").Replace("\n", "");
+        Assert.Equal(Bare(text), Bare(string.Concat(parts.SelectMany(p => p))));
+        Assert.DoesNotContain(parts.SelectMany(p => p), line => char.IsLowSurrogate(line[0]));
     }
 }

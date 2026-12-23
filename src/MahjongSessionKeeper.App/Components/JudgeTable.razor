@@ -1,6 +1,7 @@
 @* A judge's (or the organizer's) view of one table: everything the players may declare, for any seat, and what only a
    judge may do: undo, penalties, the final scores. *@
 @implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Rules.Custom
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
@@ -21,7 +22,10 @@ else
     <section class="judge-table" aria-label="@L.T($"Judge table {Table.Number}", $"裁判：第 {Table.Number} 桌", $"審判：{Table.Number}卓")">
         <div class="judge-head">
             <h3>@TournamentText.Table(L, Table.Number) · @SessionText.Round(L, s)</h3>
-            <a href="watch/@Table.Code?view=phone" target="_blank">@L.H("All hands", "全部牌局", "全局の記録")</a>
+            @if (!OnlyScores)
+            {
+                <a href="watch/@Table.Code?view=phone" target="_blank">@L.H("All hands", "全部牌局", "全局の記録")</a>
+            }
         </div>
         @if (s.IsOver)
         {
@@ -31,7 +35,7 @@ else
             @for (var i = 0; i < GameSession.PlayerCount; i++)
             {
                 var seat = i;
-                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "")">
+                <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver && !OnlyScores ? "dealer" : "")">
                     <span class="seat-wind">@(s.IsOver ? SessionText.Rank(s, seat).ToString() : L.WindMark(s.SeatWind(seat)))</span>
                     <span class="seat-name">@s.Players[seat] <PenaltyNote Session="s" Seat="seat" /></span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
@@ -63,6 +67,10 @@ else
         @if (CanAct)
         {
             <div class="actions">
+                @if (OnlyScores)
+                {
+                    <button type="button" class="button @(s.IsOver ? "" : "primary")" @onclick='() => Open("scores")'>@(s.IsOver ? L.H("Change the final scores", "更改最終分數", "最終得点を変更") : L.H("Enter the final scores", "輸入最終分數", "最終得点を入力"))</button>
+                }
                 @if (s.Hands.Count > 0 || s.EndedEarlyAt is not null)
                 {
                     <button type="button" class="button @(asking == "undo" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("undo", new(JudgeAction.Undo, s.Hands.Count))'>
@@ -72,11 +80,11 @@ else
                         }
                         else
                         {
-                            @(s.EndedEarlyAt is not null ? L.H("Reopen this table's game", "重開這桌的對局", "この卓の対局を再開") : L.H("Undo last hand"))
+                            @(OnlyScores ? L.H("Take back the scores", "撤銷分數", "得点を取り消す") : s.EndedEarlyAt is not null ? L.H("Reopen this table's game", "重開這桌的對局", "この卓の対局を再開") : L.H("Undo last hand"))
                         }
                     </button>
                 }
-                @if (!s.IsOver)
+                @if (!s.IsOver && !OnlyScores)
                 {
                     <button type="button" class="button" @onclick="() => entering = new(s, false)">@L.H("Declare winner")</button>
                     <button type="button" class="button" @onclick='() => Open("draw")'>@L.H("Draw (no winner)")</button>
@@ -86,9 +94,12 @@ else
                     var from = s.Players[s.LastRonWinners[0].Discarder!.Value];
                     <button type="button" class="button" @onclick="() => entering = new(s, true)">@L.H($"Someone else also won on {from}'s discard", $"{from} 的捨牌另有人和牌", $"{from}の捨て牌で他にも和了（ダブロン）")</button>
                 }
-                <button type="button" class="button" @onclick='() => Open("adjust")'>@L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正")</button>
-                <button type="button" class="button" @onclick='() => Open("scores")'>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</button>
-                @if (!s.IsOver)
+                <button type="button" class="button" @onclick='() => Open("adjust")'>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</button>
+                @if (!OnlyScores)
+                {
+                    <button type="button" class="button" @onclick='() => Open("scores")'>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</button>
+                }
+                @if (!s.IsOver && !OnlyScores)
                 {
                     <button type="button" class="button @(asking == "end" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("end", new(JudgeAction.End, s.Hands.Count))'>
                         @(asking == "end" ? L.H("Tap again to end it", "再按一次結束", "もう一度押すと終了します") : L.H("End this table's game", "結束這桌的對局", "この卓の対局を終了"))
@@ -121,14 +132,14 @@ else
             else if (panel == "adjust")
             {
                 <section class="draw-panel judge-form">
-                    <h2>@L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正")</h2>
+                    <h2>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</h2>
                     <select aria-label="@L.T("Player", "玩家", "プレイヤー")" value="@who" @onchange="e => who = int.Parse((string)e.Value!)">
                         @for (var i = 0; i < GameSession.PlayerCount; i++)
                         {
                             <option value="@i">@s.Players[i]</option>
                         }
                     </select>
-                    @foreach (var kind in Riichi ? new[] { JudgeAction.Penalty, JudgeAction.PoolPenalty, JudgeAction.Adjust } : [JudgeAction.Penalty, JudgeAction.Adjust])
+                    @foreach (var kind in Riichi ? new[] { JudgeAction.Penalty, JudgeAction.PoolPenalty, JudgeAction.Adjust } : OnlyScores ? [JudgeAction.Penalty] : [JudgeAction.Penalty, JudgeAction.Adjust])
                     {
                         <label class="choice">
                             <input type="radio" name="judge-adjust" checked="@(settle == kind)" @onchange="() => Settle(kind)" />
@@ -173,7 +184,7 @@ else
             {
                 <section class="draw-panel judge-form">
                     <h2>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</h2>
-                    <p class="hint small">@L.H("For a table that kept score another way. This ends the table's game.", "適用於用其他方法記分的牌桌。輸入後該桌對局便結束。", "別の方法で記録した卓に使います。この卓の対局は終了します。")</p>
+                    <p class="hint small">@(OnlyScores ? L.H("What each player has at the end of the game, minus points too. This ends the table's game.", "每位玩家終局時的分數，可為負數。輸入後該桌對局便結束。", "終局時の各自の得点を入力します。マイナスも使えます。この卓の対局は終了します。") : L.H("For a table that kept score another way. This ends the table's game.", "適用於用其他方法記分的牌桌。輸入後該桌對局便結束。", "別の方法で記録した卓に使います。この卓の対局は終了します。"))</p>
                     @for (var i = 0; i < GameSession.PlayerCount; i++)
                     {
                         var seat = i;
@@ -186,7 +197,14 @@ else
                     {
                         var sum = finals.Sum(f => Number(f)!.Value);
                         var expected = 4 * s.Settings.StartingScore;
-                        <p class="hint small @(sum == expected ? "" : "down")">@L.H($"Total {sum:N0}; the players started with {expected:N0}.", $"合計 {sum:N0}；起始合共 {expected:N0}。", $"合計{sum:N0}点（開始時は合計{expected:N0}点）。")</p>
+                        @if (OnlyScores)
+                        {
+                            <p class="hint small">@L.H($"Total {sum:N0}", $"合計 {sum:N0}", $"合計{sum:N0}点")</p>
+                        }
+                        else
+                        {
+                            <p class="hint small @(sum == expected ? "" : "down")">@L.H($"Total {sum:N0}; the players started with {expected:N0}.", $"合計 {sum:N0}；起始合共 {expected:N0}。", $"合計{sum:N0}点（開始時は合計{expected:N0}点）。")</p>
+                        }
                     }
                     <button type="button" class="primary" disabled="@(busy || finals.Any(f => Number(f) is null))"
                             @onclick="() => Send(new(JudgeAction.SetScores, s.Hands.Count, Scores: [.. finals.Select(f => Number(f)!.Value)]))">@L.H("Save the scores", "儲存分數", "得点を保存")</button>
@@ -231,6 +249,9 @@ else
     private string amount = "";
     private string note = "";
 
+    /// <summary>Rules the app doesn't score: a judge enters the final scores, and nothing else.</summary>
+    private bool OnlyScores => watcher.Session?.Settings is CustomSettings;
+
     private bool Riichi => watcher.Session?.Settings is JapaneseSettings;
 
     protected override void OnInitialized()
@@ -256,7 +277,7 @@ else
         error = null;
         Array.Clear(tenpai);
         (amount, note) = (settle == JudgeAction.PoolPenalty ? Stick : "", "");
-        for (var i = 0; i < finals.Length; i++) finals[i] = watcher.Session!.Scores[i].ToString();
+        for (var i = 0; i < finals.Length; i++) finals[i] = OnlyScores && !watcher.Session!.IsOver ? "" : watcher.Session!.Scores[i].ToString();
     }
 
     /// <summary>How the penalty is settled; one stick is the usual amount for the pool.</summary>

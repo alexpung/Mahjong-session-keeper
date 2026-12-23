@@ -2,6 +2,7 @@
 @page "/tournament/{Code}/{Section}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Custom
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
 @using MahjongSessionKeeper.Domain.Sessions
@@ -65,7 +66,10 @@
                     @if (view is not null)
                     {
                         <a class="button guest-patterns-button" href="tournament/@view.Code/@RulesSection">@L.H("Rules", "規則", "ルール")</a>
-                        <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                        @if (settings is not CustomSettings)
+                        {
+                            <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                        }
                     }
                     <SettingsMenu />
                 </div>
@@ -201,7 +205,7 @@
                                 </li>
                             }
                         </ol>
-                        <p class="hint">@L.H("Take your seat. You can declare here once the organizer starts the round.", "請就座。主辦開始本輪後，你便可在此宣告。", "席についてください。主催者が開始すると、ここから宣言できます。")</p>
+                        <p class="hint">@(settings is CustomSettings ? L.H("Take your seat. A judge enters the scores at the end of the round.", "請就座。本輪結束時由裁判輸入分數。", "席についてください。回戦の終わりに審判が得点を入力します。") : L.H("Take your seat. You can declare here once the organizer starts the round.", "請就座。主辦開始本輪後，你便可在此宣告。", "席についてください。主催者が開始すると、ここから宣言できます。"))</p>
                     }
                     else if (t.Current.State == RoundState.Finished)
                     {
@@ -218,7 +222,14 @@
                             <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
                         }
                         <h2 class="round-title">@SessionText.Round(L, s)</h2>
-                        @if (!s.IsOver || s.CanAddRonWinner)
+                        @if (s.Settings is CustomSettings)
+                        {
+                            @if (!s.IsOver)
+                            {
+                                <p>@L.H("Keep score at the table. When your game is over, agree on the final scores and call a judge, who enters them.", "請在牌桌自行記分。牌局結束後，四人核對最終分數，再叫裁判輸入。", "点数は卓でつけてください。対局が終わったら4人で最終得点を確認し、審判を呼んで入力してもらいます。")</p>
+                            }
+                        }
+                        else if (!s.IsOver || s.CanAddRonWinner)
                         {
                             <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)"
                                     OnTenpai="ready => Declare(PlayerAction.Tenpai, ready)" OnDraw="action => Declare(action)" />
@@ -229,11 +240,11 @@
                         <ol class="seats" aria-label="@L.T("Players")">
                             @foreach (var i in s.IsOver ? Enumerable.Range(0, 4).OrderBy(x => SessionText.Rank(s, x)) : Enumerable.Range(0, 4).Select(x => (s.DealerSeat + x) % 4))
                             {
-                                <li class="seat @(i == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[i] ? "in-riichi" : "") @(i == seat ? "mine" : "")">
+                                <li class="seat @(i == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[i] ? "in-riichi" : "") @(i == seat ? "mine" : "")">
                                     <span class="seat-wind @(s.IsOver ? "rank" : "")">@(s.IsOver ? SessionText.Rank(s, i).ToString() : L.WindMark(s.SeatWind(i)))</span>
                                     <span class="seat-name">
                                         @s.Players[i]
-                                        @if (i == s.DealerSeat && !s.IsOver)
+                                        @if (i == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings)
                                         {
                                             <small>@L.H("Dealer")</small>
                                         }
@@ -261,8 +272,11 @@
                         {
                             <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
                         }
-                        <p class="hint">@L.H("Something wrong? Call a judge: only a judge can undo or correct a hand.", "有錯誤？請找裁判：只有裁判可以撤銷或更正。", "間違いがあれば審判を呼んでください。取り消しや訂正ができるのは審判だけです。")</p>
-                        <ScoreSheet Session="s" OnShowHand="i => shown = new(s, i)" />
+                        @if (s.Settings is not CustomSettings)
+                        {
+                            <p class="hint">@L.H("Something wrong? Call a judge: only a judge can undo or correct a hand.", "有錯誤？請找裁判：只有裁判可以撤銷或更正。", "間違いがあれば審判を呼んでください。取り消しや訂正ができるのは審判だけです。")</p>
+                            <ScoreSheet Session="s" OnShowHand="i => shown = new(s, i)" />
+                        }
                     }
                 }
                 else if (t.Current.Byes.Contains(me))
@@ -305,11 +319,11 @@
             {
                 <section class="judging">
                     <h2>@L.H("Judge", "裁判", "審判")</h2>
-                    <p class="hint">@L.H("Choose a table to undo or correct something, or to declare for a player without a phone.", "選擇牌桌，以撤銷、更正，或代沒有手機的玩家宣告。", "卓を選んで、取り消し・訂正や、スマホのない人の代わりの宣言ができます。")</p>
+                    <p class="hint">@(settings is CustomSettings ? L.H("Choose a table to enter its final scores.", "選擇牌桌，以輸入最終分數。", "卓を選んで、最終得点を入力します。") : L.H("Choose a table to undo or correct something, or to declare for a player without a phone.", "選擇牌桌，以撤銷、更正，或代沒有手機的玩家宣告。", "卓を選んで、取り消し・訂正や、スマホのない人の代わりの宣言ができます。"))</p>
                     <div class="table-buttons">
                         @foreach (var table in judged.Tables)
                         {
-                            <button type="button" class="@(judging == table.Number ? "selected" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(v.Live?.Any(l => l.Number == table.Number && l.JudgeWanted is not null) == true ? " !" : "")</button>
+                            <button type="button" class="@(judging == table.Number ? "selected" : "")" aria-pressed="@(judging == table.Number)" @onclick="() => judging = judging == table.Number ? null : table.Number">@table.Number@(v.Live?.Any(l => l.Number == table.Number && l.Over) == true ? " ✓" : "")@(v.Live?.Any(l => l.Number == table.Number && l.JudgeWanted is not null) == true ? " !" : "")</button>
                         }
                     </div>
                     @if (judged.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)

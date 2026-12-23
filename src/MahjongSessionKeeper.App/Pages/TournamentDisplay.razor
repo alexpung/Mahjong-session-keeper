@@ -177,7 +177,7 @@
         return first + page % (2 - first + RuleGroups(t));
     }
 
-    private int RuleGroups(Tournament t) => RulesText.Groups(L, t.Rules.Game.ToSettings(), t.Rules).Count;
+    private int RuleGroups(Tournament t) => RulesText.Groups(L, t.Rules.Game.ToSettings(), t.Rules, screen: true).Count;
 
     private static int Pages(int items, int perPage) => Math.Max(1, (items + perPage - 1) / perPage);
 

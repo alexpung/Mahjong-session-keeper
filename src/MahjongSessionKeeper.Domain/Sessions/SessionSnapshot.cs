@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
@@ -115,6 +116,7 @@ public sealed record SessionSnapshot
         var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
         if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || DrawCalled || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
+        if (settings is CustomSettings && hands.Count > 0) throw new FormatException("Hands can't be recorded under these rules.");
         if (adjustments.Any(a => a.ToPool && (settings is not JapaneseSettings || a.AfterHand > hands.Count)))
             throw new FormatException("The penalty sticks don't fit the session.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
@@ -209,6 +211,10 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiMangan { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiAsWin { get; init; }
 
+    // Rules in the organizer's own words.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CustomName { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CustomDescription { get; init; }
+
     public static SettingsSnapshot From(RulesetSettings settings) => settings switch
     {
         JapaneseSettings j => new SettingsSnapshot
@@ -249,6 +255,16 @@ public sealed record SettingsSnapshot
             DiscardPayout = zj.DiscardPayout,
             DiscardCap = zj.DiscardCap,
             ChickenHand = zj.ChickenHand,
+        },
+        CustomSettings c => new SettingsSnapshot
+        {
+            Ruleset = c.Kind,
+            StartingScore = c.StartingScore,
+            AllowNegativeScores = c.AllowNegativeScores,
+            Rounds = (c.Length as RoundLimit)?.Rounds,
+            TimeLimitMinutes = (c.Length as TimeLimit)?.Minutes,
+            CustomName = c.Name,
+            CustomDescription = c.Description,
         },
         _ => throw new NotSupportedException($"Saving {settings.Kind} settings isn't supported yet."),
     };
@@ -300,6 +316,18 @@ public sealed record SettingsSnapshot
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
                     NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
                     NagashiAsWin = NagashiAsWin ?? JapaneseSettings.Default.NagashiAsWin,
+                },
+                RulesetKind.Custom => new CustomSettings
+                {
+                    Length = length,
+                    StartingScore = StartingScore,
+                    // A game that ends below zero ends by its own rules.
+                    AllowNegativeScores = true,
+                    Name = CustomName?.Trim() is { Length: > 0 and <= CustomSettings.MaxNameLength } name ? name
+                        : throw new FormatException($"Give the rules a name of up to {CustomSettings.MaxNameLength} characters."),
+                    Description = CustomDescription?.Trim() is { Length: > CustomSettings.MaxDescriptionLength }
+                        ? throw new FormatException($"The rules can be at most {CustomSettings.MaxDescriptionLength} characters.")
+                        : CustomDescription?.Trim() ?? "",
                 },
                 _ => throw new FormatException($"Ruleset {Ruleset} isn't supported."),
             };

@@ -8,7 +8,7 @@
         <h2>@L.H("Session", "牌局", "対局")</h2>
         <dl class="info-facts">
             <dt>@L.H("Rules", "規則", "ルール")</dt>
-            <dd>@L.H(Rulesets.Get(Session.Ruleset).Name)</dd>
+            <dd>@(Session.Settings is MahjongSessionKeeper.Domain.Rules.Custom.CustomSettings ? RulesText.Title(L, Session.Settings) : L.H(Rulesets.Get(Session.Ruleset).Name))</dd>
             @if (KeptBy is not null)
             {
                 <dt>@L.H("Scorekeeper", "記分", "記録係")</dt>

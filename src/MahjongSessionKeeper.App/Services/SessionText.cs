@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.AspNetCore.Components;
@@ -10,11 +11,12 @@ public static class SessionText
 {
     /// <summary>The current hand as "East 1" / 東一局 / 東1局, or "Final scores" once the session is over.</summary>
     public static MarkupString Round(Lang L, GameSession s) =>
-        s.IsOver ? L.H("Final scores", "終局", "終局") : L.RoundMarkup(s.Position);
+        s.IsOver ? L.H("Final scores", "終局", "終局") : s.Settings is CustomSettings ? L.H("Playing", "進行中", "対局中") : L.RoundMarkup(s.Position);
 
     /// <summary>How far through the session: "Hand 6 of 16", "25 min left".</summary>
     public static string Progress(Lang L, GameSession s, DateTimeOffset now)
     {
+        if (s.Settings is CustomSettings custom) return custom.Name;
         var played = s.HandNumber;
         var n = played + (s.IsOver ? 0 : 1);
         if (s.Settings is JapaneseSettings)

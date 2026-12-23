@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Api.Sessions;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
@@ -14,6 +15,7 @@ public static class TableRules
 {
     private const string MovedOn = "The table has moved on since. Look at it again.";
     private const string TooFewForRiichi = "Riichi needs 1,000 points under these rules.";
+    private const string OnlyScores = "Hands aren't declared under these rules. A judge enters the final scores.";
     private const string AskJudge = "Only a judge can take back a riichi.";
 
     /// <summary>The table after a player's call.</summary>
@@ -28,6 +30,7 @@ public static class TableRules
         }
 
         var s = table.Snapshot.ToSession();
+        if (s.Settings is CustomSettings) throw new InvalidOperationException(OnlyScores);
         var here = call.Hand == s.Hands.Count;
         switch (call.Action)
         {
@@ -97,10 +100,13 @@ public static class TableRules
         // A win may also be for the hand just over, on the same discard.
         if (call.Hand != s.Hands.Count && !(call.Action == JudgeAction.Win && s.IsLastRonHand(call.Hand)))
             throw new InvalidOperationException(MovedOn);
+        if (s.Settings is CustomSettings && call.Action is not (JudgeAction.SetScores or JudgeAction.Undo or JudgeAction.Penalty or JudgeAction.CancelPenalty))
+            throw new InvalidOperationException(OnlyScores);
         try
         {
             var after = call.Action switch
             {
+                JudgeAction.Undo when s is { Settings: CustomSettings, EndedEarlyAt: not null } => WithoutScores(s),
                 JudgeAction.Undo when s.EndedEarlyAt is not null => s.Reopen(),
                 JudgeAction.Undo when s.Hands.Count == 0 => throw new InvalidOperationException("There is nothing to take back."),
                 JudgeAction.Undo => s.UndoLastHand().CallDraw(false),
@@ -159,10 +165,16 @@ public static class TableRules
         return at >= 0 ? s.RemoveAdjustment(at) : throw new InvalidOperationException("That penalty has already been taken back.");
     }
 
+    /// <summary>The scores a judge entered are the whole game: without them it is as it was at the start, but for the penalties.</summary>
+    private static GameSession WithoutScores(GameSession s) =>
+        s.Adjustments.All(a => a.AtEnd) ? s.Reopen()
+            : (SessionSnapshot.From(s) is var table ? table with { EndedEarlyAt = null, Adjustments = [.. table.Adjustments!.Where((_, i) => s.Adjustments[i].AtEnd)] } : table).ToSession();
+
     private static GameSession SetScores(GameSession s, IReadOnlyList<int>? scores, DateTimeOffset now)
     {
         if (scores is not { Count: GameSession.PlayerCount } || scores.Any(x => Math.Abs((long)x) > PointAdjustment.MaxAmount / 2))
             throw new FormatException("Enter a score for every player.");
+        if (s.Settings is CustomSettings) s = WithoutScores(s);
         if (!s.IsOver)
         {
             for (var seat = 0; seat < GameSession.PlayerCount; seat++)

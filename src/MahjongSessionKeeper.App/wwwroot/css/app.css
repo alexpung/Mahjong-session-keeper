@@ -3570,6 +3570,17 @@ input[type=time] {
         overflow-wrap: anywhere;
     }
 
+/* The organizer's own words: their lines, and an empty line between paragraphs, are kept. */
+.rules-written p {
+    margin: 0;
+    min-height: 0.7em;
+    overflow-wrap: anywhere;
+}
+
+    .rules-written p + p {
+        margin-top: 0.35rem;
+    }
+
 .info-panel .rules-list {
     grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
 }

@@ -4,6 +4,7 @@
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Rules.ZungJung
+@using MahjongSessionKeeper.Domain.Rules.Custom
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @inject ApiClient Api
 @inject Live Live
@@ -59,7 +60,10 @@
                 {
                     <a class="button guest-patterns-button" href="@($"watch/{watcher.Code}/{RulesSection}{Kept}")">@L.H("Rules", "規則", "ルール")</a>
                 }
-                <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                @if (game?.Settings is not CustomSettings)
+                {
+                    <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => showPatterns = true">@(game?.Settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
+                }
                 @if (game is null)
                 {
                     <LanguagePicker />
@@ -123,7 +127,7 @@
                 {
                     var last = s.LastHandDeltas[seat];
                     var isGap = !s.IsOver && Points.IsGap(s, seat, watcher.MySeat);
-                    <li class="seat @(seat == s.DealerSeat && !s.IsOver ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
+                    <li class="seat @(seat == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[seat] ? "in-riichi" : "") @(seat == watcher.MySeat ? "mine" : "")">
                         @if (!s.IsOver)
                         {
                             <span class="seat-wind" title="@L.WindName(s.SeatWind(seat))">@L.WindMark(s.SeatWind(seat))</span>
@@ -134,7 +138,7 @@
                         }
                         <span class="seat-name">
                             @s.Players[seat]
-                            @if (seat == s.DealerSeat && !s.IsOver)
+                            @if (seat == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings)
                             {
                                 <small>@L.H("Dealer")</small>
                             }

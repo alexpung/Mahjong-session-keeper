@@ -1,0 +1,32 @@
+@* Rules the app doesn't score: their name and what they say, in the organizer's own words. *@
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Custom
+
+<p class="hint">@L.H("For rules the app doesn't score, such as American Mahjong. Players don't declare hands: each table keeps score its own way, and a judge enters the four final scores.", "適用於本程式不會計分的規則，例如美式麻雀。玩家不用宣告：各桌自行記分，再由裁判輸入四人的最終分數。", "アメリカ麻雀など、このアプリが計算しないルール用です。プレイヤーの宣言はなく、各卓が自分たちで点数をつけ、審判が4人の最終得点を入力します。")</p>
+<label class="field">
+    <span>@L.H("Name of the rules", "規則名稱", "ルールの名前")</span>
+    <input type="text" maxlength="@CustomSettings.MaxNameLength" autocomplete="off" placeholder="@L.T("American Mahjong", "美式麻雀", "アメリカ麻雀")" value="@Form.Name" @oninput='e => Set(() => Form.Name = (string?)e.Value ?? "")' />
+</label>
+<label class="field">
+    <span>@L.H("The rules, for the players to read", "規則內容，供玩家查閱", "ルールの説明（プレイヤーが読みます）")</span>
+    <textarea class="custom-rules" rows="10" maxlength="@CustomSettings.MaxDescriptionLength" value="@Form.Description" @oninput='e => Set(() => Form.Description = (string?)e.Value ?? "")'></textarea>
+</label>
+<p class="hint small">@L.H("Best with one rule a line. It is shown as you write it, on every player's phone and on the big screen before round 1.", "建議每行寫一項規則。內容會原文顯示在玩家的手機，以及第一輪開始前的大螢幕。", "1行に1つずつ書くと読みやすくなります。各自のスマホと、1回戦の前の大画面に、書いたとおりに表示されます。")</p>
+<label class="field">
+    <span>@L.H("Starting score", "起始分數", "開始時の点数")</span>
+    <input type="number" inputmode="numeric" min="@RulesetSettings.MinStartingScore" max="@RulesetSettings.MaxStartingScore" value="@Form.StartingScore"
+           @oninput="e => Set(() => Form.StartingScore = int.TryParse(e.Value as string, out var n) ? n : null)" />
+</label>
+<p class="hint small">@L.H("A game counts for the tournament as the final score less this. Leave it at 0 if players start from nothing.", "每局的比賽得分為最終分數減去起始分數。如從零開始計分，請保留 0。", "大会の得点は、最終得点からこの点数を引いたものです。0点から始める場合は0のままにします。")</p>
+
+@code {
+    [Parameter, EditorRequired] public CustomForm Form { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Set(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+}

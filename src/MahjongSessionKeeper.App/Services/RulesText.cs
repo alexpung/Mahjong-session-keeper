@@ -1,5 +1,6 @@
 using MahjongSessionKeeper.App.Forms;
 using MahjongSessionKeeper.Domain.Rules;
+using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
@@ -11,7 +12,8 @@ namespace MahjongSessionKeeper.App.Services;
 /// <summary>One rule of a table: what it is about and how it is played. Without a name, a sentence of its own.</summary>
 public readonly record struct Rule(MarkupString? Name, MarkupString Value);
 
-public sealed record RuleGroup(MarkupString Title, IReadOnlyList<Rule> Rules);
+/// <param name="Written">The organizer's own words, a line each.</param>
+public sealed record RuleGroup(MarkupString Title, IReadOnlyList<Rule> Rules, bool Written = false);
 
 /// <summary>Every setting of a game in words, for the players.</summary>
 public static class RulesText
@@ -19,6 +21,7 @@ public static class RulesText
     /// <summary>"Japanese (Riichi) · EMA": the ruleset, and the preset when the settings are exactly that.</summary>
     public static MarkupString Title(Lang L, RulesetSettings settings)
     {
+        if (settings is CustomSettings own) return TournamentText.Plain(own.Name);
         var name = L.H(Rulesets.Get(settings.Kind).Name);
         if (settings is not JapaneseSettings j) return name;
         var preset = JapaneseForm.PresetOf(j) is { } p ? TournamentText.Plain(RiichiText.PresetName(L, p)) : L.H("custom rules", "自訂規則", "カスタムルール");
@@ -26,17 +29,83 @@ public static class RulesText
     }
 
     /// <summary>The rules in groups; a tournament's own rules come first.</summary>
-    public static IReadOnlyList<RuleGroup> Groups(Lang L, RulesetSettings settings, TournamentRules? tournament = null)
+    /// <param name="screen">For a screen nobody can scroll: long texts are cut into parts that fit.</param>
+    public static IReadOnlyList<RuleGroup> Groups(Lang L, RulesetSettings settings, TournamentRules? tournament = null, bool screen = false)
     {
         var game = settings switch
         {
             JapaneseSettings j => Riichi(L, j),
             ZungJungSettings z => ZungJung(L, z),
+            CustomSettings c => Custom(L, c, screen),
             _ => [],
         };
         return tournament is null ? game
             : [new(L.H("Tournament", "賽制", "大会"), [.. TournamentText.Summary(L, tournament).Select(line => new Rule(null, line))]), .. game];
     }
+
+    private static IReadOnlyList<RuleGroup> Custom(Lang L, CustomSettings s, bool screen)
+    {
+        List<Rule> points = [];
+        if (s.StartingScore != 0) points.Add(new(L.H("Starting score", "起始分數", "開始時の点数"), Number(s.StartingScore)));
+        points.Add(new(L.H("Final scores", "最終分數", "最終得点"), L.H("Entered by a judge after the game", "牌局後由裁判輸入", "対局後に審判が入力")));
+
+        var parts = screen ? ScreenParts(s.Description) : s.Description.Length == 0 ? [] : [s.Description.Split('\n')];
+        List<RuleGroup> groups = [];
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var of = parts.Count > 1 ? $" {i + 1}/{parts.Count}" : "";
+            groups.Add(new(L.H("How it is played" + of, "玩法" + of, "遊び方" + of), [.. parts[i].Select(line => new Rule(null, TournamentText.Plain(line.TrimEnd())))], Written: true));
+        }
+        if (groups.Count == 0) groups.Add(new(L.H("How it is played", "玩法", "遊び方"), [new(null, L.H("Ask the organizer for the rules.", "請向主辦查詢規則。", "ルールは主催者に確認してください。"))]));
+        return [.. groups, new(L.H("Points", "點數", "点数"), points)];
+    }
+
+    /// <summary>What fits beside the entry code on the big screen, the smaller of its two places.</summary>
+    private const int ScreenLines = 11;
+    private const int ScreenWidth = 58;
+
+    /// <summary>A text in parts of at most <see cref="ScreenLines"/> lines as the screen breaks them.</summary>
+    public static IReadOnlyList<IReadOnlyList<string>> ScreenParts(string text)
+    {
+        List<IReadOnlyList<string>> parts = [];
+        List<string> part = [];
+        var used = 0;
+        foreach (var line in text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).SelectMany(Pieces))
+        {
+            var lines = (Width(line) + ScreenWidth - 1) / ScreenWidth;
+            if (used + lines > ScreenLines && part.Count > 0)
+            {
+                parts.Add(part);
+                (part, used) = ([], 0);
+            }
+            part.Add(line);
+            used += lines;
+        }
+        if (part.Count > 0) parts.Add(part);
+        return parts;
+    }
+
+    /// <summary>A paragraph too long for one part, cut after a sentence or a word.</summary>
+    private static IEnumerable<string> Pieces(string line)
+    {
+        const int most = ScreenWidth * (ScreenLines - 1);
+        while (Width(line) > most)
+        {
+            var (end, width) = (0, 0);
+            while (width + Wide(line[end]) <= most) width += Wide(line[end++]);
+            var sentence = line.LastIndexOfAny(['.', '。', '！', '？', '!', '?', ';', '；'], end - 1) + 1;
+            var cut = sentence > end / 2 ? sentence : line.LastIndexOf(' ', end - 1) is var space && space > end / 2 ? space : end;
+            if (char.IsLowSurrogate(line[cut])) cut--;
+            yield return line[..cut].TrimEnd();
+            line = line[cut..].TrimStart();
+        }
+        if (line.Length > 0) yield return line;
+    }
+
+    private static int Width(string text) => text.Sum(Wide);
+
+    /// <summary>Chinese and Japanese characters are twice as wide as Latin ones.</summary>
+    private static int Wide(char c) => c >= '\u2E80' && !char.IsLowSurrogate(c) ? 2 : 1;
 
     private static RuleGroup[] Riichi(Lang L, JapaneseSettings s)
     {

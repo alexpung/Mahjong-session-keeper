@@ -2,6 +2,8 @@
 @page "/organize/{Id:guid}/{Section}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Rules.Custom
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject Account Account
@@ -59,7 +61,7 @@
                     <section class="settings-group">
                         @if (round.State == RoundState.Playing)
                         {
-                            <p class="hint">@L.H("Tap a table's number to correct it or to declare for a player without a phone.", "按桌號以更正，或代沒有手機的玩家宣告。", "卓番号を押すと、訂正やスマホのない人の代わりの宣言ができます。")</p>
+                            <p class="hint">@(t.Rules.Game.Ruleset == RulesetKind.Custom ? L.H("Tap a table's number to enter its final scores.", "按桌號以輸入該桌的最終分數。", "卓番号を押して、その卓の最終得点を入力します。") : L.H("Tap a table's number to correct it or to declare for a player without a phone.", "按桌號以更正，或代沒有手機的玩家宣告。", "卓番号を押すと、訂正やスマホのない人の代わりの宣言ができます。"))</p>
                             <div class="table-buttons">
                                 @foreach (var table in round.Tables)
                                 {
@@ -235,7 +237,7 @@
                 break;
             case "hands":
                 @* Each choice is saved as it is made. *@
-                <ShowcaseFields Value="t.Rules.Showcase" Riichi="@(t.Rules.Game.Ruleset == MahjongSessionKeeper.Domain.Rules.RulesetKind.Japanese)" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
+                <ShowcaseFields Value="t.Rules.Showcase" Riichi="@(t.Rules.Game.Ruleset == RulesetKind.Japanese)" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
                 break;
             case "rules":
                 @* What the players see on their Rules page. *@
@@ -245,8 +247,21 @@
                     <RulesList Settings="game" Tournament="t.Rules" />
                 }
                 <section class="settings-group">
-                    @if (!t.Started && form is null)
+                    @if (!t.Started && custom is not null)
                     {
+                        var rules = t.Rules with { Game = custom.ToSnapshot() };
+                        <div class="settings">
+                            <CustomSettingsEditor Form="custom" Changed="StateHasChanged" />
+                            <ErrorList Errors="rules.Validate()" />
+                            <button type="button" class="primary" disabled="@(busy || rules.Validate().Count > 0)" @onclick="() => SaveRules(rules)">@L.H("Save", "儲存", "保存")</button>
+                        </div>
+                    }
+                    else if (!t.Started && form is null)
+                    {
+                        @if (t.Rules.Game.ToSettings() is CustomSettings written)
+                        {
+                            <button type="button" @onclick="() => custom = CustomForm.From(written)">@L.H("Change the name or the text of the rules", "更改規則名稱或內容", "ルールの名前や説明を変更")</button>
+                        }
                         <button type="button" @onclick="() => form = TournamentForm.From(t.Rules)">@L.H("Change the pairing, ranking or clock", "更改賽制、排名或計時", "対戦方式・順位・時計を変更")</button>
                     }
                     else if (!t.Started && form is not null)
@@ -400,7 +415,10 @@
                     {
                         <MenuTile Href="@To("schedule")" Title="@Name("schedule")" Note="@TournamentText.ClockNote(L, t.Rules)" />
                     }
-                    <MenuTile Href="@To("hands")" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, t.Rules.Showcase)" />
+                    @if (t.Rules.Game.Ruleset != RulesetKind.Custom)
+                    {
+                        <MenuTile Href="@To("hands")" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, t.Rules.Showcase)" />
+                    }
                     <MenuTile Href="@To("rules")" Title="@Name("rules")" Note="@TournamentText.FormatNote(L, t.Rules)" />
                 </nav>
                 <p class="hint"><a href="guide/tournament">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
@@ -440,6 +458,7 @@
     private string rename = "";
     private int swapA, swapB;
     private TournamentForm? form;
+    private CustomForm? custom;
     private ScheduleForm? planning;
     private int? breakMinutes = 10;
 
@@ -535,6 +554,7 @@
         section = Section;
         // Nothing half done is carried to another page.
         (asking, error, judging, editing, form, planning, copied, showCodes) = (null, null, null, null, null, null, false, false);
+        custom = null;
         if (Section != "codes") handing = null;
         if (Title is not null) removing = null;
     }
@@ -586,7 +606,7 @@
 
     private async Task SaveRules(TournamentRules rules)
     {
-        if (await Run(new(OrganizerAction.ChangeRules, Rules: rules))) form = null;
+        if (await Run(new(OrganizerAction.ChangeRules, Rules: rules))) (form, custom) = (null, null);
     }
 
     private async Task SaveSchedule(TournamentSchedule schedule)

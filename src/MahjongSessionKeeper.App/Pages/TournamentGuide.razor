@@ -42,7 +42,7 @@
             </li>
             <li>@L.H("Give it a name and choose how players enter: one code for everyone, or a list of names with a code for each player.", "輸入名稱，並選擇報名方式：所有人共用一個代碼，或使用玩家名單，每人一個專屬代碼。", "大会名を入力し、エントリー方法を選びます。全員共通のコードか、名簿を使って一人ずつの専用コードです。")</li>
             <li>@L.H("The buttons below open the other settings, a page each. Each button shows what is set now.", "下方按鈕各開啟一頁設定，按鈕上會顯示目前的設定。", "その下のボタンから、他の設定を1ページずつ開けます。ボタンには今の設定が表示されます。")</li>
-            <li>@L.H("Tap “Create the tournament”. The rules can be changed until the first round is paired, except the rules of the games.", "按「建立比賽」。編排第一輪前仍可更改賽制，但牌局規則不能更改。", "「大会を作成」をタップします。1回戦の組み合わせを作るまでは対戦方式などを変更できますが、対局のルールは変更できません。")</li>
+            <li>@L.H("Tap “Create the tournament”. The rules can be changed until the first round is paired, except the rules of a riichi or Zung Jung game.", "按「建立比賽」。編排第一輪前仍可更改賽制，但日本麻雀及中庸麻雀的牌局規則不能更改。", "「大会を作成」をタップします。1回戦の組み合わせを作るまでは対戦方式などを変更できますが、日本麻雀と中庸麻雀の対局ルールは変更できません。")</li>
         </ol>
         <h3>@L.H("Pairing", "賽制", "対戦方式")</h3>
         <ul>
@@ -121,6 +121,18 @@
         </ul>
     </section>
 
+    <section id="guide-other">
+        <h2>@Heading("other")</h2>
+        <p>@L.H("The app scores Zung Jung and riichi. For any other rules, such as American Mahjong, it runs the pairing, the clock and the standings, and a judge enters the scores.", "本程式可為中庸麻雀及日本麻雀計分。如使用其他規則，例如美式麻雀，程式會負責編排、計時及排名，分數則由裁判輸入。", "このアプリが点数を計算するのは中庸麻雀と日本麻雀です。アメリカ麻雀などほかのルールでは、組み合わせ・時計・順位をアプリが受け持ち、得点は審判が入力します。")</p>
+        <ol>
+            <li>@L.H("On the new tournament form, open “Ruleset” and choose “Other rules, such as American Mahjong”. Give the rules a name and write them down, one a line.", "在新比賽開啟「規則」，選擇「其他規則，例如美式麻雀」。輸入規則名稱，並逐行寫下規則內容。", "新しい大会の「ルール」を開き、「その他のルール（アメリカ麻雀など）」を選びます。ルールの名前と内容を、1行に1つずつ入力します。")</li>
+            <li>@L.H("Players read them under “Rules” on their phone, and the big screen shows them before round 1. You can change the text until the first round is paired.", "玩家可在手機按「規則」查閱，大螢幕亦會在第一輪前顯示。編排第一輪前仍可更改內容。", "プレイヤーはスマホの「ルール」で読めます。1回戦の前には大画面にも表示されます。1回戦の組み合わせを作るまでは変更できます。")</li>
+            <li>@L.H("During a round nobody declares hands: each table keeps score its own way. When its game is over, the table calls a judge.", "對局期間無須宣告，各桌自行記分。牌局結束後，由該桌叫裁判。", "回戦中の宣言はありません。各卓が自分たちで点数をつけ、対局が終わったら審判を呼びます。")</li>
+            <li>@L.H("The judge chooses the table, taps “Enter the final scores”, types the four scores and saves them. “Take back the scores” undoes scores entered at the wrong table.", "裁判選擇牌桌，按「輸入最終分數」，輸入四人的分數並儲存。如輸入了錯誤的牌桌，可按「撤銷分數」。", "審判は卓を選び、「最終得点を入力」を押して4人の得点を入れ、保存します。違う卓に入力した時は「得点を取り消す」で戻せます。")</li>
+        </ol>
+        <p>@L.H("Players level on points at a table share the place.", "同桌同分的玩家名次相同。", "同じ卓で同点の人は、同じ順位になります。")</p>
+    </section>
+
     <section id="guide-time">
         <h2>@Heading("time")</h2>
         <ul>
@@ -188,6 +200,7 @@
         ("player", "For players", "玩家須知", "プレイヤーの方へ"),
         ("judge", "For judges", "裁判須知", "審判の方へ"),
         ("nophones", "Keeping score without phones", "不用手機記分", "スマホを使わずに記録する"),
+        ("other", "Other rules, such as American Mahjong", "其他規則，例如美式麻雀", "その他のルール（アメリカ麻雀など）"),
         ("time", "Schedule, breaks and days", "時間表、休息及多天比賽", "タイムテーブル・休憩・複数日"),
         ("people", "Odd numbers, no-shows and drop-outs", "人數不足、缺席及退出", "人数の端数・欠席・棄権"),
         ("end", "The end", "比賽結束", "大会の終わり"),
