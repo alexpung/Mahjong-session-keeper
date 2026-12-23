@@ -4,6 +4,7 @@
 .tournament input[type=datetime-local],
 .tournament textarea {
     font: inherit;
+    font-size: max(16px, 1em);
     font-weight: 400;
     color: var(--text);
     background: var(--surface-2);

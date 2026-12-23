@@ -113,6 +113,18 @@ html, body {
     -webkit-text-size-adjust: 100%;
 }
 
+/* Scrolling only: a pinch or a double tap by accident made the page too big for the screen.
+   iPhones ignore the viewport's own zoom limits for these. */
+html {
+    touch-action: pan-x pan-y;
+}
+
+/* iPhones zoom in on a tapped field whose text is under 16px, so no field goes below that. */
+input, select, textarea {
+    font-family: inherit;
+    font-size: 16px;
+}
+
 a {
     color: var(--accent);
 }
@@ -177,6 +189,7 @@ a {
 
 select, input[type=number] {
     font: inherit;
+    font-size: max(16px, 1em);
     font-weight: 400;
     color: var(--text);
     background: var(--surface-2);
@@ -1077,6 +1090,7 @@ label.button {
 
     .key-switch input {
         font: inherit;
+        font-size: max(16px, 1em);
         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         text-transform: uppercase;
         min-height: 2.75rem;
@@ -1291,7 +1305,7 @@ label.button {
 
     .display-controls select {
         font: inherit;
-        font-size: 0.85rem;
+        font-size: 16px;
         border-radius: 999px;
         background: var(--surface-2);
         color: var(--text);
@@ -2708,6 +2722,7 @@ button.guest-last {
 
 input[type=time] {
     font: inherit;
+    font-size: max(16px, 1em);
     font-weight: 400;
     color: var(--text);
     background: var(--surface-2);
@@ -2902,6 +2917,7 @@ input[type=time] {
 
     .penalty-form input[type=text] {
         font: inherit;
+        font-size: max(16px, 1em);
         font-weight: 400;
         color: var(--text);
         background: var(--surface-2);
