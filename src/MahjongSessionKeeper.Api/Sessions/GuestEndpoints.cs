@@ -30,6 +30,15 @@ public sealed class GuestOptions
 
     /// <summary>Lookups in the database per minute for all guests together, however many addresses they come from.</summary>
     public int LookupsPerMinute { get; set; } = 600;
+
+    /// <summary>
+    /// Changes in a minute from guests' phones at one address (seats claimed, riichi, wins, answers at a draw). Each reads and
+    /// saves the game, and none counts towards <see cref="LookupsPerMinute"/>, so they can't stop others from watching.
+    /// </summary>
+    public int ChangesPerMinute { get; set; } = 200;
+
+    /// <summary>The same for all addresses together.</summary>
+    public int ChangesPerMinuteInAll { get; set; } = 600;
 }
 
 /// <summary>
@@ -56,6 +65,8 @@ public sealed class GuestGuard : IDisposable
     private readonly MemoryCache failures = new(new MemoryCacheOptions { SizeLimit = 100_000 });
     private readonly MemoryCache tables = new(new MemoryCacheOptions { SizeLimit = 1_000 });
     private readonly FixedWindowRateLimiter lookups;
+    private readonly FixedWindowRateLimiter changesInAll;
+    private readonly PartitionedRateLimiter<string> changes;
 
     public GuestGuard(IOptions<GuestOptions> options)
     {
@@ -66,6 +77,12 @@ public sealed class GuestGuard : IDisposable
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         });
+        changesInAll = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Math.Max(1, this.options.ChangesPerMinuteInAll), Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+        });
+        changes = PartitionedRateLimiter.Create<string, string>(client => RateLimitPartition.GetFixedWindowLimiter(client, _ =>
+            new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, this.options.ChangesPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     }
 
     public TimeSpan Lockout => TimeSpan.FromMinutes(options.LockoutMinutes);
@@ -117,6 +134,15 @@ public sealed class GuestGuard : IDisposable
         return lease.IsAcquired;
     }
 
+    /// <summary>A change from a guest's phone, which reads the game afresh and saves it.</summary>
+    public bool TryStartChange(string client)
+    {
+        using var mine = changes.AttemptAcquire(client);
+        if (!mine.IsAcquired) return false;
+        using var lease = changesInAll.AttemptAcquire();
+        return lease.IsAcquired;
+    }
+
     /// <summary>Who is asking, for the limits: see <see cref="ClientAddress"/>.</summary>
     public static string ClientKey(HttpContext http) => ClientAddress.Key(http);
 
@@ -131,6 +157,8 @@ public sealed class GuestGuard : IDisposable
         failures.Dispose();
         tables.Dispose();
         lookups.Dispose();
+        changes.Dispose();
+        changesInAll.Dispose();
     }
 
     private sealed class FailureCount
@@ -234,7 +262,7 @@ public static class GuestEndpoints
         SessionDocument? document = null;
         if (normalized is not null && (fresh || !guard.TryGetTable(normalized, out document)))
         {
-            if (!guard.TryStartLookup()) return (null, StatusCodes.Status503ServiceUnavailable);
+            if (!(fresh ? guard.TryStartChange(client) : guard.TryStartLookup())) return (null, StatusCodes.Status503ServiceUnavailable);
             document = await store.FindByShareCodeAsync(normalized, ct);
             if (document is not null) guard.Remember(normalized, document);
         }

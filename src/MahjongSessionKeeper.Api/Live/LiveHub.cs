@@ -13,7 +13,7 @@ namespace MahjongSessionKeeper.Api.Live;
 /// decided in one place. To follow something takes the same code or key as reading it, and wrong codes count the same.
 /// </summary>
 public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<GuestOptions> guests,
-    TournamentService tournaments, TimeProvider clock) : Hub
+    TournamentService tournaments, KeeperGuard keepers, TimeProvider clock) : Hub
 {
     public const string Path = "/api/live";
 
@@ -31,7 +31,9 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
     /// <summary>Follows what players declare at a game, for the scorekeeper's phone.</summary>
     public async Task<string?> FollowGame(Guid id, string key)
     {
-        if (KeeperKeys.Normalize(key) is not { } normalized || !guard.TryStartLookup()) return null;
+        if (Context.GetHttpContext() is not { } http || KeeperKeys.Normalize(key) is not { } normalized) return null;
+        // Ids and keys can be made up: not from what the guests' pages need.
+        if (!keepers.TryFollow(GuestGuard.LockoutKey(http))) return null;
         return await store.GetAsync(id, Context.ConnectionAborted) is { } d && d.OwnerKeyHash == KeeperKeys.Hash(normalized)
             ? await JoinAsync(LiveSignals.Calls(id)) : null;
     }
@@ -45,7 +47,7 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
             return await tournaments.FindAsync(code, http, Context.ConnectionAborted) is { } d && d.TournamentCode == ShareCodes.Normalize(code)
                 ? await JoinAsync(LiveSignals.Tournament(d.Id)) : null;
         }
-        catch (Exception e) when (e is TournamentService.BusyException or TournamentService.LockedOutException)
+        catch (Exception e) when (e is TournamentLimits.BusyException or TournamentService.LockedOutException)
         {
             return null; // the page keeps asking, and gets the reason that way
         }

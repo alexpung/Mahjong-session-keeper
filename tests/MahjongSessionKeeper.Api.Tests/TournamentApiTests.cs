@@ -92,6 +92,143 @@ public sealed class TournamentApiTests : IDisposable
         Game = new() { Ruleset = Domain.Rules.RulesetKind.Custom, Rounds = 1, CustomName = "American Mahjong", CustomDescription = "Use the 2026 card." },
     };
 
+    /// <summary>A tournament on a server with other limits than usual.</summary>
+    private static async Task<(ApiFactory Factory, HttpClient Organizer, OrganizerView View, Guid Id)> Strict(params (string Key, string Value)[] settings)
+    {
+        var strict = new ApiFactory { ExtraSettings = settings.ToDictionary(s => "Tournaments:" + s.Key, s => (string?)s.Value) };
+        var keeper = strict.Keeper();
+        var id = Guid.NewGuid();
+        var made = await keeper.PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json);
+        return (strict, keeper, (await made.Content.ReadFromJsonAsync<OrganizerView>(Json))!, id);
+    }
+
+    [Fact]
+    public async Task The_organizer_lets_each_player_in()
+    {
+        var made = await organizer.PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode, ApproveEntries: true), Json);
+        var code = (await made.Content.ReadFromJsonAsync<OrganizerView>(Json))!.Code;
+        var (ann, ben, fake) = (Phone(), Phone(), Phone());
+        Assert.Equal(EntryKind.Tournament, (await Enter(ann, code, "Anne")).Answer!.Kind);
+        await Enter(ben, code, "Ben");
+        await Enter(fake, code, "Nobody");
+        Assert.Equal(HttpStatusCode.Conflict, (await Enter(fake, code, "ben")).Status); // someone else asked for it
+        await Enter(ann, code, "Ann"); // a slip corrected: one request, under the new name
+
+        var seen = await View(ann, code);
+        Assert.Equal("Ann", seen.WaitingAs);
+        Assert.Null(seen.Me);
+        Assert.Empty(seen.Tournament.Players);
+        Assert.Empty(seen.Tournament.Waiting);
+        Assert.Null((await View(Phone(), code)).WaitingAs);
+
+        var waiting = (await organizer.GetFromJsonAsync<OrganizerView>($"/api/tournaments/{id}", Json))!.Tournament.Waiting;
+        Assert.Equal(["Ann", "Ben", "Nobody"], waiting.Select(w => w.Name).Order());
+        Assert.All(waiting, w => Assert.Equal("", w.Phone));
+        int Id(string name) => waiting.Single(w => w.Name == name).Id;
+        await Do(new(OrganizerAction.TurnAway, Several: [Id("Nobody")]));
+        var after = await Do(new(OrganizerAction.LetIn, Several: [Id("Ann"), Id("Ben")]));
+        Assert.Empty(after.Tournament.Waiting);
+        Assert.Equal(["Ann", "Ben"], after.Tournament.Players.Select(p => p.Name).Order());
+        Assert.Equal(after.Tournament.Players.Single(p => p.Name == "Ann").Id, (await View(ann, code)).Me);
+        Assert.Null((await View(fake, code)).WaitingAs);
+        Assert.Equal(EntryKind.Player, (await Enter(ann, code, "Ann")).Answer!.Kind);
+
+        await Do(new(OrganizerAction.ApproveEntries, On: false));
+        Assert.Equal(EntryKind.Player, (await Enter(fake, code, "Cai")).Answer!.Kind);
+        var fewer = await Do(new(OrganizerAction.RemoveSeveral, Several: [.. after.Tournament.Players.Select(p => p.Id)]));
+        Assert.Equal("Cai", Assert.Single(fewer.Tournament.Players).Name);
+    }
+
+    [Fact]
+    public async Task A_tournament_cannot_take_the_id_of_a_game()
+    {
+        var game = SessionSnapshot.From(GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(1), DateTimeOffset.UtcNow));
+        await factory.Keeper().PutAsJsonAsync($"/api/sessions/{game.Id}", game, Json);
+        var answer = await organizer.PutAsJsonAsync($"/api/tournaments/{game.Id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json);
+        Assert.Equal(HttpStatusCode.Conflict, answer.StatusCode);
+    }
+
+    [Fact]
+    public async Task One_tournament_that_changes_too_much_does_not_stop_another()
+    {
+        var (strict, keeper, _, busy) = await Strict(("ChangesPerMinute", "5"));
+        using var _ = strict;
+        Task<HttpResponseMessage> Change(Guid at) => keeper.PostAsJsonAsync($"/api/tournaments/{at}", new OrganizerCommand(OrganizerAction.Show), Json);
+        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.OK, (await Change(busy)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Change(busy)).StatusCode);
+        var other = Guid.NewGuid();
+        await keeper.PutAsJsonAsync($"/api/tournaments/{other}", new TournamentSetup("Other", Rules(), EntryMode.SharedCode), Json);
+        Assert.Equal(HttpStatusCode.OK, (await Change(other)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Made_up_keys_do_not_use_up_the_lookups_of_tournaments_being_played()
+    {
+        var (strict, keeper, made, known) = await Strict(("StrangersLookupsPerMinute", "3"));
+        using var _ = strict;
+        var answers = new List<HttpStatusCode>();
+        for (var i = 0; i < 5; i++) answers.Add((await strict.Keeper().GetAsync("/api/tournaments/")).StatusCode);
+        Assert.Equal(3, answers.Count(a => a == HttpStatusCode.OK));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, answers[^1]);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await keeper.GetAsync($"/api/tournaments/{Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await keeper.GetAsync($"/api/tournaments/{known}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await strict.CreateClient().GetAsync($"/api/tournament/{made.Code}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Guessing_the_judge_code_is_shut_out_but_not_for_a_judge()
+    {
+        var (strict, _, made, _) = await Strict(("FailedCodesAllowed", "3"));
+        using var _ = strict;
+        HttpClient With(string judgeCode)
+        {
+            var client = strict.CreateClient();
+            client.DefaultRequestHeaders.Add(TableSeats.Header, KeeperKeys.New());
+            client.DefaultRequestHeaders.Add(TournamentEndpoints.JudgeHeader, judgeCode);
+            return client;
+        }
+        var judge = With(made.JudgeCode);
+        Assert.True((await View(judge, made.Code)).Judge);
+        var stale = With("AAAA2222");
+        for (var i = 0; i < 6; i++) Assert.False((await View(stale, made.Code)).Judge); // the same one again isn't a guess
+        Assert.True((await View(With(made.JudgeCode), made.Code)).Judge);
+        Assert.False((await View(With("AAAA3333"), made.Code)).Judge);
+        Assert.False((await View(With("AAAA4444"), made.Code)).Judge);
+        Assert.False((await View(With(made.JudgeCode), made.Code)).Judge); // even the right one, from now on
+        Assert.True((await View(judge, made.Code)).Judge);
+        Assert.Equal(EntryKind.Player, (await Enter(With(""), made.Code, "Ann")).Answer!.Kind); // players aren't affected
+    }
+
+    [Fact]
+    public void Judges_are_notified_of_a_table_only_now_and_then()
+    {
+        using var limits = new TournamentLimits(Microsoft.Extensions.Options.Options.Create(new TournamentOptions { AlertsPerTable = 1, AlertsPerMinute = 3, AlertsPerMinuteInAll = 10 }));
+        var (cup, table) = (Guid.NewGuid(), Guid.NewGuid());
+        Assert.True(limits.MayAlert(cup, table, 2));
+        Assert.False(limits.MayAlert(cup, table, 2)); // called, taken back and called again
+        Assert.True(limits.MayAlert(cup, Guid.NewGuid(), 2));
+        Assert.True(limits.MayAlert(cup, Guid.NewGuid(), 2));
+        Assert.False(limits.MayAlert(cup, Guid.NewGuid(), 2)); // the tournament's own limit
+        Assert.True(limits.MayAlert(Guid.NewGuid(), Guid.NewGuid(), 4));
+        Assert.False(limits.MayAlert(Guid.NewGuid(), Guid.NewGuid(), 1)); // everyone's
+    }
+
+    [Fact]
+    public async Task A_game_waits_for_its_own_changes_only()
+    {
+        var locks = new SessionLocks();
+        var first = Guid.NewGuid();
+        var held = await locks.EnterAsync(first, default);
+        for (var i = 0; i < 200; i++) (await locks.EnterAsync(Guid.NewGuid(), default).WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        var next = locks.EnterAsync(first, default);
+        using var gone = new CancellationTokenSource(20);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => locks.EnterAsync(first, gone.Token));
+        Assert.False(next.IsCompleted);
+        held.Dispose();
+        (await next.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        (await locks.EnterAsync(first, default).WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+    }
+
     [Fact]
     public async Task Under_rules_the_app_does_not_score_only_a_judge_enters_the_final_scores()
     {

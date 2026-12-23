@@ -26,6 +26,9 @@ public sealed class KeeperOptions
 
     /// <summary>Reads (lists, games, deletes, new codes) in a minute for everyone together: each costs a database call.</summary>
     public int ReadsPerMinuteInAll { get; set; } = 1200;
+
+    /// <summary>Times one address may start following games over the live connection in a minute: once for each table, and when a connection was lost.</summary>
+    public int FollowsPerMinute { get; set; } = 60;
 }
 
 /// <summary>
@@ -45,6 +48,7 @@ public sealed class KeeperGuard : IDisposable
     }
 
     private readonly PartitionedRateLimiter<string> newGames;
+    private readonly PartitionedRateLimiter<string> follows;
     private readonly FixedWindowRateLimiter newGamesInAll;
     private readonly PartitionedRateLimiter<Guid> saves;
     private readonly FixedWindowRateLimiter savesInAll;
@@ -55,6 +59,8 @@ public sealed class KeeperGuard : IDisposable
         var o = options.Value;
         newGames = PartitionedRateLimiter.Create<string, string>(client => RateLimitPartition.GetFixedWindowLimiter(client, _ =>
             new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.NewGamesPerHour), Window = TimeSpan.FromHours(1), QueueLimit = 0 }));
+        follows = PartitionedRateLimiter.Create<string, string>(client => RateLimitPartition.GetFixedWindowLimiter(client, _ =>
+            new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.FollowsPerMinute), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         newGamesInAll = new FixedWindowRateLimiter(
             new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, o.NewGamesPerHourInAll), Window = TimeSpan.FromHours(1), QueueLimit = 0 });
         saves = PartitionedRateLimiter.Create<Guid, Guid>(game => RateLimitPartition.GetSlidingWindowLimiter(game, _ =>
@@ -67,6 +73,9 @@ public sealed class KeeperGuard : IDisposable
 
     /// <summary>A call that reads the database without saving: false when everyone together has made too many.</summary>
     public bool TryRead() => Take(readsInAll);
+
+    /// <summary>A scorekeeper's page starts following its game, which reads it.</summary>
+    public bool TryFollow(string client) => Take(follows, client) && TryRead();
 
     /// <summary>A save of <paramref name="game"/>; <paramref name="isNew"/> when it starts a game.</summary>
     public Verdict TrySave(string client, Guid game, bool isNew)
@@ -95,6 +104,7 @@ public sealed class KeeperGuard : IDisposable
     public void Dispose()
     {
         newGames.Dispose();
+        follows.Dispose();
         newGamesInAll.Dispose();
         saves.Dispose();
         savesInAll.Dispose();

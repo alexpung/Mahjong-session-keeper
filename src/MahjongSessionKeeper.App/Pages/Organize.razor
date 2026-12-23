@@ -112,6 +112,26 @@
                 }
                 break;
             case "players":
+                @if (!t.Started && t.Entry == EntryMode.SharedCode)
+                {
+                    <section class="settings-group">
+                        <ApproveEntriesChoice Value="t.ApproveEntries" Disabled="busy" ValueChanged="on => Run(new(OrganizerAction.ApproveEntries, On: on))" />
+                        @if (t.Waiting.Count > 0)
+                        {
+                            var chosen = t.Waiting.Where(w => letIn.Contains(w.Id)).Select(w => w.Id).ToList();
+                            <h2>@L.H("Waiting to be let in", "等候批准", "承認待ち")</h2>
+                            <NamePicks Names="[.. t.Waiting.Select(w => (w.Id, w.Name))]" @bind-Picked="letIn" />
+                            <div class="button-row">
+                                <button type="button" class="primary" disabled="@busy" @onclick="() => Run(new(OrganizerAction.LetIn, Several: chosen.Count > 0 ? chosen : [.. t.Waiting.Select(w => w.Id)]))">@(chosen.Count > 0 ? L.H($"Let in {chosen.Count}", $"批准 {chosen.Count} 人", $"{chosen.Count}人を承認") : L.H("Let all in", "全部批准", "全員を承認"))</button>
+                                <button type="button" disabled="@(busy || chosen.Count == 0)" @onclick="() => Run(new(OrganizerAction.TurnAway, Several: chosen))">@L.H("Turn away", "拒絕", "断る")</button>
+                            </div>
+                        }
+                        else if (t.ApproveEntries)
+                        {
+                            <p class="hint small">@L.H("Nobody is waiting. New entries appear here.", "沒有人等候。新報名會在此顯示。", "承認待ちの人はいません。新しいエントリーはここに表示されます。")</p>
+                        }
+                    </section>
+                }
                 <section class="settings-group">
                     @if (!t.Started)
                     {
@@ -135,7 +155,20 @@
                             </div>
                         }
                         <p class="hint small">@L.H("Each player's own code puts their entry on the phone it is used on, and works once. Tap a name to change it.", "玩家用自己的代碼，便可用該手機參賽；代碼只可使用一次。按名稱可更改。", "各自の専用コードを使ったスマホで参加でき、使えるのは1回だけです。名前を押すと変更できます。")</p>
-                        @Roster(t, t.Entrants)
+                        @if (!t.Started && t.Entrants.Count > 1)
+                        {
+                            <button type="button" aria-pressed="@removingSeveral" @onclick="() => (removingSeveral, removals, asking) = (!removingSeveral, NoOne, null)">@(removingSeveral ? L.H("Done removing", "完成移除", "削除を終える") : L.H("Remove several players", "移除多位玩家", "まとめて削除"))</button>
+                        }
+                        @if (removingSeveral && !t.Started)
+                        {
+                            var chosen = t.Entrants.Where(p => removals.Contains(p.Id)).Select(p => p.Id).ToList();
+                            <NamePicks Names="[.. t.Entrants.Select(p => (p.Id, p.Name))]" Picked="removals" PickedChanged="picked => (removals, asking) = (picked, null)" />
+                            <button type="button" class="@Ask("several")" disabled="@(busy || chosen.Count == 0)" @onclick='() => Twice("several", new(OrganizerAction.RemoveSeveral, Several: chosen))'>@(asking == "several" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H($"Remove {chosen.Count}", $"移除 {chosen.Count} 人", $"{chosen.Count}人を削除"))</button>
+                        }
+                        else
+                        {
+                            @Roster(t, t.Entrants)
+                        }
                     }
                 </section>
                 break;
@@ -392,6 +425,11 @@
                     }
                 </section>
 
+                @if (!t.Started && t.Waiting.Count > 0)
+                {
+                    <p class="notice"><a href="@To("players")">@L.H(t.Waiting.Count == 1 ? "1 player waits to be let in" : $"{t.Waiting.Count} players wait to be let in", $"{t.Waiting.Count} 位玩家等候批准", $"{t.Waiting.Count}人が承認を待っています")</a></p>
+                }
+
                 <nav class="menu-tiles" aria-label="@L.T("Menu", "選單", "メニュー")">
                     @if (t.Current is { } now)
                     {
@@ -562,6 +600,11 @@
     }
 
     /// <summary>The first tap asks, the second does it.</summary>
+    // Those ticked under "Waiting to be let in", and to be removed.
+    private static readonly IReadOnlySet<int> NoOne = new HashSet<int>();
+    private IReadOnlySet<int> letIn = NoOne, removals = NoOne;
+    private bool removingSeveral;
+
     private Task Twice(string what, OrganizerCommand command)
     {
         if (asking == what) return Run(command);

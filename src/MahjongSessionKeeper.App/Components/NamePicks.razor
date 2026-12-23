@@ -1,0 +1,36 @@
+@* Names to tick, with one tick for all of them. *@
+<ul class="roster picks">
+    @if (Names.Count > 1)
+    {
+        <li>
+            <label class="choice">
+                <input type="checkbox" checked="@(Names.All(n => Picked.Contains(n.Id)))" @onchange="All" />
+                <span class="hint">@L.H($"All {Names.Count}", $"全部 {Names.Count} 人", $"全員（{Names.Count}人）")</span>
+            </label>
+        </li>
+    }
+    @foreach (var (id, name) in Names)
+    {
+        <li @key="id">
+            <label class="choice">
+                <input type="checkbox" checked="@Picked.Contains(id)" @onchange="() => Toggle(id)" />
+                <span>@name</span>
+            </label>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<(int Id, string Name)> Names { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlySet<int> Picked { get; set; } = new HashSet<int>();
+    [Parameter] public EventCallback<IReadOnlySet<int>> PickedChanged { get; set; }
+
+    private Task All() => PickedChanged.InvokeAsync(Names.All(n => Picked.Contains(n.Id)) ? new HashSet<int>() : Names.Select(n => n.Id).ToHashSet());
+
+    private Task Toggle(int id)
+    {
+        var after = Picked.ToHashSet();
+        if (!after.Remove(id)) after.Add(id);
+        return PickedChanged.InvokeAsync(after);
+    }
+}
