@@ -77,6 +77,10 @@
             {
                 <JudgeAlerts Tournament="t" Live="v.Live" Code="@v.Code" JudgeCode="@judgeCode" Offset="follower.Offset" OnAnswered="n => { judging ??= n; follower.Refresh(); }" />
             }
+            @if (v.Judge && !t.IsOver)
+            {
+                <JudgePush Code="@v.Code" JudgeCode="@judgeCode" />
+            }
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
                 <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />

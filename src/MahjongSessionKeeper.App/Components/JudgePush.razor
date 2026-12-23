@@ -1,0 +1,141 @@
+@implements IAsyncDisposable
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@* On a judge's or the organizer's phone: notifications when a table calls, which also reach a locked phone. *@
+@if (state is "ready" or "denied" or "home")
+{
+    <section class="judge-push">
+        @if (on)
+        {
+            <p class="hint small">@L.H("This phone gets a notification when a table calls a judge, also while locked.", "有牌桌叫裁判時，這部手機會收到通知，鎖定時亦然。", "卓が審判を呼ぶと、ロック中でもこのスマホに通知が届きます。") <button type="button" class="link" disabled="@busy" @onclick="TurnOffAsync">@L.H("Turn off", "關閉", "オフにする")</button></p>
+        }
+        else
+        {
+            <button type="button" disabled="@(busy || (state == "ready" && key is null))" @onclick="TurnOnAsync">@L.H("Alert me when this phone is locked", "手機鎖定時也通知我", "ロック中も通知する")</button>
+            @if (help && state == "home")
+            {
+                <p class="hint small">@(JudgeCode is not null
+                    ? L.H("On an iPhone this works from the Home Screen: tap Share, then “Add to Home Screen”. Open the app from there, enter the judge code again and tap this button.", "iPhone 須從主畫面開啟才可使用：按「分享」，再按「加入主畫面」。從主畫面開啟後，再次輸入裁判代碼並按此按鈕。", "iPhoneではホーム画面から開くと使えます。「共有」から「ホーム画面に追加」を押し、そこから開いて審判コードをもう一度入力し、このボタンを押してください。")
+                    : L.H("On an iPhone this works from the Home Screen: tap Share, then “Add to Home Screen”. Open the app from there, enter your key at the bottom of the home page, and tap this button.", "iPhone 須從主畫面開啟才可使用：按「分享」，再按「加入主畫面」。從主畫面開啟後，在主頁底部輸入你的密鑰，再按此按鈕。", "iPhoneではホーム画面から開くと使えます。「共有」から「ホーム画面に追加」を押し、そこから開いてホームの一番下でパスキーを入力し、このボタンを押してください。"))</p>
+            }
+            else if (help && state == "denied")
+            {
+                <p class="hint small">@L.H("Notifications are blocked for this site. Allow them in the browser's or phone's settings, then try again.", "此網站的通知已被封鎖。請在瀏覽器或手機設定中允許，然後再試。", "このサイトの通知はブロックされています。ブラウザまたはスマホの設定で許可してから、もう一度お試しください。")</p>
+            }
+        }
+        @if (error is not null)
+        {
+            <p class="errors" role="alert">@L.H(error)</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+
+    /// <summary>The judge's code; null on the organizer's phone, whose key does.</summary>
+    [Parameter] public string? JudgeCode { get; set; }
+
+    private const string Unusable = "This browser's notifications can't be used.";
+
+    private sealed record Subscription(string Endpoint, string P256dh, string Auth);
+
+    private IJSObjectReference? module;
+    private string? state;
+    private string? key;
+    private string? error;
+    private bool on;
+    private bool help;
+    private bool busy;
+
+    /// <summary>Remembers that they were turned on here: each tournament has its own list of phones.</summary>
+    private string StorageKey => $"msk.alerts.{Code}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/push.js");
+            state = await module.InvokeAsync<string>("state");
+            if (state == "ready")
+            {
+                // Ahead of the tap: iPhones only ask for leave right after one.
+                key = await Api.AlertKeyAsync(Code, JudgeCode);
+                if (await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey) is not null && await module.InvokeAsync<Subscription?>("current") is { } held)
+                {
+                    // Told again each time, as browsers change the address now and then.
+                    await Api.SetAlertsAsync(Code, Request(held), JudgeCode);
+                    on = true;
+                }
+            }
+        }
+        catch (JSException) { }
+        catch (ApiException e)
+        {
+            // A server without them yet: nothing to offer.
+            if (e.Status == System.Net.HttpStatusCode.NotFound) state = null;
+            else error = e.Message;
+        }
+        StateHasChanged();
+    }
+
+    private AlertRequest Request(Subscription s, bool on = true, bool @try = false) => new(s.Endpoint, s.P256dh, s.Auth, L.Mode.ToString(), on, @try);
+
+    private async Task TurnOnAsync()
+    {
+        help = true;
+        if (state != "ready" || key is null || module is null) return;
+        (busy, error) = (true, null);
+        try
+        {
+            if (await module.InvokeAsync<Subscription?>("subscribe", key) is { } made)
+            {
+                await Api.SetAlertsAsync(Code, Request(made, @try: true), JudgeCode);
+                await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, "on");
+                on = true;
+            }
+            else state = await module.InvokeAsync<string>("state");
+        }
+        catch (JSException)
+        {
+            error = Unusable;
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task TurnOffAsync()
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            if (await module!.InvokeAsync<Subscription?>("current") is { } held) await Api.SetAlertsAsync(Code, Request(held, on: false), JudgeCode);
+            await JS.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+            on = false;
+        }
+        catch (JSException) { }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

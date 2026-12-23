@@ -32,6 +32,10 @@ public static class TournamentEndpoints
         else services.AddSingleton<ITournamentStore, FileTournamentStore>();
         services.AddSingleton<TournamentService>();
         services.AddSingleton<Once>();
+        services.AddSingleton<WebPush>();
+        // The addresses come from phones: a redirect could lead anywhere.
+        services.AddHttpClient(WebPush.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
         var perMinute = configuration.GetSection(TournamentOptions.Section).Get<TournamentOptions>()?.RequestsPerMinute ?? new TournamentOptions().RequestsPerMinute;
         services.AddRateLimiter(o => o.AddPolicy(RateLimitPolicy, http => RateLimitPartition.GetSlidingWindowLimiter(GuestGuard.ClientKey(http),
             _ => new SlidingWindowRateLimiterOptions { PermitLimit = Math.Max(1, perMinute), Window = TimeSpan.FromMinutes(1), SegmentsPerWindow = 6, QueueLimit = 0 })));
@@ -159,12 +163,30 @@ public static class TournamentEndpoints
             TournamentService tournaments, Once once, CancellationToken ct) =>
         {
             if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
-            if (!IsJudge(http, d)) return Results.Problem("Only a judge can do that.", statusCode: StatusCodes.Status403Forbidden);
+            if (!IsJudge(http, d)) return NotAJudge();
             await once.RunAsync(http, $"judge:{d.Id}", () => tournaments.ChangeTableAsync(d.Id, round => round.Tables.FirstOrDefault(t => t.Number == number),
                 (document, _) => TableRules.Apply(document, call, tournaments.Now)));
             return Results.NoContent();
         });
+
+        // Notifications for a judge's phone, which reach it while it is locked too.
+        open.MapGet("/{code}/alerts", async (string code, HttpContext http, TournamentService tournaments, WebPush push, CancellationToken ct) =>
+            await FindOpenAsync(code, http, tournaments, ct) is not { } d ? NoSuchCode()
+            : IsJudge(http, d) ? Results.Ok(new AlertKey(await push.PublicKeyAsync())) : NotAJudge());
+
+        open.MapPost("/{code}/alerts", async (string code, [FromBody] AlertRequest request, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
+        {
+            if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
+            if (!IsJudge(http, d)) return NotAJudge();
+            var language = request.Language is { Length: <= 10 } l ? l : "English";
+            var phone = new JudgePhone(request.Endpoint ?? "", request.P256dh ?? "", request.Auth ?? "", language, KeeperKeys.OwnerOf(http) == d.OrganizerKeyHash);
+            await tournaments.SetJudgePhoneAsync(d.Id, phone, request.On);
+            if (request is { On: true, Try: true }) await tournaments.TryJudgePhoneAsync(d, phone);
+            return Results.NoContent();
+        });
     }
+
+    private static IResult NotAJudge() => Results.Problem("Only a judge can do that.", statusCode: StatusCodes.Status403Forbidden);
 
     /// <summary>The tournament with this code of its own: a player's or judge's code in the address isn't one.</summary>
     private static async Task<TournamentDocument?> FindOpenAsync(string code, HttpContext http, TournamentService tournaments, CancellationToken ct) =>

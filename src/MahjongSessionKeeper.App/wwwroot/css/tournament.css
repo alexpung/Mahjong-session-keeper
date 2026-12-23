@@ -681,6 +681,14 @@ section.banner p {
         max-width: 45%;
     }
 
+.judge-push {
+    margin-bottom: 1rem;
+}
+
+    .judge-push button:not(.link) {
+        width: 100%;
+    }
+
 .judge-sound {
     width: 100%;
     margin-bottom: 1rem;

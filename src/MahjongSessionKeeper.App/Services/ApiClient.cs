@@ -223,12 +223,27 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
 
     /// <summary>Corrects a table, as a judge or as the organizer (whose keeper key goes along when there is no judge code).</summary>
     public Task JudgeAsync(string code, int table, JudgeCall call, string? judgeCode, CancellationToken ct = default) =>
-        OnceAsync(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/tables/{table}/judge", call, async request =>
+        OnceAsync(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/tables/{table}/judge", call,
+            async request => await ReadAsync<JsonElement>(await AskAsync(await AsJudgeAsync(request, judgeCode), ct), ct));
+
+    /// <summary>The server's key, to subscribe a judge's phone to notifications with.</summary>
+    public async Task<string> AlertKeyAsync(string code, string? judgeCode, CancellationToken ct = default) =>
+        (await ReadAsync<AlertKey>(await AskAsync(await AsJudgeAsync(new(HttpMethod.Get, $"api/tournament/{Uri.EscapeDataString(code)}/alerts"), judgeCode), ct), ct)).Key;
+
+    /// <summary>Turns notifications of tables' calls on or off for this phone.</summary>
+    public async Task SetAlertsAsync(string code, AlertRequest alerts, string? judgeCode, CancellationToken ct = default) =>
+        await ReadAsync<JsonElement>(await AskAsync(await AsJudgeAsync(new(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/alerts")
         {
-            await AsMyselfAsync(request, judgeCode);
-            if (judgeCode is null && account.Key is { } key) request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
-            return await ReadAsync<JsonElement>(await AskAsync(request, ct), ct);
-        });
+            Content = JsonContent.Create(alerts, options: Json),
+        }, judgeCode), ct), ct);
+
+    /// <summary>With the judge code, or the organizer's keeper key when there is none.</summary>
+    private async Task<HttpRequestMessage> AsJudgeAsync(HttpRequestMessage request, string? judgeCode)
+    {
+        await AsMyselfAsync(request, judgeCode);
+        if (judgeCode is null && account.Key is { } key) request.Headers.TryAddWithoutValidation("X-Keeper-Key", key);
+        return request;
+    }
 
     /// <summary>Sends a change that must not count twice when it is sent again after its answer got lost.</summary>
     private async Task<T> OnceAsync<T>(HttpMethod method, string address, object body, Func<HttpRequestMessage, Task<T>> send)

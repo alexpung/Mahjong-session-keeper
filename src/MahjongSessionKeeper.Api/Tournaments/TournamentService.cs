@@ -43,6 +43,7 @@ public sealed class TournamentService : IDisposable
     private readonly SessionLocks tableLocks;
     private readonly GuestGuard guests;
     private readonly LiveSignals live;
+    private readonly WebPush push;
     private readonly TimeProvider clock;
     private readonly SessionLocks locks = new();
     private readonly GuestGuard guard;
@@ -53,10 +54,10 @@ public sealed class TournamentService : IDisposable
 
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
-    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live,
+    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live, WebPush push,
         IOptions<TournamentOptions> options, TimeProvider clock)
     {
-        (this.store, this.games, this.tableLocks, this.guests, this.live, this.clock) = (store, games, tableLocks, guests, live, clock);
+        (this.store, this.games, this.tableLocks, this.guests, this.live, this.push, this.clock) = (store, games, tableLocks, guests, live, push, clock);
         // The same protection guests' table codes have, with room for a hall.
         guard = new GuestGuard(Options.Create(new GuestOptions
         {
@@ -226,7 +227,7 @@ public sealed class TournamentService : IDisposable
         if (c.Action == OrganizerAction.NewJudgeCode)
         {
             cache.Remove(document.JudgeCode);
-            document = document with { JudgeCode = NewCode() };
+            document = document with { JudgeCode = NewCode(), JudgePhones = document.JudgePhones?.Where(p => p.Organizer).ToList() };
         }
         var after = c.Action switch
         {
@@ -413,7 +414,68 @@ public sealed class TournamentService : IDisposable
         if (ReferenceEquals(changed, document)) return;
         await SaveTableAsync(changed with { UpdatedAt = Now });
         live.TournamentChanged(tournament, table.Number);
+        if (changed.JudgeWanted is { Coming: false } wanted && wanted != document.JudgeWanted) _ = CallJudgesAsync(tournament, table, wanted);
     }
+
+    // ---- Judges' phones ----
+
+    private const int MostJudgePhones = 30;
+
+    /// <summary>A judge's phone wants notifications, or no longer does.</summary>
+    public async Task SetJudgePhoneAsync(Guid id, JudgePhone phone, bool on)
+    {
+        if (on) WebPush.Check(phone);
+        await ChangeJudgePhonesAsync(id, phones =>
+        {
+            if (on ? phones.Contains(phone) : phones.All(p => p.Endpoint != phone.Endpoint)) return phones;
+            var others = phones.Where(p => p.Endpoint != phone.Endpoint);
+            return [.. (on ? others.Append(phone) : others).TakeLast(MostJudgePhones)];
+        });
+    }
+
+    /// <summary>Not a change to the tournament: nobody's copy of it is out of date.</summary>
+    private async Task ChangeJudgePhonesAsync(Guid id, Func<IReadOnlyList<JudgePhone>, IReadOnlyList<JudgePhone>> change)
+    {
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is not { } document) return;
+        var before = document.JudgePhones ?? [];
+        var after = change(before);
+        if (ReferenceEquals(before, after)) return;
+        document = document with { JudgePhones = after };
+        await store.SaveAsync(document, ToTheEnd);
+        lock (cache) Remember(document);
+    }
+
+    /// <summary>Notifies the judges' phones. The table's call is recorded already, so nobody waits for it.</summary>
+    private async Task CallJudgesAsync(Guid id, TournamentTable table, JudgeWanted wanted)
+    {
+        try
+        {
+            if (await GetAsync(id, ToTheEnd) is not { JudgePhones: { Count: > 0 } phones } document) return;
+            var caller = document.Snapshot.Tournament.NameOf(table.Seats[wanted.Seat]);
+            var gone = new List<string>();
+            await Parallel.ForEachAsync(phones, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (phone, _) =>
+            {
+                if (!await push.SendAsync(phone, Alert(document, phone, table.Number, caller), $"table-{table.Number}"))
+                    lock (gone) gone.Add(phone.Endpoint);
+            });
+            if (gone.Count > 0) await ChangeJudgePhonesAsync(id, now => [.. now.Where(p => !gone.Contains(p.Endpoint))]);
+        }
+        catch (Exception e)
+        {
+            push.Failed(e);
+        }
+    }
+
+    /// <summary>A notification that shows that they work.</summary>
+    public Task TryJudgePhoneAsync(TournamentDocument document, JudgePhone phone) => push.SendAsync(phone, Alert(document, phone, 0, ""), "try");
+
+    /// <summary>What sw.js reads. Table 0 is the one that shows that it works.</summary>
+    private static object Alert(TournamentDocument document, JudgePhone phone, int table, string caller) => new
+    {
+        table, caller, language = phone.Language, tournament = document.Snapshot.Tournament.Name,
+        page = phone.Organizer ? $"organize/{document.Id}" : $"tournament/{document.TournamentCode}",
+    };
 
     private async Task SaveAsync(TournamentDocument document)
     {

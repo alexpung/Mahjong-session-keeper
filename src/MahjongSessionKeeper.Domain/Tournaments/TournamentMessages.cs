@@ -124,6 +124,16 @@ public enum EntryKind
 /// <param name="Code">The tournament's code.</param>
 public sealed record EntryAnswer(EntryKind Kind, string Code, string Name);
 
+/// <summary>The server's public key, which a browser needs to let it send notifications.</summary>
+public sealed record AlertKey(string Key);
+
+/// <summary>A judge's phone asks for a notification whenever a table calls, also while it is locked; or no longer does.</summary>
+/// <param name="Endpoint">Where the browser's maker takes messages for this phone.</param>
+/// <param name="P256dh">The browser's public key, to encrypt them with; base64url, like <paramref name="Auth"/>.</param>
+/// <param name="Language">The language the app is in on that phone.</param>
+/// <param name="Try">Send one now, to show that it works.</param>
+public sealed record AlertRequest(string? Endpoint, string? P256dh = null, string? Auth = null, string? Language = null, bool On = true, bool Try = false);
+
 /// <summary>A table's call for a judge. It ends when a judge does something there, or once they came and play went on.</summary>
 /// <param name="Seat">Whose phone called.</param>
 /// <param name="Coming">A judge has said they are on the way.</param>

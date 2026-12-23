@@ -198,12 +198,16 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
         await store!.SaveAsync(new SessionDocument(game.Id, "keeper", now, game, "GAMECODE", 1000), default);
         var made = Tournament.Create("Cup", new TournamentRules { Game = SettingsSnapshot.From(ZungJungSettings.Default) }, EntryMode.NameList, new Random(1))
             .AddPlayers(["Ann"], () => "PLAYER22");
-        var saved = new TournamentDocument(Guid.NewGuid(), "keeper", "CUPCODE2", "JUDGE222", [], now, 1000, new(made)).With(made, now);
+        var saved = new TournamentDocument(Guid.NewGuid(), "keeper", "CUPCODE2", "JUDGE222", [], now, 1000, new(made),
+            [new("https://fcm.googleapis.com/x", "key", "auth", "Both", true)]).With(made, now);
         await tournaments.SaveAsync(saved, default);
 
         foreach (var code in new[] { "CUPCODE2", "JUDGE222", "PLAYER22" }) Assert.Equal(saved.Id, (await tournaments.FindAsync(code, default))?.Id);
         Assert.Null(await tournaments.FindAsync("GAMECODE", default));
         Assert.Equal("Ann", (await tournaments.GetAsync(saved.Id, default))!.Snapshot.Tournament.Players[0].Name);
+        Assert.Equal(saved.JudgePhones, (await tournaments.GetAsync(saved.Id, default))!.JudgePhones);
+        Assert.Equal("first", await tournaments.KeepPushKeyAsync(() => "first", default));
+        Assert.Equal("first", await tournaments.KeepPushKeyAsync(() => "second", default));
         // The same key's games and tournaments share the container and never turn up in each other's lists.
         Assert.Equal(saved.Id, Assert.Single(await tournaments.ListAsync("keeper", default)).Id);
         Assert.Equal(game.Id, Assert.Single(await store.ListAsync("keeper", now.AddDays(-1), default)).Id);

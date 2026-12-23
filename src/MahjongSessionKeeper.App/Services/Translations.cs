@@ -241,6 +241,7 @@ public static partial class Translations
         ["This phone isn't playing in the tournament. Enter your own code first."] = new("這部手機未有參賽，請先輸入你的專屬代碼。", "このスマホは大会に参加していません。先に専用コードを入力してください。"),
         ["The table no longer needs a judge."] = new("這桌已不需要裁判。", "この卓の審判の呼び出しは取り消されました。"),
         ["Another judge is already on the way."] = new("已有其他裁判前往。", "別の審判がすでに向かっています。"),
+        ["This browser's notifications can't be used."] = new("無法使用此瀏覽器的通知。", "このブラウザの通知は利用できません。"),
         ["Only a judge can do that."] = new("只有裁判可以這樣做。", "審判だけができる操作です。"),
         ["This tournament was made with another key; only that key can change it."] = new("此比賽由另一個密鑰建立，只有該密鑰可以更改。", "この大会は別のパスキーで作られました。変更できるのはそのパスキーだけです。"),
         ["Some tables are still playing."] = new("仍有牌桌進行中。", "まだ対局中の卓があります。"),

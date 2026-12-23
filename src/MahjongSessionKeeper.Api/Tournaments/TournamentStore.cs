@@ -15,9 +15,10 @@ namespace MahjongSessionKeeper.Api.Tournaments;
 /// (<see cref="SessionDocument.Tournament"/> points back here), without an owner key.
 /// </summary>
 /// <param name="EntryCodes">Every player's own code, and the one they entered with, to find the tournament by any of them.</param>
+/// <param name="JudgePhones">The phones to notify when a table calls a judge.</param>
 /// <param name="Snapshot">The tournament, under the path the container leaves out of its index.</param>
 public sealed record TournamentDocument(Guid Id, string OrganizerKeyHash, string TournamentCode, string JudgeCode, IReadOnlyList<string> EntryCodes,
-    DateTimeOffset UpdatedAt, int Ttl, TournamentContent Snapshot)
+    DateTimeOffset UpdatedAt, int Ttl, TournamentContent Snapshot, IReadOnlyList<JudgePhone>? JudgePhones = null)
 {
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAt;
 
@@ -35,6 +36,10 @@ public sealed record TournamentDocument(Guid Id, string OrganizerKeyHash, string
 
 public sealed record TournamentContent(Tournament Tournament);
 
+/// <summary>A phone that gets notifications (see <see cref="WebPush"/>).</summary>
+/// <param name="Organizer">It has the organizer's key, not the judge code: a new judge code leaves it be.</param>
+public sealed record JudgePhone(string Endpoint, string P256dh, string Auth, string Language, bool Organizer);
+
 public interface ITournamentStore
 {
     Task<IReadOnlyList<TournamentDocument>> ListAsync(string organizerKeyHash, CancellationToken ct);
@@ -44,6 +49,9 @@ public interface ITournamentStore
     Task<TournamentDocument?> FindAsync(string code, CancellationToken ct);
     Task SaveAsync(TournamentDocument document, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
+
+    /// <summary>The server's key for notifications: the one kept, or this one from now on when there is none yet.</summary>
+    Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct);
 }
 
 /// <summary>Tournaments in JSON files, for running locally and for tests; see <see cref="FileSessionStore"/>.</summary>
@@ -95,6 +103,13 @@ public sealed class FileTournamentStore : ITournamentStore
         return Task.CompletedTask;
     }
 
+    public async Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct)
+    {
+        var path = Path.Combine(folder, "push-key.txt");
+        if (!File.Exists(path)) await File.WriteAllTextAsync(path, make(), ct);
+        return await File.ReadAllTextAsync(path, ct);
+    }
+
     private string PathFor(Guid id) => Path.Combine(folder, $"{id:N}.json");
 }
 
@@ -137,6 +152,31 @@ public sealed class CosmosTournamentStore(CosmosSessionStore games) : ITournamen
             await container.DeleteItemAsync<TournamentDocument>(Key(id), new PartitionKey(Key(id)), cancellationToken: ct);
         }
         catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+    }
+
+    /// <summary>An item whose id is no Guid, so no request for a game or a tournament can reach it.</summary>
+    private sealed record PushKeyItem(string Id, string PushKey);
+
+    public async Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct)
+    {
+        const string id = "push-key";
+        var container = await games.GetContainerAsync(ct);
+        try
+        {
+            return (await container.ReadItemAsync<PushKeyItem>(id, new PartitionKey(id), cancellationToken: ct)).Resource.PushKey;
+        }
+        catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+        var made = make();
+        try
+        {
+            await container.CreateItemAsync(new PushKeyItem(id, made), new PartitionKey(id), cancellationToken: ct);
+            return made;
+        }
+        catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            // Another copy of the server was first, during a deployment.
+            return (await container.ReadItemAsync<PushKeyItem>(id, new PartitionKey(id), cancellationToken: ct)).Resource.PushKey;
+        }
     }
 
     private async Task<IReadOnlyList<TournamentDocument>> QueryAsync(QueryDefinition query, CancellationToken ct)
