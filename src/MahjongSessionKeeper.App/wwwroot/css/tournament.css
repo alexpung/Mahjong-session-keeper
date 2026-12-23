@@ -174,11 +174,6 @@
         color: var(--muted);
     }
 
-    .my-place b {
-        color: var(--text);
-        letter-spacing: 0.05em;
-    }
-
     .my-place strong {
         display: block;
         font-size: 1.8rem;
@@ -411,13 +406,6 @@ section.banner p {
         outline: 2px solid var(--accent);
     }
 
-    .pairing header {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 0.5rem;
-    }
-
     .pairing h3 {
         margin: 0;
         font-size: 1.05em;
@@ -441,12 +429,6 @@ section.banner p {
             font-weight: 700;
             color: var(--accent);
         }
-
-.pairing-code {
-    color: var(--muted);
-    font-size: 0.85em;
-    letter-spacing: 0.04em;
-}
 
 .pairing-wind {
     flex: none;
@@ -908,13 +890,9 @@ button.link.danger {
     background: rgba(0, 0, 0, 0.25);
 }
 
+/* One line, or the last player falls off the card. */
 .hall .pairing h3 {
     font-size: 1.3em;
-}
-
-/* One line, or the last player falls off the card. */
-.hall .pairing h3,
-.hall .pairing-code {
     white-space: nowrap;
 }
 

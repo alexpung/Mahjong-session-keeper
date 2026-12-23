@@ -128,7 +128,6 @@
                             <div><small>@L.H("Table", "牌桌", "卓")</small><strong>@table.Number</strong></div>
                             <div><small>@L.H("Seat", "座位", "席")</small><strong>@TournamentText.Seat(L, seat)</strong></div>
                         </div>
-                        <p>@L.H("Table code", "牌桌代碼", "卓コード") <b translate="no">@ShareCode.Display(table.Code)</b></p>
                     </section>
                     @if (t.Current.State != RoundState.Playing || game is null)
                     {
