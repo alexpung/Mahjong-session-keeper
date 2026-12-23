@@ -307,7 +307,7 @@
                     }
                     else if (t.Current is null or { State: RoundState.Finished })
                     {
-                        var players = t.In.Count;
+                        var players = t.NextPlayers;
                         @if (!t.Started)
                         {
                             <p>@L.H($"{players} players have entered.", $"已有 {players} 位玩家報名。", $"{players}人がエントリーしています。") @(players < 4 ? L.H("At least 4 players are needed.") : default)</p>
@@ -319,6 +319,10 @@
                             {
                                 <p>@L.H("Out:", "出局：", "敗退：") @string.Join(L.IsCjk ? "、" : ", ", t.Current.Out.Select(t.NameOf))</p>
                             }
+                        }
+                        @if (t.ToBringBack() is { Count: > 0 } back)
+                        {
+                            <p class="hint">@L.H("Back in, for those who left:", "補上退出者的空位：", "棄権者に代わって復帰：") @string.Join(L.IsCjk ? "、" : ", ", back.Select(t.NameOf))</p>
                         }
                         @if (players >= 4 && players % 4 != 0)
                         {

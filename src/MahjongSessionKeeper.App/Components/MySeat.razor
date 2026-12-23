@@ -87,6 +87,10 @@
         {
             <p class="my-seat-state">@L.H("Riichi sent. Your stick appears once the scorekeeper's phone picks it up.", "已送出立直。記分手機收到後，你的立直棒便會出現。", "リーチを送りました。記録係のスマホが受け取るとリーチ棒が表示されます。")</p>
         }
+        else if (!Session.CanAffordRiichi(mine))
+        {
+            <p class="my-seat-state">@L.H("Riichi needs 1,000 points under these rules.")</p>
+        }
         else if (confirming)
         {
             <p class="my-seat-state">@L.H($"Declare riichi for {Session.Players[mine]}? Your 1,000 stick goes on the table.", $"為 {Session.Players[mine]} 宣告立直？你的 1,000 點立直棒會放上檯面。", $"{Session.Players[mine]}さんのリーチを宣言しますか？1,000点棒を供託します。")</p>

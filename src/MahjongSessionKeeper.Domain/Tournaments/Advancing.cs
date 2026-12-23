@@ -78,11 +78,12 @@ public sealed partial record Tournament
         if (mine is not { } table) return me with { GoingOn = true }; // sits out, and goes on
         if (table.Result is not { } result) return me;
         var place = result.Places[Seat(table, player)];
-        // Those with the same place elsewhere, for the places left over.
-        var better = order.Select((r, i) => (r.Player, Index: i)).Count(o => o.Player != player && now.Current.TableOf(o.Player) is { Result: { } other } t
-            && other.Places[Seat(t, o.Player)] == place
-            && (other.Points[Seat(t, o.Player)], -o.Index).CompareTo((result.Points[Seat(table, player)], -at)) > 0);
-        return me with { TablePlace = place, GoingOn = place <= me.PerTable || (place == me.PerTable + 1 && better < me.BestOfNext) };
+        // Ahead of them: the better places at every table (without players who left since the round began, so there may be
+        // fewer than one a table), and at the tables with a result the same place with more points.
+        var ahead = now.Current.Tables.Where(t => t.Result is null).Sum(t => Math.Min(place - 1, t.Seats.Count(left.Contains)))
+            + order.Select((r, i) => (r.Player, Index: i)).Count(o => o.Player != player && now.Current.TableOf(o.Player) is { Result: { } other } t
+                && (-other.Places[Seat(t, o.Player)], other.Points[Seat(t, o.Player)], -o.Index).CompareTo((-place, result.Points[Seat(table, player)], -at)) > 0);
+        return me with { TablePlace = place, GoingOn = ahead < places };
     }
 
     private static int Seat(TournamentTable table, int player) => table.Seats.ToList().IndexOf(player);

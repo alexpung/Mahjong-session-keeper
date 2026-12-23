@@ -205,6 +205,64 @@ public class RiichiSessionTests
     }
 
     [Fact]
+    public void A_double_ron_is_saved_whatever_hands_came_before()
+    {
+        var s = New();
+        for (var i = 0; i < 4; i++) s = s.RecordRiichiWin(1, null, new RiichiValue(1, 30), [], T0);
+        s = s.RecordRiichiWin(1, 0, new RiichiValue(2, 30), [], T0);
+        s = s.RecordRiichiWin(2, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
+        s = s.RecordRiichiWin(3, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+
+        // Three winners on one discard are the most there can be.
+        var snap = SessionSnapshot.From(s);
+        Assert.Throws<FormatException>(() => (snap with { Hands = [.. snap.Hands, snap.Hands[^1]] }).ToSession());
+    }
+
+    [Theory]
+    [InlineData(1, new[] { -330, 350, 50, -150 })] // the winner, still first
+    [InlineData(0, new[] { -410, 430, 50, -150 })]
+    public void A_penalty_nobody_receives_costs_the_player_and_helps_nobody(int fined, int[] points)
+    {
+        var s = Win(New(), 1, 0, han: 5); // Ben 33,000, Ann 17,000
+        Assert.Equal([-330, 430, 50, -150], s.EndNow(T0).FinalPoints!.Value.ToArray());
+        foreach (var payment in new[] { AdjustmentPayment.LosesPoints, AdjustmentPayment.DeductAtEnd })
+            Assert.Equal(points, s.ApplyAdjustment(fined, payment, 8000, null, AdjustmentReason.FalseWin, null, T0).EndNow(T0).FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void Sticks_left_on_the_table_go_to_nobody_under_wrc_rules()
+    {
+        var s = New(JapaneseSettings.For(RiichiPreset.Wrc)).ToggleRiichi(1).RecordRiichiDraw([true, true, true, true], abortive: false, T0).EndNow(T0);
+        Assert.Equal([30000, 29000, 30000, 30000], s.Scores.ToArray());
+        Assert.Equal([150, -160, 50, -50], s.FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void A_riichi_stick_does_not_end_the_game()
+    {
+        // The last dealer wins but stays 500 behind Ben; Ben's stick then puts the dealer ahead, in the middle of a hand.
+        var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly) });
+        s = Win(s, 1, 0); s = Win(s, 2, 0); s = Win(s, 3, 0);
+        s = Win(s, 3, 0);
+        s = s.ApplyAdjustment(1, AdjustmentPayment.GainsPoints, s.Scores[3] + 500 - s.Scores[1], null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(s.IsOver);
+        s = s.ToggleRiichi(1);
+        Assert.True(s.Scores[3] > s.Scores[1]);
+        Assert.False(s.IsOver);
+        Assert.True(Win(s, 1, 0).IsOver);
+
+        // Nor one that takes a player below zero; and it can be taken back.
+        var low = New().ApplyAdjustment(2, AdjustmentPayment.LosesPoints, 24500, null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(low.CanAffordRiichi(2));
+        Assert.True(low.CanAffordRiichi(1));
+        Assert.False(low.ToggleRiichi(2).IsOver);
+        Assert.Equal(500, low.ToggleRiichi(2).ToggleRiichi(2).Scores[2]);
+        Assert.True(New(JapaneseSettings.For(RiichiPreset.Wrc)).ApplyAdjustment(2, AdjustmentPayment.LosesPoints, 29500, null, AdjustmentReason.ScoreCorrection, null, T0).CanAffordRiichi(2));
+    }
+
+    [Fact]
     public void Abortive_draws_can_be_turned_off()
     {
         var s = New(JapaneseSettings.Default with { AbortiveDraws = false });

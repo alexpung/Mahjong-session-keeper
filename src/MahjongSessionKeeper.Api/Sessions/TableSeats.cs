@@ -84,6 +84,7 @@ public static class TableSeats
             {
                 if (session.Settings is not JapaneseSettings) return (null, Conflict("Riichi is for riichi rules."));
                 if (session.IsOver) return (null, Conflict("The session is over."));
+                if (!session.CanAffordRiichi(seat)) return (null, Conflict("Riichi needs 1,000 points under these rules."));
                 var hand = session.Hands.Count;
                 if (session.PendingRiichi[seat] || calls.Any(c => c.Kind == TableCallKind.Riichi && c.Seat == seat && c.Hand == hand)) return (null, null);
                 return (new TableCall(Guid.NewGuid(), seat, hand, guest.Now), null);

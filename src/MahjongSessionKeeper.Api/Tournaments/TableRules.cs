@@ -13,6 +13,7 @@ namespace MahjongSessionKeeper.Api.Tournaments;
 public static class TableRules
 {
     private const string MovedOn = "The table has moved on since. Look at it again.";
+    private const string TooFewForRiichi = "Riichi needs 1,000 points under these rules.";
     private const string AskJudge = "Only a judge can take back a riichi.";
 
     /// <summary>The table after a player's call.</summary>
@@ -38,7 +39,7 @@ public static class TableRules
         switch (call.Action)
         {
             case PlayerAction.Riichi:
-                return s.PendingRiichi[seat] ? table : Saved(table, s.ToggleRiichi(seat), table.Calls);
+                return s.PendingRiichi[seat] ? table : Saved(table, Riichi(s, seat), table.Calls);
 
             case PlayerAction.Draw when s.Settings is not JapaneseSettings:
                 return Saved(table, s.RecordDraw(now), null);
@@ -87,7 +88,7 @@ public static class TableRules
                 JudgeAction.Undo when s.EndedEarlyAt is not null => s.Reopen(),
                 JudgeAction.Undo when s.Hands.Count == 0 => throw new InvalidOperationException("There is nothing to take back."),
                 JudgeAction.Undo => s.UndoLastHand().CallDraw(false),
-                JudgeAction.Riichi => s.ToggleRiichi(Seat(call)),
+                JudgeAction.Riichi => Riichi(s, Seat(call)),
                 JudgeAction.Win => (call.Win ?? throw new FormatException("The declared win is empty.")).ApplyTo(s, Seat(call), call.Hand, now),
                 JudgeAction.Draw when s.Settings is JapaneseSettings => s.RecordRiichiDraw(call.Tenpai ?? new bool[GameSession.PlayerCount], abortive: false, now),
                 JudgeAction.Draw => s.RecordDraw(now),
@@ -109,6 +110,9 @@ public static class TableRules
             throw new FormatException(note < 0 ? e.Message : e.Message[..note], e);
         }
     }
+
+    private static GameSession Riichi(GameSession s, int seat) =>
+        s.Settings is not JapaneseSettings || s.CanAffordRiichi(seat) ? s.ToggleRiichi(seat) : throw new InvalidOperationException(TooFewForRiichi);
 
     private static int Seat(JudgeCall call) =>
         call.Seat is >= 0 and < GameSession.PlayerCount ? call.Seat.Value : throw new FormatException("There is no such seat.");
@@ -132,15 +136,28 @@ public static class TableRules
             s = s.EndNow(now);
         }
         // Riichi sticks left on the table go to first place, which the correction may change: a second look settles that.
-        for (var look = 0; look < 3 && !s.Scores.SequenceEqual(scores); look++)
+        var entered = Corrected(s);
+        // Not when the lead is smaller than the sticks. The scores entered are the final ones, with the sticks in them.
+        if (!entered.Scores.SequenceEqual(scores) && s.Settings is JapaneseSettings { LeftoverSticksToFirst: true })
         {
-            var before = s.Scores;
-            for (var seat = 0; seat < GameSession.PlayerCount; seat++)
-                if (scores[seat] != before[seat]) s = Adjust(s, seat, scores[seat] - before[seat], null, now);
+            var table = SessionSnapshot.From(s);
+            entered = Corrected((table with { Settings = table.Settings with { LeftoverSticksToFirst = false } }).ToSession());
         }
-        // Points moved can end the game or open it again under the rules (a target reached, a score below zero).
-        if (!s.IsOver) s = s.EndNow(now);
+        s = entered;
         return s.Scores.SequenceEqual(scores) ? s : throw new InvalidOperationException("Those scores can't be entered. Correct the players one by one.");
+
+        GameSession Corrected(GameSession game)
+        {
+            for (var look = 0; look < 3 && !game.Scores.SequenceEqual(scores); look++)
+            {
+                var before = game.Scores;
+                for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                    if (scores[seat] != before[seat]) game = Adjust(game, seat, scores[seat] - before[seat], null, now);
+                // Points moved can open the game again under the rules (a dealer no longer first, a score back above zero).
+                game = game.EndNow(now);
+            }
+            return game;
+        }
     }
 
     private static SessionDocument Saved(SessionDocument table, GameSession s, IReadOnlyList<TableCall>? calls)

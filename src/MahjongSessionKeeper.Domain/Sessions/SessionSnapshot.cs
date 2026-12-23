@@ -134,7 +134,7 @@ public sealed record SessionSnapshot
             if (hand is WinRecord { SameDiscard: true } also &&
                 (session.Settings is not JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } || i == 0 ||
                  session.Hands[i - 1] is not WinRecord { Discarder: not null } before || before.Discarder != also.Discarder ||
-                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord).Count() > GameSession.PlayerCount - 1))
+                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord { SameDiscard: true }).Count() > GameSession.PlayerCount - 2))
                 throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
             if (hand is DrawRecord { Nagashi: var n } nd && n.Any(x => x) &&
                 (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } ||

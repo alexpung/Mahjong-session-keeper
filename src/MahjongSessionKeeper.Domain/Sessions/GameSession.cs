@@ -302,8 +302,9 @@ public sealed record GameSession
                 var tied = j.SplitTies ? Enumerable.Range(0, PlayerCount).Where(p => scores[order[p]] == scores[seat]).ToList() : [place];
                 points[seat] = (scores[seat] - j.ReturnScore) / 100 + tied.Sum(Bonus) / tied.Count;
             }
-            // Rounding to hundreds can leave the total off zero; first place takes up the difference.
-            points[order[0]] -= points.Sum();
+            // First place takes up what rounding to hundreds leaves over. Points that went to nobody (a penalty, riichi
+            // sticks left on the table) stay out: they are no gain for first place.
+            points[order[0]] += (scores.Sum() - j.StartingScore * PlayerCount) / 100 - points.Sum();
             return [.. points];
         }
     }
@@ -333,9 +334,11 @@ public sealed record GameSession
     {
         get
         {
-            if (!Settings.AllowNegativeScores && PlayScores.Any(s => s < 0))
+            // A riichi stick doesn't end the hand it was put out in: only once the hand is over does it count here.
+            var scores = (this with { PendingRiichi = HandRecords.NoSeats }).PlayScores;
+            if (!Settings.AllowNegativeScores && scores.Any(s => s < 0))
                 return "A player's score went below zero.";
-            if (Settings.Length is RoundLimit r && RoundsOver(r, PlayScores) is { } roundsReason)
+            if (Settings.Length is RoundLimit r && RoundsOver(r, scores) is { } roundsReason)
                 return roundsReason;
             if (LateHands > ExtraHands)
                 return "The time limit has passed.";
@@ -639,6 +642,12 @@ public sealed record GameSession
         CheckSeat(seat, nameof(seat));
         return this with { PendingRiichi = PendingRiichi.SetItem(seat, !PendingRiichi[seat]) };
     }
+
+    /// <summary>
+    /// Riichi: true when a seat has the points for a riichi stick. Where the game ends below zero, a player needs
+    /// 1,000 points to declare (Tenhou, Mahjong Soul); where scores may go negative they may always (WRC, EMA).
+    /// </summary>
+    public bool CanAffordRiichi(int seat) => Settings.AllowNegativeScores || PendingRiichi[seat] || PlayScores[seat] >= JapaneseSettings.RiichiStick;
 
     /// <summary>Riichi: calls an exhaustive draw, to ask who was ready before recording it, or takes that back.</summary>
     public GameSession CallDraw(bool called)

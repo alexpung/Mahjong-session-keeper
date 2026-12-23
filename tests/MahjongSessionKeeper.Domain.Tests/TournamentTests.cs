@@ -148,6 +148,70 @@ public sealed class TournamentTests
         Assert.True(t.IsOver);
     }
 
+    [Fact]
+    public void A_finalist_who_leaves_is_replaced_until_they_come_back()
+    {
+        var t = Play(Make(8, Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 1, Qualifiers = 4, Ranking = RankingRule.Elimination }).PairNextRound(new Random(1), Code));
+        var (gone, next) = (t.Standings()[0].Player, t.Standings()[4].Player);
+        t = t.Remove(gone);
+        Assert.Equal(3, t.In.Count);
+        Assert.Equal(4, t.NextPlayers);
+        Assert.Equal([next], t.ToBringBack());
+
+        var final = t.PairNextRound(new Random(1), Code);
+        Assert.True(final.Current!.Final);
+        Assert.Contains(next, final.Current.Tables[0].Seats);
+
+        // Whether the pairing is taken back first or drawn again, the finalist gets the place back.
+        foreach (var back in new[] { final.Unpair().Restore(gone).PairNextRound(new Random(1), Code), final.Restore(gone).PairAgain(new Random(1), Code) })
+        {
+            Assert.True(back.Current!.Final);
+            Assert.Contains(gone, back.Current.Tables[0].Seats);
+            Assert.DoesNotContain(next, back.In.Select(p => p.Id));
+        }
+
+        // Still away: drawn again with the same replacement.
+        Assert.Contains(next, final.PairAgain(new Random(2), Code).Current!.Tables[0].Seats);
+
+        // Brought back once the final is played, they don't pass those who played it.
+        Assert.Equal(4, Play(final).Restore(gone).Standings().ToList().FindIndex(r => r.Player == gone));
+    }
+
+    [Fact]
+    public void A_champion_who_leaves_after_the_final_stays_champion()
+    {
+        var t = Make(8, Rules(TournamentFormat.Elimination) with { Ranking = RankingRule.Elimination });
+        while (!t.IsOver) t = Play(t.PairNextRound(new Random(1), Code));
+        var champion = t.Standings()[0].Player;
+        Assert.Equal(champion, t.Remove(champion).Standings()[0].Player);
+    }
+
+    [Fact]
+    public void What_a_player_is_told_holds_when_someone_leaves_during_the_round()
+    {
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            var t = Make(24, Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = random.Next(1, 4) });
+            t = t.PairNextRound(random, Code).StartRound(T0);
+            for (var i = random.Next(1, 6); i > 0; i--) t = t.Remove(t.In[random.Next(t.In.Count)].Id);
+            var live = Standing(t, random);
+            var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!.GoingOn);
+            t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
+            foreach (var (id, on) in told) Assert.Equal(t.In.Any(p => p.Id == id), on);
+        }
+    }
+
+    [Fact]
+    public void A_table_that_never_played_counts_for_nothing()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], T0);
+        Assert.Equal([0, 0, 0, 0], TableResult.Of(s).Points);
+        var t = Make(4, Rules(TournamentFormat.RoundRobin)).PairNextRound(new Random(1), Code).StartRound(T0);
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = TableResult.Of(s) }, T0);
+        Assert.All(t.Standings(), r => Assert.Equal((1, 0), (r.Rank, r.Firsts)));
+    }
+
     /// <summary>Tables as they stand, scored at random; level points at a table go by seat, as in a game.</summary>
     private static List<LiveTable> Standing(Tournament t, Random random) =>
         [.. t.Current!.Tables.Select(x =>

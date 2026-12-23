@@ -214,6 +214,55 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Riichi_needs_the_points_for_the_stick()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        await Judge(judge, code, new(JudgeAction.Adjust, 0, Seat: 2, Amount: -24500, Note: "Chombo"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[2], code, new(PlayerAction.Riichi, 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.Riichi, 0, Seat: 2))).StatusCode);
+        var s = await Table(seats[0], code);
+        Assert.Equal(500, s.Scores[2]);
+        Assert.False(s.IsOver);
+    }
+
+    [Fact]
+    public async Task Final_scores_can_be_entered_with_a_tie_for_first_and_sticks_on_the_table()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        await Call(seats[1], code, new(PlayerAction.Riichi, 0));
+        await Call(seats[0], code, new(PlayerAction.AbortiveDraw, 0));
+        Assert.Equal(1, (await Table(seats[0], code)).Position.Pot);
+        int[] scores = [35000, 35000, 20000, 10000];
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judgeCode), code, new(JudgeAction.SetScores, 1, Scores: scores))).StatusCode);
+        var result = (await Do(new(OrganizerAction.FinishRound))).Tournament.Current!.Tables[0].Result!;
+        Assert.Equal(scores, result.Scores);
+        Assert.Equal(new[] { 450, 150, -200, -400 }, result.Points);
+    }
+
+    [Fact]
+    public async Task Final_scores_can_put_someone_else_first_after_the_dealer_ended_the_game_in_the_lead()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        for (var hand = 0; hand < 7; hand++)
+            await Judge(judge, code, new(JudgeAction.Win, hand, Seat: (hand + 1) % 4, Win: Mangan(null) with { Han = 1 }));
+        await Judge(judge, code, new(JudgeAction.Adjust, 7, Seat: 3, Amount: 15000, Note: "Correction"));
+        await Judge(judge, code, new(JudgeAction.Riichi, 7, Seat: 1));
+        await Judge(judge, code, new(JudgeAction.Riichi, 7, Seat: 3));
+        await Judge(judge, code, new(JudgeAction.Draw, 7, Tenpai: [false, true, false, true]));
+        var s = await Table(seats[0], code);
+        Assert.True(s.IsOver);
+        Assert.Equal(2, s.Position.Pot);
+
+        int[] scores = [44000, 12000, 26000, 18000];
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.SetScores, 8, Scores: scores))).StatusCode);
+        s = await Table(seats[0], code);
+        Assert.True(s.IsOver);
+        Assert.Equal(scores, s.Scores.ToArray());
+    }
+
+    [Fact]
     public async Task A_round_ends_with_the_results_and_the_next_gets_new_table_codes()
     {
         var (code, judgeCode, seats) = await Playing();
