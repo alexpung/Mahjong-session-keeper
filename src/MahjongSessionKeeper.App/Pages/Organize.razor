@@ -106,7 +106,7 @@
                         }
                         @if (judging is null || round.State != RoundState.Playing)
                         {
-                            <TournamentPairings Tournament="t" Round="round" Live="v.Live" />
+                            <TournamentPairings Tournament="t" Round="round" Offset="follower.Offset" Live="v.Live" />
                         }
                     </section>
                 }
@@ -145,7 +145,7 @@
                     @if (!t.IsOver)
                     {
                         <label class="field">
-                            <span class="sub-label">@L.H("Add replacement players, one a line", "加入替補玩家，每行一個", "代打ちを追加（1行に1人）")</span>
+                            <span class="sub-label">@L.H($"Add replacement players, one a line, up to {Tournament.MaxSubstitutes}", $"加入替補玩家，每行一個，最多 {Tournament.MaxSubstitutes} 人", $"代打ちを追加（1行に1人、最大{Tournament.MaxSubstitutes}人）")</span>
                             <textarea rows="3" value="@substitutes" @oninput='e => substitutes = (string?)e.Value ?? ""'></textarea>
                         </label>
                         <button type="button" disabled="@(busy || string.IsNullOrWhiteSpace(substitutes))" @onclick="AddSubstitutes">@L.H("Add replacements", "加入替補", "代打ちを追加")</button>
@@ -319,7 +319,7 @@
                         var players = t.NextPlayers;
                         @if (!t.Started)
                         {
-                            <p>@L.H($"{players} players have entered.", $"已有 {players} 位玩家報名。", $"{players}人がエントリーしています。") @(players < 4 ? L.H("At least 4 players are needed.") : default)</p>
+                            <p>@L.H($"{players} players have entered.", $"已有 {players} 位玩家報名。", $"{players}人がエントリーしています。") @(t.CanFillTable ? default : L.H("At least 4 players are needed."))</p>
                         }
                         else
                         {
@@ -333,7 +333,7 @@
                         {
                             <p class="hint">@L.H("Back in, for those who left:", "補上退出者的空位：", "棄権者に代わって復帰：") @string.Join(L.IsCjk ? "、" : ", ", back.Select(t.NameOf))</p>
                         }
-                        @if (players >= 4 && t.SubstitutesFor(players) is > 0 and var filling)
+                        @if (t.SubstitutesFor(players) is > 0 and var filling)
                         {
                             <p class="hint">@L.H($"Replacement players in the next round: {filling}. Nobody sits out.", $"下一輪有 {filling} 位替補玩家上場，無人輪空。", $"次の回戦は代打ちが{filling}人入り、お休みはありません。")</p>
                         }
@@ -346,10 +346,11 @@
                         }
                         else if (t.Started && players < 4)
                         {
-                            <p class="hint">@L.H($"Players left: {players}. A round needs at least 4, so the tournament ends here.", $"尚餘 {players} 位玩家。每輪最少需要 4 人，比賽須在此結束。", $"残り{players}人です。回戦には4人以上が必要なため、ここで大会を終了してください。")</p>
+                            <p class="hint">@L.H($"Players left: {players}. A round needs at least 4: end the tournament here, or fill the table with replacement players.", $"尚餘 {players} 位玩家。每輪最少需要 4 人：可在此結束比賽，或以替補玩家補足人數。", $"残り{players}人です。回戦には4人以上が必要です。ここで大会を終了するか、代打ちで卓を埋めてください。")
+                                <a href="@To("replacements")">@L.H("Add replacement players", "加入替補玩家", "代打ちを追加")</a></p>
                             <button type="button" class="@Ask("end")" disabled="@busy" @onclick='() => Twice("end", new(OrganizerAction.End))'>@(asking == "end" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("End the tournament here", "在此結束比賽", "ここで大会を終了"))</button>
                         }
-                        <button type="button" class="primary" disabled="@(busy || players < 4)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players == 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
+                        <button type="button" class="primary" disabled="@(busy || !t.CanFillTable)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players <= 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
                     }
                     else if (t.Current.State == RoundState.Paired)
                     {
@@ -386,7 +387,7 @@
                     }
                     @if (t.Current is { State: not RoundState.Finished })
                     {
-                        <MissingPlayers Tournament="t" Offset="follower.Offset" Busy="busy" Run="Run" Removing="removing" />
+                        <MissingPlayers Tournament="t" Live="v.Live" Offset="follower.Offset" Busy="busy" Run="Run" Removing="removing" />
                     }
                 </section>
 
@@ -469,10 +470,10 @@
         <ul class="roster">
             @foreach (var player in players)
             {
-                <li class="@(player.Withdrawn ? "out" : "")">
+                <li class="@(player is { Withdrawn: true, Disqualified: false } ? "out" : "")">
                     <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
                         <span>@player.Name</span>
-                        <span class="roster-phone">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : player.Disqualified ? L.H("disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
+                        <span class="roster-phone @(player.Disqualified ? "disqualified-mark" : "")">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : player.Disqualified ? L.H("Disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
                         @if (showCodes && HandOutCodes.NeedsCode(player))
                         {
                             <b translate="no">@ShareCode.Display(player.Code)</b>

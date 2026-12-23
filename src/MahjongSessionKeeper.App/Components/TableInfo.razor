@@ -51,13 +51,14 @@
                 @for (var i = Session.Hands.Count - 1; i >= Math.Max(0, Session.Hands.Count - Recent); i--)
                 {
                     var hand = Session.Hands[i];
+                    var players = Session.PlayersAt(i);
                     <li>
                         <span class="round">@L.RoundMarkup(Session, i)</span>
                         @if (hand is WinRecord w)
                         {
-                            <span class="who">@Session.Players[w.Winner]</span>
+                            <span class="who">@players[w.Winner]</span>
                             <span class="points">@w.HandValue</span>
-                            <span class="how">@How(w)</span>
+                            <span class="how">@How(w, players)</span>
                         }
                         else
                         {
@@ -97,7 +98,7 @@
         {
             <p class="info-biggest">
                 @L.H("Biggest hand", "最大一局", "最高の手") ·
-                <strong>@Session.Players[big.Hand.Winner] @big.Hand.HandValue</strong> ·
+                <strong>@Session.PlayersAt(big.Index)[big.Hand.Winner] @big.Hand.HandValue</strong> ·
                 <span class="round">@L.RoundMarkup(Session, big.Index)</span>
             </p>
         }
@@ -152,10 +153,10 @@
         }
     }
 
-    private MarkupString How(WinRecord w) => w switch
+    private MarkupString How(WinRecord w, IReadOnlyList<string> players) => w switch
     {
         { SelfDrawn: true } => L.H("self-drawn", "自摸", "ツモ"),
-        { Discarder: { } d } => L.H($"off {Session.Players[d]}", $"{Session.Players[d]} 出銃", $"{Session.Players[d]} 放銃"),
+        { Discarder: { } d } => L.H($"off {players[d]}", $"{players[d]} 出銃", $"{players[d]} 放銃"),
         _ => L.H("on a discard", "食糊", "ロン"),
     };
 }

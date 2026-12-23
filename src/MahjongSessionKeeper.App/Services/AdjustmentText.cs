@@ -74,7 +74,7 @@ public static class AdjustmentText
     /// <summary>"Ben pays 30 to each player" style summary of an applied adjustment.</summary>
     public static string Describe(Lang L, GameSession s, PointAdjustment a)
     {
-        var who = s.Players[a.Seat];
+        var who = a.Former?.Name ?? s.Players[a.Seat];
         var own = a.Deltas[a.Seat];
         var amount = Math.Abs(own).ToString("N0");
         var receivers = Enumerable.Range(0, GameSession.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();

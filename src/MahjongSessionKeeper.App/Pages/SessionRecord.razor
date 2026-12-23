@@ -54,7 +54,7 @@
                         </li>
                     }
                 </ol>
-                @if (s.Penalties.Any(d => d != 0))
+                @if (s.Adjustments.Any(a => a.AtEnd))
                 {
                     <p class="hint">@L.H("Points off the result don't change the table score or anyone's place.", "從結果扣除的分數不影響牌桌分數及名次。", "結果からの減点は、卓の点数や順位には影響しません。")</p>
                 }
