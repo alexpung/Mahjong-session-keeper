@@ -84,6 +84,75 @@ public sealed class TournamentTests
         Assert.InRange(seats.Max(), 1, rounds / 4 + 2);
     }
 
+    [Theory]
+    [InlineData(5, 3, TournamentFormat.RoundRobin)]
+    [InlineData(13, 3, TournamentFormat.RoundRobin)]
+    [InlineData(14, 5, TournamentFormat.RoundRobin)]
+    [InlineData(19, 1, TournamentFormat.RoundRobinThenElimination)]
+    [InlineData(9, 3, TournamentFormat.Elimination)]
+    [InlineData(22, 2, TournamentFormat.Elimination)]
+    public void Replacement_players_fill_the_tables_and_are_not_ranked(int players, int substitutes, TournamentFormat format)
+    {
+        foreach (var rule in Enum.GetValues<EliminationRule>())
+        {
+            var random = new Random(4);
+            var t = Make(players, Rules(format) with { Rounds = 4, Elimination = rule, Ranking = format == TournamentFormat.RoundRobin ? RankingRule.TotalScore : RankingRule.Elimination })
+                .AddSubstitutes([.. Enumerable.Range(1, substitutes).Select(i => $"S{i}")], Code);
+            var planned = t.Timetable().Count(i => i.Break is null);
+            var extra = t.Substitutes.Select(p => p.Id).ToHashSet();
+            Assert.Equal(players, t.In.Count);
+            while (!t.IsOver)
+            {
+                var needed = (4 - t.In.Count % 4) % 4;
+                t = t.PairNextRound(random, Code);
+                var round = t.Current!;
+                Assert.Empty(round.Byes);
+                Assert.Equal(t.In.Select(p => p.Id).Order(), round.Tables.SelectMany(x => x.Seats).Where(p => !extra.Contains(p)).Order());
+                Assert.Equal(needed, round.Tables.Sum(x => x.Seats.Count(extra.Contains)));
+                // At different tables, when there are enough.
+                if (round.Tables.Count >= needed) Assert.All(round.Tables, x => Assert.InRange(x.Seats.Count(extra.Contains), 0, 1));
+                t = Play(t, id => id); // the replacement players win their tables
+                Assert.DoesNotContain(t.Current!.Out, extra.Contains);
+                Assert.Equal(players, t.Standings().Count);
+                Assert.DoesNotContain(t.Standings(), r => extra.Contains(r.Player));
+            }
+            Assert.Equal(planned, t.Rounds.Count);
+            // More than are needed take turns.
+            var played = extra.Select(s => t.Rounds.Count(r => r.TableOf(s) is not null)).ToList();
+            if (format == TournamentFormat.RoundRobin) Assert.InRange(played.Max() - played.Min(), 0, 1);
+        }
+    }
+
+    [Fact]
+    public void Replacement_players_come_and_go_between_rounds()
+    {
+        var random = new Random(2);
+        var t = Make(6, Rules(TournamentFormat.RoundRobin)).AddSubstitutes(["S1"], Code);
+        // One can't fill a table of two: the players sit out in turn as before.
+        t = t.PairNextRound(random, Code);
+        CheckRound(t);
+        Assert.Equal(2, t.Current!.Byes.Count);
+
+        // Added after the pairing, they are seated by pairing again.
+        t = t.AddSubstitutes(["S2"], Code).PairAgain(random, Code);
+        Assert.Empty(t.Current!.Byes);
+        Assert.Equal(2, t.Current.Tables.Count);
+        t = Play(t);
+
+        // One who has played keeps their seat in the results; one who never did is simply gone.
+        t = t.AddSubstitutes(["S3"], Code);
+        t = t.Remove(t.Players.Single(p => p.Name == "S3").Id).Remove(t.Players.Single(p => p.Name == "S1").Id);
+        Assert.DoesNotContain(t.Players, p => p.Name == "S3");
+        Assert.True(t.Players.Single(p => p.Name == "S1").Withdrawn);
+        Assert.Equal(2, t.PairNextRound(random, Code).Current!.Byes.Count);
+        t = t.Restore(t.Players.Single(p => p.Name == "S1").Id);
+        Assert.Empty(t.PairNextRound(random, Code).Current!.Byes);
+
+        Assert.Throws<InvalidOperationException>(() => t.AddSubstitutes(["p1"], Code)); // the name is taken
+        Assert.Throws<InvalidOperationException>(() => t.AddPlayers(["Late"], Code));
+        Assert.Throws<InvalidOperationException>(() => t.End().AddSubstitutes(["S4"], Code));
+    }
+
     [Fact]
     public void Lowest_totals_go_out_until_a_final_table()
     {
@@ -146,6 +215,70 @@ public sealed class TournamentTests
         Assert.Equal(2, t.Current!.Tables.Count);
         t = Play(Play(t).PairNextRound(new Random(1), Code));
         Assert.True(t.IsOver);
+    }
+
+    [Fact]
+    public void A_finalist_who_leaves_is_replaced_until_they_come_back()
+    {
+        var t = Play(Make(8, Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 1, Qualifiers = 4, Ranking = RankingRule.Elimination }).PairNextRound(new Random(1), Code));
+        var (gone, next) = (t.Standings()[0].Player, t.Standings()[4].Player);
+        t = t.Remove(gone);
+        Assert.Equal(3, t.In.Count);
+        Assert.Equal(4, t.NextPlayers);
+        Assert.Equal([next], t.ToBringBack());
+
+        var final = t.PairNextRound(new Random(1), Code);
+        Assert.True(final.Current!.Final);
+        Assert.Contains(next, final.Current.Tables[0].Seats);
+
+        // Whether the pairing is taken back first or drawn again, the finalist gets the place back.
+        foreach (var back in new[] { final.Unpair().Restore(gone).PairNextRound(new Random(1), Code), final.Restore(gone).PairAgain(new Random(1), Code) })
+        {
+            Assert.True(back.Current!.Final);
+            Assert.Contains(gone, back.Current.Tables[0].Seats);
+            Assert.DoesNotContain(next, back.In.Select(p => p.Id));
+        }
+
+        // Still away: drawn again with the same replacement.
+        Assert.Contains(next, final.PairAgain(new Random(2), Code).Current!.Tables[0].Seats);
+
+        // Brought back once the final is played, they don't pass those who played it.
+        Assert.Equal(4, Play(final).Restore(gone).Standings().ToList().FindIndex(r => r.Player == gone));
+    }
+
+    [Fact]
+    public void A_champion_who_leaves_after_the_final_stays_champion()
+    {
+        var t = Make(8, Rules(TournamentFormat.Elimination) with { Ranking = RankingRule.Elimination });
+        while (!t.IsOver) t = Play(t.PairNextRound(new Random(1), Code));
+        var champion = t.Standings()[0].Player;
+        Assert.Equal(champion, t.Remove(champion).Standings()[0].Player);
+    }
+
+    [Fact]
+    public void What_a_player_is_told_holds_when_someone_leaves_during_the_round()
+    {
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var random = new Random(seed);
+            var t = Make(24, Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = random.Next(1, 4) });
+            t = t.PairNextRound(random, Code).StartRound(T0);
+            for (var i = random.Next(1, 6); i > 0; i--) t = t.Remove(t.In[random.Next(t.In.Count)].Id);
+            var live = Standing(t, random);
+            var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!.GoingOn);
+            t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
+            foreach (var (id, on) in told) Assert.Equal(t.In.Any(p => p.Id == id), on);
+        }
+    }
+
+    [Fact]
+    public void A_table_that_never_played_counts_for_nothing()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], T0);
+        Assert.Equal([0, 0, 0, 0], TableResult.Of(s).Points);
+        var t = Make(4, Rules(TournamentFormat.RoundRobin)).PairNextRound(new Random(1), Code).StartRound(T0);
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = TableResult.Of(s) }, T0);
+        Assert.All(t.Standings(), r => Assert.Equal((1, 0), (r.Rank, r.Firsts)));
     }
 
     /// <summary>Tables as they stand, scored at random; level points at a table go by seat, as in a game.</summary>
@@ -240,6 +373,7 @@ public sealed class TournamentTests
         var t = Tournament.Create("Open", Rules(TournamentFormat.RoundRobin), EntryMode.SharedCode, new Random(1));
         t = t.Join(" Ann ", "phone-a", Code);
         Assert.Equal("Ann", t.Players[0].Name);
+        Assert.Same(t, t.Join("Ann", "phone-a", Code)); // sent again: the first answer got lost
         Assert.Throws<InvalidOperationException>(() => t.Join("Ben", "phone-a", Code));
         Assert.Throws<InvalidOperationException>(() => t.Join("ANN", "phone-b", Code));
         Assert.Throws<InvalidOperationException>(() => t.OpenEntry(false).Join("Ben", "phone-b", Code));

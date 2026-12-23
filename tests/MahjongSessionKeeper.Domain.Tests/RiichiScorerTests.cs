@@ -193,6 +193,10 @@ public class RiichiScorerTests
         Assert.Equal(30, JapaneseSettings.For(RiichiPreset.MLeague).UmaLarge);
         Assert.True(JapaneseSettings.For(RiichiPreset.MahjongSoul).DoubleYakuman);
         Assert.Equal(30000, JapaneseSettings.For(RiichiPreset.MahjongSoul).TargetScore);
-        Assert.False(JapaneseSettings.For(RiichiPreset.Wrc).LeftoverSticksToFirst);
+        // WRC Rules 2025: 10.2, 10.3 and 9.1.
+        var wrc = JapaneseSettings.For(RiichiPreset.Wrc);
+        Assert.False(wrc.LeftoverSticksToFirst);
+        Assert.True(wrc.SplitTies);
+        Assert.True(wrc.StackYakuman);
     }
 }

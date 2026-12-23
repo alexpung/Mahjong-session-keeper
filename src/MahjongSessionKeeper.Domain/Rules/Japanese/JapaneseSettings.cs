@@ -136,7 +136,7 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>Renhou: a non-dealer's ron before their first draw, with no calls, scores a mangan (it doesn't add to other yaku).</summary>
     public bool Renhou { get; init; }
 
-    /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA); otherwise the seat that dealt first is ahead.</summary>
+    /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA, WRC); otherwise the seat that dealt first is ahead.</summary>
     public bool SplitTies { get; init; }
 
     /// <summary>
@@ -192,7 +192,7 @@ public sealed record JapaneseSettings : RulesetSettings
     };
 
     /// <summary>
-    /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC rules and the
+    /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC Rules 2025 and the
     /// usual summaries of the Tenhou, Mahjong Soul and M-League rules.
     /// </summary>
     public static JapaneseSettings For(RiichiPreset preset) => preset switch
@@ -221,9 +221,9 @@ public sealed record JapaneseSettings : RulesetSettings
         RiichiPreset.Wrc => Default with
         {
             StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = true,
-            DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false,
+            DoubleYakuman = false, StackYakuman = true, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false,
             AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = false,
-            Renhou = true, SplitTies = false, NagashiMangan = false,
+            Renhou = true, SplitTies = true, NagashiMangan = false,
         },
         RiichiPreset.Ema => Default with
         {

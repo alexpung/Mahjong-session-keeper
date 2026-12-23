@@ -152,7 +152,8 @@ public sealed class TableWatcher(ApiClient api, Live live, IJSRuntime js, string
                     : "This table can no longer be watched: its code was changed or the session was removed.");
                 return;
             }
-            catch (ApiException e) when (e.Status == HttpStatusCode.TooManyRequests)
+            // Someone already watching stays: it waits a little and asks again, like after a lost connection.
+            catch (ApiException e) when (e.Status == HttpStatusCode.TooManyRequests && before is null)
             {
                 End(before, "Too many tries from this network. Wait a few minutes and try again.");
                 CoolingDown = true;

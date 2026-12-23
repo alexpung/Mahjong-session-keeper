@@ -16,7 +16,13 @@
                 {
                     <li class="@(table.Seats[seat] == Me ? "me" : "")">
                         <span class="pairing-wind">@L.WindMark((Wind)seat)</span>
-                        <span class="pairing-name">@Tournament.NameOf(table.Seats[seat])</span>
+                        <span class="pairing-name">
+                            @Tournament.NameOf(table.Seats[seat])
+                            @if (Tournament.Player(table.Seats[seat]) is { Substitute: true })
+                            {
+                                <small class="substitute">@L.H("replacement", "替補", "代打ち")</small>
+                            }
+                        </span>
                         @if (table.Result is { } result)
                         {
                             <span class="pairing-score">@TournamentText.Points(Tournament, result.Points[seat])</span>

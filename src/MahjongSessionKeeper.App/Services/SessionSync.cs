@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Sessions;
+using Microsoft.JSInterop;
 
 namespace MahjongSessionKeeper.App.Services;
 
@@ -25,18 +26,22 @@ public sealed class SessionSync
     private readonly Account account;
     private readonly ApiClient api;
     private readonly GameStore store;
+    private readonly IJSRuntime js;
+    private readonly Wake again = new();
+    private bool watchingSight;
     private SessionSnapshot? pending;
     private bool running;
     private Guid? inFlight;
     /// <summary>Games taken out of the cloud: not saved again until they are played on.</summary>
     private readonly HashSet<Guid> removed = [];
 
-    public SessionSync(SessionState sessions, Account account, ApiClient api, GameStore store)
+    public SessionSync(SessionState sessions, Account account, ApiClient api, GameStore store, IJSRuntime js)
     {
         this.sessions = sessions;
         this.account = account;
         this.api = api;
         this.store = store;
+        this.js = js;
         sessions.Changed += OnPlayed;
         account.Changed += Queue;
     }
@@ -96,7 +101,33 @@ public sealed class SessionSync
     }
 
     /// <summary>Tries again now after a failure.</summary>
-    public void Retry() => Queue();
+    public void Retry()
+    {
+        Queue();
+        if (Status == SyncStatus.Failed) again.Poke();
+    }
+
+    /// <summary>The phone is back online, or back in the scorekeeper's hand: no need to wait for the next try.</summary>
+    [JSInvokable]
+    public void InSight()
+    {
+        if (Status == SyncStatus.Failed) again.Poke();
+    }
+
+    private async Task WatchSightAsync()
+    {
+        if (watchingSight) return;
+        watchingSight = true;
+        try
+        {
+            var visibility = await js.InvokeAsync<IJSObjectReference>("import", "./js/visibility.js");
+            await visibility.InvokeVoidAsync("whenInSight", DotNetObjectReference.Create(this));
+        }
+        catch (JSException)
+        {
+            watchingSight = false; // the file didn't load, perhaps offline: it tries again by itself all the same
+        }
+    }
 
     private void OnPlayed()
     {
@@ -120,6 +151,7 @@ public sealed class SessionSync
     private async Task PumpAsync()
     {
         running = true;
+        _ = WatchSightAsync();
         var attempt = 0;
         try
         {
@@ -156,7 +188,7 @@ public sealed class SessionSync
                     Set(SyncStatus.Failed, e.Message);
                     if (!e.IsTransient) break;
                     if (!removed.Contains(snapshot.Id)) pending ??= snapshot;
-                    await Task.Delay(RetryDelays[Math.Min(attempt++, RetryDelays.Length - 1)]);
+                    await again.WaitAsync(RetryDelays[Math.Min(attempt++, RetryDelays.Length - 1)], default);
                 }
             }
         }

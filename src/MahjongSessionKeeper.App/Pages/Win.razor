@@ -9,14 +9,14 @@
 <PageTitle>@L.T("Declare winner") – @L.T("Mahjong Session Keeper")</PageTitle>
 
 <main class="page">
-    @if (Sessions.Current is not { } s || (s.IsOver && !(Also && s.CanAddRonWinner)))
+    @if (Shown is not { } s || (s.IsOver && !(Also && s.CanAddRonWinner)))
     {
         <header class="page-header">
             <h1>@L.H("No hand in progress")</h1>
             <p><a href="session">@L.H("Back to the scores")</a></p>
         </header>
     }
-    else if (!recording && s.Hands.Count != hand)
+    else if (recorded is null && s.Hands.Count != hand)
     {
         @* A player declared a win from their own phone meanwhile: entering this one would count the next hand. *@
         <header class="page-header">
@@ -35,11 +35,18 @@
     /// <summary>Adding another winner on the last hand's discard (double or triple ron).</summary>
     [SupplyParameterFromQuery(Name = "also")] public int? AlsoQuery { get; set; }
 
-    private bool Also => AlsoQuery == 1 && Sessions.Current is { CanAddRonWinner: true };
+    private bool Also => AlsoQuery == 1 && Shown is { CanAddRonWinner: true };
 
     /// <summary>The hands recorded when this page opened: the win is for the hand being played then.</summary>
     private int hand;
-    private bool recording;
+
+    /// <summary>
+    /// The game before this page recorded its hand, until the scores open. Drawing the entry on the game after it
+    /// would count the same winner twice.
+    /// </summary>
+    private GameSession? recorded;
+
+    private GameSession? Shown => recorded ?? Sessions.Current;
 
     protected override void OnInitialized()
     {
@@ -54,14 +61,14 @@
     private async Task<string?> RecordAsync(WinEntry.Entered entered)
     {
         var game = Sessions.Current!;
-        recording = true;
+        recorded = game;
         try
         {
             Sessions.RecordDeclaredWin(entered.Win, entered.Winner, Also ? game.LastHandStart : game.Hands.Count);
         }
         catch (Exception e) when (e is FormatException or InvalidOperationException)
         {
-            recording = false;
+            recorded = null;
             return e.Message;
         }
         // The photo stays on this phone, to share at the end of the game.
@@ -72,7 +79,7 @@
 
     private void RecordNagashi(int seat, bool[]? tenpai)
     {
-        recording = true;
+        recorded = Sessions.Current;
         if (tenpai is null)
         {
             Sessions.RecordNagashiWin(seat);

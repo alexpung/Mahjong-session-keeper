@@ -103,7 +103,8 @@ public static class SessionEndpoints
             // Seats claimed from the guest page stay; what players declared stays until recorded or their hand is over.
             var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60,
                 existing?.Seats, TableSeats.Waiting(existing?.Calls, snapshot));
-            await store.SaveAsync(document, ct);
+            // From here on it goes through, also when the phone drops off: everyone following has to hear of it.
+            await store.SaveAsync(document, CancellationToken.None);
             guests.Changed(document);
             live.TableChanged(id);
             // The keeper's phone still holds what was just dropped, such as answers at a draw that was cancelled.
@@ -122,7 +123,7 @@ public static class SessionEndpoints
 
             // Guests with the old code lose their seats too.
             var document = existing with { ShareCode = await NewShareCodeAsync(store, ct), UpdatedAt = clock.GetUtcNow(), Seats = null, Calls = null };
-            await store.SaveAsync(document, ct);
+            await store.SaveAsync(document, CancellationToken.None);
             guests.Forget(existing.ShareCode);
             live.TableChanged(id);
             live.CallsChanged(id);
@@ -157,7 +158,7 @@ public static class SessionEndpoints
                 Calls = existing.Calls?.Where(c => c.Seat != seat).ToList() is { Count: > 0 } left ? left : null,
                 UpdatedAt = clock.GetUtcNow(),
             };
-            await store.SaveAsync(document, ct);
+            await store.SaveAsync(document, CancellationToken.None);
             guests.Changed(document);
             live.TableChanged(id);
             return Results.NoContent();
@@ -172,7 +173,7 @@ public static class SessionEndpoints
             using var turn = await locks.EnterAsync(id, ct);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NoContent();
 
-            await store.DeleteAsync(id, ct);
+            await store.DeleteAsync(id, CancellationToken.None);
             guests.Forget(existing.ShareCode);
             live.TableChanged(id);
             return Results.NoContent();

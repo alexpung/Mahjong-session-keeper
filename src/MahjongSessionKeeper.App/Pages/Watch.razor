@@ -121,6 +121,7 @@
                             {
                                 <small>@L.H("Dealer")</small>
                             }
+                            <PenaltyNote Session="s" Seat="seat" />
                         </span>
                         <span class="seat-score @(isGap ? "gap" : s.Scores[seat] < 0 ? "negative" : "")">
                             @(s.IsOver ? s.Scores[seat].ToString("N0") : Points.Text(s, seat, watcher.MySeat))
@@ -239,6 +240,8 @@
     private async Task OnTableChanged(GameSession? before)
     {
         var now = watcher.Session;
+        // The win being entered has arrived, and perhaps been recorded: only the answer got lost.
+        if (declaring is { } d && (watcher.WinSent || now?.HasWon(d.Seat, d.Hand) == true)) declaring = null;
         // A win that stopped waiting without being this player's: someone else's was recorded first, or it didn't fit.
         if (winWaiting && !watcher.WinSent && now is not null && watcher.MySeat is { } me)
         {

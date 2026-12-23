@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
 
 namespace MahjongSessionKeeper.Domain.Sessions;
 
@@ -55,10 +56,16 @@ public enum AdjustmentPayment
     GainsPoints,
 
     /// <summary>
-    /// The amount comes off the player's final score when the session ends (WRC-style chombo); the scores
-    /// during play don't change.
+    /// A penalty kept apart from the table's scores: it comes off the player's result, after any uma, and their
+    /// place stays (chombo at WRC and EMA tournaments).
     /// </summary>
     DeductAtEnd,
+
+    /// <summary>
+    /// Riichi: the player puts 1,000-point sticks on the table, with any riichi sticks there; the next winner takes
+    /// them (the usual penalty for a small slip, such as a wrong pon or chi call taken back at once).
+    /// </summary>
+    IntoPool,
 }
 
 /// <summary>
@@ -69,7 +76,8 @@ public enum AdjustmentPayment
 /// <param name="Note">The scorekeeper's explanation; required for <see cref="AdjustmentReason.Other"/>.</param>
 /// <param name="Deltas">Point change for each seat.</param>
 /// <param name="AfterHand">How many hands had been played when it was made, to list it in order.</param>
-/// <param name="AtEnd">True when the points come off only the final score, once the session is over.</param>
+/// <param name="AtEnd">True for a penalty that comes off the result only, not the score at the table.</param>
+/// <param name="ToPool">True when the points lie on the table as sticks, for the next winner.</param>
 public sealed record PointAdjustment(
     int Seat,
     AdjustmentReason Reason,
@@ -77,7 +85,8 @@ public sealed record PointAdjustment(
     ImmutableArray<int> Deltas,
     int AfterHand,
     DateTimeOffset At,
-    bool AtEnd = false)
+    bool AtEnd = false,
+    bool ToPool = false)
 {
     public const int MaxAmount = 1_000_000;
     public const int MaxNoteLength = 200;
@@ -121,9 +130,17 @@ public sealed record PointAdjustment(
             case AdjustmentPayment.DeductAtEnd:
                 deltas[seat] = -amount;
                 break;
+            case AdjustmentPayment.IntoPool:
+                if (amount % JapaneseSettings.RiichiStick != 0) throw new ArgumentException("The sticks are 1,000 points each.", nameof(amount));
+                deltas[seat] = -amount;
+                break;
         }
-        return new PointAdjustment(seat, reason, note, [.. deltas], afterHand, at, payment == AdjustmentPayment.DeductAtEnd);
+        return new PointAdjustment(seat, reason, note, [.. deltas], afterHand, at, payment == AdjustmentPayment.DeductAtEnd,
+            payment == AdjustmentPayment.IntoPool);
     }
+
+    /// <summary>The sticks it put on the table.</summary>
+    public int Sticks => ToPool ? -Deltas[Seat] / JapaneseSettings.RiichiStick : 0;
 
     /// <summary>The note trimmed (null when blank); throws when it is too long or missing for "Other".</summary>
     internal static string? CheckNote(AdjustmentReason reason, string? note)

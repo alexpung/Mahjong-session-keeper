@@ -205,6 +205,82 @@ public class RiichiSessionTests
     }
 
     [Fact]
+    public void A_double_ron_is_saved_whatever_hands_came_before()
+    {
+        var s = New();
+        for (var i = 0; i < 4; i++) s = s.RecordRiichiWin(1, null, new RiichiValue(1, 30), [], T0);
+        s = s.RecordRiichiWin(1, 0, new RiichiValue(2, 30), [], T0);
+        s = s.RecordRiichiWin(2, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
+        s = s.RecordRiichiWin(3, 0, new RiichiValue(2, 30), [], T0, sameDiscard: true);
+        Assert.Equal([false, true, true, true], Enumerable.Range(0, 4).Select(seat => s.HasWon(seat, s.LastHandStart)));
+        Assert.False(s.HasWon(1, s.Hands.Count));
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+
+        // Three winners on one discard are the most there can be.
+        var snap = SessionSnapshot.From(s);
+        Assert.Throws<FormatException>(() => (snap with { Hands = [.. snap.Hands, snap.Hands[^1]] }).ToSession());
+    }
+
+    [Theory]
+    [InlineData(1, new[] { -330, 350, 50, -150 })] // the winner, still first
+    [InlineData(0, new[] { -410, 430, 50, -150 })]
+    public void A_penalty_nobody_receives_costs_the_player_and_helps_nobody(int fined, int[] points)
+    {
+        var s = Win(New(), 1, 0, han: 5); // Ben 33,000, Ann 17,000
+        Assert.Equal([-330, 430, 50, -150], s.EndNow(T0).FinalPoints!.Value.ToArray());
+        foreach (var payment in new[] { AdjustmentPayment.LosesPoints, AdjustmentPayment.DeductAtEnd })
+            Assert.Equal(points, s.ApplyAdjustment(fined, payment, 8000, null, AdjustmentReason.FalseWin, null, T0).EndNow(T0).FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void Sticks_left_on_the_table_go_to_nobody_under_wrc_rules()
+    {
+        var s = New(JapaneseSettings.For(RiichiPreset.Wrc)).ToggleRiichi(1).RecordRiichiDraw([true, true, true, true], abortive: false, T0).EndNow(T0);
+        Assert.Equal([30000, 29000, 30000, 30000], s.Scores.ToArray());
+        // The three level on points share the uma of the first three places.
+        Assert.Equal([50, -160, 50, 50], s.FinalPoints!.Value.ToArray());
+    }
+
+    [Fact]
+    public void A_penalty_comes_off_the_result_and_leaves_the_places()
+    {
+        var s = Win(New(), 1, 0, han: 5); // Ben 33,000, Ann 17,000
+        var plain = s.EndNow(T0);
+        var fined = s.ApplyAdjustment(1, AdjustmentPayment.DeductAtEnd, 20000, null, AdjustmentReason.FalseWin, null, T0).EndNow(T0);
+        Assert.Equal(plain.Scores.ToArray(), fined.Scores.ToArray());
+        Assert.Equal(plain.Placings, fined.Placings);
+        Assert.Equal([-330, 230, 50, -150], fined.FinalPoints!.Value.ToArray());
+
+        // Points taken off the table's score do count for the place.
+        var corrected = s.ApplyAdjustment(1, AdjustmentPayment.LosesPoints, 20000, null, AdjustmentReason.ScoreCorrection, null, T0).EndNow(T0);
+        Assert.Equal(1, corrected.Placings[^1]);
+    }
+
+    [Fact]
+    public void A_riichi_stick_does_not_end_the_game()
+    {
+        // The last dealer wins but stays 500 behind Ben; Ben's stick then puts the dealer ahead, in the middle of a hand.
+        var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly) });
+        s = Win(s, 1, 0); s = Win(s, 2, 0); s = Win(s, 3, 0);
+        s = Win(s, 3, 0);
+        s = s.ApplyAdjustment(1, AdjustmentPayment.GainsPoints, s.Scores[3] + 500 - s.Scores[1], null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(s.IsOver);
+        s = s.ToggleRiichi(1);
+        Assert.True(s.Scores[3] > s.Scores[1]);
+        Assert.False(s.IsOver);
+        Assert.True(Win(s, 1, 0).IsOver);
+
+        // Nor one that takes a player below zero; and it can be taken back.
+        var low = New().ApplyAdjustment(2, AdjustmentPayment.LosesPoints, 24500, null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(low.CanAffordRiichi(2));
+        Assert.True(low.CanAffordRiichi(1));
+        Assert.False(low.ToggleRiichi(2).IsOver);
+        Assert.Equal(500, low.ToggleRiichi(2).ToggleRiichi(2).Scores[2]);
+        Assert.True(New(JapaneseSettings.For(RiichiPreset.Wrc)).ApplyAdjustment(2, AdjustmentPayment.LosesPoints, 29500, null, AdjustmentReason.ScoreCorrection, null, T0).CanAffordRiichi(2));
+    }
+
+    [Fact]
     public void Abortive_draws_can_be_turned_off()
     {
         var s = New(JapaneseSettings.Default with { AbortiveDraws = false });
@@ -257,5 +333,79 @@ public class RiichiSessionTests
         Assert.Equal(new HandPosition(0, 1), s.Position);
         Assert.Throws<InvalidOperationException>(() => s.RecordRiichiDraw(Nobody, false, T0, nagashi: [true, false, false, false]));
         Assert.Throws<InvalidOperationException>(() => New().RecordNagashiWin(2, T0));
+    }
+
+    private static GameSession Stick(GameSession s, int seat, int points = 1000) =>
+        s.ApplyAdjustment(seat, AdjustmentPayment.IntoPool, points, null, AdjustmentReason.WrongCall, null, T0);
+
+    private static GameSession Saved(GameSession s) => SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+
+    [Fact]
+    public void A_penalty_stick_waits_in_the_pool_for_the_next_winner()
+    {
+        var s = Stick(New(), 1);
+        Assert.Equal([25000, 24000, 25000, 25000], s.Scores.ToArray());
+        Assert.Equal(1, s.Pot);
+
+        // It stays through a draw, together with a riichi stick, and the next winner takes both.
+        s = Saved(s.ToggleRiichi(3).RecordRiichiDraw(Nobody, abortive: true, T0));
+        Assert.Equal(2, s.Pot);
+        s = Saved(Win(s, 2, 1)); // 1,000 + 300 honba + 2,000
+        Assert.Equal([25000, 22700, 28300, 24000], s.Scores.ToArray());
+        Assert.Equal(0, s.Pot);
+        Assert.Equal(100000, s.Scores.Sum());
+    }
+
+    [Fact]
+    public void Penalty_sticks_can_be_taken_back_until_someone_wins_them()
+    {
+        var s = Stick(New(), 1, 2000);
+        Assert.Equal(0, s.RemoveAdjustment(0).Pot);
+        s = s.RecordRiichiDraw(Nobody, abortive: true, T0);
+        Assert.True(s.CanRemoveAdjustment(0));
+        s = Win(s, 0, 2);
+        Assert.False(s.CanRemoveAdjustment(0));
+        Assert.Throws<InvalidOperationException>(() => s.RemoveAdjustment(0));
+        Assert.Equal(25000, s.UndoLastHand().RemoveAdjustment(0).Scores[1]);
+    }
+
+    [Fact]
+    public void A_penalty_after_the_hand_is_back_on_the_table_when_that_hand_is_undone()
+    {
+        var s = Stick(Win(New(), 2, 0), 1);
+        Assert.Equal(1, s.Pot);
+        s = Saved(s.UndoLastHand());
+        Assert.Equal(1, s.Pot);
+        Assert.Equal(27000, Saved(Win(s, 2, 0)).Scores[2]); // 1,000 and the stick
+    }
+
+    [Fact]
+    public void A_penalty_between_the_winners_of_one_discard_goes_to_the_next_hand()
+    {
+        var before = Stick(New(), 3);
+        var s = Stick(Win(before, 1, 0), 2).RecordRiichiWin(2, 0, new RiichiValue(1, 30), [], T0, sameDiscard: true);
+        s = Saved(s);
+        Assert.Equal([23000, 27000, 25000, 24000], s.Scores.ToArray()); // Ben, first in turn, takes only Dan's stick
+        Assert.Equal(1, s.Pot);
+        Assert.True(s.CanRemoveAdjustment(1));
+        Assert.Equal(1, Saved(s.UndoLastHand()).Pot);
+    }
+
+    [Fact]
+    public void Penalty_sticks_left_at_the_end_follow_the_rule_for_riichi_sticks()
+    {
+        Assert.Equal([26000, 24000, 25000, 25000], Stick(New(), 1).EndNow(T0).Scores.ToArray());
+        Assert.Equal([25000, 24000, 25000, 25000], Stick(New(JapaneseSettings.Default with { LeftoverSticksToFirst = false }), 1).EndNow(T0).Scores.ToArray());
+    }
+
+    [Fact]
+    public void Only_whole_sticks_and_only_in_riichi()
+    {
+        Assert.Throws<ArgumentException>(() => Stick(New(), 1, 500));
+        var zungJung = GameSession.Start(MahjongSessionKeeper.Domain.Rules.ZungJung.ZungJungSettings.Default, Names, new Random(1), T0);
+        Assert.Throws<InvalidOperationException>(() => Stick(zungJung, 1));
+        var snapshot = SessionSnapshot.From(Stick(New(), 1));
+        Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { Deltas = [0, 1000, 0, 0] }] }).ToSession());
+        Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { AfterHand = 3 }] }).ToSession());
     }
 }

@@ -7,6 +7,7 @@ using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MahjongSessionKeeper.Api.Tests;
 
@@ -214,6 +215,117 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_replacement_player_plays_from_their_own_phone_but_is_not_ranked()
+    {
+        var made = await Create(EntryMode.NameList);
+        await Do(new(OrganizerAction.AddPlayers, Text: "Ann\nBen\nCai"));
+        await Do(new(OrganizerAction.AddPlayers, Text: "Dee\nEve\nFay\nGus"));
+        var view = await Do(new(OrganizerAction.AddSubstitutes, Text: "Sam"));
+        var sam = view.Tournament.Players.Single(p => p.Substitute);
+        var phone = Phone();
+        Assert.Equal(EntryKind.Player, (await Enter(phone, sam.Code)).Answer!.Kind);
+        await Do(new(OrganizerAction.Pair));
+        view = await Do(new(OrganizerAction.StartRound));
+        Assert.Empty(view.Tournament.Current!.Byes);
+        Assert.Equal(2, view.Tournament.Current.Tables.Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(phone, made.Code, new(PlayerAction.Win, 0, Mangan(null)))).StatusCode);
+        var seen = await View(phone, made.Code);
+        Assert.True(seen.Tournament.Player(seen.Me!.Value)!.Substitute);
+        Assert.Single(seen.Table!.ToSession().Hands);
+        view = await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.Equal(7, view.Tournament.Standings().Count);
+        var summary = Assert.Single((await organizer.GetFromJsonAsync<TournamentSummary[]>("/api/tournaments", Json))!);
+        Assert.Equal(7, summary.Players);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_penalty_comes_off_the_tournament_points_but_not_the_table(bool zungJung)
+    {
+        var (code, judgeCode, seats) = await Playing(Rules(zungJung));
+        var judge = Phone(judgeCode);
+        var win = zungJung ? new WinDeclaration { SelfDrawn = true, HandValue = 40, Patterns = [] } : Mangan(null);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, win))).StatusCode);
+        var before = (await View(judge, code, live: true)).Live![0];
+        var amount = zungJung ? 500 : 50000;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 1, Amount: amount, Note: "Chombo"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 3, Amount: amount))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Judge(judge, code, new(JudgeAction.Penalty, 1, Seat: 1, Amount: -5))).StatusCode);
+        var s = await Table(seats[0], code);
+        Assert.False(s.IsOver);
+        var mistaken = s.Adjustments.Single(a => a.Seat == 3).At;
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: mistaken))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: mistaken))).StatusCode);
+
+        var result = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament.Current!.Tables[0].Result!;
+        Assert.Equal(before.Scores, result.Scores);
+        Assert.Equal(before.Places, result.Places);
+        Assert.Equal(before.Points!.Select((p, seat) => seat == 1 ? p - (zungJung ? 5000 : 500) : p), result.Points);
+    }
+
+    [Fact]
+    public async Task A_penalty_at_a_table_that_never_played_is_all_that_counts()
+    {
+        var (code, judgeCode, _) = await Playing();
+        await Judge(Phone(judgeCode), code, new(JudgeAction.Penalty, 0, Seat: 0, Amount: 20000, Note: "Late"));
+        var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
+        Assert.Equal(new[] { -200, 0, 0, 0 }, done.Current!.Tables[0].Result!.Points);
+        Assert.All(done.Standings(), r => Assert.Equal(0, r.Firsts));
+    }
+
+    [Fact]
+    public async Task Riichi_needs_the_points_for_the_stick()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        await Judge(judge, code, new(JudgeAction.Adjust, 0, Seat: 2, Amount: -24500, Note: "Chombo"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[2], code, new(PlayerAction.Riichi, 0))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.Riichi, 0, Seat: 2))).StatusCode);
+        var s = await Table(seats[0], code);
+        Assert.Equal(500, s.Scores[2]);
+        Assert.False(s.IsOver);
+    }
+
+    [Fact]
+    public async Task Final_scores_can_be_entered_with_a_tie_for_first_and_sticks_on_the_table()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        await Call(seats[1], code, new(PlayerAction.Riichi, 0));
+        await Call(seats[0], code, new(PlayerAction.AbortiveDraw, 0));
+        Assert.Equal(1, (await Table(seats[0], code)).Position.Pot);
+        int[] scores = [35000, 35000, 20000, 10000];
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judgeCode), code, new(JudgeAction.SetScores, 1, Scores: scores))).StatusCode);
+        var result = (await Do(new(OrganizerAction.FinishRound))).Tournament.Current!.Tables[0].Result!;
+        Assert.Equal(scores, result.Scores);
+        Assert.Equal(new[] { 450, 150, -200, -400 }, result.Points);
+    }
+
+    [Fact]
+    public async Task Final_scores_can_put_someone_else_first_after_the_dealer_ended_the_game_in_the_lead()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        for (var hand = 0; hand < 7; hand++)
+            await Judge(judge, code, new(JudgeAction.Win, hand, Seat: (hand + 1) % 4, Win: Mangan(null) with { Han = 1 }));
+        await Judge(judge, code, new(JudgeAction.Adjust, 7, Seat: 3, Amount: 15000, Note: "Correction"));
+        await Judge(judge, code, new(JudgeAction.Riichi, 7, Seat: 1));
+        await Judge(judge, code, new(JudgeAction.Riichi, 7, Seat: 3));
+        await Judge(judge, code, new(JudgeAction.Draw, 7, Tenpai: [false, true, false, true]));
+        var s = await Table(seats[0], code);
+        Assert.True(s.IsOver);
+        Assert.Equal(2, s.Position.Pot);
+
+        int[] scores = [44000, 12000, 26000, 18000];
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.SetScores, 8, Scores: scores))).StatusCode);
+        s = await Table(seats[0], code);
+        Assert.True(s.IsOver);
+        Assert.Equal(scores, s.Scores.ToArray());
+    }
+
+    [Fact]
     public async Task A_round_ends_with_the_results_and_the_next_gets_new_table_codes()
     {
         var (code, judgeCode, seats) = await Playing();
@@ -403,5 +515,125 @@ public sealed class TournamentApiTests : IDisposable
         await Do(new(OrganizerAction.FinishRound, On: true));
         Assert.Equal(hand, Assert.Single((await View(seats[0], code, live: true)).BigHands!));
         Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeShowcase, Showcase: new() { AtEnd = 9 }))).StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> SendAs(HttpClient client, string request, string address, object body)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Post, address) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
+        message.Headers.Add(Once.Header, request);
+        return await client.SendAsync(message);
+    }
+
+    [Fact]
+    public async Task A_request_sent_again_after_its_answer_got_lost_counts_once()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        var address = $"/api/tournament/{code}/tables/1/judge";
+        var penalty = new JudgeCall(JudgeAction.Penalty, 0, 1, Amount: 8000);
+
+        var both = await Task.WhenAll(SendAs(judge, "one", address, penalty), SendAs(judge, "one", address, penalty));
+        Assert.All(both, answer => Assert.Equal(HttpStatusCode.NoContent, answer.StatusCode));
+        Assert.Equal(-8000, (await Table(seats[0], code)).Penalties[1]);
+        // A second penalty of the same size is another request.
+        await SendAs(judge, "two", address, penalty);
+        Assert.Equal(-16000, (await Table(seats[0], code)).Penalties[1]);
+
+        var win = new PlayerCall(PlayerAction.Win, 0, Mangan(0));
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAs(seats[1], "win", $"/api/tournament/{code}/call", win)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAs(seats[1], "win", $"/api/tournament/{code}/call", win)).StatusCode);
+        Assert.Single((await Table(seats[0], code)).Hands);
+
+        var ends = (await View(seats[0], code)).Tournament.Current!.Clock!.EndsAt;
+        for (var i = 0; i < 2; i++)
+        {
+            var answer = await SendAs(organizer, "time", $"/api/tournaments/{id}", new OrganizerCommand(OrganizerAction.AddTime, Number: 5));
+            Assert.Equal(ends + TimeSpan.FromMinutes(5), (await answer.Content.ReadFromJsonAsync<OrganizerView>(Json))!.Tournament.Current!.Clock!.EndsAt);
+        }
+    }
+
+    [Fact]
+    public async Task A_refused_request_can_be_sent_again()
+    {
+        var (code, _, seats) = await Playing();
+        var tenpai = new PlayerCall(PlayerAction.Tenpai, 0, Ready: true);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAs(seats[1], "ready", $"/api/tournament/{code}/call", tenpai)).StatusCode);
+        await Call(seats[0], code, new(PlayerAction.Draw, 0));
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAs(seats[1], "ready", $"/api/tournament/{code}/call", tenpai)).StatusCode);
+        Assert.True((await View(seats[1], code)).Tenpai);
+    }
+
+    [Fact]
+    public async Task A_judge_puts_a_penalty_stick_in_the_pool()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: DateTimeOffset.UnixEpoch))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Judge(judge, code, new(JudgeAction.PoolPenalty, 0, 1, Amount: 500))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.PoolPenalty, 0, 1, Amount: 1000))).StatusCode);
+        var table = await Table(seats[0], code);
+        Assert.Equal((1, 24000), (table.Pot, table.Scores[1]));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[2], code, new(PlayerAction.Win, 0, Mangan(0)))).StatusCode);
+        Assert.Equal(34000, (await Table(seats[0], code)).Scores[2]);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: table.Adjustments[0].At))).StatusCode);
+
+        await Judge(judge, code, new(JudgeAction.Undo, 1));
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: table.Adjustments[0].At))).StatusCode);
+        Assert.Equal(0, (await Table(seats[0], code)).Pot);
+    }
+
+    /// <summary>A database that has saved, but takes a moment to say so.</summary>
+    private sealed class SlowToAnswer(ISessionStore inner) : ISessionStore
+    {
+        public bool Slow { get; set; }
+
+        public async Task SaveAsync(SessionDocument document, CancellationToken cancellationToken)
+        {
+            await inner.SaveAsync(document, CancellationToken.None);
+            if (Slow) await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        public Task<IReadOnlyList<SessionDocument>> ListAsync(string ownerKeyHash, DateTimeOffset since, CancellationToken cancellationToken) => inner.ListAsync(ownerKeyHash, since, cancellationToken);
+        public Task<SessionDocument?> GetAsync(Guid id, CancellationToken cancellationToken) => inner.GetAsync(id, cancellationToken);
+        public Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken cancellationToken) => inner.FindByShareCodeAsync(code, cancellationToken);
+        public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken) => inner.DeleteAsync(id, cancellationToken);
+    }
+
+    [Fact]
+    public async Task What_a_phone_declared_as_it_lost_its_connection_is_not_overwritten()
+    {
+        SlowToAnswer? store = null;
+        using var slow = new ApiFactory
+        {
+            TestServices = services =>
+            {
+                var made = services.Single(s => s.ServiceType == typeof(ISessionStore));
+                services.Remove(made);
+                services.AddSingleton<ISessionStore>(p => store = new SlowToAnswer((ISessionStore)ActivatorUtilities.CreateInstance(p, typeof(FileSessionStore))));
+            },
+        };
+        using var keeper = slow.Keeper();
+        var made = await (await keeper.PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json)).Content.ReadFromJsonAsync<OrganizerView>(Json);
+        var phones = new Dictionary<int, HttpClient>();
+        for (var i = 0; i < 4; i++)
+        {
+            var phone = slow.CreateClient();
+            phone.DefaultRequestHeaders.Add(TableSeats.Header, KeeperKeys.New());
+            await Enter(phone, made!.Code, $"P{i}");
+            phones[(await View(phone, made.Code)).Me!.Value] = phone;
+        }
+        await keeper.PostAsJsonAsync($"/api/tournaments/{id}", new OrganizerCommand(OrganizerAction.Pair), Json);
+        await keeper.PostAsJsonAsync($"/api/tournaments/{id}", new OrganizerCommand(OrganizerAction.StartRound), Json);
+        var seats = (await View(phones.Values.First(), made!.Code)).Tournament.Current!.Tables[0].Seats.Select(p => phones[p]).ToList();
+
+        store!.Slow = true;
+        using var gone = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            seats[0].PostAsJsonAsync($"/api/tournament/{made.Code}/call", new PlayerCall(PlayerAction.Riichi, 0), Json, gone.Token));
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], made.Code, new(PlayerAction.Riichi, 0))).StatusCode);
+
+        var table = await Table(seats[2], made.Code);
+        Assert.True(table.PendingRiichi is [true, true, false, false]);
     }
 }

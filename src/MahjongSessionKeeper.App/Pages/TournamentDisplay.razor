@@ -63,7 +63,7 @@
                     }
                 </div>
                 @* The schedule and who has entered take turns. *@
-                @if (page % 2 == 1 || t.Players.Count == 0)
+                @if (page % 2 == 1 || t.Entrants.Count == 0)
                 {
                     <div class="hall-entrants">
                         <h2>@L.H("Schedule", "時間表", "タイムテーブル")</h2>
@@ -73,9 +73,9 @@
                 else
                 {
                     <div class="hall-entrants">
-                    <h2>@L.H($"Players: {t.Players.Count}", $"玩家：{t.Players.Count}", $"プレイヤー：{t.Players.Count}人")</h2>
-                    <ul class="@(t.Players.Count > 60 ? "many" : "")">
-                        @foreach (var player in t.Players)
+                    <h2>@L.H($"Players: {t.Entrants.Count}", $"玩家：{t.Entrants.Count}", $"プレイヤー：{t.Entrants.Count}人")</h2>
+                    <ul class="@(t.Entrants.Count > 60 ? "many" : "")">
+                        @foreach (var player in t.Entrants)
                         {
                             <li class="@(player.HasPhone ? "here" : "")">@player.Name</li>
                         }
@@ -165,7 +165,7 @@
             var turn = page % (tables + (ready.Count > 0 ? 1 : 0));
             return turn < tables ? new(turn) : ready[page / (tables + 1) % ready.Count];
         }
-        List<Shown> turns = [.. Enumerable.Range(0, Pages(t.Players.Count, RowsPerColumn * 2)).Select(i => new Shown(i))];
+        List<Shown> turns = [.. Enumerable.Range(0, Pages(t.Entrants.Count, RowsPerColumn * 2)).Select(i => new Shown(i))];
         if (t.Screen == TournamentScreen.Auto)
         {
             turns.AddRange(ready);

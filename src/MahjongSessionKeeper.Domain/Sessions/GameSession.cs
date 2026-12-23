@@ -152,16 +152,14 @@ public sealed record GameSession
     // ---- Derived state ----
 
     /// <summary>
-    /// Current score of each seat. Deductions kept for the end (<see cref="PointAdjustment.AtEnd"/>) count
-    /// once the session is over.
+    /// Current score of each seat at the table. <see cref="Penalties"/> stay out of it: they come off the result.
     /// </summary>
     public ImmutableArray<int> Scores
     {
         get
         {
-            var over = IsOver;
-            var scores = Sum(over ? Adjustments : Adjustments.Where(a => !a.AtEnd)).ToArray();
-            if (over && Settings is JapaneseSettings { LeftoverSticksToFirst: true } j && Pot > 0)
+            var scores = PlayScores.ToArray();
+            if (IsOver && Settings is JapaneseSettings { LeftoverSticksToFirst: true } j && Pot > 0)
             {
                 var play = PlayScores;
                 var first = j.SplitTies
@@ -174,8 +172,11 @@ public sealed record GameSession
         }
     }
 
-    /// <summary>Points each seat will lose when the session ends (zero or negative).</summary>
-    public ImmutableArray<int> EndDeductions
+    /// <summary>
+    /// Each seat's penalties (zero or negative): <see cref="PointAdjustment.AtEnd"/>. They are kept apart from the
+    /// table's scores, so that they change nobody's place, and come off the result.
+    /// </summary>
+    public ImmutableArray<int> Penalties
     {
         get
         {
@@ -187,7 +188,7 @@ public sealed record GameSession
         }
     }
 
-    /// <summary>The scores of play: hands and adjustments, without deductions kept for the end.</summary>
+    /// <summary>The scores of play: hands and adjustments, without the penalties or the sticks left over.</summary>
     private ImmutableArray<int> PlayScores => Sum(Adjustments.Where(a => !a.AtEnd));
 
     private ImmutableArray<int> Sum(IEnumerable<PointAdjustment> adjustments)
@@ -224,7 +225,7 @@ public sealed record GameSession
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Hands.Count);
-        var position = new HandPosition(0, 0);
+        var position = new HandPosition(0, 0, Pot: PenaltySticks(-1, 0));
         var i = 0;
         while (i < index)
         {
@@ -232,10 +233,15 @@ public sealed record GameSession
             var last = GroupEnd(i);
             if (last >= index) return position with { Pot = 0 }; // a later winner of the same discard
             position = Next(position, Hands.Skip(i).Take(last - i + 1).ToList());
+            position = position with { Pot = position.Pot + PenaltySticks(i, last + 1) };
             i = last + 1;
         }
         return position;
     }
+
+    /// <summary>Sticks put on the table as penalties once hand <paramref name="over"/> was over, up to while hand <paramref name="playing"/> was played.</summary>
+    private int PenaltySticks(int over, int playing) =>
+        Adjustments.Where(a => a.ToPool && a.AfterHand > over && a.AfterHand <= playing).Sum(a => a.Sticks);
 
     /// <summary>The last record of the hand that record <paramref name="first"/> starts (more than one with a double ron).</summary>
     private int GroupEnd(int first)
@@ -279,12 +285,12 @@ public sealed record GameSession
 
     public int DealerSeat => Position.Dealer;
 
-    /// <summary>Riichi sticks on the table: those left from earlier hands and those declared this hand.</summary>
+    /// <summary>Sticks on the table: those left from earlier hands or put there as penalties, and the riichi declared this hand.</summary>
     public int Pot => Position.Pot + PendingRiichi.Count(r => r);
 
     /// <summary>
     /// Final result points for riichi, in tenths (523 is +52.3): (score − return score) / 1,000, plus the uma for
-    /// the player's place, plus the oka for first. Null for other rules.
+    /// the player's place, plus the oka for first, less any <see cref="Penalties"/>. Null for other rules.
     /// </summary>
     public ImmutableArray<int>? FinalPoints
     {
@@ -302,8 +308,11 @@ public sealed record GameSession
                 var tied = j.SplitTies ? Enumerable.Range(0, PlayerCount).Where(p => scores[order[p]] == scores[seat]).ToList() : [place];
                 points[seat] = (scores[seat] - j.ReturnScore) / 100 + tied.Sum(Bonus) / tied.Count;
             }
-            // Rounding to hundreds can leave the total off zero; first place takes up the difference.
-            points[order[0]] -= points.Sum();
+            // First place takes up what rounding to hundreds leaves over. Points that went to nobody (a penalty, riichi
+            // sticks left on the table) stay out: they are no gain for first place.
+            points[order[0]] += (scores.Sum() - j.StartingScore * PlayerCount) / 100 - points.Sum();
+            var penalties = Penalties;
+            for (var seat = 0; seat < PlayerCount; seat++) points[seat] += penalties[seat] / 100;
             return [.. points];
         }
     }
@@ -333,9 +342,11 @@ public sealed record GameSession
     {
         get
         {
-            if (!Settings.AllowNegativeScores && PlayScores.Any(s => s < 0))
+            // A riichi stick doesn't end the hand it was put out in: only once the hand is over does it count here.
+            var scores = (this with { PendingRiichi = HandRecords.NoSeats }).PlayScores;
+            if (!Settings.AllowNegativeScores && scores.Any(s => s < 0))
                 return "A player's score went below zero.";
-            if (Settings.Length is RoundLimit r && RoundsOver(r, PlayScores) is { } roundsReason)
+            if (Settings.Length is RoundLimit r && RoundsOver(r, scores) is { } roundsReason)
                 return roundsReason;
             if (LateHands > ExtraHands)
                 return "The time limit has passed.";
@@ -504,6 +515,10 @@ public sealed record GameSession
     /// </summary>
     public bool IsLastRonHand(int hand) => CanAddRonWinner && hand == GroupStart(Hands.Count - 1);
 
+    /// <summary>Whether <paramref name="seat"/> has a win recorded for the hand with this number, alone or with others on the same discard.</summary>
+    public bool HasWon(int seat, int hand) =>
+        Hands.Skip(hand).TakeWhile((h, i) => i == 0 || h is WinRecord { SameDiscard: true }).OfType<WinRecord>().Any(w => w.Winner == seat);
+
     /// <summary>The number the hand just played had while it was being played: see <see cref="IsLastRonHand"/>.</summary>
     public int LastHandStart => Hands.Count == 0 ? 0 : GroupStart(Hands.Count - 1);
 
@@ -640,6 +655,12 @@ public sealed record GameSession
         return this with { PendingRiichi = PendingRiichi.SetItem(seat, !PendingRiichi[seat]) };
     }
 
+    /// <summary>
+    /// Riichi: true when a seat has the points for a riichi stick. Where the game ends below zero, a player needs
+    /// 1,000 points to declare (Tenhou, Mahjong Soul); where scores may go negative they may always (WRC, EMA).
+    /// </summary>
+    public bool CanAffordRiichi(int seat) => Settings.AllowNegativeScores || PendingRiichi[seat] || PlayScores[seat] >= JapaneseSettings.RiichiStick;
+
     /// <summary>Riichi: calls an exhaustive draw, to ask who was ready before recording it, or takes that back.</summary>
     public GameSession CallDraw(bool called)
     {
@@ -671,7 +692,13 @@ public sealed record GameSession
             DrawRecord d => d.Riichi,
             _ => HandRecords.NoSeats,
         };
-        return this with { Hands = Hands.RemoveAt(Hands.Count - 1), EndedEarlyAt = null, PendingRiichi = riichi };
+        var hands = Hands.RemoveAt(Hands.Count - 1);
+        return this with
+        {
+            Hands = hands, EndedEarlyAt = null, PendingRiichi = riichi,
+            // Penalty sticks put down since are still on the table, for the hand that is played over.
+            Adjustments = [.. Adjustments.Select(a => a.ToPool && a.AfterHand > hands.Count ? a with { AfterHand = hands.Count } : a)],
+        };
     }
 
     /// <summary>Turns the big-screen layout by a quarter per step (negative turns back).</summary>
@@ -698,14 +725,22 @@ public sealed record GameSession
     /// the session is over too, for a penalty found in its last hand.
     /// </summary>
     public GameSession ApplyAdjustment(int seat, AdjustmentPayment payment, int amount, int? to,
-        AdjustmentReason reason, string? note, DateTimeOffset now) =>
-        this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
+        AdjustmentReason reason, string? note, DateTimeOffset now)
+    {
+        if (payment == AdjustmentPayment.IntoPool && Settings is not JapaneseSettings) throw new InvalidOperationException("Sticks are for riichi rules.");
+        return this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
+    }
+
+    /// <summary>False for penalty sticks that a winner has already taken: that hand has to be undone first.</summary>
+    public bool CanRemoveAdjustment(int index) =>
+        Adjustments[index] is not { ToPool: true } a || !Hands.Skip(a.AfterHand).Any(h => h is WinRecord { SameDiscard: false });
 
     /// <summary>Takes back an adjustment, by its place in <see cref="Adjustments"/>.</summary>
     public GameSession RemoveAdjustment(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Adjustments.Count);
+        if (!CanRemoveAdjustment(index)) throw new InvalidOperationException("A winner has already taken that stick. Undo the hand first.");
         return this with { Adjustments = Adjustments.RemoveAt(index) };
     }
 

@@ -8,7 +8,9 @@ public static class AdjustmentText
     /// <summary>The reasons in the order the dropdown lists them.</summary>
     public static IReadOnlyList<AdjustmentReason> Reasons { get; } = Enum.GetValues<AdjustmentReason>();
 
-    public static IReadOnlyList<AdjustmentPayment> Payments { get; } = Enum.GetValues<AdjustmentPayment>();
+    /// <summary>The ways to settle one; only riichi has a pool of sticks.</summary>
+    public static IReadOnlyList<AdjustmentPayment> Payments(bool riichi) =>
+        [.. Enum.GetValues<AdjustmentPayment>().Where(p => riichi || p != AdjustmentPayment.IntoPool)];
 
     public static string Reason(Lang L, AdjustmentReason reason) => reason switch
     {
@@ -39,16 +41,19 @@ public static class AdjustmentText
         AdjustmentPayment.PaysOnePlayer => L.T("Gives points to one player", "賠給一位玩家", "1人に支払う"),
         AdjustmentPayment.LosesPoints => L.T("Subtracts points now", "即時扣分", "今すぐ減点"),
         AdjustmentPayment.GainsPoints => L.T("Adds points now", "即時加分", "今すぐ加点"),
-        AdjustmentPayment.DeductAtEnd => L.T("Deducts from the final score", "終局時扣分", "終局時に減点"),
+        AdjustmentPayment.DeductAtEnd => L.T("Penalty off the result (table score and place stay)", "從結果扣除（牌桌分數及名次不變）", "結果から減点（卓の点数と順位はそのまま）"),
+        AdjustmentPayment.IntoPool => L.T("Riichi sticks into the pool, for the next winner", "放立直棒到供託，由下一位和牌者取得", "供託に出す（次の和了者が獲得）"),
         _ => payment.ToString(),
     };
 
     /// <summary>A usual way to settle each reason, to pick when the reason is chosen.</summary>
-    public static AdjustmentPayment UsualPayment(AdjustmentReason reason) => reason switch
+    public static AdjustmentPayment UsualPayment(AdjustmentReason reason, bool riichi) => reason switch
     {
         AdjustmentReason.FalseWin or AdjustmentReason.NotenRiichi or AdjustmentReason.IllegalKanAfterRiichi
             or AdjustmentReason.BrokenWallOrHand => AdjustmentPayment.PaysEachDealerDouble,
         AdjustmentReason.ScoreCorrection => AdjustmentPayment.PaysOnePlayer,
+        AdjustmentReason.Conduct => AdjustmentPayment.DeductAtEnd,
+        AdjustmentReason.WrongCall when riichi => AdjustmentPayment.IntoPool,
         _ => AdjustmentPayment.LosesPoints,
     };
 
@@ -56,13 +61,13 @@ public static class AdjustmentText
     public static string? Guide(Lang L, AdjustmentReason reason) => reason switch
     {
         AdjustmentReason.FalseWin or AdjustmentReason.NotenRiichi or AdjustmentReason.IllegalKanAfterRiichi or AdjustmentReason.BrokenWallOrHand =>
-            L.T("Riichi rules: a mangan to the others (4,000 to the dealer and 2,000 to each other player; a dealer pays 4,000 each), or 20,000 off the final score in WRC and EMA tournaments.",
-                "日麻規則：向其他玩家賠滿貫（莊家 4,000，其餘各 2,000；莊家犯規則每人 4,000），WRC 及 EMA 比賽則在終局扣 20,000 分。",
-                "リーチ麻雀：他家に満貫払い（親に4,000、子に2,000ずつ。親のチョンボは4,000オール）。WRC・EMAの大会では終局時に20,000点減点。"),
+            L.T("Riichi rules: a mangan to the others (4,000 to the dealer and 2,000 to each other player; a dealer pays 4,000 each), or 20,000 off the result at EMA tournaments. WRC tournaments set their own.",
+                "日麻規則：向其他玩家賠滿貫（莊家 4,000，其餘各 2,000；莊家犯規則每人 4,000），EMA 比賽則從結果扣 20,000 分，WRC 比賽由主辦訂定。",
+                "リーチ麻雀：他家に満貫払い（親に4,000、子に2,000ずつ。親のチョンボは4,000オール）。EMAの大会では結果から20,000点減点。WRCの大会では主催者が定めます。"),
         AdjustmentReason.WrongCall =>
-            L.T("Riichi rules: often 1,000 points, or the caller's hand is dead if tiles were shown.",
-                "日麻規則：通常罰 1,000 分；如已亮牌，該手牌作廢。",
-                "リーチ麻雀：多くは1,000点。牌を晒した場合はアガリ放棄。"),
+            L.T("Riichi rules: often a 1,000 stick into the pool, or the caller's hand is dead if tiles were shown. Rules differ, so check yours.",
+                "日麻規則：通常放一支 1,000 分棒到供託；如已亮牌，該手牌作廢。各地規則不同，請先確認。",
+                "リーチ麻雀：多くは1,000点供託。牌を晒した場合はアガリ放棄。ルールによって違うので確認してください。"),
         _ => null,
     };
 
@@ -75,7 +80,9 @@ public static class AdjustmentText
         var receivers = Enumerable.Range(0, GameSession.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();
         string what;
         if (a.AtEnd)
-            what = L.T($"{who}: −{amount} off the final score", $"{who}：終局扣 {amount} 分", $"{who}：終局時 −{amount}点");
+            what = L.T($"{who}: −{amount} off the result", $"{who}：從結果扣 {amount} 分", $"{who}：結果から −{amount}点");
+        else if (a.ToPool)
+            what = L.T($"{who}: {amount} into the pool", $"{who}：放 {amount} 分到供託", $"{who}：{amount}点を供託");
         else if (receivers.Count == GameSession.PlayerCount - 1)
         {
             var paid = receivers.Select(r => a.Deltas[r]).Distinct().ToList();
