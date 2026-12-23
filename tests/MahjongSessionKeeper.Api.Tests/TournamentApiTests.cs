@@ -243,6 +243,19 @@ public sealed class TournamentApiTests : IDisposable
         await Call(seats[3], code, new(PlayerAction.CancelJudge, 1));
         Assert.Null(await Wanted(judge));
 
+        // Or a judge, or the organizer, says that it is dealt with; not when the table has called again meanwhile.
+        foreach (var by in new[] { judge, organizer })
+        {
+            await Call(seats[2], code, new(PlayerAction.CallJudge, 1));
+            await Judge(judge, code, new(JudgeAction.Answer, 0));
+            Assert.Equal(HttpStatusCode.Forbidden, (await Judge(seats[2], code, new(JudgeAction.ClearCall, 0))).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await Judge(by, code, new(JudgeAction.ClearCall, 0))).StatusCode);
+            Assert.Null(await Wanted(seats[2]));
+        }
+        await Call(seats[2], code, new(PlayerAction.CallJudge, 1));
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.ClearCall, 0))).StatusCode);
+        Assert.NotNull(await Wanted(judge));
+
         // Also when the game is over: that is when the scores are checked.
         await Judge(judge, code, new(JudgeAction.End, 1));
         Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[0], code, new(PlayerAction.CallJudge, 1))).StatusCode);

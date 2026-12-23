@@ -103,6 +103,8 @@ public enum JudgeAction
     PoolPenalty,
     /// <summary>A judge is on the way to the table that called one.</summary>
     Answer,
+    /// <summary>The call that a judge answered is dealt with.</summary>
+    ClearCall,
 }
 
 /// <summary>Something a judge does at a table.</summary>
@@ -135,7 +137,7 @@ public sealed record AlertKey(string Key);
 /// <param name="Try">Send one now, to show that it works.</param>
 public sealed record AlertRequest(string? Endpoint, string? P256dh = null, string? Auth = null, string? Language = null, bool On = true, bool Try = false);
 
-/// <summary>A table's call for a judge. It ends when a judge does something there, or once they came and play went on.</summary>
+/// <summary>A table's call for a judge. It ends when a judge says so or does something there, or once they came and play went on.</summary>
 /// <param name="Seat">Whose phone called.</param>
 /// <param name="Coming">A judge has said they are on the way.</param>
 public sealed record JudgeWanted(int Seat, DateTimeOffset At, bool Coming = false);

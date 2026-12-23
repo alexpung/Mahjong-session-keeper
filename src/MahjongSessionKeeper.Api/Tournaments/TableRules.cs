@@ -88,6 +88,14 @@ public static class TableRules
     /// <summary>The table after a judge's correction.</summary>
     public static SessionDocument Apply(SessionDocument table, JudgeCall call, DateTimeOffset now)
     {
+        if (call.Action == JudgeAction.ClearCall)
+            // Called again since the judge looked: that call is still to be answered.
+            return table.JudgeWanted switch
+            {
+                null => table,
+                { Coming: false } => throw new InvalidOperationException("The table has called a judge again."),
+                _ => table with { JudgeWanted = null },
+            };
         if (call.Action == JudgeAction.Answer)
             return table.JudgeWanted switch
             {
