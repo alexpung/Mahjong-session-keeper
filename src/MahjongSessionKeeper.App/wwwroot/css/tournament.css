@@ -174,11 +174,6 @@
         color: var(--muted);
     }
 
-    .my-place b {
-        color: var(--text);
-        letter-spacing: 0.05em;
-    }
-
     .my-place strong {
         display: block;
         font-size: 1.8rem;
@@ -377,11 +372,13 @@ section.banner p {
     border-top: 1px solid #2c4a43;
 }
 
-    .break-row .field:nth-of-type(3) {
+    .break-row .break-until,
+    .break-row .break-name {
         grid-column: 1 / -1;
     }
 
     .break-row button {
+        grid-column: 1 / -1;
         justify-self: start;
     }
 
@@ -409,13 +406,6 @@ section.banner p {
         outline: 2px solid var(--accent);
     }
 
-    .pairing header {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: 0.5rem;
-    }
-
     .pairing h3 {
         margin: 0;
         font-size: 1.05em;
@@ -439,12 +429,6 @@ section.banner p {
             font-weight: 700;
             color: var(--accent);
         }
-
-.pairing-code {
-    color: var(--muted);
-    font-size: 0.85em;
-    letter-spacing: 0.04em;
-}
 
 .pairing-wind {
     flex: none;
@@ -594,6 +578,35 @@ section.banner p {
         flex: 1 1 auto;
         padding: 0.6rem 0.6rem;
     }
+
+/* A player who isn't at their table, on the organizer's page. */
+.missing {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--surface-2);
+
+    p {
+        margin: 0;
+    }
+}
+
+.missing.time-up [role="status"] {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.awaited {
+    margin-left: 0.4em;
+    color: var(--accent);
+}
+
+.missing-fold .field,
+.missing-fold .button-row,
+.missing-fold .hint {
+    margin-top: 0.75rem;
+}
 
 .swap {
     display: flex;
@@ -906,13 +919,9 @@ button.link.danger {
     background: rgba(0, 0, 0, 0.25);
 }
 
+/* One line, or the last player falls off the card. */
 .hall .pairing h3 {
     font-size: 1.3em;
-}
-
-/* One line, or the last player falls off the card. */
-.hall .pairing h3,
-.hall .pairing-code {
     white-space: nowrap;
 }
 

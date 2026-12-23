@@ -96,7 +96,8 @@ public static class Pairing
 
     private static bool IsPrime(int n) => n > 1 && Enumerable.Range(2, (int)Math.Sqrt(n)).All(d => d >= n || n % d != 0);
 
-    private static int Cost(List<int[]> tables, IReadOnlyDictionary<(int, int), int> met)
+    /// <summary>How much the players at these tables have met before: 0 when none have.</summary>
+    internal static int Cost(List<int[]> tables, IReadOnlyDictionary<(int, int), int> met)
     {
         var cost = 0;
         foreach (var t in tables)

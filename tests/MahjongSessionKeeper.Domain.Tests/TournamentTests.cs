@@ -63,6 +63,8 @@ public sealed class TournamentTests
 
     [Theory]
     [InlineData(8, 7, 4)]
+    [InlineData(7, 7, 3)]
+    [InlineData(9, 4, 2)]
     [InlineData(12, 4, 2)]
     [InlineData(18, 4, 2)]
     [InlineData(32, 5, 2)]
@@ -98,7 +100,7 @@ public sealed class TournamentTests
             var random = new Random(4);
             var t = Make(players, Rules(format) with { Rounds = 4, Elimination = rule, Ranking = format == TournamentFormat.RoundRobin ? RankingRule.TotalScore : RankingRule.Elimination })
                 .AddSubstitutes([.. Enumerable.Range(1, substitutes).Select(i => $"S{i}")], Code);
-            var planned = t.Timetable().Count(i => i.Break is null);
+            var planned = t.Timetable(T0).Count(i => i.Break is null);
             var extra = t.Substitutes.Select(p => p.Id).ToHashSet();
             Assert.Equal(players, t.In.Count);
             while (!t.IsOver)
@@ -231,19 +233,52 @@ public sealed class TournamentTests
         Assert.True(final.Current!.Final);
         Assert.Contains(next, final.Current.Tables[0].Seats);
 
-        // Whether the pairing is taken back first or drawn again, the finalist gets the place back.
-        foreach (var back in new[] { final.Unpair().Restore(gone).PairNextRound(new Random(1), Code), final.Restore(gone).PairAgain(new Random(1), Code) })
-        {
-            Assert.True(back.Current!.Final);
-            Assert.Contains(gone, back.Current.Tables[0].Seats);
-            Assert.DoesNotContain(next, back.In.Select(p => p.Id));
-        }
+        // Once the pairing is taken back, the finalist can have the place back.
+        Assert.Throws<InvalidOperationException>(() => final.Restore(gone));
+        var back = final.Unpair().Restore(gone).PairNextRound(new Random(1), Code);
+        Assert.True(back.Current!.Final);
+        Assert.Contains(gone, back.Current.Tables[0].Seats);
+        Assert.DoesNotContain(next, back.In.Select(p => p.Id));
 
         // Still away: drawn again with the same replacement.
         Assert.Contains(next, final.PairAgain(new Random(2), Code).Current!.Tables[0].Seats);
 
-        // Brought back once the final is played, they don't pass those who played it.
-        Assert.Equal(4, Play(final).Restore(gone).Standings().ToList().FindIndex(r => r.Player == gone));
+        // Not once the final is played, and they don't pass those who played it.
+        Assert.Throws<InvalidOperationException>(() => Play(final).Restore(gone));
+        Assert.Equal(4, Play(final).Standings().ToList().FindIndex(r => r.Player == gone));
+    }
+
+    [Fact]
+    public void Leaving_is_final_once_a_round_is_missed()
+    {
+        var random = new Random(1);
+        var t = Play(Make(16, Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 2, Qualifiers = 8 }).PairNextRound(random, Code));
+        Assert.Contains(t.Remove(1).Restore(1).In, p => p.Id == 1); // a mistake, put right before the next round
+        t = t.Remove(1).PairNextRound(random, Code);
+        Assert.Throws<InvalidOperationException>(() => t.StartRound(T0).Restore(1));
+        t = Play(t);
+        Assert.Equal(8, t.In.Count);
+        Assert.Throws<InvalidOperationException>(() => t.Restore(1));
+
+        // Left after the cut: until the next round is played, their place waits for them.
+        t = t.Remove(2);
+        Assert.Contains(t.Restore(2).In, p => p.Id == 2);
+        var playing = t.PairNextRound(random, Code).StartRound(T0);
+        Assert.Throws<InvalidOperationException>(() => playing.Restore(2));
+
+        // Taken off by mistake while they play: that can be put right.
+        var seated = playing.In[0].Id;
+        Assert.Contains(playing.Remove(seated).Restore(seated).In, p => p.Id == seated);
+    }
+
+    [Fact]
+    public void A_player_who_left_after_the_cut_isnt_counted_when_the_cut_is_made_again()
+    {
+        var t = Play(Make(16, Rules(TournamentFormat.Elimination)).PairNextRound(new Random(1), Code));
+        var gone = t.In[0].Id;
+        t = Play(t.Remove(gone).ReopenRound() is var again ? again with { Rounds = [again.Current! with { State = RoundState.Paired }] } : again);
+        Assert.Equal(0, t.In.Count % 4);
+        Assert.Throws<InvalidOperationException>(() => t.Restore(gone));
     }
 
     [Fact]
@@ -526,7 +561,7 @@ public sealed class TournamentTests
             Rounds = 3, Qualifiers = 8, RoundMinutes = 60,
             Schedule = new() { StartsAt = T0, GapMinutes = 10, Breaks = [Lunch, new(30, 10)] },
         };
-        var items = Make(16, rules).Timetable();
+        var items = Make(16, rules).Timetable(T0);
         Assert.Equal(["1 0", "2 70", "break 130", "3 175", "4 245", "final 315"],
             items.Select(i => $"{(i.Break is not null ? "break" : i.Final ? "final" : i.Number)} {(i.StartsAt!.Value - T0).TotalMinutes}"));
         Assert.DoesNotContain(items, i => i.Done || i.Now);
@@ -541,13 +576,13 @@ public sealed class TournamentTests
     {
         var random = new Random(4);
         var t = Make(players, Rules(format) with { Rounds = 2, Qualifiers = 16, Elimination = rule });
-        var foretold = t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray();
+        var foretold = t.Timetable(T0).Select(i => (i.Number, i.Elimination, i.Final)).ToArray();
         while (!t.IsOver)
         {
             t = t.PairNextRound(random, Code);
-            Assert.Equal(foretold, t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
+            Assert.Equal(foretold, t.Timetable(T0).Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
             t = Play(t);
-            Assert.Equal(foretold, t.Timetable().Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
+            Assert.Equal(foretold, t.Timetable(T0).Select(i => (i.Number, i.Elimination, i.Final)).ToArray());
         }
         Assert.Equal(foretold, t.Rounds.Select(r => (r.Number, r.Elimination, r.Final)).ToArray());
     }
@@ -557,9 +592,9 @@ public sealed class TournamentTests
     {
         var rules = Rules(TournamentFormat.RoundRobin) with { Rounds = 2, RoundMinutes = 60, Schedule = new() { StartsAt = T0, GapMinutes = 10 } };
         var t = Make(4, rules).PairNextRound(new Random(1), Code);
-        Assert.Equal(T0.AddMinutes(95), t.StartRound(T0.AddMinutes(25)).Timetable()[1].StartsAt);
-        Assert.Equal(T0.AddMinutes(70), t.StartRound(T0.AddMinutes(-25)).Timetable()[1].StartsAt);
-        Assert.All(t.ChangeSchedule(new()).Timetable(), i => Assert.Null(i.StartsAt));
+        Assert.Equal(T0.AddMinutes(95), t.StartRound(T0.AddMinutes(25)).Timetable(T0.AddMinutes(25))[1].StartsAt);
+        Assert.Equal(T0.AddMinutes(70), t.StartRound(T0.AddMinutes(-25)).Timetable(T0.AddMinutes(-25))[1].StartsAt);
+        Assert.All(t.ChangeSchedule(new(), T0).Timetable(T0), i => Assert.Null(i.StartsAt));
     }
 
     [Fact]
@@ -570,10 +605,10 @@ public sealed class TournamentTests
         var t = Play(Make(4, rules).PairNextRound(random, Code)); // over at T0 + 1 h
         var end = T0.AddHours(1).AddMinutes(15);
         Assert.Equal(end, t.Break!.Clock.EndsAt);
-        Assert.True(t.Timetable()[1].Now);
+        Assert.True(t.Timetable(T0.AddHours(1))[1].Now);
         t = t.AddTime(5, T0.AddHours(1)).PairNextRound(random, Code); // the pairing can be up while people rest
         Assert.Equal(end.AddMinutes(5), t.Break!.Clock.EndsAt);
-        Assert.Equal(end.AddMinutes(5), t.Timetable()[2].StartsAt);
+        Assert.Equal(end.AddMinutes(5), t.Timetable(T0.AddHours(1))[2].StartsAt);
         Assert.Null(t.StartRound(end).Break);
         Assert.Null(Play(t).Break); // none after the last round
         Assert.Null(t.EndBreak().Break);
@@ -584,12 +619,141 @@ public sealed class TournamentTests
         Assert.Equal(t.Break, copy.Break);
     }
 
+    private static TournamentRules Timed(int rounds, params RoundBreak[] breaks) =>
+        Rules(TournamentFormat.RoundRobin) with { Rounds = rounds, RoundMinutes = 60, Schedule = new() { StartsAt = T0, GapMinutes = 10, Breaks = breaks } };
+
+    private static double[] Starts(Tournament t, double now) => [.. t.Timetable(T0.AddMinutes(now)).Select(i => (i.StartsAt!.Value - T0).TotalMinutes)];
+
+    [Fact]
+    public void What_is_still_to_come_is_never_shown_in_the_past()
+    {
+        var t = Make(4, Timed(3)).PairNextRound(new Random(1), Code);
+        Assert.Equal([0, 70, 140], Starts(t, -30));
+        Assert.Equal([30, 100, 170], Starts(t, 30)); // half an hour late, and not started
+        t = t.StartRound(T0);
+        Assert.Equal([0, 85, 155], Starts(t, 75)); // still playing a quarter of an hour after time
+        Assert.Equal([0, 100, 170], Starts(t.RunClock(false, T0.AddMinutes(20)), 50)); // stopped with 40 minutes left
+    }
+
+    [Fact]
+    public void A_break_ended_early_is_over_on_the_timetable()
+    {
+        var t = Play(Make(4, Timed(3, new RoundBreak(1, 45)) with { Schedule = new() { StartsAt = T0.AddHours(-2), Breaks = [new(1, 45)] } }).PairNextRound(new Random(1), Code)).EndBreak();
+        Assert.Equal([0, 60, 70, 140], Starts(t, 70));
+        Assert.True(t.Timetable(T0.AddMinutes(70))[1].Done);
+    }
+
+    [Fact]
+    public void More_time_does_not_move_the_start_of_a_break()
+    {
+        var t = Play(Make(4, Timed(2, new RoundBreak(1, 45))).PairNextRound(new Random(1), Code));
+        Assert.Equal([0, 60, 110], Starts(t.AddTime(5, T0.AddMinutes(70)), 70));
+    }
+
+    [Fact]
+    public void A_break_added_after_the_round_just_finished_starts_now()
+    {
+        var now = T0.AddMinutes(65);
+        var t = Play(Make(4, Timed(3)).PairNextRound(new Random(1), Code));
+        Assert.Null(t.Break);
+        Assert.Null(t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(2, 30)] }, now).Break);
+        t = t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 30)] }, now);
+        Assert.Equal(now.AddMinutes(30), t.Break!.Clock.EndsAt);
+        // Ended, it doesn't start again when something else is changed.
+        Assert.Null(t.EndBreak().ChangeSchedule(t.Rules.Schedule with { GapMinutes = 5 }, now).Break);
+    }
+
+    [Fact]
+    public void No_break_starts_before_the_first_round_is_finished()
+    {
+        var t = Make(4, Timed(2)).PairNextRound(new Random(1), Code);
+        Assert.False(t.CanStartBreak);
+        Assert.Throws<InvalidOperationException>(() => t.StartBreak(10, null, T0));
+    }
+
+    /// <summary>Two rounds a day; the second day starts a day after the first.</summary>
+    private static readonly DateTimeOffset Morning = T0.AddDays(1);
+
+    private Tournament TwoDays(int? roundMinutes = 60, bool start = true)
+    {
+        var rules = Timed(3, new RoundBreak(1, 0, "Night", Morning));
+        return Make(4, rules with { RoundMinutes = roundMinutes, Schedule = rules.Schedule with { StartsAt = start ? T0 : null } }).PairNextRound(new Random(1), Code);
+    }
+
+    [Theory]
+    [InlineData(-30)]
+    [InlineData(0)]
+    [InlineData(300)]
+    public void The_next_day_starts_at_its_time_however_late_the_day_before_ends(int late)
+    {
+        var t = TwoDays().StartRound(T0.AddMinutes(late));
+        Assert.Equal([late, late + 60 < 60 ? 60 : late + 60, 1440, 1510], Starts(t, late));
+        t = Play(TwoDays()); // over at 60
+        Assert.Equal(Morning, t.Break!.Clock.EndsAt);
+        Assert.Equal([0, 60, 1440, 1510], Starts(t, 70));
+        Assert.Null(t.Timetable(T0)[1].Minutes);
+        Assert.Equal([0, 60, 1450, 1520], Starts(t, 1450)); // the next day begins late
+    }
+
+    [Fact]
+    public void The_next_day_has_its_time_without_a_clock_or_a_first_start()
+    {
+        var starts = TwoDays(null, false).Timetable(T0).Select(i => i.StartsAt).ToArray();
+        Assert.Equal([null, null, Morning, null], starts);
+        Assert.Equal([T0, null, Morning, null], TwoDays(null).Timetable(T0).Select(i => i.StartsAt).ToArray());
+    }
+
+    [Fact]
+    public void Changing_when_the_next_day_starts_moves_the_break_going_on()
+    {
+        var t = Play(TwoDays());
+        var (now, later) = (T0.AddHours(5), Morning.AddMinutes(30));
+        t = t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, "Night", later)] }, now);
+        Assert.Equal(later, t.Break!.Clock.EndsAt);
+        Assert.Equal(later.AddMinutes(5), t.AddTime(5, now).Break!.Clock.EndsAt);
+        // Ended by the organizer, it stays so; taken out of the plan, it is over.
+        Assert.Null(t.EndBreak().ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, null, Morning)] }, now).Break);
+        Assert.Null(t.ChangeSchedule(t.Rules.Schedule with { Breaks = [] }, now).Break);
+    }
+
+    [Fact]
+    public void A_break_until_a_time_already_passed_does_not_start()
+    {
+        var t = TwoDays() with { };
+        t = t with { Rules = t.Rules with { Schedule = t.Rules.Schedule with { Breaks = [new(1, 0, null, T0.AddMinutes(30))] } } };
+        t = Play(t);
+        Assert.Null(t.Break);
+        Assert.Equal([0, 60, 65, 135], Starts(t, 65));
+    }
+
+    [Fact]
+    public void A_week_until_the_next_day_can_be_made_longer()
+    {
+        var t = TwoDays();
+        var week = T0.AddDays(7);
+        t = Play(t.ChangeSchedule(t.Rules.Schedule with { Breaks = [new(1, 0, null, week)] }, T0));
+        Assert.Equal(week, t.AddTime(5, T0.AddHours(2)).Break!.Clock.EndsAt); // not cut to two days
+        Assert.Equal(week.AddMinutes(-5), t.AddTime(-5, T0.AddHours(2)).Break!.Clock.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(TournamentFormat.Elimination)]
+    [InlineData(TournamentFormat.RoundRobinThenElimination)]
+    public void The_timetable_keeps_the_final_when_a_finalist_leaves(TournamentFormat format)
+    {
+        var t = Play(Make(8, Rules(format) with { Rounds = 1, Qualifiers = 4 }).PairNextRound(new Random(1), Code));
+        t = t.Remove(t.In[0].Id);
+        Assert.True(t.Timetable(T0)[^1].Final);
+        Assert.Equal(2, t.Timetable(T0).Count);
+    }
+
     [Fact]
     public void Bad_schedules_are_refused()
     {
         var t = Make(4, Rules(TournamentFormat.RoundRobin));
-        foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] } })
-            Assert.Throws<InvalidOperationException>(() => t.ChangeSchedule(bad));
+        foreach (var bad in new TournamentSchedule[] { new() { GapMinutes = -1 }, new() { Breaks = [new(1, 0)] }, new() { Breaks = [new(0, 5)] }, new() { Breaks = [new(1, 5), new(1, 6)] }, new() { Breaks = [new(1, 5, new string('x', 41))] },
+                new() { StartsAt = T0, Breaks = [new(1, 0, null, T0)] }, new() { Breaks = [new(1, 0, null, Morning), new(2, 0, null, T0)] } })
+            Assert.Throws<InvalidOperationException>(() => t.ChangeSchedule(bad, T0));
     }
 
     // ---- Big hands ----
@@ -645,5 +809,134 @@ public sealed class TournamentTests
         Assert.Single(t.ChangeShowcase(new() { AtEnd = 1 }).HandsToShow(_ => []));
         Assert.Empty(t.ChangeShowcase(new() { AtEnd = 0 }).HandsToShow(_ => []));
         Assert.Throws<InvalidOperationException>(() => t.ChangeShowcase(new() { AtEnd = 6 }));
+    }
+
+    private static TournamentRules WithPlans(int? usual, params IReadOnlyList<RoundPlan> plans) =>
+        Rules(TournamentFormat.RoundRobinThenElimination) with
+        {
+            Rounds = 2, Qualifiers = 8, OutPerRound = 4, RoundMinutes = usual, ExtraHands = usual is null ? 0 : 1,
+            Schedule = new() { StartsAt = T0, GapMinutes = 10, Rounds = plans },
+        };
+
+    [Fact]
+    public void A_final_can_go_without_a_clock_and_other_rounds_have_their_own()
+    {
+        var rules = WithPlans(60, new(PlannedRounds.Final, new(null, GameRounds: 1)), new(PlannedRounds.Elimination, new(45)), new(PlannedRounds.One, new(30, 2), 2));
+        Assert.Empty(rules.Validate());
+        Assert.Equal(new(60, 1), rules.LengthOf(1, false, false));
+        Assert.Equal(new(30, 2), rules.LengthOf(2, false, false));
+        Assert.Equal(new(45), rules.LengthOf(3, true, false));
+        Assert.Equal(new(null, 0, 1), rules.LengthOf(4, true, true));
+
+        // 60 + 10, 30 + 10, 45 + 10: the final starts at a known time, and ends when it ends.
+        var items = Make(8, rules).Timetable(T0.AddHours(-1));
+        Assert.Equal([0, 70, 110, 165], items.Select(i => (int)(i.StartsAt!.Value - T0).TotalMinutes));
+        Assert.Equal([60, 30, 45, null], items.Select(i => i.Minutes));
+    }
+
+    [Fact]
+    public void Times_after_an_untimed_round_are_only_known_once_it_ends()
+    {
+        var items = Make(8, WithPlans(60, new RoundPlan(PlannedRounds.One, new(null), 1))).Timetable(T0.AddHours(-1));
+        Assert.Equal(T0, items[0].StartsAt);
+        Assert.All(items.Skip(1), i => Assert.Null(i.StartsAt));
+    }
+
+    [Fact]
+    public void A_paired_round_takes_a_changed_length_and_one_being_played_keeps_its_own()
+    {
+        var t = Make(8, WithPlans(60)).PairNextRound(new Random(1), Code);
+        Assert.Equal(60, t.Current!.Clock!.Left.TotalMinutes);
+        var changed = t.ChangeSchedule(t.Rules.Schedule with { Rounds = [new(PlannedRounds.One, new(null, GameRounds: 1), 1)] }, T0);
+        Assert.Null(changed.Current!.Clock);
+        Assert.Equal(1, changed.CurrentGame.Rounds);
+
+        var playing = t.StartRound(T0);
+        var kept = playing.ChangeSchedule(changed.Rules.Schedule, T0);
+        Assert.Equal(playing.Current!.Clock, kept.Current!.Clock);
+        Assert.Equal(60, kept.LengthOf(kept.Current).Minutes);
+        Assert.Equal(60, kept.Timetable(T0)[0].Minutes);
+    }
+
+    [Fact]
+    public void Lengths_that_make_no_sense_are_refused()
+    {
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(2))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(60, 9))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.Final, new(60, 0, 99))).Validate());
+        Assert.NotEmpty(WithPlans(60, new RoundPlan(PlannedRounds.One, new(60))).Validate());
+        Assert.NotEmpty(WithPlans(60, new(PlannedRounds.Final, new(60)), new(PlannedRounds.Final, new(null))).Validate());
+    }
+
+    private static TableResult Result(params int[] points) => new([25000, 25000, 25000, 25000], points, [1, 2, 3, 4]);
+
+    private Tournament Missing(TournamentRules rules, out int gone, out int substitute)
+    {
+        var t = Make(8, rules).AddSubstitutes(["Spare"], Code).PairNextRound(new Random(1), Code);
+        gone = t.Current!.Tables[0].Seats[0];
+        substitute = t.Players[^1].Id;
+        return t;
+    }
+
+    [Fact]
+    public void A_table_waits_for_a_missing_player_from_the_start_of_the_round()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out _).WaitFor(1, 10).Arrived(1).WaitFor(1, 15);
+        Assert.Null(t.Current!.WaitEnds(t.Current.Awaited.Single()));
+        t = t.StartRound(T0);
+        Assert.Equal(T0.AddMinutes(15), t.Current!.WaitEnds(t.Current.Awaited.Single()));
+        Assert.Empty(t.Arrived(1).Current!.Absences);
+        Assert.Throws<InvalidOperationException>(() => t.WaitFor(gone, 0));
+        Assert.Throws<InvalidOperationException>(() => t.WaitFor(99, 10));
+    }
+
+    [Fact]
+    public void A_replaced_player_gets_the_penalty_only_and_plays_the_next_round()
+    {
+        var t = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out var substitute);
+        Assert.Throws<InvalidOperationException>(() => t.Replace(gone, substitute, 0, false)); // not started: pair again or swap
+        t = t.StartRound(T0).Replace(gone, substitute, 30000, false);
+        Assert.Equal(substitute, t.Current!.Tables[0].Seats[0]);
+        Assert.Throws<InvalidOperationException>(() => t.Replace(t.Current!.Tables[1].Seats[0], substitute, 0, false));
+
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        var row = t.Standings().Single(r => r.Player == gone);
+        Assert.Equal((-300, 0), (row.Total, row.Firsts));
+        Assert.DoesNotContain(t.Standings(), r => r.Player == substitute);
+        Assert.True(t.PairNextRound(new Random(2), Code).Current!.Has(gone));
+    }
+
+    [Fact]
+    public void A_replacement_and_a_disqualification_can_be_undone_while_the_round_is_played()
+    {
+        var before = Missing(Rules(TournamentFormat.RoundRobin), out var gone, out var substitute).StartRound(T0);
+        var t = before.Replace(gone, substitute, 0, true);
+        Assert.True(t.Player(gone) is { Withdrawn: true, Disqualified: true });
+        Assert.True(t.Standings().Single(r => r.Player == gone).Disqualified);
+        var back = t.PutBack(gone);
+        Assert.Equal(before.Current!.Tables[0].Seats, back.Current!.Tables[0].Seats);
+        Assert.True(back.Player(gone) is { Withdrawn: false, Disqualified: false });
+
+        // The replacement has to go in turn: the place stays the first player's.
+        t = t.AddSubstitutes(["Other"], Code);
+        t = t.Replace(substitute, t.Players[^1].Id, 5000, false);
+        Assert.Equal((gone, t.Players[^1].Id), (t.Current!.Absences.Single().Player, t.Current.Absences.Single().Substitute));
+
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        Assert.DoesNotContain(t.In, p => p.Id == gone);
+        t = t.PairNextRound(new Random(2), Code);
+        Assert.Null(t.Current!.TableOf(gone));
+        Assert.Throws<InvalidOperationException>(() => t.StartRound(T0.AddHours(2)).Restore(gone));
+    }
+
+    [Fact]
+    public void A_replaced_player_does_not_go_on_by_place_ahead_of_those_who_played()
+    {
+        var rules = Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 };
+        var t = Missing(rules, out var gone, out var substitute).StartRound(T0).Replace(gone, substitute, 0, false);
+        Assert.Null(t.AdvancingOf(gone, []));
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        Assert.Contains(gone, t.Current!.Out);
+        Assert.Equal(4, t.In.Count);
     }
 }

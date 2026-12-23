@@ -1,9 +1,11 @@
 @* The timetable: every round and break, with what is over and what is on now. *@
+@implements IDisposable
 @using MahjongSessionKeeper.Domain.Tournaments
 
 @{
     DateTime? day = null;
-    var items = Tournament.Timetable();
+    var items = Tournament.Timetable(DateTimeOffset.UtcNow + Offset);
+    var someTimed = items.Any(i => i.Break is null && i.Minutes is not null);
 }
 <ol class="timetable @(items.Count > 20 ? "very long" : items.Count > 9 ? "long" : "")">
     @foreach (var item in items)
@@ -39,6 +41,10 @@
                 {
                     @TournamentText.Length(L, minutes)
                 }
+                else if (item.Break is null && someTimed)
+                {
+                    @L.H("no clock", "不計時", "時計なし")
+                }
             </span>
         </li>
     }
@@ -50,7 +56,18 @@
 
 @code {
     [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter, EditorRequired] public TimeSpan Offset { get; set; }
+
     [Parameter] public bool Note { get; set; } = true;
+
+    private Timer? timer;
+
+    // Times move on while a round runs over or starts late.
+    protected override void OnInitialized() =>
+        timer = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+
+    public void Dispose() => timer?.Dispose();
 
     private string Day(DateTimeOffset date)
     {

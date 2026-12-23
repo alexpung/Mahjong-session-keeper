@@ -1,0 +1,249 @@
+@* On the organizer's page: a player who isn't at their table. The table waits, then someone else plays in their place. *@
+@implements IDisposable
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+
+@foreach (var a in Round.Awaited)
+{
+    var ends = Round.WaitEnds(a);
+    var left = ends - (DateTimeOffset.UtcNow + Offset);
+    <section class="missing @(left <= TimeSpan.Zero ? "time-up" : "")">
+        <p><b>@Tournament.NameOf(a.Player)</b> · @TournamentText.Table(L, Round.TableOf(a.Player)?.Number ?? 0)</p>
+        <p role="status">@(left is not { } time ? L.H($"Missing. The wait of {a.GraceMinutes} minutes begins with the round.", $"未到。該輪開始後等候 {a.GraceMinutes} 分鐘。", $"不在です。回戦開始から{a.GraceMinutes}分待ちます。")
+            : time > TimeSpan.Zero ? L.H($"Missing. Time to turn up: {Clock(time)}", $"未到。尚可等候 {Clock(time)}", $"不在です。待ち時間はあと{Clock(time)}")
+            : L.H("Missing, and the wait is over.", "未到，等候時間已過。", "不在のまま待ち時間が過ぎました。"))</p>
+        @if (replacing != a.Player)
+        {
+            <div class="button-row">
+                <button type="button" disabled="@Busy" @onclick="() => Here(a.Player)">@L.H("They're here", "已到場", "到着しました")</button>
+                @if (Playing)
+                {
+                    <button type="button" class="@(left <= TimeSpan.Zero ? "primary" : "")" @onclick="() => Open(a.Player)">@L.H("Replace them", "安排替補", "代打ちを入れる")</button>
+                    @if (Competes(a.Player))
+                    {
+                        <button type="button" @onclick="() => Open(a.Player, true)">@L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする")</button>
+                    }
+                }
+            </div>
+        }
+    </section>
+}
+
+@foreach (var (player, minutes) in arrived.Where(a => Playing && Round.TableOf(a.Key) is not null))
+{
+    <section class="missing">
+        <p role="status"><b>@L.H($"{Tournament.NameOf(player)} was {minutes} min late.", $"{Tournament.NameOf(player)} 遲到 {minutes} 分鐘。", $"{Tournament.NameOf(player)}さんは{minutes}分遅れました。")</b></p>
+        <label class="field">
+            <span class="sub-label">@L.H("Penalty, off their result for this round", "罰分（從本輪結果扣除）", "罰符（この回戦の結果から引く）")</span>
+            <input type="number" inputmode="numeric" min="0" value="@late.GetValueOrDefault(player)" @oninput="e => late[player] = Number(e)" />
+        </label>
+        @if (Riichi)
+        {
+            <p class="hint small">@L.H("The European rules (EMA 2025) take 1,000 for each minute, up to 10 minutes.", "歐洲規則（EMA 2025）每遲 1 分鐘扣 1,000 點，最多計 10 分鐘。", "欧州ルール（EMA 2025）では1分につき1,000点、10分までです。")</p>
+        }
+        <div class="button-row">
+            <button type="button" class="primary" disabled="@(Busy || late.GetValueOrDefault(player) is not > 0)" @onclick="() => Penalize(player)">@L.H("Give the penalty", "罰分", "罰符を科す")</button>
+            <button type="button" @onclick="() => arrived.Remove(player)">@L.H("No penalty", "不罰分", "罰符なし")</button>
+        </div>
+    </section>
+}
+
+@if (replacing is { } gone && Round.TableOf(gone) is { } at && Playing)
+{
+    var substitute = Tournament.Player(gone)?.Substitute == true;
+    <section class="missing">
+        <p>@L.H($"Someone plays for {Tournament.NameOf(gone)} at table {at.Number}, with the score as it is:", $"由替補代 {Tournament.NameOf(gone)} 在第 {at.Number} 桌上場，沿用現時分數：", $"{at.Number}卓の{Tournament.NameOf(gone)}さんの代わりに、今の点数のまま入る人：")</p>
+        @if (Free.Count > 0)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Replacement player", "替補玩家", "代打ち")</span>
+                <select value="@who" @onchange="e => who = Number(e) ?? 0">
+                    @foreach (var p in Free)
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                    <option value="0">@L.T("Someone else…", "其他人…", "ほかの人…")</option>
+                </select>
+            </label>
+        }
+        @if (Free.All(p => p.Id != who))
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Their name", "名稱", "名前")</span>
+                <input type="text" maxlength="@GameSession.MaxNameLength" value="@name" @oninput='e => name = (string?)e.Value ?? ""' />
+            </label>
+        }
+        @if (!substitute)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H($"Penalty for {Tournament.NameOf(gone)}, off their total", $"{Tournament.NameOf(gone)} 的罰分（從總分扣除）", $"{Tournament.NameOf(gone)}さんの罰符（合計から引く）")</span>
+                <input type="number" inputmode="numeric" min="0" value="@penalty" @oninput="e => penalty = Number(e)" />
+            </label>
+            @if (Riichi)
+            {
+                <p class="hint small">@L.H("The European rules (EMA 2025) take 30,000 for a missed round.", "歐洲規則（EMA 2025）缺席一輪扣 30,000 點。", "欧州ルール（EMA 2025）では、欠場した回戦は30,000点の減点です。")</p>
+            }
+            <label class="choice">
+                <input type="radio" name="missing-then" checked="@(!disqualify)" @onchange="() => disqualify = false" />
+                <span>@L.H("They can play again from the next round", "下一輪起可再上場", "次の回戦から参加できる")</span>
+            </label>
+            <label class="choice">
+                <input type="radio" name="missing-then" checked="@disqualify" @onchange="() => disqualify = true" />
+                <span>@L.H("Disqualify them: they are out of the tournament", "取消資格：不能再參賽", "失格にする：大会から除外")</span>
+            </label>
+        }
+        <div class="button-row">
+            <button type="button" class="primary" disabled="@(Busy || (Chosen is null && string.IsNullOrWhiteSpace(name)))" @onclick="() => Replace(gone)">@(disqualify && !substitute ? L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする") : L.H("Replace", "確定替補", "交代する"))</button>
+            <button type="button" @onclick="() => replacing = null">@L.H("Cancel")</button>
+        </div>
+    </section>
+}
+
+@foreach (var a in Round.Absences.Where(a => a.Substitute is not null))
+{
+    <section class="missing">
+        <p>@L.H($"{Tournament.NameOf(a.Substitute!.Value)} plays for {Tournament.NameOf(a.Player)} this round.", $"本輪由 {Tournament.NameOf(a.Substitute!.Value)} 代 {Tournament.NameOf(a.Player)} 上場。", $"この回戦は{Tournament.NameOf(a.Player)}さんの代わりに{Tournament.NameOf(a.Substitute!.Value)}さんが入っています。")</p>
+        <p class="hint">@Fate(a)</p>
+        @if (Playing)
+        {
+            <button type="button" class="link" disabled="@Busy" @onclick="() => PutBack(a.Player)">@(undoing == a.Player ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Undo: they take their seat back", "撤銷：讓玩家返回座位", "取り消す：本人が席に戻る"))</button>
+        }
+    </section>
+}
+
+@if (replacing is null)
+{
+    <details class="fold missing-fold">
+        <summary>@(Playing ? L.H("A player is missing or has to go", "有玩家未到或須離場", "プレイヤーがいない・外す") : L.H("A player is missing", "有玩家未到", "プレイヤーがいない"))</summary>
+        <label class="field">
+            <span class="sub-label">@L.H("Who", "玩家", "だれ")</span>
+            <select value="@missing" @onchange="e => missing = Number(e) ?? 0">
+                <option value="0">@L.T("Choose a player…", "選擇玩家…", "プレイヤーを選択…")</option>
+                @foreach (var table in Round.Tables)
+                {
+                    @foreach (var id in table.Seats.Where(id => Round.Awaited.All(a => a.Player != id)))
+                    {
+                        <option value="@id">@table.Number · @Tournament.NameOf(id)</option>
+                    }
+                }
+            </select>
+        </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Minutes to wait, from the start of the round", "由該輪開始起計的等候分鐘", "待ち時間（回戦開始から・分）")</span>
+            <input type="number" inputmode="numeric" min="1" max="@Tournament.MaxGraceMinutes" value="@grace" @oninput="e => grace = Number(e)" />
+        </label>
+        <div class="button-row">
+            <button type="button" disabled="@(Busy || missing == 0 || grace is null)" @onclick="Wait">@L.H("Wait for them", "等候", "待つ")</button>
+            @if (Playing)
+            {
+                <button type="button" disabled="@(Busy || missing == 0)" @onclick="() => Open(missing)">@L.H("Replace now", "立即安排替補", "すぐに代打ちを入れる")</button>
+                <button type="button" disabled="@(Busy || missing == 0 || !Competes(missing))" @onclick="() => Open(missing, true)">@L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする")</button>
+            }
+        </div>
+        <p class="hint small">@L.H("You can start the round without them. Their table waits, and they see on their phone how long they have.", "可先開始該輪，該桌等候。玩家可在手機看到尚餘時間。", "先に回戦を始められます。その卓は待ち、本人のスマホに残り時間が表示されます。")</p>
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    /// <summary>How far the server's clock is ahead of this device's.</summary>
+    [Parameter] public TimeSpan Offset { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Sends a command; says whether it was done.</summary>
+    [Parameter, EditorRequired] public Func<OrganizerCommand, Task<bool>> Run { get; set; } = default!;
+
+    private int missing;
+    private int? grace = 10;
+    private int? replacing;
+    private int who;
+    private string name = "";
+    private int? penalty;
+    private bool disqualify;
+    private int? undoing;
+    /// <summary>Players who came after the round had started: how many minutes, until a penalty is given or not.</summary>
+    private readonly Dictionary<int, int> arrived = [];
+    private readonly Dictionary<int, int?> late = [];
+    private Timer? timer;
+
+    private TournamentRound Round => Tournament.Current!;
+    private bool Playing => Round.State == RoundState.Playing;
+    private bool Riichi => Tournament.Rules.Game.Ruleset == RulesetKind.Japanese;
+
+    /// <summary>The replacement players who aren't at a table.</summary>
+    private IReadOnlyList<TournamentPlayer> Free => [.. Tournament.Substitutes.Where(p => Round.TableOf(p.Id) is null)];
+
+    private TournamentPlayer? Chosen => Free.FirstOrDefault(p => p.Id == who);
+
+    /// <summary>A seated player to replace and disqualify, chosen on the page of players.</summary>
+    [Parameter] public int? Removing { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Removing is { } player && Playing) Open(player, true);
+        timer = new Timer(_ => InvokeAsync(() => { if (Round.Awaited.Any()) StateHasChanged(); }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    public void Dispose() => timer?.Dispose();
+
+    private MarkupString Fate(Absence a)
+    {
+        var points = $"{a.Penalty:N0}";
+        return (Tournament.Player(a.Player)?.Disqualified == true, a.Penalty > 0) switch
+        {
+            (true, true) => L.H($"Disqualified. Penalty: {points}", $"已取消資格。罰分：{points}", $"失格。罰符：{points}"),
+            (true, false) => L.H("Disqualified.", "已取消資格。", "失格です。"),
+            (false, true) => L.H($"Penalty: {points}. Back in the next round.", $"罰分：{points}。下一輪可再上場。", $"罰符：{points}。次の回戦から参加します。"),
+            _ => L.H("No penalty. Back in the next round.", "沒有罰分。下一輪可再上場。", "罰符なし。次の回戦から参加します。"),
+        };
+    }
+
+    /// <summary>Not a replacement player, who has nothing to be disqualified from.</summary>
+    private bool Competes(int player) => Tournament.Player(player) is { Substitute: false };
+
+    private void Open(int player, bool out_ = false)
+    {
+        (replacing, who, name, penalty, disqualify) = (player, Free.FirstOrDefault()?.Id ?? 0, "", Riichi ? 30_000 : 0, out_);
+    }
+
+    private async Task Wait()
+    {
+        if (await Run(new(OrganizerAction.WaitFor, missing, Number: grace))) missing = 0;
+    }
+
+    private async Task Here(int player)
+    {
+        // Counted when they tap: the table can play on while the penalty is decided.
+        var minutes = Playing && Round.StartedAt is { } began ? Late(began) : 0;
+        if (!await Run(new(OrganizerAction.Arrived, player)) || minutes == 0) return;
+        arrived[player] = minutes;
+        late[player] = Riichi ? Math.Min(minutes, 10) * 1000 : null;
+    }
+
+    private async Task Penalize(int player)
+    {
+        if (await Run(new(OrganizerAction.Arrived, player, Number: late.GetValueOrDefault(player)))) arrived.Remove(player);
+    }
+
+    private async Task Replace(int player)
+    {
+        if (await Run(new(OrganizerAction.Replace, player, Chosen?.Id, Chosen is null ? name : null, penalty ?? 0, disqualify))) (replacing, missing) = (null, 0);
+    }
+
+    private async Task PutBack(int player)
+    {
+        if (undoing != player)
+        {
+            undoing = player;
+            return;
+        }
+        undoing = null;
+        await Run(new(OrganizerAction.PutBack, player));
+    }
+
+    private int Late(DateTimeOffset began) => Math.Max(0, (int)Math.Ceiling((DateTimeOffset.UtcNow + Offset - began).TotalMinutes));
+
+    private static string Clock(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+
+    private static int? Number(ChangeEventArgs e) => int.TryParse(e.Value as string, out var n) ? n : null;
+}

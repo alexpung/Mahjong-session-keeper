@@ -7,10 +7,7 @@
     {
         var live = Live?.FirstOrDefault(l => l.Number == table.Number);
         <section class="pairing @(Me is { } p && table.Seats.Contains(p) ? "me" : "")">
-            <header>
-                <h3>@TournamentText.Table(L, table.Number)</h3>
-                <span class="pairing-code" translate="no" title="@L.T("Table code", "牌桌代碼", "卓コード")">@ShareCode.Display(table.Code)</span>
-            </header>
+            <h3>@TournamentText.Table(L, table.Number)</h3>
             <ol>
                 @for (var seat = 0; seat < table.Seats.Count; seat++)
                 {
@@ -21,6 +18,10 @@
                             @if (Tournament.Player(table.Seats[seat]) is { Substitute: true })
                             {
                                 <small class="substitute">@L.H("replacement", "替補", "代打ち")</small>
+                            }
+                            @if (Round.State != RoundState.Finished && Round.Awaited.FirstOrDefault(a => a.Player == table.Seats[seat]) is { } awaited)
+                            {
+                                <small class="awaited">@(Round.WaitEnds(awaited)?.ToLocalTime().ToString("HH:mm") is { } until ? L.H($"expected by {until}", $"等候至 {until}", $"{until}まで待機") : L.H("missing", "未到", "不在"))</small>
                             }
                         </span>
                         @if (table.Result is { } result)

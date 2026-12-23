@@ -1,0 +1,92 @@
+@* Rounds with a clock or game length of their own, such as an untimed final. *@
+@using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.Domain.Rules
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<fieldset class="settings-group">
+    <legend>@L.H("Rounds with a different length", "長度不同的輪次", "長さの違う回戦")</legend>
+    @foreach (var row in Form.Lengths)
+    {
+        <div class="break-row" @key="row">
+            <label class="field break-name">
+                <span class="sub-label">@L.H("Which round", "哪一輪", "どの回戦")</span>
+                <select value="@row.For" @onchange="e => Set(() => row.For = Enum.Parse<PlannedRounds>((string)e.Value!))">
+                    @foreach (var which in Enum.GetValues<PlannedRounds>().Where(w => w == PlannedRounds.One || w == row.For || Rules.HasElimination))
+                    {
+                        <option value="@which">@Which(which)</option>
+                    }
+                </select>
+            </label>
+            @if (row.For == PlannedRounds.One)
+            {
+                <label class="field break-name">
+                    <span class="sub-label">@L.H("Round number", "第幾輪", "何回戦")</span>
+                    <input type="number" inputmode="numeric" min="1" value="@row.Round" @oninput="e => Set(() => row.Round = Number(e))" />
+                </label>
+            }
+            <label class="choice break-name">
+                <input type="checkbox" checked="@row.Clock" @onchange="e => Set(() => row.Clock = e.Value is true)" />
+                <span>@L.H("Use a clock", "計時", "時計を使う")</span>
+            </label>
+            @if (row.Clock)
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("Minutes", "分鐘", "分")</span>
+                    <input type="number" inputmode="numeric" min="5" max="@TournamentRules.MaxRoundMinutes" value="@row.Minutes" @oninput="e => Set(() => row.Minutes = Number(e))" />
+                </label>
+                <label class="field">
+                    <span class="sub-label">@L.H("Extra hands after time", "時間到後加打局數", "時間後の追加局数")</span>
+                    <select value="@row.ExtraHands" @onchange="e => Set(() => row.ExtraHands = Number(e) ?? 0)">
+                        @for (var n = 0; n <= GameSession.MaxExtraHands; n++)
+                        {
+                            <option value="@n">@n</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="field break-name">
+                <span class="sub-label">@L.H("Length of the game", "牌局長度", "対局の長さ")</span>
+                <select value="@(row.GameRounds ?? 0)" @onchange="e => Set(() => row.GameRounds = Number(e) is > 0 and var n ? n : null)">
+                    <option value="0">@L.T("Same as the other rounds", "與其他輪次相同", "ほかの回戦と同じ")</option>
+                    @foreach (var n in Lengths(row))
+                    {
+                        <option value="@n">@TournamentText.GameLength(L, Rules.Game.Ruleset, n)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="link" @onclick="() => Set(() => Form.Lengths.Remove(row))">@L.H("Remove", "移除", "削除")</button>
+        </div>
+    }
+    @if (Form.Lengths.Count < TournamentSchedule.MaxRoundPlans)
+    {
+        <button type="button" @onclick="() => Set(() => Form.AddLength(Rules))">@L.H("Add a different round", "加入不同長度的輪次", "長さの違う回戦を追加")</button>
+    }
+    <p class="hint small">@L.H("For example a final without a clock, or with a longer game. It can be changed until that round starts.", "例如決賽不計時，或打較長的牌局。該輪開始前均可更改。", "例：決勝だけ時計なし、または長い対局にする。その回戦が始まるまで変更できます。")</p>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public ScheduleForm Form { get; set; } = default!;
+    [Parameter, EditorRequired] public TournamentRules Rules { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string Which(PlannedRounds which) => which switch
+    {
+        PlannedRounds.Final => L.T("Final", "決賽", "決勝"),
+        PlannedRounds.Elimination => L.T("All elimination rounds", "所有淘汰賽輪次", "決勝トーナメントの全回戦"),
+        _ => L.T("One round", "指定一輪", "1つの回戦"),
+    };
+
+    /// <summary>The lengths on offer, with any other the row has already.</summary>
+    private IEnumerable<int> Lengths(ScheduleForm.LengthRow row) =>
+        Enumerable.Range(RoundLimit.MinRounds, Rules.Game.Ruleset == RulesetKind.Japanese ? 2 : RoundLimit.ListedRounds)
+            .Union(row.GameRounds is { } n ? [n] : []);
+
+    private Task Set(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private static int? Number(ChangeEventArgs e) => int.TryParse(e.Value as string, out var n) ? n : null;
+}

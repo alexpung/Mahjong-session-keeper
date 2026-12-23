@@ -75,7 +75,11 @@
             }
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {
-                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="t.Rules.ExtraHands" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                <RoundTimer Clock="t.Current?.Clock" Break="t.Break" Offset="follower.Offset" ExtraHands="@(t.Current is { } timed ? t.LengthOf(timed).ExtraHands : 0)" Waiting="@(t.Current?.State == RoundState.Paired)" />
+                @if (t.Break is null && TournamentText.OwnLength(L, t) is { } own)
+                {
+                    <p class="hint round-own-length">@own</p>
+                }
             }
 
             @if (v.Me is { } me && t.Player(me) is { } player)
@@ -99,6 +103,10 @@
                         <p>@TournamentText.Points(t, row.Total)</p>
                     </section>
                 }
+                else if (player.Disqualified)
+                {
+                    <p class="banner">@L.H($"{player.Name}, you have been disqualified. Ask the organizer if that isn't right.", $"{player.Name}，你已被取消資格。如有錯誤，請向主辦查詢。", $"{player.Name}さんは失格となりました。間違いなら主催者に伝えてください。")</p>
+                }
                 else if (player.Withdrawn)
                 {
                     <p class="banner">@L.H($"{player.Name}, you have left this tournament. Ask the organizer if that isn't right.", $"{player.Name}，你已退出比賽。如有錯誤，請向主辦查詢。", $"{player.Name}さんは棄権扱いです。間違いなら主催者に伝えてください。")</p>
@@ -119,8 +127,28 @@
                         <p>@L.H("Keep this page open: your table and seat appear here when the round is paired.", "請保持開啟此頁：編排好後，你的牌桌和座位會在此顯示。", "このページを開いたままにしてください。組み合わせが決まると卓と席が表示されます。")</p>
                     </section>
                 }
+                else if (t.Current.ReplacementOf(me) is { } absence)
+                {
+                    <section class="my-place">
+                        <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
+                        <strong>@L.H("Someone plays in your place this round", "本輪由替補代你上場", "この回戦は代打ちが入っています")</strong>
+                        <p>@(absence.Penalty > 0 ? L.H($"Penalty: {absence.Penalty:N0}", $"罰分：{absence.Penalty:N0}", $"罰符：{absence.Penalty:N0}") : default) @L.H("You can play again from the next round: your table appears here.", "下一輪起可再上場，牌桌會在此顯示。", "次の回戦から参加できます。卓はここに表示されます。")</p>
+                    </section>
+                }
                 else if (t.Current.TableOf(me) is { } table)
                 {
+                    @if (t.Current is { State: not RoundState.Finished, Awaited: var awaited } && awaited.Any(a => table.Seats.Contains(a.Player)))
+                    {
+                        @foreach (var a in awaited.Where(a => table.Seats.Contains(a.Player)))
+                        {
+                            var until = t.Current.WaitEnds(a)?.ToLocalTime().ToString("HH:mm");
+                            <p class="banner" role="status">@(a.Player == me
+                                ? until is null ? L.H($"Go to table {table.Number} now: the round is about to start.", $"請立即前往第 {table.Number} 桌：該輪即將開始。", $"すぐに{table.Number}卓へ来てください。まもなく始まります。")
+                                    : L.H($"Your table is waiting for you: go to table {table.Number} by {until}, or someone else plays in your place.", $"你的牌桌正等候你：請於 {until} 前到達第 {table.Number} 桌，否則會由替補上場。", $"卓で待っています。{until}までに{table.Number}卓へ来ないと、代打ちが入ります。")
+                                : until is null ? L.H($"{t.NameOf(a.Player)} is missing.", $"{t.NameOf(a.Player)} 未到。", $"{t.NameOf(a.Player)}さんが来ていません。")
+                                    : L.H($"Your table waits for {t.NameOf(a.Player)} until {until}. Tell the organizer when they arrive.", $"你的牌桌等候 {t.NameOf(a.Player)} 至 {until}。到達後請通知主辦。", $"{t.NameOf(a.Player)}さんを{until}まで待ちます。来たら主催者に伝えてください。"))</p>
+                        }
+                    }
                     var seat = table.Seats.ToList().IndexOf(me);
                     <section class="my-place seated @(t.Current.State == RoundState.Playing ? "compact" : "")">
                         <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
@@ -128,7 +156,6 @@
                             <div><small>@L.H("Table", "牌桌", "卓")</small><strong>@table.Number</strong></div>
                             <div><small>@L.H("Seat", "座位", "席")</small><strong>@TournamentText.Seat(L, seat)</strong></div>
                         </div>
-                        <p>@L.H("Table code", "牌桌代碼", "卓コード") <b translate="no">@ShareCode.Display(table.Code)</b></p>
                     </section>
                     @if (t.Current.State != RoundState.Playing || game is null)
                     {
@@ -268,7 +295,7 @@
             {
                 <details class="fold" open="@(t.Current is null || t.Break is not null)">
                     <summary>@L.H("Schedule", "時間表", "タイムテーブル")</summary>
-                    <TournamentTimetable Tournament="t" />
+                    <TournamentTimetable Tournament="t" Offset="follower.Offset" />
                 </details>
             }
             @if (t.Current is { } round)
@@ -325,7 +352,7 @@
                     <p class="hint">@L.H("Enter it on another phone to play from there. Keep it to yourself.", "在另一部手機輸入便可改用該手機參賽。請勿告訴別人。", "別のスマホで入力すると、そちらで参加できます。人には見せないでください。")</p>
                 </details>
             }
-            <p class="hint"><a href="tournament/@v.Code/screen">@L.H("Big screen", "大螢幕", "大画面")</a></p>
+            <p class="hint"><a href="tournament/@v.Code/screen">@L.H("Big screen", "大螢幕", "大画面")</a> · <a href="guide/tournament">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
         }
     }
 </main>

@@ -251,10 +251,14 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.End => before.End(),
             OrganizerAction.Show => before.Show(Enum.IsDefined(c.Screen) ? c.Screen : TournamentScreen.Auto),
             OrganizerAction.NewJudgeCode => before,
-            OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule),
+            OrganizerAction.ChangeSchedule => before.ChangeSchedule(c.Schedule, now),
             OrganizerAction.StartBreak => before.StartBreak(c.Number ?? 0, string.IsNullOrWhiteSpace(c.Text) ? null : c.Text.Trim(), now),
             OrganizerAction.EndBreak => before.EndBreak(),
             OrganizerAction.ChangeShowcase => before.ChangeShowcase(c.Showcase),
+            OrganizerAction.WaitFor => before.WaitFor(Player(c), c.Number ?? 0),
+            OrganizerAction.Arrived => before.Arrived(Player(c)),
+            OrganizerAction.Replace => await ReplaceAsync(before, c),
+            OrganizerAction.PutBack => before.PutBack(Player(c)),
             _ => throw new InvalidOperationException("Unknown action."),
         };
 
@@ -265,10 +269,26 @@ public sealed class TournamentService : IDisposable
                 break;
             case OrganizerAction.RunClock or OrganizerAction.AddTime when after.Current?.State == RoundState.Playing:
                 foreach (var table in after.Current!.Tables)
-                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.Rules.ExtraHands));
+                    await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.LengthOf(after.Current).ExtraHands));
                 break;
             case OrganizerAction.Rename when after.Current?.TableOf(Player(c)) is { } table:
-                await ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(after.NameOf)] }).ToSession());
+                await NameSeatsAsync(after, table);
+                break;
+            case OrganizerAction.Replace:
+                await NameSeatsAsync(after, after.Current!.Tables.Single(t => t.Number == before.Current!.TableOf(Player(c))!.Number));
+                break;
+            case OrganizerAction.PutBack:
+                await NameSeatsAsync(after, after.Current!.TableOf(Player(c))!);
+                break;
+            case OrganizerAction.Arrived when c.Number is > 0 and var late && after.Current is { State: RoundState.Playing } round && round.TableOf(Player(c)) is { } table:
+                try
+                {
+                    await ChangeTableAsync(table.SessionId, s => TableRules.Penalize(s, table.Seats.ToList().IndexOf(Player(c)), late, null, now));
+                }
+                catch (FormatException e)
+                {
+                    throw new InvalidOperationException(e.Message, e);
+                }
                 break;
         }
         document = document.With(after, now);
@@ -278,6 +298,18 @@ public sealed class TournamentService : IDisposable
 
     private static int Player(OrganizerCommand c) => c.Player ?? 0;
 
+    private async Task<Tournament> ReplaceAsync(Tournament t, OrganizerCommand c)
+    {
+        if (t.Current?.TableOf(Player(c)) is { } table && await GetTableAsync(table.SessionId, ToTheEnd) is { } game && game.Snapshot.ToSession().IsOver)
+            throw new InvalidOperationException("That table has finished its game.");
+        if (!string.IsNullOrWhiteSpace(c.Text)) t = t.AddSubstitutes([c.Text], NewCode);
+        return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On);
+    }
+
+    /// <summary>The table's game shows the names of those who sit there now.</summary>
+    private Task<GameSession?> NameSeatsAsync(Tournament t, TournamentTable table) =>
+        ChangeTableAsync(table.SessionId, s => (SessionSnapshot.From(s) with { Players = [.. table.Seats.Select(t.NameOf)] }).ToSession());
+
     /// <summary>Starts a fresh game at each table of the current round, and drops those of tables that are gone.</summary>
     private async Task SetTablesAsync(TournamentDocument document, Tournament before, Tournament after, DateTimeOffset now)
     {
@@ -285,11 +317,11 @@ public sealed class TournamentService : IDisposable
         if (before.Current is { State: RoundState.Paired } old)
             foreach (var gone in old.Tables.ExceptBy(tables.Select(t => t.SessionId), t => t.SessionId))
                 await DropTableAsync(gone);
-        var settings = after.Rules.Game.ToSettings();
+        var settings = after.CurrentGame.ToSettings();
         foreach (var t in tables)
         {
             var game = GameSession.StartSeated(t.SessionId, settings, [.. t.Seats.Select(after.NameOf)], now)
-                .LetPlayersDeclare(true).WithRoundClock(after.Current!.Clock?.EndsAt, after.Rules.ExtraHands);
+                .LetPlayersDeclare(true).WithRoundClock(after.Current!.Clock?.EndsAt, after.LengthOf(after.Current).ExtraHands);
             using var turn = await tableLocks.EnterAsync(t.SessionId, ToTheEnd);
             await SaveTableAsync(new SessionDocument(t.SessionId, null, now, SessionSnapshot.From(game), t.Code, document.Ttl, Tournament: document.Id));
         }

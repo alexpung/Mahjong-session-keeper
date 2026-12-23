@@ -40,6 +40,17 @@ public enum OrganizerAction
     ChangeShowcase,
     /// <summary>Adds the names in <see cref="OrganizerCommand.Text"/> as replacement players, who aren't ranked.</summary>
     AddSubstitutes,
+    /// <summary>A player is missing: their table waits <see cref="OrganizerCommand.Number"/> minutes from the start of the round.</summary>
+    WaitFor,
+    /// <summary>The missing player is there, with a penalty of <see cref="OrganizerCommand.Number"/> points for being late.</summary>
+    Arrived,
+    /// <summary>
+    /// <see cref="OrganizerCommand.Other"/>, or a new replacement player called <see cref="OrganizerCommand.Text"/>, plays on for a player, who gets a
+    /// penalty of <see cref="OrganizerCommand.Number"/> points and with <see cref="OrganizerCommand.On"/> is disqualified.
+    /// </summary>
+    Replace,
+    /// <summary>Undoes a replacement.</summary>
+    PutBack,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>

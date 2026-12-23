@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Sessions;
 
@@ -81,6 +82,15 @@ public sealed record TournamentRules
     public bool HasRoundRobin => Format != TournamentFormat.Elimination;
     public bool HasElimination => Format != TournamentFormat.RoundRobin;
 
+    /// <summary>How long a round is: its own length if it has one, by its number first, else that of every round.</summary>
+    public RoundLength LengthOf(int round, bool elimination, bool final) =>
+        (Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.One && p.Round == round)
+            ?? (final ? Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.Final) : null)
+            ?? (elimination ? Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.Elimination) : null))?.Length
+        ?? UsualLength;
+
+    [JsonIgnore] public RoundLength UsualLength => new(RoundMinutes, ExtraHands);
+
     /// <summary>What is wrong with the rules; empty when they are fine.</summary>
     public IReadOnlyList<string> Validate()
     {
@@ -107,7 +117,12 @@ public sealed record TournamentRules
         if (ExtraHands is < 0 or > GameSession.MaxExtraHands) errors.Add("The extra hands are out of range.");
         if (Showcase is null or { AtEnd: < 0 or > HandShowcase.Most }) errors.Add("A tournament setting is out of range.");
         if (Schedule is null) errors.Add("A tournament setting is out of range.");
-        else errors.AddRange(Schedule.Validate());
+        else
+        {
+            errors.AddRange(Schedule.Validate());
+            if (Schedule.Rounds?.Any(p => p?.Length?.GameRounds is < RoundLimit.MinRounds or > RoundLimit.MaxRounds) == true)
+                errors.Add($"Enter {RoundLimit.MinRounds} to {RoundLimit.MaxRounds} rounds.");
+        }
         return errors;
     }
 }
