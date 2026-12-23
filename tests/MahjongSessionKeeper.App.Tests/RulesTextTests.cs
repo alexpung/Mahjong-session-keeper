@@ -5,6 +5,7 @@ using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 
 namespace MahjongSessionKeeper.App.Tests;
 
@@ -91,5 +92,42 @@ public class RulesTextTests
         static string Bare(string s) => s.Replace(" ", "").Replace("\n", "");
         Assert.Equal(Bare(text), Bare(string.Concat(parts.SelectMany(p => p))));
         Assert.DoesNotContain(parts.SelectMany(p => p), line => char.IsLowSurrogate(line[0]));
+    }
+
+    [Theory]
+    [InlineData("4", 40, true)]
+    [InlineData(" 3,5 ", 35, true)]
+    [InlineData("1000", 10000, true)]
+    [InlineData("", 0, false)]
+    [InlineData("4.25", 0, false)]
+    [InlineData("99999999999", 0, false)]
+    public void Place_points_are_read_as_typed_or_refused(string typed, int tenths, bool fine)
+    {
+        var form = new TournamentForm { UsePlacePoints = true };
+        form.PlacePoints[0] = typed;
+        form.PlacePoints[3] = "−1";
+        var rules = form.ToRules(SettingsSnapshot.From(ZungJungSettings.Default), new(), new());
+        Assert.Equal(fine, rules.Validate().Count == 0);
+        if (!fine) return;
+        Assert.Equal([tenths, 20, 10, -10], rules.PlacePoints!);
+        Assert.Equal(rules.PlacePoints!, TournamentForm.From(rules).ToRules(rules.Game, new(), new()).PlacePoints!);
+    }
+
+    [Fact]
+    public void Carry_overs_survive_the_form_and_are_told_to_the_players()
+    {
+        var form = new ScheduleForm();
+        var rules = new TournamentRules { Format = TournamentFormat.RoundRobinThenElimination, Rounds = 4 };
+        form.AddCarryOver(rules);
+        form.AddCarryOver(rules);
+        form.CarryOvers[1].Percent = 0;
+        form.CarryOvers[1].AfterRound = 6;
+        var schedule = ScheduleForm.From(form.ToSchedule()).ToSchedule();
+        Assert.Equal([new CarryOver(50), new CarryOver(0, 6)], schedule.CarryOvers);
+        var text = string.Join("\n", TournamentText.Summary(English, rules with { Schedule = schedule }));
+        Assert.Contains("After the round robin, points so far are added up and 50% of them carry over.", text);
+        Assert.Contains("After round 6, everyone starts again from 0 points.", text);
+        form.CarryOvers[0].Percent = null;
+        Assert.NotEmpty(form.ToSchedule().Validate());
     }
 }

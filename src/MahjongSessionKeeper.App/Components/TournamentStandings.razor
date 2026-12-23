@@ -11,9 +11,21 @@
                 @foreach (var r in Finished)
                 {
                     <th scope="col" class="standings-round">@(r.Final ? (L.Mode == Language.English ? "F" : "決") : (L.Mode == Language.English ? $"R{r.Number}" : $"{r.Number}"))</th>
+                    @if (Carried.FirstOrDefault(c => c.AfterRound == r.Number) is { AfterRound: > 0 } carry)
+                    {
+                        <th scope="col" class="standings-round standings-carried" title="@L.T("Carried over", "保留分數", "持ち越し")">×@(carry.Percent)%</th>
+                    }
                 }
             }
-            <th scope="col">@L.H("Total", "總分", "合計")</th>
+            @if (PlacePoints)
+            {
+                <th scope="col">@L.H("Score", "得分", "得点")</th>
+                <th scope="col">@L.H("Points", "名次分", "順位点")</th>
+            }
+            else
+            {
+                <th scope="col">@L.H("Total", "總分", "合計")</th>
+            }
         </tr>
     </thead>
     <tbody>
@@ -38,16 +50,30 @@
                 </th>
                 @if (Rounds)
                 {
-                    @foreach (var points in row.Points)
+                    var kept = 0;
+                    @foreach (var (r, points) in Finished.Zip(row.Points))
                     {
                         <td class="standings-round @(points < 0 ? "down" : "")">@(points is { } p ? TournamentText.Points(Tournament, p) : "–")</td>
+                        @if (Carried.Any(c => c.AfterRound == r.Number))
+                        {
+                            var left = row.Carried![kept++];
+                            <td class="standings-round standings-carried @(left < 0 ? "down" : "")">@TournamentText.Points(Tournament, left)</td>
+                        }
                     }
+                }
+                @if (PlacePoints)
+                {
+                    <td class="standings-round @(row.Score < 0 ? "down" : "")">@TournamentText.Score(Tournament, row.Score)</td>
                 }
                 <td class="standings-total @(row.Total < 0 ? "down" : "")">@TournamentText.Points(Tournament, row.Total)</td>
             </tr>
         }
     </tbody>
 </table>
+@if (Rows is null)
+{
+    <CarryOverNote Tournament="Tournament" Made="!Rounds" />
+}
 
 @code {
     [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
@@ -60,6 +86,10 @@
 
     /// <summary>With the points of every round.</summary>
     [Parameter] public bool Rounds { get; set; } = true;
+
+    private bool PlacePoints => Tournament.Rules.PlacePoints is not null;
+
+    private IReadOnlyList<(int AfterRound, int Percent)> Carried => Tournament.CarriedOver;
 
     private IEnumerable<TournamentRound> Finished => Tournament.Rounds.Where(r => r.State == RoundState.Finished);
 }

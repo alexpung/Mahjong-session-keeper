@@ -85,8 +85,15 @@ public static class TournamentText
         { Current: { } r } => Round(L, t, r),
     };
 
-    /// <summary>Tournament points kept in tenths: "+52.3" in riichi, "+120" chips in Zung Jung.</summary>
+    /// <summary>Tournament points kept in tenths: "+52.3" in riichi, "+120" chips in Zung Jung, "4" place points.</summary>
     public static string Points(Tournament t, int tenths) =>
+        t.Rules.PlacePoints is not null ? PlacePoints(tenths) : Score(t, tenths);
+
+    /// <summary>"4", "3.5", "−1".</summary>
+    private static string PlacePoints(int tenths) => (tenths / 10m).ToString("#,0.#;−#,0.#;0", CultureInfo.InvariantCulture);
+
+    /// <summary>The score itself, also where place points count.</summary>
+    public static string Score(Tournament t, int tenths) =>
         t.Rules.Game.Ruleset == RulesetKind.Japanese
             ? (tenths / 10m).ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture)
             : (tenths / 10).ToString("+#,0;−#,0;0", CultureInfo.InvariantCulture);
@@ -104,9 +111,10 @@ public static class TournamentText
     public static MarkupString FormatNote(Lang L, TournamentRules r)
     {
         var f = Format(r.Format);
+        var by = r.PlacePoints is null ? new Words("", "", "") : new(" · place points", "・名次分", "・順位点");
         return r.HasRoundRobin
-            ? L.H($"{f.En} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}", $"{f.Zh}・{r.Rounds} 輪", $"{f.Ja}・{r.Rounds}回戦")
-            : f.In(L);
+            ? L.H($"{f.En} · {(r.Rounds == 1 ? "1 round" : $"{r.Rounds} rounds")}{by.En}", $"{f.Zh}・{r.Rounds} 輪{by.Zh}", $"{f.Ja}・{r.Rounds}回戦{by.Ja}")
+            : L.H($"{f.En}{by.En}", $"{f.Zh}{by.Zh}", $"{f.Ja}{by.Ja}");
     }
 
     /// <summary>"90 min a round · breaks: 2".</summary>
@@ -115,6 +123,11 @@ public static class TournamentText
         var n = r.Schedule.Breaks.Count;
         var breaks = n == 0 ? new Words("", "", "") : new($" · breaks: {n}", $"・休息 {n} 次", $"・休憩{n}回");
         if (Own(r).Count is > 0 and var own) breaks = new($" · different rounds: {own}{breaks.En}", $"・另設長度 {own} 項{breaks.Zh}", $"・個別の長さ{own}件{breaks.Ja}");
+        if (r.CarryOvers is { Count: > 0 } carry)
+        {
+            var kept = string.Join(", ", carry.Select(c => $"{c.Percent}%"));
+            breaks = new($"{breaks.En} · carry-over: {kept}", $"{breaks.Zh}・保留分數 {kept}", $"{breaks.Ja}・持ち越し{kept}");
+        }
         if (r.RoundMinutes is not { } minutes) return L.H("No clock" + breaks.En, "不計時" + breaks.Zh, "時計なし" + breaks.Ja);
         var length = Length(minutes);
         return L.H($"{length.En} a round{breaks.En}", $"每輪 {length.Zh}{breaks.Zh}", $"1回戦{length.Ja}{breaks.Ja}");
@@ -149,9 +162,24 @@ public static class TournamentText
             yield return r.Elimination == EliminationRule.LowestTotals
                 ? L.H($"After each elimination round, at least the {r.OutPerRound} lowest totals go out, down to a final table.", $"每輪淘汰賽後，累積分數最低的至少 {r.OutPerRound} 人出局，直至剩下決賽桌。", $"各回戦のあと、合計点の下位{r.OutPerRound}人以上が敗退し、最後の1卓が決勝です。")
                 : L.H($"The first {r.AdvancePerTable} at each table go on, down to a final table.", $"每桌前 {r.AdvancePerTable} 名晉級，直至剩下決賽桌。", $"各卓の上位{r.AdvancePerTable}人が勝ち上がり、最後の1卓が決勝です。");
-        yield return r.Ranking == RankingRule.TotalScore
+        if (r.PlacePoints is { Count: GameSession.PlayerCount } places)
+        {
+            string[] p = [.. places.Select(PlacePoints)];
+            yield return L.H($"Place points at each table, 1st to 4th: {p[0]}, {p[1]}, {p[2]}, {p[3]}. Players level on score share them.", $"每桌第一至第四名的名次分：{p[0]}、{p[1]}、{p[2]}、{p[3]}。同分者平分。", $"各卓1位から4位の順位点：{p[0]}・{p[1]}・{p[2]}・{p[3]}。同点なら分け合います。");
+        }
+        yield return r.Ranking == RankingRule.TotalScore && r.PlacePoints is not null
+            ? L.H("Ranked by total place points, then by total score. Penalties come off the score.", "先按名次分總和排名，再按總得分。罰分從得分扣除。", "順位は順位点の合計、次に得点の合計で決まります。罰符は得点から引かれます。")
+            : r.Ranking == RankingRule.TotalScore
             ? L.H("Ranked by total score.", "按總分排名。", "順位は合計点で決まります。")
             : L.H("Ranked by how far you get, and in the final by place at the table.", "按晉級輪次排名，決賽按桌上名次。", "順位は勝ち残った順、決勝は卓の着順で決まります。");
+        foreach (var (round, percent) in r.CarryOvers)
+        {
+            var after = r.Format == TournamentFormat.RoundRobinThenElimination && round == r.Rounds
+                ? new Words("After the round robin", "循環賽後", "予選のあと") : new($"After round {round}", $"第 {round} 輪後", $"{round}回戦のあと");
+            yield return (percent == 0
+                ? new Words($"{after.En}, everyone starts again from 0 points.", $"{after.Zh}，所有人由 0 分重新開始。", $"{after.Ja}、全員0ポイントから再開します。")
+                : new($"{after.En}, points so far are added up and {percent}% of them carry over.", $"{after.Zh}，至今分數加總後保留 {percent}%。", $"{after.Ja}、それまでの合計の{percent}%を持ち越します。")).In(L);
+        }
         if (r.RoundMinutes is { } minutes)
             yield return r.ExtraHands == 0
                 ? L.H($"{minutes} minutes a round; when time is up, finish the hand.", $"每輪 {minutes} 分鐘；時間到便打完該局。", $"1回戦{minutes}分。時間になったらその局で終了です。")

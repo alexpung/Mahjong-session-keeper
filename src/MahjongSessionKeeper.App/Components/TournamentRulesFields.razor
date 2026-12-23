@@ -81,6 +81,33 @@
             </label>
         </fieldset>
     }
+
+    <fieldset class="settings-group">
+        <legend>@L.H("Place points", "名次分", "順位点")</legend>
+        <label class="choice">
+            <input type="checkbox" checked="@Form.UsePlacePoints" @onchange="() => Set(() => Form.UsePlacePoints = !Form.UsePlacePoints)" />
+            <span>@L.H("Use place points for ranking", "以名次分計算排名", "順位点で順位を決める")</span>
+        </label>
+        @if (Form.UsePlacePoints)
+        {
+            <div class="place-points">
+                @for (var i = 0; i < GameSession.PlayerCount; i++)
+                {
+                    var place = i;
+                    <label class="field">
+                        <span class="sub-label">@L.H(TournamentText.Ordinal(place + 1), $"第 {place + 1} 名", $"{place + 1}位")</span>
+                        <input type="text" inputmode="text" autocomplete="off" value="@Form.PlacePoints[place]" @oninput='e => Set(() => Form.PlacePoints[place] = (string?)e.Value ?? "")' />
+                    </label>
+                }
+            </div>
+            <p class="hint small">@L.H("Each table gives these points by place, and the points of all rounds are added up. Players level at a table share the points. Total score breaks ties, and penalties come off the score.", "每桌按名次給予以上分數，各輪相加。同桌同分者平分名次分。名次分相同時，以總得分較高者為先；罰分從得分扣除。", "卓の着順でこの点数を与え、全回戦を合計します。同じ卓で同点の人は順位点を分け合います。並んだ時は得点の合計で決め、罰符は得点から引きます。")</p>
+            <p class="hint small">@L.H("Chinese Official (MCR) uses 4, 2, 1, 0. Sichuan uses 4, 3, 2, 1.", "國標麻將為 4、2、1、0；四川麻將為 4、3、2、1。", "中国麻将（国標）は4・2・1・0、四川麻将は4・3・2・1です。")</p>
+        }
+        else
+        {
+            <p class="hint small">@L.H("Off: the scores themselves are added up.", "關閉時，直接累加各輪得分。", "オフの時は、得点そのものを合計します。")</p>
+        }
+    </fieldset>
 }
 
 @if (Clock)

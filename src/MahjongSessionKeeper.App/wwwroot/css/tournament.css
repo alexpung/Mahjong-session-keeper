@@ -377,6 +377,11 @@ section.banner p {
         justify-self: start;
     }
 
+.standings .standings-carried {
+    font-weight: 600;
+    opacity: 1;
+}
+
 .break-now {
     display: grid;
     grid-template-columns: 5rem 1fr;
@@ -1188,6 +1193,14 @@ button.link.danger {
     font-size: 1.9vmin;
 }
 
+.hall .standings-note {
+    font-size: 2.2vmin;
+}
+
+    .hall .standings-note .en2 {
+        font-size: 0.85em;
+    }
+
 .hall-standings {
     flex: 1;
     min-height: 0;
@@ -1370,3 +1383,15 @@ button.link.danger {
 .lang-both .hall-entry-how {
     font-size: 3.2vmin;
 }
+
+/* The points for 1st to 4th place, side by side. */
+.place-points {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+    .place-points input {
+        width: 100%;
+        text-align: center;
+    }

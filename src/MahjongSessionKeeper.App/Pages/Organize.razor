@@ -211,7 +211,7 @@
                         @if (planning is null)
                         {
                             <TournamentTimetable Tournament="t" Offset="follower.Offset" />
-                            <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the times, breaks or round lengths", "更改時間、休息或每輪長度", "時刻・休憩・回戦の長さを変更")</button>
+                            <button type="button" @onclick="() => planning = ScheduleForm.From(t.Rules.Schedule)">@L.H("Change the times, breaks, round lengths or carry-over", "更改時間、休息、每輪長度或分數保留", "時刻・休憩・回戦の長さ・持ち越しを変更")</button>
                             @if (t.Break is null && t.CanStartBreak)
                             {
                                 <div class="break-now">
@@ -226,6 +226,7 @@
                             var wrong = (t.Rules with { Schedule = schedule }).Validate();
                             <ScheduleFields Form="planning" Changed="StateHasChanged" />
                             <RoundPlanFields Form="planning" Rules="t.Rules" Changed="StateHasChanged" />
+                            <CarryOverFields Form="planning" Rules="t.Rules" Changed="StateHasChanged" />
                             <ErrorList Errors="wrong" />
                             <div class="button-row">
                                 <button type="button" class="primary" disabled="@(busy || wrong.Count > 0)" @onclick="() => SaveSchedule(schedule)">@L.H("Save", "儲存", "保存")</button>

@@ -15,7 +15,11 @@ else if (Tournament.AdvancingOf(Me, Live ?? []) is { } a)
         @if (a.Cut && a.ByTable && a.BestOfNext > 0)
         {
             var (next, best) = (a.PerTable + 1, a.BestOfNext);
-            <p>@(a.PerTable == 0
+            <p>@(Tournament.Rules.PlacePoints is not null
+                ? a.PerTable == 0
+                    ? L.H($"Only the best {best} of the table winners advance, by score this round.", $"各桌第 1 名中，只有本輪分數最高的 {best} 人晉級。", $"各卓1位のうち、この回戦の得点上位{best}人だけが進出します。")
+                    : L.H($"The best {best} of those placed {TournamentText.Ordinal(next)} also advance, by score this round.", $"各桌第 {next} 名中，本輪分數最高的 {best} 人亦可晉級。", $"各卓{next}位のうち、この回戦の得点上位{best}人も進出します。")
+                : a.PerTable == 0
                 ? L.H($"Only the best {best} of the table winners advance, by points this round.", $"各桌第 1 名中，只有本輪得分最高的 {best} 人晉級。", $"各卓1位のうち、この回戦のポイント上位{best}人だけが進出します。")
                 : L.H($"The best {best} of those placed {TournamentText.Ordinal(next)} also advance, by points this round.", $"各桌第 {next} 名中，本輪得分最高的 {best} 人亦可晉級。", $"各卓{next}位のうち、この回戦のポイント上位{best}人も進出します。"))</p>
         }

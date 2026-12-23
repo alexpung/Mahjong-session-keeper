@@ -67,6 +67,14 @@ public sealed record TournamentRules
 
     public RankingRule Ranking { get; init; }
 
+    public const int MaxPlacePoints = 1000;
+
+    /// <summary>
+    /// What 1st to 4th place at a table count for, in tenths: they take the place of the score, which then only breaks
+    /// ties. Null when the score itself counts.
+    /// </summary>
+    public IReadOnlyList<int>? PlacePoints { get; init; }
+
     /// <summary>The length of a round on the tournament clock; null for no clock.</summary>
     public int? RoundMinutes { get; init; }
 
@@ -88,6 +96,14 @@ public sealed record TournamentRules
             ?? (final ? Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.Final) : null)
             ?? (elimination ? Schedule.Rounds.FirstOrDefault(p => p.For == PlannedRounds.Elimination) : null))?.Length
         ?? UsualLength;
+
+    /// <summary>The carry-overs that can happen, with the round each comes after: not after the last round of a round robin.</summary>
+    [JsonIgnore] public IReadOnlyList<(int AfterRound, int Percent)> CarryOvers =>
+    [
+        .. Schedule.CarryOvers.Where(c => c.AfterRound is not null || Format == TournamentFormat.RoundRobinThenElimination)
+            .Select(c => (AfterRound: c.AfterRound ?? Rounds, c.Percent))
+            .Where(c => HasElimination || c.AfterRound < Rounds).OrderBy(c => c.AfterRound),
+    ];
 
     [JsonIgnore] public RoundLength UsualLength => new(RoundMinutes, ExtraHands);
 
@@ -113,6 +129,12 @@ public sealed record TournamentRules
             errors.Add("One to three players go on from each table.");
         if (Format == TournamentFormat.RoundRobin && Ranking == RankingRule.Elimination)
             errors.Add("A round robin is ranked by total score.");
+        if (PlacePoints is { } places)
+        {
+            if (places.Count != GameSession.PlayerCount || places.Any(p => p is < -10 * MaxPlacePoints or > 10 * MaxPlacePoints))
+                errors.Add($"Enter place points from -{MaxPlacePoints} to {MaxPlacePoints} for all four places.");
+            else if (places.Zip(places.Skip(1)).Any(p => p.First < p.Second)) errors.Add("A better place can't get fewer place points.");
+        }
         if (RoundMinutes is < 5 or > MaxRoundMinutes) errors.Add($"Enter a round time from 5 to {MaxRoundMinutes} minutes.");
         if (ExtraHands is < 0 or > GameSession.MaxExtraHands) errors.Add("The extra hands are out of range.");
         if (Showcase is null or { AtEnd: < 0 or > HandShowcase.Most }) errors.Add("A tournament setting is out of range.");
@@ -120,6 +142,8 @@ public sealed record TournamentRules
         else
         {
             errors.AddRange(Schedule.Validate());
+            if (Schedule.CarryOvers?.All(c => c is not null) == true && CarryOvers.DistinctBy(c => c.AfterRound).Count() < CarryOvers.Count)
+                errors.Add("There can be only one carry-over after a round.");
             if (Schedule.Rounds?.Any(p => p?.Length?.GameRounds is < RoundLimit.MinRounds or > RoundLimit.MaxRounds) == true)
                 errors.Add($"Enter {RoundLimit.MinRounds} to {RoundLimit.MaxRounds} rounds.");
         }

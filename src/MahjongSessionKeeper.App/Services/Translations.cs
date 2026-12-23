@@ -179,6 +179,8 @@ public static partial class Translations
 
         // Tournaments
         ["A break must end after the first round's start and after the breaks before it."] = new("休息結束時間必須在第一輪開始及之前的休息之後。", "休憩の終了時刻は、1回戦の開始時刻と前の休憩より後にしてください。"),
+        ["There can be only one carry-over after a round."] = new("每輪之後只可設定一次分數保留。", "1つの回戦のあとに設定できる持ち越しは1回だけです。"),
+        ["Enter a carry-over from 0 to 100 percent."] = new("請輸入 0 至 100 的保留百分比。", "持ち越しの割合は0～100で入力してください。"),
         ["There can be only one break after a round."] = new("每輪之後只可有一次休息。", "1つの回戦のあとに設定できる休憩は1回だけです。"),
         ["A round can have only one length of its own."] = new("每輪只可另設一個長度。", "1つの回戦に設定できる個別の長さは1つだけです。"),
         ["Enter the number of the round with its own length."] = new("請輸入另設長度的是第幾輪。", "長さを変える回戦の番号を入力してください。"),
@@ -197,6 +199,7 @@ public static partial class Translations
         ["That penalty has already been taken back."] = new("該罰分已被撤銷。", "その罰符はすでに取り消されています。"),
         ["At least 4 players are needed."] = new("最少需要 4 位玩家。", "4人以上必要です。"),
         ["That isn't a code: it has 8 letters and digits, like ABCD-2345."] = new("這不是代碼：代碼有 8 個英文字母和數字，例如 ABCD-2345。", "コードではありません。コードは ABCD-2345 のような8文字の英数字です。"),
+        ["A better place can't get fewer place points."] = new("較高名次的分數不能少於較低名次。", "上の順位の点数を、下の順位より低くすることはできません。"),
         ["Other rules"] = new("其他規則", "その他のルール"),
         ["The final scores are in."] = new("最終分數已輸入。", "最終得点が入力されました。"),
         ["Hands can't be recorded under these rules."] = new("此規則不能記錄牌局。", "このルールでは局を記録できません。"),
@@ -548,6 +551,7 @@ public static partial class Translations
         ("Enter 0 to {0} minutes between rounds.", "請輸入 0 至 {0} 分鐘的換位時間。", "回戦の間の時間は0〜{0}分で入力してください。"),
         ("Enter a break of 1 to {0} minutes.", "請輸入 1 至 {0} 分鐘的休息時間。", "休憩時間は1〜{0}分で入力してください。"),
         ("The name of a break can be at most {0} characters.", "休息名稱最多 {0} 個字。", "休憩の名前は{0}文字までです。"),
+        ("Enter place points from -{0} to {1} for all four places.", "請為四個名次輸入 -{0} 至 {1} 的名次分。", "4つの順位すべてに、-{0}～{1}の順位点を入力してください。"),
         ("Give the rules a name of up to {0} characters.", "請輸入規則名稱，最多 {0} 個字。", "ルールの名前を{0}文字以内で入力してください。"),
         ("The rules can be at most {0} characters.", "規則內容最多 {0} 個字。", "ルールの説明は{0}文字までです。"),
         ("Give the tournament a name of up to {0} characters.", "請輸入比賽名稱，最多 {0} 個字。", "大会名を{0}文字以内で入力してください。"),

@@ -29,12 +29,22 @@ public sealed class ScheduleForm
         public int? GameRounds { get; set; }
     }
 
+    public sealed class CarryRow
+    {
+        /// <summary>After the last round-robin round, whichever that is.</summary>
+        public bool RoundRobin { get; set; }
+        public int? AfterRound { get; set; }
+        public int? Percent { get; set; } = 50;
+    }
+
     public string StartsAt { get; set; } = "";
     public int? GapMinutes { get; set; } = 10;
     public List<BreakRow> Breaks { get; } = [];
 
     /// <summary>The rounds with a length of their own.</summary>
     public List<LengthRow> Lengths { get; } = [];
+
+    public List<CarryRow> CarryOvers { get; } = [];
 
     public static ScheduleForm From(TournamentSchedule s)
     {
@@ -48,8 +58,16 @@ public sealed class ScheduleForm
             For = r.For, Round = r.Round, Clock = r.Length.Minutes is not null, Minutes = r.Length.Minutes ?? TournamentForm.DefaultMinutes,
             ExtraHands = r.Length.ExtraHands, GameRounds = r.Length.GameRounds,
         }));
+        form.CarryOvers.AddRange(s.CarryOvers.Select(c => new CarryRow { RoundRobin = c.AfterRound is null, AfterRound = c.AfterRound, Percent = c.Percent }));
         return form;
     }
+
+    /// <summary>Starts out between the round robin and the elimination rounds, or in the middle where there is only one kind.</summary>
+    public void AddCarryOver(TournamentRules rules) => CarryOvers.Add(new()
+    {
+        RoundRobin = rules.Format == TournamentFormat.RoundRobinThenElimination && CarryOvers.All(c => !c.RoundRobin),
+        AfterRound = CarryOvers.Max(c => c.AfterRound) + 1 ?? (rules.HasRoundRobin ? Math.Max(1, rules.Rounds / 2) : 1),
+    });
 
     /// <summary>Starts out as an untimed final, or as the last round where there is none.</summary>
     public void AddLength(TournamentRules rules)
@@ -90,5 +108,6 @@ public sealed class ScheduleForm
             string.IsNullOrWhiteSpace(b.Name) ? null : b.Name.Trim(), b.UntilSet ? Time(b.Until) : null)).OrderBy(b => b.AfterRound)],
         Rounds = [.. Lengths.Select(r => new RoundPlan(r.For, new(r.Clock ? r.Minutes ?? 0 : null, r.Clock ? r.ExtraHands : 0, r.GameRounds),
             r.For == PlannedRounds.One ? r.Round : null))],
+        CarryOvers = [.. CarryOvers.Select(c => new CarryOver(c.Percent ?? -1, c.RoundRobin ? null : c.AfterRound ?? 0))],
     };
 }
