@@ -132,9 +132,9 @@
                     <section class="my-place">
                         <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
                         <strong>@L.H("Someone plays in your place this round", "本輪由替補代你上場", "この回戦は代打ちが入っています")</strong>
-                        @if (absence.Penalty > 0)
+                        @if (absence.AllPenalties is > 0 and var points)
                         {
-                            <p>@L.H($"Penalty: {absence.Penalty:N0}", $"罰分：{absence.Penalty:N0}", $"罰符：{absence.Penalty:N0}")</p>
+                            <p>@L.H($"Penalty: {points:N0}", $"罰分：{points:N0}", $"罰符：{points:N0}")</p>
                         }
                         @if (!t.IsLastRound)
                         {

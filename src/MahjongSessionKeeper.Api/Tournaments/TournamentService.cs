@@ -300,10 +300,12 @@ public sealed class TournamentService : IDisposable
 
     private async Task<Tournament> ReplaceAsync(Tournament t, OrganizerCommand c)
     {
-        var game = t.Current?.TableOf(Player(c)) is { } table ? (await GetTableAsync(table.SessionId, ToTheEnd))?.Snapshot.ToSession() : null;
+        var table = t.Current?.TableOf(Player(c));
+        var game = table is null ? null : (await GetTableAsync(table.SessionId, ToTheEnd))?.Snapshot.ToSession();
         if (game is { IsOver: true }) throw new InvalidOperationException("That table has finished its game.");
         if (!string.IsNullOrWhiteSpace(c.Text)) t = t.AddSubstitutes([c.Text], NewCode);
-        return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On, game?.Hands.Count ?? 0);
+        return t.Replace(Player(c), string.IsNullOrWhiteSpace(c.Text) ? c.Other ?? 0 : t.Players[^1].Id, c.Number ?? 0, c.On,
+            game?.Hands.Count ?? 0, -(game?.Penalties[table!.Seats.ToList().IndexOf(Player(c))] ?? 0));
     }
 
     /// <summary>The table's game shows the names of those who sit there now.</summary>

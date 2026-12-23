@@ -652,4 +652,17 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judge), code, new(JudgeAction.Win, 1, 0, baiman))).StatusCode);
         Assert.Equal([gone, after.Players[^1].Id], (await View(Phone(), code, live: true)).BigHands!.OrderBy(h => h.Hand).Select(h => h.Player));
     }
+
+    [Theory]
+    [InlineData(false, 20000, 30000, -500)]
+    [InlineData(true, 200, 100, -3000)]
+    public async Task A_penalty_from_before_they_were_replaced_stays_with_the_player(bool zungJung, int before, int after, int points)
+    {
+        var (code, judge, seats) = await Playing(Rules(zungJung));
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judge), code, new(JudgeAction.Penalty, 0, 0, Amount: before))).StatusCode);
+        var gone = (await View(seats[0], code)).Me!.Value;
+        await Do(new(OrganizerAction.Replace, gone, Text: "Nora", Number: after));
+        var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
+        Assert.Equal(points, done.Standings().Single(r => r.Player == gone).Total);
+    }
 }

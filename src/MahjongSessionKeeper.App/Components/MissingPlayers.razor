@@ -107,6 +107,10 @@
     <section class="missing">
         <p>@L.H($"{Tournament.NameOf(a.Substitute!.Value)} plays for {Tournament.NameOf(a.Player)} this round.", $"本輪由 {Tournament.NameOf(a.Substitute!.Value)} 代 {Tournament.NameOf(a.Player)} 上場。", $"この回戦は{Tournament.NameOf(a.Player)}さんの代わりに{Tournament.NameOf(a.Substitute!.Value)}さんが入っています。")</p>
         <p class="hint">@Fate(a)</p>
+        @if (a.Earlier > 0)
+        {
+            <p class="hint">@L.H($"{a.Earlier:N0} of it was given at the table before.", $"其中 {a.Earlier:N0} 是替補前已在桌上罰的。", $"うち{a.Earlier:N0}は交代前に卓で科されたものです。")</p>
+        }
         @if (Playing)
         {
             <button type="button" class="link" disabled="@Busy" @onclick="() => PutBack(a.Player)">@(undoing == a.Player ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Undo: they take their seat back", "撤銷：讓玩家返回座位", "取り消す：本人が席に戻る"))</button>
@@ -197,9 +201,9 @@
 
     private MarkupString Fate(Absence a)
     {
-        var points = $"{a.Penalty:N0}";
+        var points = $"{a.AllPenalties:N0}";
         var back = !Tournament.IsLastRound && !Tournament.PlayersGoOut;
-        return (Tournament.Player(a.Player)?.Disqualified == true, a.Penalty > 0) switch
+        return (Tournament.Player(a.Player)?.Disqualified == true, a.AllPenalties > 0) switch
         {
             (true, true) => L.H($"Disqualified. Penalty: {points}", $"已取消資格。罰分：{points}", $"失格。罰符：{points}"),
             (true, false) => L.H("Disqualified.", "已取消資格。", "失格です。"),
