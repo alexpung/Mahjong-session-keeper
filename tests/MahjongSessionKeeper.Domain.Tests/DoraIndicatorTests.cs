@@ -117,4 +117,94 @@ public class DoraIndicatorTests
         List<Detection> d = [.. Row("123m456p789s11z", 0, 400), .. Row("19m1p", 200, 200)];
         Assert.Empty(HandAssembler.FindIndicators(d, 600).Dora);
     }
+
+    /// <summary>IMG_8860, turned upright by the detector (1600×900).</summary>
+    private static readonly Detection[] Photo8860 =
+    [
+        new("9s", 0.681, 0, -2, 61, 88),
+        new("1p", 0.958, 52, 551, 111, 135),
+        new("1p", 0.944, 153, 548, 106, 140),
+        new("6p", 0.945, 252, 544, 105, 137),
+        new("7p", 0.968, 347, 534, 105, 140),
+        new("7p", 0.951, 443, 529, 99, 139),
+        new("8p", 0.962, 536, 528, 99, 136),
+        new("8p", 0.933, 627, 526, 102, 138),
+        new("9p", 0.935, 652, 101, 81, 94),
+        new("3m", 0.965, 655, 190, 84, 129),
+        new("9p", 0.948, 720, 514, 97, 136),
+        new("7z", 0.946, 732, 100, 79, 92),
+        new("4z", 0.942, 735, 186, 85, 119),
+        new("3m", 0.953, 809, 506, 99, 136),
+        new("4m", 0.953, 895, 488, 110, 138),
+        new("5m", 0.963, 1067, 466, 109, 132),
+        new("6z", 0.931, 1239, 473, 115, 130),
+        new("6z", 0.941, 1345, 500, 130, 94),
+        new("6z", 0.915, 1457, 470, 109, 119),
+    ];
+
+    /// <summary>IMG_8861, turned upright by the detector (1600×900).</summary>
+    private static readonly Detection[] Photo8861 =
+    [
+        new("1p", 0.954, 73, 487, 117, 136),
+        new("1p", 0.943, 174, 488, 108, 142),
+        new("6p", 0.957, 271, 487, 104, 140),
+        new("7p", 0.96, 367, 486, 104, 137),
+        new("7p", 0.957, 461, 486, 102, 139),
+        new("8p", 0.962, 555, 489, 97, 137),
+        new("8p", 0.951, 647, 490, 97, 139),
+        new("9p", 0.963, 738, 484, 95, 137),
+        new("3m", 0.947, 747, 226, 83, 124),
+        new("4z", 0.929, 827, 225, 85, 119),
+        new("3m", 0.977, 830, 485, 92, 134),
+        new("4m", 0.963, 918, 474, 105, 134),
+        new("5m", 0.983, 1086, 455, 105, 126),
+        new("6z", 0.932, 1250, 471, 116, 125),
+        new("6z", 0.942, 1360, 502, 130, 97),
+        new("6z", 0.902, 1469, 477, 109, 122),
+    ];
+
+    /// <summary>IMG_8862, turned upright by the detector (1600×900).</summary>
+    private static readonly Detection[] Photo8862 =
+    [
+        new("1p", 0.931, 36, 596, 106, 119),
+        new("1p", 0.966, 125, 596, 103, 131),
+        new("6p", 0.957, 220, 595, 96, 128),
+        new("7p", 0.939, 308, 591, 99, 129),
+        new("7p", 0.962, 396, 590, 93, 135),
+        new("8p", 0.961, 482, 592, 93, 128),
+        new("8p", 0.952, 570, 592, 91, 130),
+        new("9p", 0.968, 654, 584, 90, 131),
+        new("3m", 0.949, 741, 578, 87, 128),
+        new("4m", 0.959, 822, 569, 98, 130),
+        new("3m", 0.948, 901, 252, 77, 112),
+        new("4z", 0.922, 975, 251, 79, 101),
+        new("5m", 0.962, 986, 554, 95, 124),
+        new("6z", 0.933, 1148, 568, 98, 119),
+        new("6z", 0.952, 1241, 598, 120, 86),
+        new("6z", 0.911, 1348, 568, 98, 114),
+    ];
+
+    /// <summary>
+    /// Alex's photos of one hand shot with the phone held sideways: ten tiles, the winning 5m set apart, a pung of
+    /// Green Dragons, and the indicators beyond the hand (two rows of two, or two side by side).
+    /// </summary>
+    [Theory]
+    [InlineData(8860, "9p7z", "3m4z")]
+    [InlineData(8861, "3m", "4z")]
+    [InlineData(8862, "3m", "4z")]
+    public void Hand_and_indicators_of_a_photo_shot_sideways(int photo, string doraShown, string uraShown)
+    {
+        var d = photo switch { 8860 => Photo8860, 8861 => Photo8861, _ => Photo8862 };
+        var (dora, ura) = HandAssembler.FindIndicators(d, 900);
+        Assert.Equal(doraShown, Labels(d, dora));
+        Assert.Equal(uraShown, Labels(d, ura));
+
+        var hand = HandAssembler.Arrange(d, out _, 900, [.. dora, .. ura]);
+        Assert.Equal("1p1p6p7p7p8p8p9p3m4m5m6z6z6z", string.Concat(hand.Select(t => d[t.DetectionIndex].Label)));
+        var melds = HandAssembler.FindMelds(d, hand);
+        var pung = Assert.Single(melds);
+        Assert.Equal(MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring.MeldKind.Pung, pung.Meld.Kind);
+        var won = HandAssembler.SetApartTile(d, hand, melds);
+        Assert.Equal("5m", d[hand[won!.Value].DetectionIndex].Label);
+    }
 }

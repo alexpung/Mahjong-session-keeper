@@ -22,6 +22,10 @@ const STRIDE = 32; // the model's input sides are multiples of this
 // Labels the model gives a plain face: a tile lying face down reads as one of these.
 const PLAIN_LABELS = new Set(["5z", "UNKNOWN"]);
 const FACE_DOWN = "back"; // HandAssembler.FaceDown
+// The model may see a tile on bare table (wood grain, a shadow). Under `sure`, a box with less than this
+// share of ivory, colourless and `bright` against the photo's faces, is no tile: real faces, 9p and 8p
+// included, show 0.25 or more, bare wood about none.
+const BARE = { sure: 0.7, ivory: 0.12, saturation: 0.35, bright: 0.6 };
 // Flower and season tiles (a label the manifest may give their classes) are not part of a hand: dropped.
 const FLOWER = "flower";
 // Ivory faces stay well under this colour saturation even in warm light; tile backs are far above it.
@@ -44,6 +48,21 @@ const MAX_IMAGE_EDGE = 1600; // downscale big phone photos before keeping them
 const SIDEWAYS_ASPECT = 1.2;
 // ...and is turned when the model is this much surer of the turned photo.
 const SIDEWAYS_MARGIN = 1.2;
+// ...unless its tiles lie sideways in a line running down it (lyingInColumn): then it is certainly turned,
+// and is turned upright however sure the model is of it as it stands (a model trained on tiles turned every
+// way reads them as surely sideways). Which way is up shows in the photo itself (see uprightTurn).
+const COLUMN = {
+    gap: 0.5,      // tiles of a line are under this share of a tile's width apart...
+    level: 0.3,    // ...level within this share of a tile's length...
+    size: 1.4,     // ...and no more than this many times longer than one another
+    clear: 6,      // a line down of this many tiles, twice any across, is a hand whatever the boxes' shape
+    off: 0.6,      // a tile this many tile lengths off the line lies above or below it
+    most: 3,       // tiles off the line count this much at most, against one for each tile's red ink
+    ink: 0.08,     // the red ink's middle is this share of the tile from the black ink's
+    least: 0.02,   // and each covers this share of the face
+};
+// Tiles with red ink at the foot and black at the head.
+const RED_FOOT = new Set(["1m", "2m", "3m", "4m", "5m", "6m", "7m", "8m", "9m", "6p", "7p"]);
 // A White Dragon with a plain face is the tile the model most often misses: where it misses one, its
 // score for that tile is about nil, and reading the photo at more sizes or with bigger models doesn't
 // find it. So White Dragons are also looked for without the model: patches of the photo the size of a
@@ -229,10 +248,26 @@ async function readWith(model, canvas) {
     let elapsedMs = best.elapsedMs;
     const readings = () => [{ ...best.raw, turn: 0 }];
 
-    // Most tiles lying sideways means the phone was held sideways while the screen stayed upright
+    // A line of sideways tiles down the photo is a hand shot with the phone held sideways: turn it upright.
+    if (lyingInColumn(best.detections)) {
+        const turn = uprightTurn(canvas, best.detections);
+        // Its readings as shot, at each size, are kept and merged with those of the turned photo: small tiles
+        // (dora indicators beyond the hand) may show, or read right, in one only.
+        const asShot = [...best.detections];
+        for (const size of more) {
+            const again = await detectRaw(canvas, size);
+            elapsedMs += again.elapsedMs;
+            asShot.push(...again.detections);
+        }
+        const turned = rotate(canvas, turn);
+        best = { canvas: turned, ...(await detectRaw(turned, first)) };
+        elapsedMs += best.elapsedMs;
+        best.detections = suppress([...asShot.map(d => turnedBox(d, turn, canvas)), ...best.detections]);
+    }
+    // Otherwise most tiles lying sideways may mean the phone was held sideways while the screen stayed upright
     // (orientation lock), so the photo came out turned. Try it turned both ways and keep the
     // reading the model is surest of: it was trained on upright tiles.
-    if (lyingSideways(best.detections) || runsDown(best.detections, canvas)) {
+    else if (lyingSideways(best.detections) || runsDown(best.detections, canvas)) {
         for (const turn of [1, -1]) {
             const turned = rotate(canvas, turn);
             const tried = { canvas: turned, ...(await detectRaw(turned, first)) };
@@ -251,6 +286,7 @@ async function readWith(model, canvas) {
     }
 
     markFaceDown(best.canvas, best.detections);
+    best.detections = dropBareTable(best.canvas, best.detections);
     best.detections = findBacks(best.canvas, best.detections);
     best.detections = findBlankFaces(best.canvas, best.detections);
     elapsedMs += await secondLook(best.canvas, best.detections, read, first, model.manifest.inputSizes);
@@ -277,6 +313,27 @@ function markFaceDown(canvas, detections) {
         }
         if (saturation / (px.length / 4) > FACE_DOWN_SATURATION) d.label = FACE_DOWN;
     }
+}
+
+/** Drops the unsure tiles that show no ivory: bare table read as a tile (see BARE). */
+function dropBareTable(canvas, detections) {
+    const sure = detections.filter(d => d.confidence >= BARE.sure && d.label !== FACE_DOWN);
+    if (!sure.length || detections.every(d => d.confidence >= BARE.sure)) return detections;
+    const { width: W, height: H } = canvas;
+    const image = { rgba: canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data, W, H };
+    const bright = BARE.bright * median(sure.map(d => faceIvory(image, d)));
+    return detections.filter(d => {
+        if (d.confidence >= BARE.sure || d.label === FACE_DOWN) return true;
+        let ivory = 0, all = 0;
+        for (let y = Math.max(0, Math.round(d.y + 0.1 * d.height)); y < Math.min(H, d.y + 0.9 * d.height); y++)
+            for (let x = Math.max(0, Math.round(d.x + 0.1 * d.width)); x < Math.min(W, d.x + 0.9 * d.width); x++) {
+                const i = y * W + x, r = image.rgba[i * 4], g = image.rgba[i * 4 + 1], b = image.rgba[i * 4 + 2];
+                const max = Math.max(r, g, b);
+                all++;
+                if (max - Math.min(r, g, b) < BARE.saturation * max && grey(image.rgba, i) > bright) ivory++;
+            }
+        return !all || ivory >= BARE.ivory * all;
+    });
 }
 
 /**
@@ -797,6 +854,103 @@ function runsDown(detections, canvas) {
     if (sure.length < 4) return false;
     const span = values => Math.max(...values) - Math.min(...values);
     return span(sure.map(d => d.y + d.height / 2)) > 1.5 * span(sure.map(d => d.x + d.width / 2));
+}
+
+/**
+ * Most tiles lie sideways, and their longest line of touching tiles runs down the photo, not across it. A
+ * photo taken low flattens the tiles, so their boxes needn't look wide when the line down is a clear one.
+ */
+function lyingInColumn(detections) {
+    const sure = detections.filter(d => d.confidence >= 0.3);
+    const down = longestLine(sure.map(quarterTurned)).length, across = longestLine(sure).length;
+    return lyingSideways(detections) ? down > across : down >= COLUMN.clear && down >= 2 * across;
+}
+
+/** A box with across and down swapped, so a line down the photo can be followed as one across. */
+function quarterTurned(d) {
+    return { ...d, x: d.y, y: d.x, width: d.height, height: d.width };
+}
+
+/** Where a box of the canvas lies once the canvas is turned a quarter, as rotate turns it. */
+function turnedBox(d, turn, { width, height }) {
+    return {
+        ...d, width: d.height, height: d.width,
+        x: turn === 1 ? height - (d.y + d.height) : d.y,
+        y: turn === 1 ? d.x : width - (d.x + d.width),
+    };
+}
+
+/** The longest line, left to right, of tiles touching side by side, level and of a size. */
+function longestLine(boxes) {
+    const long = d => Math.max(d.width, d.height);
+    let longest = [];
+    for (const start of boxes) {
+        const line = [start];
+        for (;;) {
+            const a = line.at(-1);
+            const next = boxes.filter(b => {
+                const size = Math.min(long(a), long(b));
+                return b.x + b.width / 2 > a.x + a.width / 2
+                    && Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) <= COLUMN.level * size
+                    && b.x - (a.x + a.width) <= COLUMN.gap * Math.min(a.width, b.width)
+                    && Math.max(long(a), long(b)) <= COLUMN.size * size;
+            }).sort((p, q) => p.x - q.x)[0];
+            if (!next) break;
+            line.push(next);
+        }
+        if (line.length > longest.length) longest = line;
+    }
+    return longest;
+}
+
+/**
+ * The quarter turn (1 clockwise, -1 anticlockwise) that puts a photo of a sideways hand the right way up.
+ * The model reads a tile as surely upside down, so its confidence can't tell. Two things can: melds, dora
+ * indicators and discards lie beyond the hand, away from the player; and character tiles, 6p and 7p have
+ * their red ink at the foot (a player may have some upside down, but seldom most).
+ */
+function uprightTurn(canvas, detections) {
+    const boxes = detections.filter(d => d.confidence >= 0.5).map(quarterTurned);
+    const line = longestLine(boxes);
+    const centre = d => [d.x + d.width / 2, d.y + d.height / 2];
+    // The line through the hand (least squares: the photo may be a little askew).
+    const points = line.map(centre), mean = i => points.reduce((sum, p) => sum + p[i], 0) / (points.length || 1);
+    const [mx, my] = [mean(0), mean(1)];
+    const spread = points.reduce((sum, [x]) => sum + (x - mx) ** 2, 0);
+    const slope = spread ? points.reduce((sum, [x, y]) => sum + (x - mx) * (y - my), 0) / spread : 0;
+    const length = median(boxes.map(d => Math.max(d.width, d.height)));
+
+    // Above zero: the tiles' heads point right in the photo as taken.
+    let beyond = 0, ink = 0;
+    for (const d of boxes) {
+        if (line.includes(d)) continue;
+        const [x, y] = centre(d), off = (y - my - slope * (x - mx)) / length;
+        if (Math.abs(off) > COLUMN.off) beyond += Math.sign(off);
+    }
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    for (const d of detections)
+        if (d.confidence >= 0.5 && RED_FOOT.has(d.label) && d.width > 1.1 * d.height) ink += headSide(ctx, d);
+    const right = Math.max(-COLUMN.most, Math.min(COLUMN.most, beyond)) + ink;
+    return right >= 0 ? -1 : 1;
+}
+
+/** Which side of a sideways tile its head is on, by its ink: 1 right, -1 left, 0 can't tell. */
+function headSide(ctx, d) {
+    const x0 = Math.round(d.x + 0.1 * d.width), y0 = Math.round(d.y + 0.1 * d.height);
+    const w = Math.max(1, Math.round(0.8 * d.width)), h = Math.max(1, Math.round(0.8 * d.height));
+    const px = ctx.getImageData(x0, y0, w, h).data;
+    const levels = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) levels[i] = (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3;
+    const ivory = [...levels].sort((p, q) => p - q)[Math.floor(w * h * 0.85)];
+    let red = 0, redX = 0, black = 0, blackX = 0;
+    for (let i = 0; i < w * h; i++) {
+        const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], max = Math.max(r, g, b);
+        if (r > 50 && g < 0.6 * r && b < 0.7 * r) { red++; redX += i % w; }
+        else if (levels[i] < 0.5 * ivory && max - Math.min(r, g, b) < 0.45 * max) { black++; blackX += i % w; }
+    }
+    if (Math.min(red, black) < COLUMN.least * w * h) return 0;
+    const apart = (blackX / black - redX / red) / w;
+    return Math.abs(apart) > COLUMN.ink ? Math.sign(apart) : 0;
 }
 
 /** How sure the model is of what it found: the confidence of the tiles it is reasonably sure of, added up. */
