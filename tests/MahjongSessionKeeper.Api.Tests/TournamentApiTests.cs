@@ -7,6 +7,7 @@ using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MahjongSessionKeeper.Api.Tests;
@@ -846,5 +847,66 @@ public sealed class TournamentApiTests : IDisposable
         await Do(new(OrganizerAction.Replace, gone, Text: "Nora", Number: 30000, On: true));
         await Do(new(OrganizerAction.PutBack, gone));
         Assert.Equal(-20000, (await Table(seats[0], code)).Penalties[0]);
+    }
+    /// <summary>Every phone in the hall asks at the same moment, just when the copy in memory has run out.</summary>
+    [Fact]
+    public async Task Phones_that_ask_at_the_same_moment_cost_one_read_of_the_database()
+    {
+        var (code, _, _) = await Playing();
+        var (tournaments, games) = (new SlowTournaments(factory.Services.GetRequiredService<ITournamentStore>()), new SlowGames(factory.Services.GetRequiredService<ISessionStore>()));
+        using var fresh = ActivatorUtilities.CreateInstance<TournamentService>(factory.Services, tournaments, games); // with nothing in memory
+
+        using var gone = new CancellationTokenSource();
+        var first = fresh.FindAsync(code, new DefaultHttpContext(), gone.Token);
+        var others = Enumerable.Range(0, 700).Select(_ => fresh.FindAsync(code, new DefaultHttpContext(), default)).ToList();
+        await gone.CancelAsync(); // the one the others wait for drops off the network
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        tournaments.Answer.SetResult();
+        var found = await Task.WhenAll(others);
+        Assert.All(found, d => Assert.Equal(id, d!.Id));
+        Assert.Equal(1, tournaments.Reads);
+
+        var asked = Enumerable.Range(0, 700).Select(_ => fresh.LiveAsync(found[0]!.Snapshot.Tournament, default)).ToList();
+        games.Answer.SetResult();
+        Assert.All(await Task.WhenAll(asked), live => Assert.Single(live));
+        Assert.Equal(1, games.Reads);
+    }
+
+    /// <summary>A database that answers when told to, and counts what it is asked.</summary>
+    private sealed class SlowTournaments(ITournamentStore store) : ITournamentStore
+    {
+        public readonly TaskCompletionSource Answer = new();
+        public int Reads;
+
+        public async Task<TournamentDocument?> FindAsync(string code, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Reads);
+            await Answer.Task.WaitAsync(ct);
+            return await store.FindAsync(code, ct);
+        }
+
+        public Task<TournamentDocument?> GetAsync(Guid id, CancellationToken ct) => store.GetAsync(id, ct);
+        public Task<IReadOnlyList<TournamentDocument>> ListAsync(string organizerKeyHash, CancellationToken ct) => store.ListAsync(organizerKeyHash, ct);
+        public Task SaveAsync(TournamentDocument document, CancellationToken ct) => store.SaveAsync(document, ct);
+        public Task DeleteAsync(Guid id, CancellationToken ct) => store.DeleteAsync(id, ct);
+        public Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct) => store.KeepPushKeyAsync(make, ct);
+    }
+
+    private sealed class SlowGames(ISessionStore store) : ISessionStore
+    {
+        public readonly TaskCompletionSource Answer = new();
+        public int Reads;
+
+        public async Task<SessionDocument?> GetAsync(Guid id, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Reads);
+            await Answer.Task.WaitAsync(ct);
+            return await store.GetAsync(id, ct);
+        }
+
+        public Task<IReadOnlyList<SessionDocument>> ListAsync(string ownerKeyHash, DateTimeOffset since, CancellationToken ct) => store.ListAsync(ownerKeyHash, since, ct);
+        public Task<SessionDocument?> FindByShareCodeAsync(string code, CancellationToken ct) => store.FindByShareCodeAsync(code, ct);
+        public Task SaveAsync(SessionDocument document, CancellationToken ct) => store.SaveAsync(document, ct);
+        public Task<bool> DeleteAsync(Guid id, CancellationToken ct) => store.DeleteAsync(id, ct);
     }
 }
