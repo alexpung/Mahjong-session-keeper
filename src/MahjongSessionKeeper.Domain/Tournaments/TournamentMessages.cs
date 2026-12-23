@@ -38,6 +38,8 @@ public enum OrganizerAction
     StartBreak,
     EndBreak,
     ChangeShowcase,
+    /// <summary>Adds the names in <see cref="OrganizerCommand.Text"/> as replacement players, who aren't ranked.</summary>
+    AddSubstitutes,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>

@@ -225,6 +225,7 @@ public sealed class TournamentService : IDisposable
         var after = c.Action switch
         {
             OrganizerAction.AddPlayers => before.AddPlayers(Tournament.ReadNames(c.Text), NewCode),
+            OrganizerAction.AddSubstitutes => before.AddSubstitutes(Tournament.ReadNames(c.Text), NewCode),
             OrganizerAction.Rename => before.Rename(Player(c), c.Text),
             OrganizerAction.Remove => before.Remove(Player(c)),
             OrganizerAction.Restore => before.Restore(Player(c)),

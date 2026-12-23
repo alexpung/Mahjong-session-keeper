@@ -84,6 +84,75 @@ public sealed class TournamentTests
         Assert.InRange(seats.Max(), 1, rounds / 4 + 2);
     }
 
+    [Theory]
+    [InlineData(5, 3, TournamentFormat.RoundRobin)]
+    [InlineData(13, 3, TournamentFormat.RoundRobin)]
+    [InlineData(14, 5, TournamentFormat.RoundRobin)]
+    [InlineData(19, 1, TournamentFormat.RoundRobinThenElimination)]
+    [InlineData(9, 3, TournamentFormat.Elimination)]
+    [InlineData(22, 2, TournamentFormat.Elimination)]
+    public void Replacement_players_fill_the_tables_and_are_not_ranked(int players, int substitutes, TournamentFormat format)
+    {
+        foreach (var rule in Enum.GetValues<EliminationRule>())
+        {
+            var random = new Random(4);
+            var t = Make(players, Rules(format) with { Rounds = 4, Elimination = rule, Ranking = format == TournamentFormat.RoundRobin ? RankingRule.TotalScore : RankingRule.Elimination })
+                .AddSubstitutes([.. Enumerable.Range(1, substitutes).Select(i => $"S{i}")], Code);
+            var planned = t.Timetable().Count(i => i.Break is null);
+            var extra = t.Substitutes.Select(p => p.Id).ToHashSet();
+            Assert.Equal(players, t.In.Count);
+            while (!t.IsOver)
+            {
+                var needed = (4 - t.In.Count % 4) % 4;
+                t = t.PairNextRound(random, Code);
+                var round = t.Current!;
+                Assert.Empty(round.Byes);
+                Assert.Equal(t.In.Select(p => p.Id).Order(), round.Tables.SelectMany(x => x.Seats).Where(p => !extra.Contains(p)).Order());
+                Assert.Equal(needed, round.Tables.Sum(x => x.Seats.Count(extra.Contains)));
+                // At different tables, when there are enough.
+                if (round.Tables.Count >= needed) Assert.All(round.Tables, x => Assert.InRange(x.Seats.Count(extra.Contains), 0, 1));
+                t = Play(t, id => id); // the replacement players win their tables
+                Assert.DoesNotContain(t.Current!.Out, extra.Contains);
+                Assert.Equal(players, t.Standings().Count);
+                Assert.DoesNotContain(t.Standings(), r => extra.Contains(r.Player));
+            }
+            Assert.Equal(planned, t.Rounds.Count);
+            // More than are needed take turns.
+            var played = extra.Select(s => t.Rounds.Count(r => r.TableOf(s) is not null)).ToList();
+            if (format == TournamentFormat.RoundRobin) Assert.InRange(played.Max() - played.Min(), 0, 1);
+        }
+    }
+
+    [Fact]
+    public void Replacement_players_come_and_go_between_rounds()
+    {
+        var random = new Random(2);
+        var t = Make(6, Rules(TournamentFormat.RoundRobin)).AddSubstitutes(["S1"], Code);
+        // One can't fill a table of two: the players sit out in turn as before.
+        t = t.PairNextRound(random, Code);
+        CheckRound(t);
+        Assert.Equal(2, t.Current!.Byes.Count);
+
+        // Added after the pairing, they are seated by pairing again.
+        t = t.AddSubstitutes(["S2"], Code).PairAgain(random, Code);
+        Assert.Empty(t.Current!.Byes);
+        Assert.Equal(2, t.Current.Tables.Count);
+        t = Play(t);
+
+        // One who has played keeps their seat in the results; one who never did is simply gone.
+        t = t.AddSubstitutes(["S3"], Code);
+        t = t.Remove(t.Players.Single(p => p.Name == "S3").Id).Remove(t.Players.Single(p => p.Name == "S1").Id);
+        Assert.DoesNotContain(t.Players, p => p.Name == "S3");
+        Assert.True(t.Players.Single(p => p.Name == "S1").Withdrawn);
+        Assert.Equal(2, t.PairNextRound(random, Code).Current!.Byes.Count);
+        t = t.Restore(t.Players.Single(p => p.Name == "S1").Id);
+        Assert.Empty(t.PairNextRound(random, Code).Current!.Byes);
+
+        Assert.Throws<InvalidOperationException>(() => t.AddSubstitutes(["p1"], Code)); // the name is taken
+        Assert.Throws<InvalidOperationException>(() => t.AddPlayers(["Late"], Code));
+        Assert.Throws<InvalidOperationException>(() => t.End().AddSubstitutes(["S4"], Code));
+    }
+
     [Fact]
     public void Lowest_totals_go_out_until_a_final_table()
     {

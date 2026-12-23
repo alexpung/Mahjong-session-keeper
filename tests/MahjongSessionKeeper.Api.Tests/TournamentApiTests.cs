@@ -214,6 +214,31 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_replacement_player_plays_from_their_own_phone_but_is_not_ranked()
+    {
+        var made = await Create(EntryMode.NameList);
+        await Do(new(OrganizerAction.AddPlayers, Text: "Ann\nBen\nCai"));
+        await Do(new(OrganizerAction.AddPlayers, Text: "Dee\nEve\nFay\nGus"));
+        var view = await Do(new(OrganizerAction.AddSubstitutes, Text: "Sam"));
+        var sam = view.Tournament.Players.Single(p => p.Substitute);
+        var phone = Phone();
+        Assert.Equal(EntryKind.Player, (await Enter(phone, sam.Code)).Answer!.Kind);
+        await Do(new(OrganizerAction.Pair));
+        view = await Do(new(OrganizerAction.StartRound));
+        Assert.Empty(view.Tournament.Current!.Byes);
+        Assert.Equal(2, view.Tournament.Current.Tables.Count);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(phone, made.Code, new(PlayerAction.Win, 0, Mangan(null)))).StatusCode);
+        var seen = await View(phone, made.Code);
+        Assert.True(seen.Tournament.Player(seen.Me!.Value)!.Substitute);
+        Assert.Single(seen.Table!.ToSession().Hands);
+        view = await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.Equal(7, view.Tournament.Standings().Count);
+        var summary = Assert.Single((await organizer.GetFromJsonAsync<TournamentSummary[]>("/api/tournaments", Json))!);
+        Assert.Equal(7, summary.Players);
+    }
+
+    [Fact]
     public async Task Riichi_needs_the_points_for_the_stick()
     {
         var (code, judgeCode, seats) = await Playing();

@@ -129,45 +129,26 @@
                             </div>
                         }
                         <p class="hint small">@L.H("Each player's own code puts their entry on the phone it is used on, and works once. Tap a name to change it.", "玩家用自己的代碼，便可用該手機參賽；代碼只可使用一次。按名稱可更改。", "各自の専用コードを使ったスマホで参加でき、使えるのは1回だけです。名前を押すと変更できます。")</p>
-                        <ul class="roster">
-                            @foreach (var player in t.Players)
-                            {
-                                <li class="@(player.Withdrawn ? "out" : "")">
-                                    <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
-                                        <span>@player.Name</span>
-                                        <span class="roster-phone">@(player.Withdrawn ? L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
-                                        @if (showCodes && HandOutCodes.NeedsCode(player))
-                                        {
-                                            <b translate="no">@ShareCode.Display(player.Code)</b>
-                                        }
-                                    </button>
-                                    @if (editing == player.Id)
-                                    {
-                                        <div class="roster-edit">
-                                            <input type="text" aria-label="@L.T("Name", "名稱", "名前")" maxlength="@GameSession.MaxNameLength" value="@rename" @oninput='e => rename = (string?)e.Value ?? ""' />
-                                            <button type="button" disabled="@(busy || rename.Trim() == player.Name)" @onclick="() => Run(new(OrganizerAction.Rename, player.Id, Text: rename))">@L.H("Rename", "改名", "名前を変更")</button>
-                                            @if (HandOutCodes.NeedsCode(player))
-                                            {
-                                                <button type="button" @onclick="() => HandOut(player)">@L.H("Show this player's code", "顯示此玩家的代碼", "この人のコードを表示")</button>
-                                            }
-                                            @if (player.HasPhone)
-                                            {
-                                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.FreePhone, player.Id))">@L.H("Free the phone, with a new code", "解除手機並更換代碼", "スマホを解除して新しいコードを発行")</button>
-                                            }
-                                            @if (player.Withdrawn)
-                                            {
-                                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.Restore, player.Id))">@L.H("Bring back", "恢復參賽", "復帰させる")</button>
-                                            }
-                                            else
-                                            {
-                                                <button type="button" class="@Ask($"remove{player.Id}")" disabled="@busy" @onclick='() => Twice($"remove{player.Id}", new(OrganizerAction.Remove, player.Id))'>@(asking == $"remove{player.Id}" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : t.Started ? L.H("Leaves the tournament", "退出比賽", "棄権") : L.H("Remove", "移除", "削除"))</button>
-                                            }
-                                        </div>
-                                    }
-                                </li>
-                            }
-                        </ul>
+                        @Roster(t, t.Entrants)
                     }
+                </section>
+                break;
+            case "replacements":
+                <section class="settings-group">
+                    <p class="hint small">@L.H("When the number of players isn't a multiple of 4, they fill the last table so that nobody sits out. They aren't in the standings. Up to 3 play in a round, in turn if there are more.", "玩家人數不是 4 的倍數時，由替補玩家補滿最後一桌，無人需要輪空。替補玩家不計入排名。每輪最多 3 人上場，人數較多時輪流。", "人数が4の倍数でないとき、最後の卓に入るのでお休みが出ません。順位には含まれません。1回戦に入るのは3人までで、それより多いときは交代で入ります。")</p>
+                    @if (!t.IsOver)
+                    {
+                        <label class="field">
+                            <span class="sub-label">@L.H("Add replacement players, one a line", "加入替補玩家，每行一個", "代打ちを追加（1行に1人）")</span>
+                            <textarea rows="3" value="@substitutes" @oninput='e => substitutes = (string?)e.Value ?? ""'></textarea>
+                        </label>
+                        <button type="button" disabled="@(busy || string.IsNullOrWhiteSpace(substitutes))" @onclick="AddSubstitutes">@L.H("Add replacements", "加入替補", "代打ちを追加")</button>
+                    }
+                    @if (t.Current?.State == RoundState.Paired && t.Current.Byes.Count > 0 && t.SubstitutesFor(t.In.Count) > 0)
+                    {
+                        <p class="notice">@L.H("This round is already paired. Tap “Pair again” to seat them.", "本輪已編排。按「重新編排」讓他們入座。", "この回戦は組み合わせ済みです。「組み直す」を押すと席に入ります。")</p>
+                    }
+                    @Roster(t, [.. t.Players.Where(p => p.Substitute)])
                 </section>
                 break;
             case "codes":
@@ -324,9 +305,16 @@
                         {
                             <p class="hint">@L.H("Back in, for those who left:", "補上退出者的空位：", "棄権者に代わって復帰：") @string.Join(L.IsCjk ? "、" : ", ", back.Select(t.NameOf))</p>
                         }
-                        @if (players >= 4 && players % 4 != 0)
+                        @if (players >= 4 && t.SubstitutesFor(players) is > 0 and var filling)
                         {
-                            <p class="hint">@L.H($"{players % 4} will sit out the next round, in turn: the number isn't a multiple of 4.", $"人數不是 4 的倍數，下一輪有 {players % 4} 人輪空（輪流）。", $"4の倍数ではないため、次の回戦は{players % 4}人が順番にお休みです。")</p>
+                            <p class="hint">@L.H($"Replacement players in the next round: {filling}. Nobody sits out.", $"下一輪有 {filling} 位替補玩家上場，無人輪空。", $"次の回戦は代打ちが{filling}人入り、お休みはありません。")</p>
+                        }
+                        else if (players >= 4 && players % 4 != 0)
+                        {
+                            <p class="hint">@L.H($"{players % 4} will sit out the next round, in turn: the number isn't a multiple of 4.", $"人數不是 4 的倍數，下一輪有 {players % 4} 人輪空（輪流）。", $"4の倍数ではないため、次の回戦は{players % 4}人が順番にお休みです。")
+                                <a href="@To("replacements")">@(4 - players % 4 - t.Substitutes.Count is var more && more == 1
+                                    ? L.H("Add 1 replacement player so that nobody does", "加入 1 位替補玩家便無人輪空", "代打ちを1人追加すると、お休みがなくなります")
+                                    : L.H($"Add {more} replacement players so that nobody does", $"加入 {more} 位替補玩家便無人輪空", $"代打ちを{more}人追加すると、お休みがなくなります"))</a></p>
                         }
                         <button type="button" class="primary" disabled="@(busy || players < 4)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players == 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
                     }
@@ -372,7 +360,11 @@
                             ? L.H($"{v.Live.Count(l => l.Over)} of {now.Tables.Count} finished", $"{now.Tables.Count} 桌中 {v.Live.Count(l => l.Over)} 桌完成", $"{now.Tables.Count}卓中{v.Live.Count(l => l.Over)}卓終了")
                             : TournamentText.Round(L, t, now))" />
                     }
-                    <MenuTile Href="@To("players")" Title="@Name("players")" Note="@L.H($"{t.Players.Count} entered", $"{t.Players.Count} 人", $"{t.Players.Count}人")" />
+                    <MenuTile Href="@To("players")" Title="@Name("players")" Note="@L.H($"{t.Entrants.Count} entered", $"{t.Entrants.Count} 人", $"{t.Entrants.Count}人")" />
+                    @if (!t.IsOver || t.Substitutes.Count > 0)
+                    {
+                        <MenuTile Href="@To("replacements")" Title="@Name("replacements")" Note="@(t.Substitutes.Count == 0 ? L.H("none", "沒有", "なし") : L.H($"{t.Substitutes.Count} available", $"{t.Substitutes.Count} 人", $"{t.Substitutes.Count}人"))" />
+                    }
                     @if (t.Players.Count(HandOutCodes.NeedsCode) is > 0 and var waiting && !t.IsOver)
                     {
                         <MenuTile Href="@To("codes")" Title="@Name("codes")" Note="@L.H($"{waiting} not on a phone yet", $"{waiting} 人未連手機", $"未接続 {waiting}人")" />
@@ -418,6 +410,7 @@
     private bool showCodes;
     private int? handing;
     private string list = "";
+    private string substitutes = "";
     private int? judging;
     private int? editing;
     private string rename = "";
@@ -425,6 +418,50 @@
     private TournamentForm? form;
     private ScheduleForm? planning;
     private int? breakMinutes = 10;
+
+    /// <summary>A list of players: a tap on a name opens what can be done with it.</summary>
+    private RenderFragment Roster(Tournament t, IReadOnlyList<TournamentPlayer> players) => __builder =>
+    {
+        if (players.Count == 0) return;
+        <ul class="roster">
+            @foreach (var player in players)
+            {
+                <li class="@(player.Withdrawn ? "out" : "")">
+                    <button type="button" class="roster-row" aria-expanded="@(editing == player.Id)" @onclick="() => Edit(player)">
+                        <span>@player.Name</span>
+                        <span class="roster-phone">@(player.Withdrawn ? player.Substitute ? L.H("not available", "不能上場", "出場不可") : L.H("left", "已退出", "棄権") : player.HasPhone ? L.H("on a phone", "已連手機", "スマホ接続済み") : L.H("no phone yet", "未連手機", "スマホ未接続"))</span>
+                        @if (showCodes && HandOutCodes.NeedsCode(player))
+                        {
+                            <b translate="no">@ShareCode.Display(player.Code)</b>
+                        }
+                    </button>
+                    @if (editing == player.Id)
+                    {
+                        <div class="roster-edit">
+                            <input type="text" aria-label="@L.T("Name", "名稱", "名前")" maxlength="@GameSession.MaxNameLength" value="@rename" @oninput='e => rename = (string?)e.Value ?? ""' />
+                            <button type="button" disabled="@(busy || rename.Trim() == player.Name)" @onclick="() => Run(new(OrganizerAction.Rename, player.Id, Text: rename))">@L.H("Rename", "改名", "名前を変更")</button>
+                            @if (HandOutCodes.NeedsCode(player))
+                            {
+                                <button type="button" @onclick="() => HandOut(player)">@L.H("Show this player's code", "顯示此玩家的代碼", "この人のコードを表示")</button>
+                            }
+                            @if (player.HasPhone)
+                            {
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.FreePhone, player.Id))">@L.H("Free the phone, with a new code", "解除手機並更換代碼", "スマホを解除して新しいコードを発行")</button>
+                            }
+                            @if (player.Withdrawn)
+                            {
+                                <button type="button" disabled="@busy" @onclick="() => Run(new(OrganizerAction.Restore, player.Id))">@L.H("Bring back", "恢復參賽", "復帰させる")</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="@Ask($"remove{player.Id}")" disabled="@busy" @onclick='() => Twice($"remove{player.Id}", new(OrganizerAction.Remove, player.Id))'>@(asking == $"remove{player.Id}" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : t.Started ? player.Substitute ? L.H("No longer available", "不再上場", "もう入れない") : L.H("Leaves the tournament", "退出比賽", "棄権") : L.H("Remove", "移除", "削除"))</button>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    };
 
     private string To(string section) => $"organize/{Id}/{section}";
 
@@ -435,6 +472,7 @@
     {
         "tables" => L.H("Tables", "牌桌", "卓"),
         "players" => L.H("Players", "玩家", "プレイヤー"),
+        "replacements" => L.H("Replacement players", "替補玩家", "代打ちプレイヤー"),
         "codes" => L.H("Hand out codes", "派發代碼", "コードを渡す"),
         "screen" => L.H("Big screen", "大螢幕", "大画面"),
         "standings" => L.H("Standings", "排名", "順位表"),
@@ -499,6 +537,11 @@
     private async Task AddPlayers()
     {
         if (await Run(new(OrganizerAction.AddPlayers, Text: list))) list = "";
+    }
+
+    private async Task AddSubstitutes()
+    {
+        if (await Run(new(OrganizerAction.AddSubstitutes, Text: substitutes))) substitutes = "";
     }
 
     private async Task Swap()

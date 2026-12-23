@@ -47,7 +47,7 @@ public static class TournamentEndpoints
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             var now = tournaments.Now;
             return Results.Ok((await tournaments.ListAsync(owner, ct)).Where(d => !d.IsExpired(now)).Select(d => new TournamentSummary(d.Id,
-                d.Snapshot.Tournament.Name, d.TournamentCode, d.UpdatedAt, d.Snapshot.Tournament.Players.Count, d.Snapshot.Tournament.Rounds.Count,
+                d.Snapshot.Tournament.Name, d.TournamentCode, d.UpdatedAt, d.Snapshot.Tournament.Entrants.Count, d.Snapshot.Tournament.Rounds.Count,
                 d.Snapshot.Tournament.IsOver)).ToList());
         });
 

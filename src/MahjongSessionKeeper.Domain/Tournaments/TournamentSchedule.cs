@@ -150,7 +150,7 @@ public sealed partial record Tournament
         while (left > TableSize)
         {
             yield return (++number, true, false);
-            left = Staying(left, left / TableSize, left % TableSize);
+            left = SubstitutesFor(left) is > 0 and var extra ? Staying(left, (left + extra) / TableSize, 0) : Staying(left, left / TableSize, left % TableSize);
         }
         yield return (++number, true, true);
     }

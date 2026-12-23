@@ -10,7 +10,9 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <param name="Phone">The hash of the guest key of the phone playing for them, or null before one has.</param>
 /// <param name="WithdrawnAfter">How many rounds had been finished when they left the tournament, or null.</param>
 /// <param name="UsedCode">The code this phone entered with. It works once: only this phone may use it again.</param>
-public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null, string? UsedCode = null)
+/// <param name="Substitute">A replacement player: fills a table when the entrants don't make whole ones, and isn't ranked.</param>
+public sealed record TournamentPlayer(int Id, string Name, string Code, string? Phone = null, int? WithdrawnAfter = null, string? UsedCode = null,
+    bool Substitute = false)
 {
     public bool HasPhone => Phone is not null;
     public bool Withdrawn => WithdrawnAfter is not null;
@@ -130,6 +132,7 @@ public sealed partial record Tournament
     /// <summary>Players may still enter with the shared code.</summary>
     public bool EntryOpen { get; init; }
 
+    /// <summary>Everyone with an entry, replacement players too: see <see cref="Entrants"/>.</summary>
     public IReadOnlyList<TournamentPlayer> Players { get; init; } = [];
     public IReadOnlyList<TournamentRound> Rounds { get; init; } = [];
 
@@ -151,13 +154,19 @@ public sealed partial record Tournament
     [JsonIgnore] public bool IsOver => EndedEarly || (Current is { State: RoundState.Finished } last &&
         (last.Final || (Rules.Format == TournamentFormat.RoundRobin && Rounds.Count >= Rules.Rounds)));
 
+    /// <summary>The players who compete, without the replacement players.</summary>
+    [JsonIgnore] public IReadOnlyList<TournamentPlayer> Entrants => [.. Players.Where(p => !p.Substitute)];
+
+    /// <summary>The replacement players the next pairing can use.</summary>
+    [JsonIgnore] public IReadOnlyList<TournamentPlayer> Substitutes => [.. Players.Where(p => p is { Substitute: true, Withdrawn: false })];
+
     /// <summary>Players still in it.</summary>
     [JsonIgnore] public IReadOnlyList<TournamentPlayer> In
     {
         get
         {
             var gone = Rounds.SelectMany(r => r.Out).ToHashSet();
-            return [.. Players.Where(p => !p.Withdrawn && !gone.Contains(p.Id))];
+            return [.. Entrants.Where(p => !p.Withdrawn && !gone.Contains(p.Id))];
         }
     }
 
@@ -227,13 +236,26 @@ public sealed partial record Tournament
     {
         ArgumentNullException.ThrowIfNull(names);
         if (Started) throw new InvalidOperationException("The tournament has started, so nobody can be added.");
+        return Add(names, newCode, substitute: false);
+    }
+
+    /// <summary>Adds replacement players, also between rounds: the next pairing can use them.</summary>
+    public Tournament AddSubstitutes(IReadOnlyList<string> names, Func<string> newCode)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (IsOver) throw new InvalidOperationException("The tournament is over.");
+        return Add(names, newCode, substitute: true);
+    }
+
+    private Tournament Add(IReadOnlyList<string> names, Func<string> newCode, bool substitute)
+    {
         if (names.Count == 0) throw new InvalidOperationException("Enter at least one name.");
         if (Players.Count + names.Count > MaxPlayers) throw new InvalidOperationException($"A tournament can have at most {MaxPlayers} players.");
         var players = Players.ToList();
         foreach (var typed in names)
         {
             var name = CheckName(typed, players, null);
-            players.Add(new TournamentPlayer(players.Count == 0 ? 1 : players.Max(p => p.Id) + 1, name, newCode()));
+            players.Add(new TournamentPlayer(players.Count == 0 ? 1 : players.Max(p => p.Id) + 1, name, newCode(), Substitute: substitute));
         }
         return this with { Players = players };
     }
@@ -288,6 +310,8 @@ public sealed partial record Tournament
         if (!Started) return this with { Players = [.. Players.Where(p => p.Id != player)] };
         if (entry.Withdrawn) return this;
         if (Current!.State == RoundState.Paired) throw new InvalidOperationException("Take back the pairing first, then remove the player.");
+        // A replacement player who never played has no results to keep.
+        if (entry.Substitute && Rounds.All(r => r.TableOf(player) is null)) return this with { Players = [.. Players.Where(p => p.Id != player)] };
         return With(entry with { WithdrawnAfter = Rounds.Count(r => r.State == RoundState.Finished) });
     }
 
@@ -319,6 +343,12 @@ public sealed partial record Tournament
         t = t.Pair(random, newCode, elimination, again);
         return t.WithCurrent(t.Current! with { BroughtBack = back });
     }
+
+    /// <summary>
+    /// How many replacement players a round for this many players takes, so that nobody sits out. None when there
+    /// aren't enough: they couldn't make one more whole table.
+    /// </summary>
+    public int SubstitutesFor(int players) => (TableSize - players % TableSize) % TableSize is var free && free <= Substitutes.Count ? free : 0;
 
     /// <summary>How many players the next round is for, with those who take the places of players who left.</summary>
     [JsonIgnore] public int NextPlayers => In.Count + ToBringBack().Count;
@@ -356,25 +386,32 @@ public sealed partial record Tournament
         var players = In.Select(p => p.Id).ToList();
         if (players.Count < TableSize) throw new InvalidOperationException("At least 4 players are needed.");
 
-        // Players left over sit the round out: those who have done so least, and in elimination rounds the best placed.
+        // Replacement players fill the last table, those who have played least first.
+        var stoodIn = Rounds.SelectMany(r => r.Tables).SelectMany(t => t.Seats).CountBy(p => p).ToDictionary();
+        var available = Substitutes.Select(p => p.Id).ToArray();
+        random.Shuffle(available);
+        var substitutes = available.OrderBy(p => stoodIn.GetValueOrDefault(p)).Take(SubstitutesFor(players.Count)).ToList();
+
+        // Without them, players left over sit the round out: those who have done so least, and in elimination rounds the best placed.
         var satOut = Rounds.SelectMany(r => r.Byes).CountBy(p => p).ToDictionary();
         var ranked = Standings().Select(r => r.Player).Where(players.Contains).ToList();
         var shuffled = players.ToArray();
         random.Shuffle(shuffled);
         var byes = shuffled.OrderBy(p => satOut.GetValueOrDefault(p)).ThenBy(p => elimination && Started ? ranked.IndexOf(p) : 0)
-            .Take(players.Count % TableSize).ToList();
-        var playing = players.Except(byes).ToList();
+            .Take(substitutes.Count > 0 ? 0 : players.Count % TableSize).ToList();
+        List<int> playing = [.. players.Except(byes), .. substitutes];
 
         List<int[]> tables;
         if (elimination && Started)
         {
-            tables = again ? [.. shuffled.Except(byes).Chunk(TableSize)] : Pairing.Seeded([.. ranked.Except(byes)]);
+            // Replacement players last: that spreads them over the tables.
+            tables = Pairing.Seeded([.. (again ? shuffled : ranked.AsEnumerable()).Except(byes), .. substitutes]);
         }
         else
         {
             var order = playing.ToArray();
             new Random(Seed).Shuffle(order);
-            tables = Pairing.RoundRobin(playing, again ? int.MaxValue : Rounds.Count, order, Meetings(), random);
+            tables = Pairing.RoundRobin(playing, again ? int.MaxValue : Rounds.Count, order, MeetingsToAvoid(substitutes), random);
         }
 
         var seated = SeatCounts();
@@ -410,6 +447,19 @@ public sealed partial record Tournament
                     var pair = Pairing.Pair(t.Seats[i], t.Seats[j]);
                     met[pair] = met.GetValueOrDefault(pair) + 1;
                 }
+        return met;
+    }
+
+    /// <summary>The meetings, with one more for each two replacement players: they are better at different tables.</summary>
+    private Dictionary<(int, int), int> MeetingsToAvoid(List<int> substitutes)
+    {
+        var met = Meetings().ToDictionary();
+        for (var i = 0; i < substitutes.Count; i++)
+            for (var j = i + 1; j < substitutes.Count; j++)
+            {
+                var pair = Pairing.Pair(substitutes[i], substitutes[j]);
+                met[pair] = met.GetValueOrDefault(pair) + 1;
+            }
         return met;
     }
 
@@ -534,6 +584,7 @@ public sealed partial record Tournament
     /// <summary>
     /// Everyone, best first. By total score: points over all rounds, then first places. By elimination: those who got
     /// further first (at the final table by their place there), and those who went out together by total score.
+    /// Replacement players aren't ranked.
     /// </summary>
     public IReadOnlyList<StandingRow> Standings()
     {
@@ -541,7 +592,7 @@ public sealed partial record Tournament
         var outAfter = Rounds.SelectMany(r => r.Out.Select(p => (Player: p, r.Number))).ToDictionary(x => x.Player, x => x.Number);
         var final = finished.LastOrDefault(r => r.Final)?.Tables[0];
 
-        var rows = Players.Select(p =>
+        var rows = Entrants.Select(p =>
         {
             var points = new List<int?>();
             var firsts = 0;
