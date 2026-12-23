@@ -27,5 +27,8 @@
   "8740": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"] },
   "8741": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"] },
   "8742": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"] },
-  "8743": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"], "skip": "taken from the side" }
+  "8743": { "hand": "1233m", "melds": ["pung 5z", "chow 5m", "chow 5s"], "skip": "taken from the side" },
+  "8860": { "hand": "345m11677889p", "melds": ["pung 6z"] },
+  "8861": { "hand": "345m11677889p", "melds": ["pung 6z"] },
+  "8862": { "hand": "345m11677889p", "melds": ["pung 6z"] }
 }

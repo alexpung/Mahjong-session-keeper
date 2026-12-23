@@ -79,6 +79,15 @@ and dropped). In the app: full photos 13/13, close-ups 11/11, four kongs 3/3, 87
 barely knows flower tiles yet (reads them as 1s or 5m), so with flowers left in the photo the hold-out
 scores 56/80.
 
+## Photos shot with the phone held sideways (23 Dec 2026)
+
+YOLOv11 Small reads a tile as surely lying sideways or upside down, so the detector no longer relies on its
+confidence to turn a photo upright: a line of tiles down the photo is turned by `uprightTurn` (what lies
+beyond the hand, and the red ink at the foot of character tiles, 6p and 7p). 8860-8862 (hand, pung and dora
+indicators) read right, 0/3 before. Checked on 117 photos: no upright photo is turned; turned a quarter each
+way on purpose, 160 of 216 came back upright, 36 upside down (a plain row gives little to go by, or the
+player had the tiles upside down) and 20 weren't caught.
+
 ## As riichi hands
 
 `RiichiCheck` reads each photo as the app does, then judges the hand with the riichi scorer (on a discard,

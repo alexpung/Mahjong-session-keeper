@@ -174,11 +174,18 @@
   ]
  },
  "8772": {
-  "hand": "1123355p999s",
+  "flowers": [
+   [
+    0.503,
+    0.466,
+    0.628,
+    0.598
+   ]
+  ],
+  "hand": "1122335p999s",
   "melds": [
    "chow 6p"
-  ],
-  "skip": "photo held sideways (row runs up the photo)"
+  ]
  },
  "8773": {
   "hand": "333789m12789p678s",
@@ -312,9 +319,18 @@
   ]
  },
  "8792": {
-  "hand": "567m4455s",
-  "skip": "photo held sideways (row runs up the photo)",
-  "melds": []
+  "flowers": [
+   [
+    0.195,
+    0.473,
+    0.327,
+    0.663
+   ]
+  ],
+  "hand": "567m56779p44s",
+  "melds": [
+   "chow 6s"
+  ]
  },
  "8793": {
   "hand": "333z666z88p11p",
@@ -425,7 +441,6 @@
  },
  "8804": {
   "hand": "678m22233388p678s",
-  "skip": "photo held sideways (row runs up the photo)",
   "melds": []
  },
  "8805": {
