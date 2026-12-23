@@ -57,7 +57,7 @@ else
         }
         @if (s.Hands.Count > 0)
         {
-            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
         }
 
         @if (CanAct)
@@ -174,6 +174,11 @@ else
                 <section class="draw-panel judge-form">
                     <h2>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</h2>
                     <p class="hint small">@L.H("For a table that kept score another way. This ends the table's game.", "適用於用其他方法記分的牌桌。輸入後該桌對局便結束。", "別の方法で記録した卓に使います。この卓の対局は終了します。")</p>
+                    <p class="hint small">@L.H($"Enter each player's full score at the end, without taking off the {s.Settings.StartingScore:N0} they started with.", $"輸入各人終局時的總分，不用減去起始的 {s.Settings.StartingScore:N0} 分。", $"終局時の持ち点をそのまま入力します。開始時の{s.Settings.StartingScore:N0}点を引く必要はありません。")</p>
+                    @if (s.Settings is JapaneseSettings riichi)
+                    {
+                        <p class="hint small">@(riichi.Oka > 0 ? L.H("The app adds the uma and oka.", "順位馬和頭名獎勵（oka）由程式計算。", "ウマとオカはアプリが計算します。") : L.H("The app adds the uma.", "順位馬由程式計算。", "ウマはアプリが計算します。"))</p>
+                    }
                     @for (var i = 0; i < GameSession.PlayerCount; i++)
                     {
                         var seat = i;

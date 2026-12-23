@@ -19,13 +19,17 @@
     <tbody>
         @foreach (var row in Rows ?? Tournament.Standings())
         {
-            <tr class="@(row.Player == Me ? "me" : "") @(row.OutAfter is not null || row.Withdrawn ? "out" : "")">
-                <td>@row.Rank</td>
+            <tr class="@(row.Player == Me ? "me" : "") @(row.Disqualified ? "disqualified" : row.OutAfter is not null || row.Withdrawn ? "out" : "")">
+                <td>@(row.Disqualified ? "–" : row.Rank)</td>
                 <th scope="row" class="standings-name">
                     @Tournament.NameOf(row.Player)
-                    @if (row.Withdrawn)
+                    @if (row.Disqualified)
                     {
-                        <small>@(row.Disqualified ? L.H("disqualified", "已取消資格", "失格") : L.H("left", "已退出", "棄権"))</small>
+                        <small class="disqualified-mark">@L.H("Disqualified", "已取消資格", "失格")</small>
+                    }
+                    else if (row.Withdrawn)
+                    {
+                        <small>@L.H("left", "已退出", "棄権")</small>
                     }
                     else if (row.OutAfter is { } round)
                     {

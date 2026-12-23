@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MahjongSessionKeeper.Domain.Sessions;
 
 namespace MahjongSessionKeeper.Domain.Tournaments;
@@ -146,10 +147,14 @@ public sealed record JudgeWanted(int Seat, DateTimeOffset At, bool Coming = fals
 public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands, HandPosition Position, bool Over, bool DrawCalled,
     IReadOnlyList<int>? Points = null, IReadOnlyList<int>? Places = null, JudgeWanted? JudgeWanted = null)
 {
+    /// <inheritdoc cref="TableResult.FormerPenalties"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
+
     public static LiveTable Of(int number, GameSession s, JudgeWanted? wanted = null)
     {
         var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
-        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted);
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties };
     }
 }
 

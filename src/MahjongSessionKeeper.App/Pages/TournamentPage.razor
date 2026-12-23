@@ -102,6 +102,10 @@
                             : L.H("You play when a table needs a fourth player, and you aren't in the standings. When you're needed, your table and seat appear here.", "牌桌人數不足時由你補上，不計入排名。需要你上場時，牌桌和座位會在此顯示。", "卓の人数が足りないときに入り、順位には含まれません。出番になると、卓と席がここに表示されます。"))</p>
                     </section>
                 }
+                else if (player.Disqualified)
+                {
+                    <p class="banner">@L.H($"{player.Name}, you have been disqualified. Ask the organizer if that isn't right.", $"{player.Name}，你已被取消資格。如有錯誤，請向主辦查詢。", $"{player.Name}さんは失格となりました。間違いなら主催者に伝えてください。")</p>
+                }
                 else if (t.IsOver)
                 {
                     var row = t.Standings().First(r => r.Player == me);
@@ -110,10 +114,6 @@
                         <strong>@L.T($"#{row.Rank}", $"第 {row.Rank} 名", $"{row.Rank}位")</strong>
                         <p>@TournamentText.Points(t, row.Total)</p>
                     </section>
-                }
-                else if (player.Disqualified)
-                {
-                    <p class="banner">@L.H($"{player.Name}, you have been disqualified. Ask the organizer if that isn't right.", $"{player.Name}，你已被取消資格。如有錯誤，請向主辦查詢。", $"{player.Name}さんは失格となりました。間違いなら主催者に伝えてください。")</p>
                 }
                 else if (player.Withdrawn)
                 {
@@ -140,7 +140,15 @@
                     <section class="my-place">
                         <p>@TournamentText.Round(L, t, t.Current) · @player.Name</p>
                         <strong>@L.H("Someone plays in your place this round", "本輪由替補代你上場", "この回戦は代打ちが入っています")</strong>
-                        <p>@(absence.Penalty > 0 ? L.H($"Penalty: {absence.Penalty:N0}", $"罰分：{absence.Penalty:N0}", $"罰符：{absence.Penalty:N0}") : default) @L.H("You can play again from the next round: your table appears here.", "下一輪起可再上場，牌桌會在此顯示。", "次の回戦から参加できます。卓はここに表示されます。")</p>
+                        @if (absence.Penalty + t.Current.EarlierPenalty(absence, v.Live) is > 0 and var points)
+                        {
+                            <p>@L.H($"Penalty: {points:N0}", $"罰分：{points:N0}", $"罰符：{points:N0}")</p>
+                        }
+                        @if (!t.IsLastRound)
+                        {
+                            <p>@(t.PlayersGoOut ? L.H("If you advance, your next table appears here.", "如你晉級，下一輪的牌桌會在此顯示。", "進出した場合、次の卓がここに表示されます。")
+                                : L.H("You can play again from the next round: your table appears here.", "下一輪起可再上場，牌桌會在此顯示。", "次の回戦から参加できます。卓はここに表示されます。"))</p>
+                        }
                     </section>
                 }
                 else if (t.Current.TableOf(me) is { } table)
@@ -150,11 +158,17 @@
                         @foreach (var a in awaited.Where(a => table.Seats.Contains(a.Player)))
                         {
                             var until = t.Current.WaitEnds(a)?.ToLocalTime().ToString("HH:mm");
-                            <p class="banner" role="status">@(a.Player == me
+                            <WaitText Ends="t.Current.WaitEnds(a)" Offset="follower.Offset" Context="over">
+                            <p class="banner" role="status">@(over
+                                ? a.Player == me
+                                    ? L.H($"The wait for you is over. If you are here, go to table {table.Number} now: the organizer may put someone else in your place.", $"等候時間已過。如你已到場，請立即前往第 {table.Number} 桌：主辦或會安排替補。", $"待ち時間が過ぎました。会場にいる場合は、すぐに{table.Number}卓へ来てください。主催者が代打ちを入れることがあります。")
+                                    : L.H($"The wait for {t.NameOf(a.Player)} is over. The organizer decides what happens next.", $"等候 {t.NameOf(a.Player)} 的時間已過，由主辦決定如何處理。", $"{t.NameOf(a.Player)}さんの待ち時間が過ぎました。この後は主催者が決めます。")
+                                : a.Player == me
                                 ? until is null ? L.H($"Go to table {table.Number} now: the round is about to start.", $"請立即前往第 {table.Number} 桌：該輪即將開始。", $"すぐに{table.Number}卓へ来てください。まもなく始まります。")
                                     : L.H($"Your table is waiting for you: go to table {table.Number} by {until}, or someone else plays in your place.", $"你的牌桌正等候你：請於 {until} 前到達第 {table.Number} 桌，否則會由替補上場。", $"卓で待っています。{until}までに{table.Number}卓へ来ないと、代打ちが入ります。")
                                 : until is null ? L.H($"{t.NameOf(a.Player)} is missing.", $"{t.NameOf(a.Player)} 未到。", $"{t.NameOf(a.Player)}さんが来ていません。")
                                     : L.H($"Your table waits for {t.NameOf(a.Player)} until {until}. Tell the organizer when they arrive.", $"你的牌桌等候 {t.NameOf(a.Player)} 至 {until}。到達後請通知主辦。", $"{t.NameOf(a.Player)}さんを{until}まで待ちます。来たら主催者に伝えてください。"))</p>
+                            </WaitText>
                         }
                     }
                     var seat = table.Seats.ToList().IndexOf(me);
@@ -240,7 +254,7 @@
                         }
                         @if (s.Hands.Count > 0)
                         {
-                            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands[^1])</p>
+                            <p class="hint">@L.H("Last hand"): @SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
                         }
                         <p class="hint">@L.H("Something wrong? Call a judge: only a judge can undo or correct a hand.", "有錯誤？請找裁判：只有裁判可以撤銷或更正。", "間違いがあれば審判を呼んでください。取り消しや訂正ができるのは審判だけです。")</p>
                         <ScoreSheet Session="s" OnShowHand="i => shown = new(s, i)" />
@@ -311,7 +325,7 @@
             {
                 <details class="fold" open="@(v.Me is null)">
                     <summary>@L.H("All tables", "所有牌桌", "全卓") · @TournamentText.Round(L, t, round)</summary>
-                    <TournamentPairings Tournament="t" Round="round" Live="v.Live" Me="v.Me" />
+                    <TournamentPairings Tournament="t" Round="round" Offset="follower.Offset" Live="v.Live" Me="v.Me" />
                 </details>
             }
             @if (t.Rounds.Any(r => r.State == RoundState.Finished))
@@ -402,7 +416,7 @@
         follower = new(JS, TimeSpan.FromSeconds(4), (etag, ct) => Api.WatchTournamentAsync(code, judgeCode, etag, follower?.Value, ct), v => v.Now,
             (_, news) => Live.FollowTournament(code, news),
             // Scores at other tables only move the standings a little; a judge's table has its own watcher.
-            canWait: table => table != 0 && (view?.Me is not { } me || view.Tournament.Current?.TableOf(me)?.Number != table));
+            canWait: table => table != 0 && (view is not { Me: { } me, Tournament.Current: { } round } || round.TableOf(round.ReplacementOf(me)?.Substitute ?? me)?.Number != table));
         follower.Changed += before => InvokeAsync(() => OnChanged(before));
         follower.Start();
     }

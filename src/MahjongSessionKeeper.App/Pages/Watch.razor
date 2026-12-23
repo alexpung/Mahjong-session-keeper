@@ -146,7 +146,7 @@
                     @* A win opens the display's win screen, there to look at until tapped away. *@
                     <button type="button" class="guest-last" @onclick="() => shown = new Shown(s, s.Hands.Count - 1)">
                         <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
-                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
                         @if (RiichiText.Of(L, s, win) is { } hanFu)
                         {
                             <p class="guest-patterns">@hanFu</p>
@@ -162,7 +162,7 @@
                 {
                     <section class="guest-last">
                         <p class="guest-label">@L.H("Last hand") · @L.RoundMarkup(s, s.Hands.Count - 1)</p>
-                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, hand)</p>
+                        <p class="guest-outcome">@SessionText.OutcomeMarkup(L, s, s.Hands.Count - 1)</p>
                     </section>
                 }
             }
