@@ -1,0 +1,25 @@
+@page "/session/rules"
+@inject SessionState Sessions
+
+@* The rules of the game in progress, from the scorekeeper's menu: the same list the players see on their phones. *@
+
+<PageTitle>@L.T("Rules", "規則", "ルール") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page">
+    <header class="page-header with-back">
+        <a class="back" href="@(Sessions.Current is null ? "" : "session")">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
+        <h1>@L.H("Rules", "規則", "ルール")</h1>
+        @if (Sessions.Current is { } s)
+        {
+            <p>@RulesText.Title(L, s.Settings)</p>
+        }
+    </header>
+    @if (Sessions.Current is { } game)
+    {
+        <RulesList Settings="game.Settings" />
+    }
+    else
+    {
+        <p class="info-empty">@L.H("No session in progress")</p>
+    }
+</main>

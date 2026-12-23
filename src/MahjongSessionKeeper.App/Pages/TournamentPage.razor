@@ -1,4 +1,5 @@
 @page "/tournament/{Code}"
+@page "/tournament/{Code}/{Section}"
 @implements IAsyncDisposable
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Rules.Japanese
@@ -23,6 +24,23 @@
         <WinEntry @key="d" Session="d.Session" Also="d.Also" Winner="d.Seat" OnWin="SendWin" OnCancel="() => declaring = null"
                   Note="@L.T("Check it first: it is recorded at once, and only a judge can undo it.", "請先核對：送出後即時記錄，只有裁判可以撤銷。", "先に確認してください。すぐに記録され、取り消せるのは審判だけです。")" />
     }
+    else if (Section == RulesSection && view is { } ruled && settings is not null)
+    {
+        <header class="page-header with-back">
+            <div class="header-row">
+                <a class="back" href="tournament/@ruled.Code">‹ @L.H("Back to the tournament", "返回比賽", "大会に戻る")</a>
+                <SettingsMenu />
+            </div>
+            <h1>@L.H("Rules", "規則", "ルール")</h1>
+            <p>@RulesText.Title(L, settings)</p>
+        </header>
+        @if (ruled.Judge && ruled.Tournament.Current is { State: RoundState.Playing })
+        {
+            @* A judge looking up a rule still hears a table call. *@
+            <JudgeAlerts Tournament="ruled.Tournament" Live="ruled.Live" Code="@ruled.Code" JudgeCode="@judgeCode" Offset="follower!.Offset" OnAnswered="n => { judging ??= n; follower.Refresh(); }" />
+        }
+        <RulesList Settings="settings" Tournament="ruled.Tournament.Rules" />
+    }
     else
     {
         @if (shown is { } w)
@@ -41,11 +59,12 @@
             }
         }
         <header class="page-header with-back">
-            <div class="header-row">
+            <div class="header-row wraps">
                 <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
                 <div class="guest-tools">
                     @if (view is not null)
                     {
+                        <a class="button guest-patterns-button" href="tournament/@view.Code/@RulesSection">@L.H("Rules", "規則", "ルール")</a>
                         <button type="button" class="guest-patterns-button" aria-haspopup="dialog" @onclick="() => guide = true">@(settings is JapaneseSettings ? L.H("Yaku", "役種表", "役一覧") : L.H("Patterns", "番種表", "役一覧"))</button>
                     }
                     <SettingsMenu />
@@ -337,6 +356,10 @@
                     </div>
                 </details>
             }
+            @if (!t.Started && settings is not null)
+            {
+                <p><a class="button rules-link" href="tournament/@v.Code/@RulesSection">@L.H("Read the rules", "查看規則", "ルールを確認")<small>@RulesText.Title(L, settings)</small></a></p>
+            }
             @if (!t.Started)
             {
                 <details class="fold" open="@(v.Me is null)">
@@ -344,15 +367,6 @@
                     <p class="entrants">@string.Join(L.IsCjk ? "、" : ", ", t.Entrants.Select(p => p.Name))</p>
                 </details>
             }
-            <details class="fold">
-                <summary>@L.H("Rules", "規則", "ルール")</summary>
-                <ul>
-                    @foreach (var line in TournamentText.Summary(L, t.Rules))
-                    {
-                        <li>@line</li>
-                    }
-                </ul>
-            </details>
             @if (v.MyCode is { } mine)
             {
                 <details class="fold">
@@ -368,6 +382,10 @@
 
 @code {
     [Parameter] public string Code { get; set; } = "";
+
+    /// <summary>"rules" shows the rules, on a page of their own; the tournament goes on behind it.</summary>
+    [Parameter] public string? Section { get; set; }
+    private const string RulesSection = "rules";
 
     private sealed record Declaring(GameSession Session, int Seat, bool Also)
     {

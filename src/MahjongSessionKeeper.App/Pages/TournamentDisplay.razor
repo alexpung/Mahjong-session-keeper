@@ -66,8 +66,15 @@
                         <p>@L.H("and enter the code the organizer gave you", "輸入主辦給你的代碼", "主催者から受け取ったコードを入力")</p>
                     }
                 </div>
-                @* The schedule and who has entered take turns. *@
-                @if (page % 2 == 1 || t.Entrants.Count == 0)
+                @* Who has entered, the schedule and the rules take turns. *@
+                @if (Side(t) is > 1 and var side)
+                {
+                    <div class="hall-entrants hall-rules">
+                        <h2>@L.H("Rules", "規則", "ルール") <small>@RulesText.Title(L, t.Rules.Game.ToSettings())</small></h2>
+                        <RulesList Settings="t.Rules.Game.ToSettings()" Tournament="t.Rules" Only="side - 2" />
+                    </div>
+                }
+                else if (Side(t) == 1)
                 {
                     <div class="hall-entrants">
                         <h2>@L.H("Schedule", "時間表", "タイムテーブル")</h2>
@@ -108,6 +115,13 @@
         else if (turn.Schedule)
         {
             <section class="hall-schedule"><TournamentTimetable Tournament="t" Offset="follower.Offset" Note="false" /></section>
+        }
+        else if (turn.Rules is { } group)
+        {
+            <section class="hall-rules full">
+                <h2>@L.H("Rules", "規則", "ルール") <small>@RulesText.Title(L, t.Rules.Game.ToSettings())</small></h2>
+                <RulesList Settings="t.Rules.Game.ToSettings()" Tournament="t.Rules" Only="group" />
+            </section>
         }
         else if (show == TournamentScreen.Pairings && t.Current is { } round)
         {
@@ -153,8 +167,17 @@
     /// <summary>A hand takes longer to look at: its tiles and points come in one by one.</summary>
     private static readonly TimeSpan HandFor = TimeSpan.FromSeconds(15);
 
-    /// <summary>What a turn of the screen shows: the schedule, a big hand (the Index-th), or else page Index of the tables or standings.</summary>
-    private readonly record struct Shown(int Index, BigHand? Hand = null, bool Schedule = false);
+    /// <summary>What a turn of the screen shows: the schedule, a big hand (the Index-th), or else a group of the rules, or else page Index of the tables or standings.</summary>
+    private readonly record struct Shown(int Index, BigHand? Hand = null, bool Schedule = false, int? Rules = null);
+
+    /// <summary>What stands beside the entry code: who has entered (0), the schedule (1), or a group of the rules (2 and on).</summary>
+    private int Side(Tournament t)
+    {
+        var first = t.Entrants.Count == 0 ? 1 : 0;
+        return first + page % (2 - first + RuleGroups(t));
+    }
+
+    private int RuleGroups(Tournament t) => RulesText.Groups(L, t.Rules.Game.ToSettings(), t.Rules).Count;
 
     private static int Pages(int items, int perPage) => Math.Max(1, (items + perPage - 1) / perPage);
 
@@ -165,6 +188,9 @@
         if (Showing(t) == TournamentScreen.Pairings)
         {
             var tables = Pages(t.Current!.Tables.Count, TablesPerPage);
+            // While players find their first seats: all the tables, then one part of the rules, and so on.
+            if (t is { Screen: TournamentScreen.Auto, Current: { Number: 1, State: RoundState.Paired } })
+                return page % (tables + 1) is var at && at < tables ? new(at) : new(0, Rules: page / (tables + 1) % RuleGroups(t));
             // Between looks at the tables, one hand at a time.
             var turn = page % (tables + (ready.Count > 0 ? 1 : 0));
             return turn < tables ? new(turn) : ready[page / (tables + 1) % ready.Count];
