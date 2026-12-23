@@ -363,7 +363,7 @@
                     }
                     @if (t.Current is { State: not RoundState.Finished })
                     {
-                        <MissingPlayers Tournament="t" Offset="follower.Offset" Busy="busy" Run="Run" />
+                        <MissingPlayers Tournament="t" Offset="follower.Offset" Busy="busy" Run="Run" Removing="removing" />
                     }
                 </section>
 
@@ -424,6 +424,7 @@
     private bool copied;
     private bool showCodes;
     private int? handing;
+    private int? removing;
     private string list = "";
     private string substitutes = "";
     private int? judging;
@@ -473,6 +474,10 @@
                             }
                             else
                             {
+                                @if (!player.Substitute && t.Current is { State: RoundState.Playing } playing && playing.TableOf(player.Id) is not null)
+                                {
+                                    <button type="button" @onclick="() => Disqualify(player)">@L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする")</button>
+                                }
                                 <button type="button" class="@Ask($"remove{player.Id}")" disabled="@busy" @onclick='() => Twice($"remove{player.Id}", new(OrganizerAction.Remove, player.Id))'>@(asking == $"remove{player.Id}" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : t.Started ? player.Substitute ? L.H("No longer available", "不再上場", "もう入れない") : L.H("Leaves the tournament", "退出比賽", "棄権") : L.H("Remove", "移除", "削除"))</button>
                             }
                         </div>
@@ -523,6 +528,7 @@
         // Nothing half done is carried to another page.
         (asking, error, judging, editing, form, planning, copied, showCodes) = (null, null, null, null, null, null, false, false);
         if (Section != "codes") handing = null;
+        if (Title is not null) removing = null;
     }
 
     /// <summary>The first tap asks, the second does it.</summary>
@@ -584,6 +590,13 @@
     {
         (editing, rename) = editing == player.Id ? ((int?)null, "") : (player.Id, player.Name);
         asking = null;
+    }
+
+    /// <summary>Someone has to take their seat: that is chosen on the first page.</summary>
+    private void Disqualify(TournamentPlayer player)
+    {
+        removing = player.Id;
+        Nav.NavigateTo($"organize/{Id}");
     }
 
     private void HandOut(TournamentPlayer player)

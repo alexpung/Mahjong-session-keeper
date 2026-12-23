@@ -20,6 +20,10 @@
                 @if (Playing)
                 {
                     <button type="button" class="@(left <= TimeSpan.Zero ? "primary" : "")" @onclick="() => Open(a.Player)">@L.H("Replace them", "安排替補", "代打ちを入れる")</button>
+                    @if (Competes(a.Player))
+                    {
+                        <button type="button" @onclick="() => Open(a.Player, true)">@L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする")</button>
+                    }
                 }
             </div>
         }
@@ -90,7 +94,7 @@
             </label>
         }
         <div class="button-row">
-            <button type="button" class="primary" disabled="@(Busy || (Chosen is null && string.IsNullOrWhiteSpace(name)))" @onclick="() => Replace(gone)">@L.H("Replace", "確定替補", "交代する")</button>
+            <button type="button" class="primary" disabled="@(Busy || (Chosen is null && string.IsNullOrWhiteSpace(name)))" @onclick="() => Replace(gone)">@(disqualify && !substitute ? L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする") : L.H("Replace", "確定替補", "交代する"))</button>
             <button type="button" @onclick="() => replacing = null">@L.H("Cancel")</button>
         </div>
     </section>
@@ -111,7 +115,7 @@
 @if (replacing is null)
 {
     <details class="fold missing-fold">
-        <summary>@L.H("A player is missing", "有玩家未到", "プレイヤーがいない")</summary>
+        <summary>@(Playing ? L.H("A player is missing or has to go", "有玩家未到或須離場", "プレイヤーがいない・外す") : L.H("A player is missing", "有玩家未到", "プレイヤーがいない"))</summary>
         <label class="field">
             <span class="sub-label">@L.H("Who", "玩家", "だれ")</span>
             <select value="@missing" @onchange="e => missing = Number(e) ?? 0">
@@ -134,6 +138,7 @@
             @if (Playing)
             {
                 <button type="button" disabled="@(Busy || missing == 0)" @onclick="() => Open(missing)">@L.H("Replace now", "立即安排替補", "すぐに代打ちを入れる")</button>
+                <button type="button" disabled="@(Busy || missing == 0 || !Competes(missing))" @onclick="() => Open(missing, true)">@L.H("Replace and disqualify", "替補並取消資格", "交代して失格にする")</button>
             }
         </div>
         <p class="hint small">@L.H("You can start the round without them. Their table waits, and they see on their phone how long they have.", "可先開始該輪，該桌等候。玩家可在手機看到尚餘時間。", "先に回戦を始められます。その卓は待ち、本人のスマホに残り時間が表示されます。")</p>
@@ -170,8 +175,14 @@
 
     private TournamentPlayer? Chosen => Free.FirstOrDefault(p => p.Id == who);
 
-    protected override void OnInitialized() =>
+    /// <summary>A seated player to replace and disqualify, chosen on the page of players.</summary>
+    [Parameter] public int? Removing { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Removing is { } player && Playing) Open(player, true);
         timer = new Timer(_ => InvokeAsync(() => { if (Round.Awaited.Any()) StateHasChanged(); }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
 
     public void Dispose() => timer?.Dispose();
 
@@ -187,9 +198,12 @@
         };
     }
 
-    private void Open(int player)
+    /// <summary>Not a replacement player, who has nothing to be disqualified from.</summary>
+    private bool Competes(int player) => Tournament.Player(player) is { Substitute: false };
+
+    private void Open(int player, bool out_ = false)
     {
-        (replacing, who, name, penalty, disqualify) = (player, Free.FirstOrDefault()?.Id ?? 0, "", Riichi ? 30_000 : 0, false);
+        (replacing, who, name, penalty, disqualify) = (player, Free.FirstOrDefault()?.Id ?? 0, "", Riichi ? 30_000 : 0, out_);
     }
 
     private async Task Wait()
