@@ -563,8 +563,8 @@ public sealed record GameSession
     /// <summary>
     /// Another player won on the same discard as the last hand (double or triple ron). The discarder pays them
     /// their hand too. The honba and the riichi sticks go to the winner first in turn order after the discarder,
-    /// whoever was recorded first; under EMA rules every winner is paid the honba, and each winner in riichi
-    /// takes their own stick back.
+    /// whoever was recorded first, unless the rules pay every winner the honba; under EMA rules each winner in
+    /// riichi also takes their own stick back.
     /// </summary>
     private GameSession AlsoWon(JapaneseSettings j, int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
         DateTimeOffset now, WinDetails? details)
@@ -603,9 +603,9 @@ public sealed record GameSession
         };
     }
 
-    /// <summary>The winners who are paid the honba: the first in turn after the discarder, or all under EMA rules.</summary>
+    /// <summary>The winners who are paid the honba: the first in turn after the discarder, or all of them, as the rules say.</summary>
     private static IReadOnlyList<int> HonbaWinners(JapaneseSettings j, IReadOnlyList<int> winners, int discarder) =>
-        j.MultipleRon == MultipleRon.AllWinOwnSticksBack ? winners : [FirstInTurn(winners, discarder)];
+        j.MultipleRon is MultipleRon.AllWinOwnSticksBack or MultipleRon.AllWinHonbaEach ? winners : [FirstInTurn(winners, discarder)];
 
     private static int FirstInTurn(IReadOnlyList<int> winners, int discarder) =>
         winners.MinBy(w => (w - discarder + PlayerCount) % PlayerCount);

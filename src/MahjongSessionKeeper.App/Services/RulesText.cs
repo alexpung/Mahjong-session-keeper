@@ -172,6 +172,7 @@ public static class RulesText
                 {
                     MultipleRon.HeadBump => L.H("Only the first in turn (head bump)", "截和：只有首位和牌", "頭ハネ（1人のみ）"),
                     MultipleRon.AllWin => L.H("All win; honba and sticks to the first in turn", "全部和牌，本場及立直棒歸首位", "全員和了・積み棒と供託は上家取り"),
+                    MultipleRon.AllWinHonbaEach => L.H("All win, with honba for each; sticks to the first in turn", "全部和牌，各收本場，立直棒歸首位", "全員和了・本場は全員、供託は上家取り"),
                     _ => L.H("All win, with honba for each and own riichi stick back", "全部和牌，各收本場，取回自己的立直棒", "全員和了・本場は全員、自分のリーチ棒は戻る"),
                 }),
                 new(L.H("Honba", "本場", "本場"), L.H($"{JapaneseSettings.HonbaRon} each", $"每本場 {JapaneseSettings.HonbaRon} 點", $"1本場{JapaneseSettings.HonbaRon}点")),
