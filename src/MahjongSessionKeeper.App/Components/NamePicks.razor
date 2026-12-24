@@ -1,10 +1,10 @@
 @* Names to tick, with one tick for all of them. *@
 <ul class="roster picks">
-    @if (Names.Count > 1)
+    @if (All && Names.Count > 1)
     {
         <li>
             <label class="choice">
-                <input type="checkbox" checked="@(Names.All(n => Picked.Contains(n.Id)))" @onchange="All" />
+                <input type="checkbox" checked="@(Names.All(n => Picked.Contains(n.Id)))" @onchange="ToggleAll" />
                 <span class="hint">@L.H($"All {Names.Count}", $"全部 {Names.Count} 人", $"全員（{Names.Count}人）")</span>
             </label>
         </li>
@@ -25,7 +25,10 @@
     [Parameter, EditorRequired] public IReadOnlySet<int> Picked { get; set; } = new HashSet<int>();
     [Parameter] public EventCallback<IReadOnlySet<int>> PickedChanged { get; set; }
 
-    private Task All() => PickedChanged.InvokeAsync(Names.All(n => Picked.Contains(n.Id)) ? new HashSet<int>() : Names.Select(n => n.Id).ToHashSet());
+    /// <summary>With the tick for all of them.</summary>
+    [Parameter] public bool All { get; set; } = true;
+
+    private Task ToggleAll() => PickedChanged.InvokeAsync(Names.All(n => Picked.Contains(n.Id)) ? new HashSet<int>() : Names.Select(n => n.Id).ToHashSet());
 
     private Task Toggle(int id)
     {

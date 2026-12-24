@@ -19,7 +19,7 @@ public sealed class TournamentTests
     private Tournament Make(int players, TournamentRules rules, int seed = 1) =>
         Tournament.Create("Open", rules, EntryMode.NameList, new Random(seed)).AddPlayers([.. Enumerable.Range(1, players).Select(i => $"P{i}")], Code);
 
-    /// <summary>Plays the round: at each table the player with the lower id does better.</summary>
+    /// <summary>Plays the round: at each table the player with the lower id does better, also in a tie at the cut.</summary>
     private static Tournament Play(Tournament t, Func<int, int>? strength = null)
     {
         strength ??= id => -id;
@@ -29,8 +29,10 @@ public sealed class TournamentTests
             int[] scores = [40000, 30000, 20000, 10000], points = [500, 100, -200, -400];
             return new TableResult([.. x.Seats.Select(p => scores[order.IndexOf(p)])], [.. x.Seats.Select(p => points[order.IndexOf(p)])], [.. x.Seats.Select(p => order.IndexOf(p) + 1)]);
         });
-        return t.StartRound(T0).FinishRound(results, T0.AddHours(1));
+        return LowestIds(t.StartRound(T0).FinishRound(results, T0.AddHours(1)));
     }
+
+    private static Tournament LowestIds(Tournament t) => t.OpenTie is { } tie ? t.DecideTie([.. tie.Players.Order().Take(tie.Places)]) : t;
 
     private static Tournament Finish(Tournament t, params int[][] scores) => t.StartRound(T0).FinishRound(
         t.Current!.Tables.Select((x, i) => (x.Number, Result: new TableResult(scores[i], [.. scores[i].Select(s => s * 10)], [1, 2, 3, 4]))).ToDictionary(x => x.Number, x => x.Result), T0.AddHours(1));
@@ -355,7 +357,7 @@ public sealed class TournamentTests
     {
         var t = Play(Make(8, Rules(TournamentFormat.RoundRobinThenElimination) with { Rounds = 1, Qualifiers = 4, Ranking = RankingRule.Elimination }).PairNextRound(new Random(1), Code));
         var (gone, next) = (t.Standings()[0].Player, t.Standings()[4].Player);
-        t = t.Remove(gone);
+        t = LowestIds(t.Remove(gone));
         Assert.Equal(3, t.In.Count);
         Assert.Equal(4, t.NextPlayers);
         Assert.Equal([next], t.ToBringBack());
@@ -431,10 +433,111 @@ public sealed class TournamentTests
             t = t.PairNextRound(random, Code).StartRound(T0);
             for (var i = random.Next(1, 6); i > 0; i--) t = t.Remove(t.In[random.Next(t.In.Count)].Id);
             var live = Standing(t, random);
-            var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!.GoingOn);
+            var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!);
             t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
-            foreach (var (id, on) in told) Assert.Equal(t.In.Any(p => p.Id == id), on);
+            AssertToldRight(t, told);
         }
+    }
+
+    /// <summary>Who was told to go on does, who was told not to doesn't, and those told of a tie wait for the organizer.</summary>
+    private static void AssertToldRight(Tournament t, Dictionary<int, Advancing> told)
+    {
+        var tied = t.OpenTie?.Players ?? [];
+        foreach (var (id, a) in told)
+        {
+            Assert.Equal(tied.Contains(id), a.Level);
+            Assert.Equal(tied.Contains(id) ? null : t.In.Any(p => p.Id == id), a.GoingOn);
+        }
+    }
+
+    /// <summary>The organizer takes the last of the level players, which entry order never would.</summary>
+    private static Tournament Decide(Tournament t) => t.OpenTie is { } tie ? t.DecideTie([.. tie.Players.OrderByDescending(p => p).Take(tie.Places)]) : t;
+
+    /// <summary>Every table ends with these points, by seat.</summary>
+    private static Tournament Same(Tournament t, params int[] points) =>
+        t.StartRound(T0).FinishRound(t.Current!.Tables.ToDictionary(x => x.Number, _ => new TableResult([4, 3, 2, 1], points, [1, 2, 3, 4])), T0);
+
+    [Fact]
+    public void Players_level_at_the_cut_wait_for_the_organizer()
+    {
+        // Three tables alike: 3 firsts, 3 seconds, 3 thirds and 3 fourths, for 8 places.
+        var t = Same(Make(12, Rules(TournamentFormat.Elimination) with { OutPerRound = 4 }).PairNextRound(new Random(1), Code), 300, 100, -100, -300);
+        var thirds = t.Current!.Tables.Select(x => x.Seats[2]).Order().ToList();
+        Assert.Equal(thirds, t.OpenTie!.Players.Order());
+        Assert.Equal(2, t.OpenTie.Places);
+        Assert.Equal(t.Current.Tables.Select(x => x.Seats[3]).Order(), t.Current.Out.Order());
+        Assert.Equal(8, t.NextPlayers);
+        Assert.Contains("Decide first", Assert.Throws<InvalidOperationException>(() => t.PairNextRound(new Random(1), Code)).Message);
+        Assert.Throws<InvalidOperationException>(() => t.DecideTie([thirds[0]]));
+        Assert.Throws<InvalidOperationException>(() => t.DecideTie([thirds[0], thirds[0]]));
+        Assert.Throws<InvalidOperationException>(() => t.DecideTie([thirds[0], t.Current.Tables[0].Seats[0]]));
+
+        // It is saved and sent with the tournament.
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        t = JsonSerializer.Deserialize<Tournament>(JsonSerializer.Serialize(t.Public(), json), json)!;
+        var decided = t.DecideTie([thirds[1], thirds[2]]);
+        Assert.Null(decided.OpenTie);
+        Assert.True(decided.TieDecided);
+        Assert.Contains(thirds[0], decided.Current!.Out);
+        Assert.Equal(8, decided.In.Count);
+        var paired = decided.PairNextRound(new Random(1), Code);
+        Assert.Equal(2, paired.Current!.Tables.Count);
+        Assert.False(paired.TieDecided);
+        Assert.True(paired.Unpair().TieDecided);
+
+        // Until the next pairing the choice can be changed, and going back into the round forgets it.
+        Assert.Equal(thirds, decided.UndoTieDecision().OpenTie!.Players.Order());
+        Assert.Equal(3, decided.UndoTieDecision().Current!.Out.Count);
+        Assert.Null(decided.ReopenRound().Current!.Tie);
+        Assert.Throws<InvalidOperationException>(() => t.UndoTieDecision());
+        Assert.Null(t.End().OpenTie);
+    }
+
+    [Fact]
+    public void The_best_of_the_next_place_can_be_level_too()
+    {
+        // 2 of each of 3 tables go on, and the 2 best thirds fill the second table.
+        var t = Same(Make(12, Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 }).PairNextRound(new Random(1), Code), 300, 100, -100, -300);
+        Assert.Equal(t.Current!.Tables.Select(x => x.Seats[2]).Order(), t.OpenTie!.Players.Order());
+        Assert.Equal(2, t.OpenTie.Places);
+    }
+
+    [Fact]
+    public void A_tie_is_settled_when_level_players_leave()
+    {
+        var t = Same(Make(12, Rules(TournamentFormat.Elimination) with { OutPerRound = 4 }).PairNextRound(new Random(1), Code), 300, 100, -100, -300);
+        var thirds = t.OpenTie!.Players;
+        var left = t.Remove(thirds[0]);
+        Assert.Null(left.OpenTie);
+        Assert.Equal(8, left.In.Count);
+        Assert.Equal(3, left.Restore(thirds[0]).OpenTie!.Players.Count);
+        // One who leaves and comes back after the choice wasn't chosen.
+        var back = t.DecideTie([thirds[1], thirds[2]]);
+        Assert.Contains(thirds[0], back.Remove(thirds[0]).Restore(thirds[0]).Current!.Out);
+    }
+
+    [Fact]
+    public void The_organizer_also_chooses_between_level_players_for_a_free_place()
+    {
+        var t = Same(Make(16, Rules(TournamentFormat.Elimination) with { OutPerRound = 8 }).PairNextRound(new Random(1), Code), 300, 100, -100, -300);
+        Assert.Null(t.OpenTie); // 4 firsts and 4 seconds
+        var gone = t.Current!.Tables[0].Seats[0];
+        t = t.Remove(gone);
+        var thirds = t.Current!.Tables.Select(x => x.Seats[2]).Order().ToList();
+        Assert.Equal((1, 8), (t.OpenTie!.Places, t.NextPlayers));
+        Assert.Equal(thirds, t.OpenTie.Players.Order());
+        Assert.Throws<InvalidOperationException>(() => t.PairNextRound(new Random(1), Code));
+        var decided = t.DecideTie([thirds[3]]);
+        Assert.Equal([thirds[3]], decided.ToBringBack());
+        Assert.True(decided.TieDecided);
+        Assert.NotNull(decided.UndoTieDecision().OpenTie);
+        var paired = decided.PairNextRound(new Random(1), Code);
+        Assert.NotNull(paired.Current!.TableOf(thirds[3]));
+        Assert.Equal([thirds[3]], paired.Unpair().ToBringBack());
+        Assert.NotNull(paired.PairAgain(new Random(2), Code).Current!.TableOf(thirds[3]));
+        // The player who left comes back: nobody else is needed.
+        Assert.Empty(decided.Restore(gone).ToBringBack());
+        Assert.False(decided.Restore(gone).TieDecided);
     }
 
     [Fact]
@@ -481,14 +584,17 @@ public sealed class TournamentTests
                 var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!);
                 var cutNow = t.Current.Elimination || t.Rounds.Count == 2;
                 t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
+                if (cutNow) AssertToldRight(t, told);
+                var tied = t.OpenTie?.Players ?? [];
+                t = Decide(t);
                 foreach (var (id, a) in told)
                 {
                     Assert.Equal(told.Count, a.Of);
                     Assert.Equal(t.Standings().Single(r => r.Player == id).Total, a.Total);
                     if (!cutNow) { Assert.Equal(2, a.AfterRound); continue; }
                     var wentOn = t.In.Any(p => p.Id == id);
-                    Assert.Equal(wentOn, a.GoingOn);
                     Assert.Equal(t.In.Count, a.Stay);
+                    if (tied.Contains(id)) continue;
                     // The condition shown holds by itself.
                     if (!a.ByTable) Assert.Equal(wentOn, a.Place <= a.Stay);
                     else if (a.TablePlace <= a.PerTable) Assert.True(wentOn);
@@ -1088,7 +1194,7 @@ public sealed class TournamentTests
         var rules = Rules(TournamentFormat.Elimination) with { Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 };
         var t = Missing(rules, out var gone, out var substitute).StartRound(T0).Replace(gone, substitute, 0, false);
         Assert.Null(t.AdvancingOf(gone, []));
-        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(400, 100, -100, -400) }, T0.AddHours(1));
+        t = t.FinishRound(new Dictionary<int, TableResult> { [1] = Result(400, 100, -100, -400), [2] = Result(390, 110, -110, -390) }, T0.AddHours(1));
         Assert.Contains(gone, t.Current!.Out);
         Assert.Equal(4, t.In.Count);
     }

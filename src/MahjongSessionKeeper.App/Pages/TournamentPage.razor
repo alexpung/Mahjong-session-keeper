@@ -150,6 +150,10 @@
                 {
                     <p class="banner">@L.H($"{player.Name}, you have left this tournament. Ask the organizer if that isn't right.", $"{player.Name}，你已退出比賽。如有錯誤，請向主辦查詢。", $"{player.Name}さんは棄権扱いです。間違いなら主催者に伝えてください。")</p>
                 }
+                else if (t.OpenTie?.Players.Contains(me) == true)
+                {
+                    <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
+                }
                 else if (t.Rounds.Any(r => r.Out.Contains(me)))
                 {
                     var row = t.Standings().First(r => r.Player == me);

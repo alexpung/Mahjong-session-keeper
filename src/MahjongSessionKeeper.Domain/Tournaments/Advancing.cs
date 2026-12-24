@@ -29,8 +29,11 @@ public sealed record Advancing(int Of, int Total)
     /// <summary>Their place at their table as it stands; null before its first hand, or when they sit out.</summary>
     public int? TablePlace { get; init; }
 
-    /// <summary>They would go on if the round ended now; null when it is too early to say.</summary>
+    /// <summary>They would go on if the round ended now; null when it is too early to say, or when <see cref="Level"/>.</summary>
     public bool? GoingOn { get; init; }
+
+    /// <summary>Level on everything with others at the cut as it stands: the organizer would decide.</summary>
+    public bool Level { get; init; }
 }
 
 public sealed partial record Tournament
@@ -57,21 +60,21 @@ public sealed partial record Tournament
         // In the first round, a player whose own game hasn't begun has nothing to be ranked by yet.
         var mine = now.Current!.TableOf(player);
         var ranked = Rounds.Count > 1 || (mine is null ? now.Current.Tables.Any(t => t.Result is not null) : mine.Result is not null);
-        var me = new Advancing(left.Count, order[at].Total) { Place = ranked ? at + 1 : null };
+        // Players level on everything share a place.
+        var me = new Advancing(left.Count, order[at].Total) { Place = ranked ? order.FindIndex(r => r.Rank == order[at].Rank) + 1 : null };
+        Advancing AtCut(Advancing a) => !ranked || a.Stay >= order.Count ? a with { GoingOn = ranked ? true : null }
+            : order[a.Stay - 1].Rank == order[a.Stay].Rank && order[at].Rank == order[a.Stay].Rank ? a with { Level = true }
+            : a with { GoingOn = at < a.Stay };
 
         if (!round.Elimination)
         {
             if (Rules.Format != TournamentFormat.RoundRobinThenElimination) return me;
             var stay = Qualifying(left.Count);
-            return me with
-            {
-                Cut = stay < left.Count, Stay = stay, AfterRound = round.Number < Rules.Rounds ? Rules.Rounds : null,
-                GoingOn = ranked ? at < stay : null,
-            };
+            return AtCut(me with { Cut = stay < left.Count, Stay = stay, AfterRound = round.Number < Rules.Rounds ? Rules.Rounds : null });
         }
 
         me = me with { Cut = true, Stay = Staying(left.Count, round.Tables.Count, round.Byes.Count) };
-        if (Rules.Elimination == EliminationRule.LowestTotals) return me with { GoingOn = ranked ? at < me.Stay : null };
+        if (Rules.Elimination == EliminationRule.LowestTotals) return AtCut(me);
 
         var places = me.Stay - round.Byes.Count(left.Contains);
         me = me with { ByTable = true, PerTable = places / round.Tables.Count, BestOfNext = places % round.Tables.Count };
@@ -79,11 +82,13 @@ public sealed partial record Tournament
         if (table.Result is not { } result) return me;
         var place = PlaceOf(result, Seat(table, player));
         // Ahead of them: the better places at every table (without players who left since the round began, so there may be
-        // fewer than one a table), and at the tables with a result the same place with more points.
-        var ahead = now.Current.Tables.Where(t => t.Result is null).Sum(t => Math.Min(place - 1, t.Seats.Count(left.Contains)))
-            + order.Select((r, i) => (r.Player, Index: i)).Count(o => o.Player != player && now.Current.TableOf(o.Player) is { Result: { } other } t
-                && (-PlaceOf(other, Seat(t, o.Player)), other.Points[Seat(t, o.Player)], -o.Index).CompareTo((-place, result.Points[Seat(table, player)], -at)) > 0);
-        return me with { TablePlace = place, GoingOn = ahead < places };
+        // fewer than one a table), and at the tables with a result the same place with more points, then a better rank.
+        var (points, rank) = (result.Points[Seat(table, player)], order[at].Rank);
+        var others = order.Where(r => r.Player != player).Select(r => (Row: r, Table: now.Current.TableOf(r.Player))).Where(o => o.Table?.Result is not null)
+            .Select(o => (-PlaceOf(o.Table!.Result!, Seat(o.Table, o.Row.Player)), o.Table.Result!.Points[Seat(o.Table, o.Row.Player)], -o.Row.Rank).CompareTo((-place, points, -rank))).ToList();
+        var ahead = now.Current.Tables.Where(t => t.Result is null).Sum(t => Math.Min(place - 1, t.Seats.Count(left.Contains))) + others.Count(o => o > 0);
+        var tied = ahead < places && ahead + others.Count(o => o == 0) >= places;
+        return me with { TablePlace = place, Level = tied, GoingOn = tied ? null : ahead < places };
     }
 
     private static int Seat(TournamentTable table, int player) => table.Seats.ToList().IndexOf(player);

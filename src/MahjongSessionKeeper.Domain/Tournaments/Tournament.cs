@@ -448,6 +448,7 @@ public sealed partial record Tournament
     {
         if (IsOver) throw new InvalidOperationException("The tournament is over.");
         if (Current is { State: not RoundState.Finished }) throw new InvalidOperationException("Finish the round being played first.");
+        if (OpenTie is not null) throw new InvalidOperationException("Decide first which of the level players advance.");
         return PairFilled(random, newCode, NextIsElimination, again: false);
     }
 
@@ -466,22 +467,16 @@ public sealed partial record Tournament
     public int SubstitutesFor(int players) => (TableSize - players % TableSize) % TableSize is var free && free <= Substitutes.Count ? free : 0;
 
     /// <summary>How many players the next round is for, with those who take the places of players who left.</summary>
-    [JsonIgnore] public int NextPlayers => In.Count + ToBringBack().Count;
+    [JsonIgnore] public int NextPlayers => In.Count + ToBringBack().Count - (OpenCut is { } tie ? tie.Players.Count - tie.Places : 0);
 
     /// <summary>Whether the next round has enough players for a table, with replacement players.</summary>
     [JsonIgnore] public bool CanFillTable => NextPlayers + SubstitutesFor(NextPlayers) >= TableSize;
 
     /// <summary>
     /// A player who qualified has left: the best of those who went out last take the free places, so that every
-    /// table is full.
+    /// table is full. While <see cref="OpenTie"/> is about them, only their number is right.
     /// </summary>
-    public IReadOnlyList<int> ToBringBack()
-    {
-        var short_ = (TableSize - In.Count % TableSize) % TableSize;
-        if (short_ == 0 || !NextIsElimination || Current is not { State: RoundState.Finished, Out.Count: > 0 } last) return [];
-        var back = Standings().Where(r => last.Out.Contains(r.Player) && !r.Withdrawn).Take(short_).Select(r => r.Player).ToList();
-        return back.Count < short_ ? [] : back;
-    }
+    public IReadOnlyList<int> ToBringBack() => FreePlaces().Back;
 
     /// <summary>Draws the pairing again, before the round starts.</summary>
     public Tournament PairAgain(Random random, Func<string> newCode)
@@ -663,8 +658,11 @@ public sealed partial record Tournament
             Tables = [.. round.Tables.Select(t => t with { Result = results[t.Number] })],
             Absences = [.. round.Absences.Where(a => a.Substitute is not null)], // nobody is waited for any more
             Out = [],
+            Tie = null,
+            Returning = [],
         });
-        done = done.WithCurrent(done.Current! with { Out = done.GoingOut() });
+        var (gone, tie) = done.GoingOut();
+        done = done.WithCurrent(done.Current! with { Out = gone, Tie = tie });
         return done with { Break = done.PlannedBreak(now) };
     }
 
@@ -672,7 +670,7 @@ public sealed partial record Tournament
     public Tournament ReopenRound()
     {
         if (Current is not { State: RoundState.Finished } round) throw new InvalidOperationException("No finished round to go back to.");
-        return WithCurrent(round with { State = RoundState.Playing, FinishedAt = null, Out = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with
+        return WithCurrent(round with { State = RoundState.Playing, FinishedAt = null, Out = [], Tie = null, Returning = [], Tables = [.. round.Tables.Select(t => t with { Result = null })] }) with
         {
             EndedEarly = false,
             Break = null,
@@ -691,39 +689,33 @@ public sealed partial record Tournament
 
     private Tournament WithCurrent(TournamentRound round) => this with { Rounds = [.. Rounds.SkipLast(1), round] };
 
-    /// <summary>Who goes out after the round just finished: always so that the rest fill whole tables.</summary>
-    private IReadOnlyList<int> GoingOut()
+    /// <summary>Who goes out after the round just finished: always so that the rest fill whole tables. Players level on everything at the cut wait for the organizer's choice.</summary>
+    private (IReadOnlyList<int> Out, CutTie? Tie) GoingOut()
     {
         var round = Current!;
-        if (round.Final) return [];
+        if (round.Final) return ([], null);
         var left = In.Select(p => p.Id).ToHashSet();
-        var byTotal = Standings().Select(r => r.Player).Where(left.Contains).ToList();
-        int stay;
-        var order = byTotal;
+        var rows = Standings().Where(r => left.Contains(r.Player)).ToList();
+        var byTotal = rows.Select(r => r.Player).ToList();
+        var ranks = rows.ToDictionary(r => r.Player, r => r.Rank); // shared by those level on everything
         if (!round.Elimination)
         {
             // The cut from the round robin to the elimination rounds.
-            if (Rules.Format != TournamentFormat.RoundRobinThenElimination || Rounds.Count < Rules.Rounds) return [];
-            stay = Qualifying(left.Count);
+            if (Rules.Format != TournamentFormat.RoundRobinThenElimination || Rounds.Count < Rules.Rounds) return ([], null);
+            return Cut(byTotal, Qualifying(left.Count), p => ranks[p]);
         }
-        else if (Rules.Elimination == EliminationRule.LowestTotals)
+        var stay = Math.Max(TableSize, Staying(left.Count, round.Tables.Count, round.Byes.Count));
+        if (Rules.Elimination == EliminationRule.LowestTotals) return Cut(byTotal, stay, p => ranks[p]);
+
+        // Those who sat out go on, then first places, second places… the best of the next place fill the last table.
+        (int Place, int Points) Round(int player)
         {
-            stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
+            if (round.ReplacementOf(player) is { } absence) return (TableSize + 1, PenaltyOf(round, absence));
+            if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);
+            var seat = table.Seats.ToList().IndexOf(player);
+            return (PlaceOf(result, seat), result.Points[seat]);
         }
-        else
-        {
-            // Those who sat out go on, then first places, second places… the best of the next place fill the last table.
-            stay = Staying(left.Count, round.Tables.Count, round.Byes.Count);
-            (int Place, int Points) Round(int player)
-            {
-                if (round.ReplacementOf(player) is { } absence) return (TableSize + 1, PenaltyOf(round, absence));
-                if (round.TableOf(player) is not { Result: { } result } table) return (0, 0);
-                var seat = table.Seats.ToList().IndexOf(player);
-                return (PlaceOf(result, seat), result.Points[seat]);
-            }
-            order = [.. byTotal.OrderBy(p => Round(p).Place).ThenByDescending(p => Round(p).Points)];
-        }
-        return [.. order.Skip(Math.Max(TableSize, stay))];
+        return Cut([.. byTotal.OrderBy(p => Round(p).Place).ThenByDescending(p => Round(p).Points)], stay, p => (Round(p), ranks[p]));
     }
 
     private static int WholeTables(int players) => Math.Max(TableSize, players / TableSize * TableSize);

@@ -1,6 +1,7 @@
 @* The tournament's ranking: on the players' phones, the organizer's page and the big screen. *@
 @using MahjongSessionKeeper.Domain.Tournaments
 
+@{ var tied = Tournament.OpenTie?.Players ?? []; }
 <table class="standings">
     <thead>
         <tr>
@@ -42,6 +43,10 @@
                     else if (row.Withdrawn)
                     {
                         <small>@L.H("left", "已退出", "棄権")</small>
+                    }
+                    else if (tied.Contains(row.Player))
+                    {
+                        <small>@L.H("tied, to be decided", "同分待定", "同点・決定待ち")</small>
                     }
                     else if (row.OutAfter is { } round)
                     {

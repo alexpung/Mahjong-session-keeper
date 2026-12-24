@@ -60,6 +60,10 @@ public enum OrganizerAction
     TurnAway,
     /// <summary>Removes the entries in <see cref="OrganizerCommand.Several"/>, before the start.</summary>
     RemoveSeveral,
+    /// <summary>Of the players in <see cref="Tournament.OpenTie"/>, those in <see cref="OrganizerCommand.Several"/> go on.</summary>
+    DecideTie,
+    /// <summary>Takes that choice back, until the next round is paired.</summary>
+    UndoTieDecision,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
