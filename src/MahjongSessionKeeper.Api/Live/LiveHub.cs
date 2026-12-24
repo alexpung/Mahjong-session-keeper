@@ -13,7 +13,7 @@ namespace MahjongSessionKeeper.Api.Live;
 /// decided in one place. To follow something takes the same code or key as reading it, and wrong codes count the same.
 /// </summary>
 public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<GuestOptions> guests,
-    TournamentService tournaments, TimeProvider clock) : Hub
+    TournamentService tournaments, KeeperGuard keepers, LiveLimits limits, TimeProvider clock) : Hub
 {
     public const string Path = "/api/live";
 
@@ -23,7 +23,7 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
     /// <summary>Follows a table by its share code. Returns the topic its news comes under, or null when it can't be followed.</summary>
     public async Task<string?> FollowTable(string code)
     {
-        if (Context.GetHttpContext() is not { } http) return null;
+        if (Asked() is not { } http) return null;
         var (document, _) = await GuestEndpoints.FindAsync(code, http, store, guard, guests.Value, clock, fresh: false, Context.ConnectionAborted);
         return document is null ? null : await JoinAsync(LiveSignals.Table(document.Id));
     }
@@ -31,7 +31,9 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
     /// <summary>Follows what players declare at a game, for the scorekeeper's phone.</summary>
     public async Task<string?> FollowGame(Guid id, string key)
     {
-        if (KeeperKeys.Normalize(key) is not { } normalized || !guard.TryStartLookup()) return null;
+        if (Asked() is not { } http || KeeperKeys.Normalize(key) is not { } normalized) return null;
+        // Ids and keys can be made up: not from what the guests' pages need.
+        if (!keepers.TryFollow(GuestGuard.LockoutKey(http))) return null;
         return await store.GetAsync(id, Context.ConnectionAborted) is { } d && d.OwnerKeyHash == KeeperKeys.Hash(normalized)
             ? await JoinAsync(LiveSignals.Calls(id)) : null;
     }
@@ -39,13 +41,13 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
     /// <summary>Follows a tournament by its code.</summary>
     public async Task<string?> FollowTournament(string code)
     {
-        if (Context.GetHttpContext() is not { } http) return null;
+        if (Asked() is not { } http) return null;
         try
         {
             return await tournaments.FindAsync(code, http, Context.ConnectionAborted) is { } d && d.TournamentCode == ShareCodes.Normalize(code)
                 ? await JoinAsync(LiveSignals.Tournament(d.Id)) : null;
         }
-        catch (Exception e) when (e is TournamentService.BusyException or TournamentService.LockedOutException)
+        catch (Exception e) when (e is TournamentLimits.BusyException or TournamentService.LockedOutException)
         {
             return null; // the page keeps asking, and gets the reason that way
         }
@@ -53,7 +55,16 @@ public sealed class LiveHub(ISessionStore store, GuestGuard guard, IOptions<Gues
 
     public async Task Unfollow(string topic)
     {
+        if (Asked() is null) return;
         if (Topics.Remove(topic)) await Groups.RemoveFromGroupAsync(Context.ConnectionId, topic);
+    }
+
+    /// <summary>The page that asks; null when it asked so much that its connection is closed.</summary>
+    private HttpContext? Asked()
+    {
+        if (limits.TryAsk(Context.Items)) return Context.GetHttpContext();
+        Context.Abort();
+        return null;
     }
 
     private HashSet<string> Topics => (HashSet<string>)(Context.Items["topics"] ??= new HashSet<string>());

@@ -92,6 +92,10 @@
                     <input type="radio" name="t-entry" checked="@(entry == EntryMode.SharedCode)" @onchange="() => entry = EntryMode.SharedCode" />
                     <span>@L.H("One code on the big screen: each player enters it with a nickname", "大螢幕顯示一個代碼，玩家輸入代碼和暱稱", "大画面のコードを、各自がニックネームと一緒に入力")</span>
                 </label>
+                @if (entry == EntryMode.SharedCode)
+                {
+                    <div class="sub-choice"><ApproveEntriesChoice @bind-Value="approve" /></div>
+                }
                 <label class="choice">
                     <input type="radio" name="t-entry" checked="@(entry == EntryMode.NameList)" @onchange="() => entry = EntryMode.NameList" />
                     <span>@L.H("I have a list of names: each player gets their own code", "我有玩家名單，每人獲發一個專屬代碼", "名簿がある：一人ずつ専用コードを発行")</span>
@@ -139,6 +143,7 @@
     private string name = "";
     private string list = "";
     private EntryMode entry;
+    private bool approve;
     private RulesetKind ruleset = RulesetKind.Japanese;
     private readonly TournamentForm form = new();
     private HandShowcase showcase = new();
@@ -215,7 +220,7 @@
         (busy, error) = (true, null);
         try
         {
-            if (!created) await Api.CreateTournamentAsync(id, new(name, Rules, entry));
+            if (!created) await Api.CreateTournamentAsync(id, new(name, Rules, entry, approve && entry == EntryMode.SharedCode));
             created = true;
             if (entry == EntryMode.NameList && Tournament.ReadNames(list).Count > 0)
                 await Api.RunTournamentAsync(id, new(OrganizerAction.AddPlayers, Text: list));

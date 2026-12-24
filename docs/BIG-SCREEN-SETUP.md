@@ -206,23 +206,56 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
 
 - **The keeper key** is 24 characters from 31 letters and digits (about 119 bits), made on the phone
   with a secure random generator, so it can't be guessed. The server keeps only its SHA-256 hash.
-- **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games an hour.
+- **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games and 10 new tournaments an hour (IPv6 addresses
+  count by /56, since one customer often has many /64 blocks).
 - **Per game:** at most 30 saves a minute (a game makes one per hand). A saved game is at most 256 KB.
-- **For everyone together:** at most 120 new games an hour, 600 saves a minute and 1,200 other keeper calls
+- **For everyone together:** at most 120 new games and 60 new tournaments an hour, 600 saves a minute and 1,200 other keeper calls
   a minute. Past that the API answers "busy" for a minute rather than running up costs. These are far above
   what a few tables use.
 - **New games need a person** when Cloudflare Turnstile is set up (`Turnstile__SecretKey`): the app gets a
   token, usually without anyone seeing anything, so scripts can't use up the new-game limit.
-- **Tournaments:** a whole hall is often behind one address, so these are roomier: 3,000 requests a minute per
+- **Tournaments:** a whole hall is often behind one address, so these are roomier: 6,000 requests a minute per
   address, and 100 wrong codes in 15 minutes before new codes from it are refused (tournaments already in use
   are still answered). Settings: `Tournaments__RequestsPerMinute`, `Tournaments__FailedCodesAllowed`,
   `Tournaments__LockoutMinutes`, `Tournaments__LookupsPerMinute`. The API must run as one instance, as before.
+- **One tournament can't disturb the others:** its organizer may save 600 items a minute (drawing a round saves one
+  per table), and its players and judges 600 more; all tournaments together 4,000 (more
+  than a database with 400 RU/s keeps up with: raise its throughput if the app gets that busy). One player's phone may declare
+  40 times a minute. Settings: `Tournaments__ChangesPerMinute`, `Tournaments__ChangesPerMinuteInAll`,
+  `Tournaments__CallsPerMinute`.
+- **Made-up keys, ids and codes** are looked up from an allowance of their own (300 a minute per address, 1,200 in all), so they
+  can't use up what tournaments being played need. Settings: `Tournaments__StrangersLookupsPerMinute`,
+  `Tournaments__StrangersLookupsPerMinuteInAll`.
+- **Entries:** 200 a minute per address, so that a full hall can enter at once (`Tournaments__EntriesPerMinute`). The organizer can choose to let each player in.
+- **Judge calls** always show on the judges' pages, but notify their phones at most 3 times in 90 seconds per table, 30 times a minute
+  per tournament and 1,200 phones a minute in all. Settings: `Tournaments__AlertsPerTable`,
+  `Tournaments__AlertsPerMinute`, `Tournaments__AlertsPerMinuteInAll`.
+- **Judge codes:** an address that tries 100 different wrong ones in 15 minutes isn't believed for the rest of that time,
+  except phones that used the right one before.
+- **Live connections:** at most 600 open at a time per address and 5,000 in all, and 60 messages a minute on each. A page
+  that gets none asks every few seconds instead. Settings: `Live__ConnectionsPerAddress`, `Live__ConnectionsInAll`,
+  `Live__MessagesPerMinute`.
 - **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
 - **Expiry:** every game is deleted 60 days after its last change.
 
 The limits are app settings: `Keepers__KeepDays`, `Keepers__RequestsPerMinute`, `Keepers__NewGamesPerHour`,
-`Keepers__NewGamesPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
+`Keepers__NewGamesPerHourInAll`, `Keepers__NewTournamentsPerHour`, `Keepers__NewTournamentsPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
 `Keepers__ReadsPerMinuteInAll`.
+
+### Taking a tournament down
+
+Anyone can make a tournament, so whoever runs the server can delete one by its code:
+
+1. Open `/owner` on the site, then **Set up the owner key → Make a key**. Keep a copy in a password manager.
+2. In the Azure portal: the web app → Settings → Environment variables → add `Owner__Key` with that key, and apply. The
+   app restarts, so not during a tournament.
+3. To delete a tournament, open `/owner`, look up its code, enter the key and tap **Delete this tournament** twice. It
+   and its tables are gone for everyone at once, and can't be brought back.
+
+Without `Owner__Key` nobody can do this. An address that tries 10 wrong keys is refused for 15 minutes. Reports come to
+`report@mjkeeper.win` (see the terms page), which Cloudflare Email Routing forwards to the owner's inbox: **Email Routing →
+Add records and enable**, then **Routing rules → Create address**. The domain may have only one SPF record, so remove
+`v=spf1 -all` first; the DMARC and DKIM records can stay.
 
 ## How the table code is protected
 
@@ -234,7 +267,8 @@ The code is the only thing that opens a table without its keeper key, so the API
   code. IPv6 addresses count by /56, since one customer often has many /64 blocks.
 - **No flooding:** each address may make 1,200 requests a minute (with a live connection a page asks only when
   something changed; without one a display asks every 2 seconds, a phone every 5), and the database is asked at most 600 times a minute for all guests together; a table that
-  many people watch is answered from memory for a few seconds.
+  many people watch is answered from memory for a few seconds. Changes from guests' phones have a limit of their own: 200 a
+  minute per address and 600 in all (`Guests__ChangesPerMinute`, `Guests__ChangesPerMinuteInAll`).
 - **The live connection tells nothing by itself:** it only says that something changed, and the page then asks for it as
   usual. Following a table needs its code (wrong ones count as guesses), and only this site's pages may connect.
 - **Tournament players' own codes** work once: after that only the phone that used one can use it again, so a code seen by

@@ -6,7 +6,7 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 // What the apps and the server send each other about a tournament.
 
 /// <summary>A new tournament.</summary>
-public sealed record TournamentSetup(string? Name, TournamentRules? Rules, EntryMode Entry);
+public sealed record TournamentSetup(string? Name, TournamentRules? Rules, EntryMode Entry, bool ApproveEntries = false);
 
 public enum OrganizerAction
 {
@@ -52,11 +52,20 @@ public enum OrganizerAction
     Replace,
     /// <summary>Undoes a replacement.</summary>
     PutBack,
+    /// <summary>Whether new entries with the shared code wait until the organizer lets them in.</summary>
+    ApproveEntries,
+    /// <summary>Lets in those of <see cref="Tournament.Waiting"/> in <see cref="OrganizerCommand.Several"/>.</summary>
+    LetIn,
+    /// <summary>Takes them off the list instead.</summary>
+    TurnAway,
+    /// <summary>Removes the entries in <see cref="OrganizerCommand.Several"/>, before the start.</summary>
+    RemoveSeveral,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
 public sealed record OrganizerCommand(OrganizerAction Action, int? Player = null, int? Other = null, string? Text = null, int? Number = null,
-    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null, HandShowcase? Showcase = null);
+    bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null, HandShowcase? Showcase = null,
+    IReadOnlyList<int>? Several = null);
 
 public enum PlayerAction
 {
@@ -169,9 +178,10 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
 /// <param name="BigHands">The hands to show off now, biggest first, when the tables are asked for.</param>
 /// <param name="SameTournament">The tournament itself is left out: it is as in the copy the caller holds (see <see cref="Onto"/>).</param>
 /// <param name="SameTable">So is the player's own table.</param>
+/// <param name="WaitingAs">The name this phone asked to enter with, while the organizer hasn't let it in.</param>
 public sealed record TournamentView(string Code, Tournament Tournament, DateTimeOffset Now, int? Me = null, string? MyCode = null,
     SessionSnapshot? Table = null, bool? Tenpai = null, bool Judge = false, IReadOnlyList<LiveTable>? Live = null,
-    IReadOnlyList<BigHand>? BigHands = null, bool SameTournament = false, bool SameTable = false)
+    IReadOnlyList<BigHand>? BigHands = null, bool SameTournament = false, bool SameTable = false, string? WaitingAs = null)
 {
     /// <summary>This answer made whole with what was left out of it, from the copy it was asked with.</summary>
     public TournamentView Onto(TournamentView held) => this with

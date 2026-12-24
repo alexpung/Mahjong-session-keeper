@@ -1,6 +1,8 @@
 using MahjongSessionKeeper.Domain.Rules.Custom;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using MahjongSessionKeeper.Api.Live;
 using MahjongSessionKeeper.Api.Sessions;
 using MahjongSessionKeeper.Domain.Sessions;
@@ -28,6 +30,45 @@ public sealed class TournamentOptions
 
     /// <summary>Lookups in the database per minute for all tournaments together.</summary>
     public int LookupsPerMinute { get; set; } = 600;
+
+    /// <summary>
+    /// Items one tournament's organizer may save in a minute, and the same again for its players and judges. Drawing the
+    /// pairing of 160 players saves 41, and drawing it again removes 40 more.
+    /// </summary>
+    public int ChangesPerMinute { get; set; } = 600;
+
+    /// <summary>
+    /// Items saved in a minute for all tournaments together. One costs some 5 to 10 request units: this many at once need more
+    /// than a database with 400 a second gives, which then answers slower. Its throughput can be raised.
+    /// </summary>
+    public int ChangesPerMinuteInAll { get; set; } = 4000;
+
+    /// <summary>Entries from one address in a minute: a hall's phones share one, and all 160 players may scan the code at once.</summary>
+    public int EntriesPerMinute { get; set; } = 200;
+
+    /// <summary>What one player's phone may declare in a minute.</summary>
+    public int CallsPerMinute { get; set; } = 40;
+
+    /// <summary>
+    /// Database lookups in a minute for one address with keys, ids and codes that this server hasn't seen lately. They don't
+    /// count towards <see cref="LookupsPerMinute"/>: made-up ones can't use up what the tournaments being played need.
+    /// </summary>
+    public int StrangersLookupsPerMinute { get; set; } = 300;
+
+    /// <summary>The same for all addresses together.</summary>
+    public int StrangersLookupsPerMinuteInAll { get; set; } = 1200;
+
+    /// <summary>
+    /// Calls of one table in 90 seconds that notify the judges' phones: a table may well call again soon after an answer, but
+    /// not over and over.
+    /// </summary>
+    public int AlertsPerTable { get; set; } = 3;
+
+    /// <summary>Calls in a minute that notify one tournament's judges.</summary>
+    public int AlertsPerMinute { get; set; } = 30;
+
+    /// <summary>Notifications in a minute for all tournaments together.</summary>
+    public int AlertsPerMinuteInAll { get; set; } = 1200;
 }
 
 /// <summary>
@@ -46,6 +87,7 @@ public sealed class TournamentService : IDisposable
     private readonly GuestGuard guests;
     private readonly LiveSignals live;
     private readonly WebPush push;
+    private readonly TournamentLimits limits;
     private readonly TimeProvider clock;
     private readonly SessionLocks locks = new();
     private readonly GuestGuard guard;
@@ -62,13 +104,17 @@ public sealed class TournamentService : IDisposable
 
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 20_000 });
 
+    // The ids and codes of tournaments this server had to do with lately, for longer than their contents: reading one of
+    // these again isn't something a stranger can make up.
+    private readonly MemoryCache seen = new(new MemoryCacheOptions { SizeLimit = 50_000 });
+
     // Reads of the database on their way, by what they are for: see ReadOnceAsync.
     private readonly ConcurrentDictionary<object, Lazy<Task<object?>>> reading = new();
 
-    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live, WebPush push,
+    public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live, WebPush push, TournamentLimits limits,
         IOptions<TournamentOptions> options, TimeProvider clock)
     {
-        (this.store, this.games, this.tableLocks, this.guests, this.live, this.push, this.clock) = (store, games, tableLocks, guests, live, push, clock);
+        (this.store, this.games, this.tableLocks, this.guests, this.live, this.push, this.limits, this.clock) = (store, games, tableLocks, guests, live, push, limits, clock);
         // The same protection guests' table codes have, with room for a hall.
         guard = new GuestGuard(Options.Create(new GuestOptions
         {
@@ -80,26 +126,24 @@ public sealed class TournamentService : IDisposable
 
     public DateTimeOffset Now => clock.GetUtcNow();
 
-    /// <summary>The database was asked too often: answered as 503.</summary>
-    public sealed class BusyException : Exception;
-
     /// <summary>Too many wrong codes came from this address: answered as 429.</summary>
     public sealed class LockedOutException : Exception;
 
     // ---- Reading ----
 
-    public Task<IReadOnlyList<TournamentDocument>> ListAsync(string owner, CancellationToken ct)
+    public Task<IReadOnlyList<TournamentDocument>> ListAsync(string owner, HttpContext http, CancellationToken ct)
     {
-        Spend();
+        limits.StrangerAsks(GuestGuard.LockoutKey(http)); // any key can be made up
         return store.ListAsync(owner, ct);
     }
 
-    public async Task<TournamentDocument?> GetAsync(Guid id, CancellationToken ct)
+    /// <param name="asker">Who sent the id, when it came with a request.</param>
+    public async Task<TournamentDocument?> GetAsync(Guid id, CancellationToken ct, HttpContext? asker = null)
     {
         if (!cache.TryGetValue(id, out TournamentDocument? found))
         {
             found = await ReadOnceAsync(id, async () =>
-                await store.GetAsync(id, ToTheEnd) is { Snapshot.Tournament: not null } read ? Known(read) : null, ct); // null: some other item
+                await store.GetAsync(id, ToTheEnd) is { Snapshot.Tournament: not null } read ? Known(read) : null, ct, asker is null || seen.TryGetValue(id, out _) ? null : asker); // null: some other item
         }
         return found is null || found.IsExpired(Now) ? null : found;
     }
@@ -119,7 +163,7 @@ public sealed class TournamentService : IDisposable
         if (code is not null)
         {
             if (await ReadOnceAsync(code, async () =>
-                    await store.FindAsync(code, ToTheEnd) is { } read && !read.IsExpired(Now) ? Known(read) : null, ct) is { } found)
+                    await store.FindAsync(code, ToTheEnd) is { } read && !read.IsExpired(Now) ? Known(read) : null, ct, seen.TryGetValue(code, out _) ? null : http) is { } found)
             {
                 return found;
             }
@@ -139,13 +183,15 @@ public sealed class TournamentService : IDisposable
     /// has run out: the first one reads, and the others wait for its answer. If each read for itself, one tournament
     /// could use up <see cref="TournamentOptions.LookupsPerMinute"/>.
     /// </summary>
-    private async Task<T?> ReadOnceAsync<T>(object what, Func<Task<T?>> read, CancellationToken ct) where T : class
+    /// <param name="stranger">Who asks, when what they ask for may not exist.</param>
+    private async Task<T?> ReadOnceAsync<T>(object what, Func<Task<T?>> read, CancellationToken ct, HttpContext? stranger = null) where T : class
     {
         var mine = new Lazy<Task<object?>>(async () =>
         {
             try
             {
-                Spend();
+                if (stranger is null) Spend();
+                else limits.StrangerAsks(GuestGuard.LockoutKey(stranger));
                 return await read();
             }
             finally
@@ -186,7 +232,7 @@ public sealed class TournamentService : IDisposable
 
     private void Spend()
     {
-        if (!guard.TryStartLookup()) throw new BusyException();
+        if (!guard.TryStartLookup()) throw new TournamentLimits.BusyException();
     }
 
     /// <summary>
@@ -220,6 +266,9 @@ public sealed class TournamentService : IDisposable
         cache.Set(d.TournamentCode, d.Id, keep);
         cache.Set(d.JudgeCode, d.Id, keep);
         foreach (var code in d.EntryCodes) cache.Set(code, d.Id, keep);
+        var long_ = new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromDays(1), Size = 1 };
+        seen.Set(d.Id, true, long_);
+        seen.Set(d.TournamentCode, true, long_);
     }
 
     private void RememberTable(SessionDocument d) =>
@@ -242,15 +291,20 @@ public sealed class TournamentService : IDisposable
         // Asked again after an answer that got lost: the tournament is already there.
         if (await store.GetAsync(id, ToTheEnd) is { Snapshot.Tournament: not null } existing && !existing.IsExpired(Now))
             return existing.OrganizerKeyHash == owner ? existing : throw new InvalidOperationException("This tournament was made with another key; only that key can change it.");
-        var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared);
+        // Games are kept in the same place: with the id of one, the tournament would be saved over it.
+        if (await games.GetAsync(id, ToTheEnd) is not null) throw new InvalidOperationException("That id is already in use.");
+        var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared, setup.ApproveEntries);
         var document = new TournamentDocument(id, owner, NewCode(), NewCode(), [], Now, keepSeconds, new(made));
         await SaveAsync(document);
         return document;
     }
 
     /// <summary>The organizer does something; the tables' games follow.</summary>
-    public async Task<TournamentDocument?> CommandAsync(Guid id, string owner, OrganizerCommand c)
+    public async Task<TournamentDocument?> CommandAsync(Guid id, string owner, OrganizerCommand c, HttpContext http)
     {
+        // Before waiting for a turn, so that no queue builds up.
+        if (await GetAsync(id, ToTheEnd, http) is not { } asked || asked.OrganizerKeyHash != owner) return null;
+        limits.OrganizerSaves(id, ItemsSaved(asked.Snapshot.Tournament, c.Action));
         using var turn = await locks.EnterAsync(id, ToTheEnd);
         if (await GetAsync(id, ToTheEnd) is not { } document || document.OrganizerKeyHash != owner) return null;
         var before = document.Snapshot.Tournament;
@@ -291,6 +345,10 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.Arrived => before.Arrived(Player(c)),
             OrganizerAction.Replace => await ReplaceAsync(before, c),
             OrganizerAction.PutBack => before.PutBack(Player(c)),
+            OrganizerAction.ApproveEntries => before.ApproveBefore(c.On),
+            OrganizerAction.LetIn => before.LetIn(c.Several ?? [], NewCode),
+            OrganizerAction.TurnAway => before.TurnAway(c.Several ?? []),
+            OrganizerAction.RemoveSeveral => before.RemoveSeveral(c.Several ?? []),
             _ => throw new InvalidOperationException("Unknown action."),
         };
 
@@ -324,6 +382,22 @@ public sealed class TournamentService : IDisposable
         document = document.With(after, now);
         await SaveAsync(document);
         return document;
+    }
+
+    /// <summary>How many items an action saves or removes, at most: the tournament, and the tables' games it changes.</summary>
+    private static int ItemsSaved(Tournament t, OrganizerAction action)
+    {
+        var tables = t.Current?.Tables.Count ?? 0;
+        var next = (t.Entrants.Count + t.Substitutes.Count) / GameSession.PlayerCount;
+        return 1 + action switch
+        {
+            OrganizerAction.Pair => next,
+            OrganizerAction.PairAgain => tables + next,
+            OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound or OrganizerAction.FinishRound or OrganizerAction.RunClock
+                or OrganizerAction.AddTime or OrganizerAction.Rename => tables,
+            OrganizerAction.Replace or OrganizerAction.PutBack or OrganizerAction.Arrived => 2,
+            _ => 0,
+        };
     }
 
     private static int Player(OrganizerCommand c) => c.Player ?? 0;
@@ -413,16 +487,30 @@ public sealed class TournamentService : IDisposable
         return after;
     }
 
-    public async Task<bool> DeleteAsync(Guid id, string owner)
+    public async Task<bool> DeleteAsync(Guid id, string owner, HttpContext http)
     {
+        if (await GetAsync(id, ToTheEnd, http) is not { } asked || asked.OrganizerKeyHash != owner) return false;
         using var turn = await locks.EnterAsync(id, ToTheEnd);
         if (await GetAsync(id, ToTheEnd) is not { } document || document.OrganizerKeyHash != owner) return false;
+        await DropAsync(document);
+        return true;
+    }
+
+    /// <summary>Deletes a tournament for whoever runs the server: see <see cref="OwnerEndpoints"/>.</summary>
+    public async Task TakeDownAsync(Guid id)
+    {
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is { } document) await DropAsync(document);
+    }
+
+    private async Task DropAsync(TournamentDocument document)
+    {
+        var id = document.Id;
         foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table);
         await store.DeleteAsync(id, ToTheEnd);
         cache.Remove(id);
         cache.Set(("deleted", document.TournamentCode), true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = RememberDeletedFor, Size = 1 });
         live.TournamentChanged(id);
-        return true;
     }
 
     private async Task DropTableAsync(TournamentTable table)
@@ -435,8 +523,10 @@ public sealed class TournamentService : IDisposable
     }
 
     /// <summary>A phone's part of the tournament: an entry made, or taken over with the player's own code.</summary>
-    public async Task<TournamentDocument?> EnterAsync(Guid id, Func<Tournament, Tournament> change)
+    public async Task<TournamentDocument?> EnterAsync(Guid id, HttpContext http, Func<Tournament, Tournament> change)
     {
+        limits.Enters(GuestGuard.LockoutKey(http));
+        limits.OthersSave(id);
         using var turn = await locks.EnterAsync(id, ToTheEnd);
         if (await GetAsync(id, ToTheEnd) is not { } document) return null;
         var before = document.Snapshot.Tournament;
@@ -452,10 +542,13 @@ public sealed class TournamentService : IDisposable
     public Tournament UseCode(Tournament t, string code, string phone) => t.UseCode(code, phone, NewCode);
 
     /// <summary>A player or a judge does something at a table of the round being played.</summary>
+    /// <param name="phone">The player's; null for a judge.</param>
     /// <param name="find">The table meant, in the round as it is once it is this request's turn.</param>
     public async Task ChangeTableAsync(Guid tournament, Func<TournamentRound, TournamentTable?> find,
-        Func<SessionDocument, TournamentTable, SessionDocument> change)
+        Func<SessionDocument, TournamentTable, SessionDocument> change, string? phone = null)
     {
+        if (phone is not null) limits.Calls(phone);
+        limits.OthersSave(tournament);
         TournamentTable Table(TournamentDocument? d) => d?.Snapshot.Tournament.Current switch
         {
             { State: RoundState.Playing } round => find(round) ?? throw new InvalidOperationException("You have no table in this round."),
@@ -482,6 +575,7 @@ public sealed class TournamentService : IDisposable
     public async Task SetJudgePhoneAsync(Guid id, JudgePhone phone, bool on)
     {
         if (on) WebPush.Check(phone);
+        limits.OthersSave(id);
         await ChangeJudgePhonesAsync(id, phones =>
         {
             if (on ? phones.Contains(phone) : phones.All(p => p.Endpoint != phone.Endpoint)) return phones;
@@ -509,6 +603,7 @@ public sealed class TournamentService : IDisposable
         try
         {
             if (await GetAsync(id, ToTheEnd) is not { JudgePhones: { Count: > 0 } phones } document) return;
+            if (!limits.MayAlert(id, table.SessionId, phones.Count)) return;
             var caller = document.Snapshot.Tournament.NameOf(table.Seats[wanted.Seat]);
             var gone = new List<string>();
             await Parallel.ForEachAsync(phones, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (phone, _) =>
@@ -525,7 +620,16 @@ public sealed class TournamentService : IDisposable
     }
 
     /// <summary>A notification that shows that they work.</summary>
-    public Task TryJudgePhoneAsync(TournamentDocument document, JudgePhone phone) => push.SendAsync(phone, Alert(document, phone, 0, ""), "try");
+    public Task TryJudgePhoneAsync(TournamentDocument document, JudgePhone phone) =>
+        limits.MayAlert(document.Id, 1) ? push.SendAsync(phone, Alert(document, phone, 0, ""), "try")
+            : throw new TournamentLimits.TooManyException("Too many notifications at once. Try again in a minute.");
+
+    /// <summary>Whether a request comes from a judge, who has the judge code, or from the organizer.</summary>
+    public bool IsJudge(HttpContext http, TournamentDocument d) =>
+        KeeperKeys.OwnerOf(http) == d.OrganizerKeyHash ||
+        (ShareCodes.Normalize(http.Request.Headers[TournamentEndpoints.JudgeHeader].ToString()) is { } code &&
+         limits.IsJudgeCode(GuestGuard.LockoutKey(http), TableSeats.GuestOf(http), d.Id,
+             CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(code), Encoding.ASCII.GetBytes(d.JudgeCode)), code));
 
     /// <summary>What sw.js reads. Table 0 is the one that shows that it works.</summary>
     private static object Alert(TournamentDocument document, JudgePhone phone, int table, string caller) => new
@@ -551,7 +655,7 @@ public sealed class TournamentService : IDisposable
 
     public void Dispose()
     {
-        locks.Dispose();
+        seen.Dispose();
         guard.Dispose();
         cache.Dispose();
     }

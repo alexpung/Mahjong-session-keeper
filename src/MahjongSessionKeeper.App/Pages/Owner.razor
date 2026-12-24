@@ -1,0 +1,98 @@
+@page "/owner"
+@* For whoever runs the score server: takes a tournament down, whoever made it. Nothing links here but the setup guide. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject ApiClient Api
+
+<PageTitle>@L.T("Take down a tournament", "移除比賽", "大会の削除") – @L.T("Mahjong Session Keeper")</PageTitle>
+
+<main class="page tournament">
+    <header class="page-header with-back">
+        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <h1>@L.H("Take down a tournament", "移除比賽", "大会の削除")</h1>
+        <p>@L.H("Only for whoever runs the score server.", "只供記分伺服器的管理員使用。", "スコアサーバーの管理者専用です。")</p>
+    </header>
+
+    <section class="settings-group">
+        <ShareCodeForm Label="Tournament code" LabelChinese="比賽代碼" LabelJapanese="大会コード" ButtonText="Look up" ButtonChinese="查看" ButtonJapanese="表示"
+                       Problem="@(found is null ? problem : null)" Busy="busy" OnSubmit="Find" />
+        @if (deleted is not null)
+        {
+            <p class="notice" role="status">@L.H($"Deleted: {deleted}", $"已刪除：{deleted}", $"削除しました：{deleted}")</p>
+        }
+    </section>
+
+    @if (found is { } view)
+    {
+        <section class="settings-group">
+            <h2>@view.Tournament.Name</h2>
+            <p class="hint">@L.H($"Players: {view.Tournament.Entrants.Count}, rounds so far: {view.Tournament.Rounds.Count}", $"{view.Tournament.Entrants.Count} 位玩家，已編排 {view.Tournament.Rounds.Count} 輪", $"プレイヤー{view.Tournament.Entrants.Count}人、これまでに{view.Tournament.Rounds.Count}回戦")
+                · <a href="tournament/@view.Code" target="_blank">@L.H("Open it", "開啟", "開く")</a></p>
+            <label class="field">
+                <span class="sub-label">@L.H("Owner key", "管理員密鑰", "管理者キー")</span>
+                <input type="password" autocomplete="off" maxlength="40" value="@key" @oninput='e => (key, sure) = ((string?)e.Value ?? "", false)' />
+            </label>
+            <p class="hint small">@L.H("The tournament and its tables are deleted for everyone, at once. This can't be undone.", "比賽及其所有牌桌會即時刪除，所有人都無法再看到，且無法復原。", "大会とすべての卓がただちに削除され、誰も見られなくなります。元に戻せません。")</p>
+            <button type="button" class="@(sure ? "primary" : "")" disabled="@(busy || key.Trim().Length == 0)" @onclick="Delete">@(sure ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Delete this tournament", "刪除此比賽", "この大会を削除"))</button>
+            @if (problem is not null)
+            {
+                <p class="errors" role="alert">@L.H(problem)</p>
+            }
+        </section>
+    }
+
+    <details class="fold">
+        <summary>@L.H("Set up the owner key", "設定管理員密鑰", "管理者キーの設定")</summary>
+        <p class="hint">@L.H("Make a key, set it as Owner__Key in the score server's settings, and keep a copy in a safe place. It isn't sent or kept anywhere from here.", "建立密鑰，在記分伺服器的設定中設為 Owner__Key，並妥善保存副本。此頁不會傳送或儲存密鑰。", "キーを作り、スコアサーバーの設定で Owner__Key に設定して、控えを安全な場所に保管してください。このページからキーが送信・保存されることはありません。")</p>
+        <button type="button" @onclick="() => made = KeeperKey.Display(KeeperKey.New())">@L.H("Make a key", "建立密鑰", "キーを作る")</button>
+        @if (made is not null)
+        {
+            <p class="key-value owner-key" translate="no">@made</p>
+        }
+    </details>
+</main>
+
+@code {
+    private TournamentView? found;
+    private string key = "";
+    private string? problem, deleted, made;
+    private bool busy, sure;
+
+    private Task Find(string typed) => Try(async () =>
+    {
+        (found, deleted, sure) = (null, null, false);
+        if (ShareCode.Normalize(typed) is not { } code) throw new ApiException("That isn't a code: it has 8 letters and digits, like ABCD-2345.");
+        found = (await Api.WatchTournamentAsync(code, null, null, null)).View;
+    });
+
+    private Task Delete()
+    {
+        if (!sure)
+        {
+            sure = true;
+            return Task.CompletedTask;
+        }
+        sure = false;
+        return Try(async () =>
+        {
+            await Api.TakeDownTournamentAsync(found!.Code, key.Trim());
+            (deleted, found, key) = (found.Tournament.Name, null, "");
+        });
+    }
+
+    private async Task Try(Func<Task> action)
+    {
+        (busy, problem) = (true, null);
+        try
+        {
+            await action();
+        }
+        catch (ApiException e)
+        {
+            problem = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

@@ -313,6 +313,17 @@
             }
             else if (!v.Judge && !t.IsOver)
             {
+                @if (v.WaitingAs is { } waitingAs)
+                {
+                    <section class="my-place" role="status">
+                        <p>@(t.Started ? L.H("Not let in yet: ask the organizer", "尚未獲批准：請向主辦查詢", "まだ承認されていません。主催者に確認してください") : L.H("Waiting for the organizer to let you in", "正等候主辦批准", "主催者の承認を待っています"))</p>
+                        <strong>@waitingAs</strong>
+                        @if (!t.Started)
+                        {
+                            <p>@L.H("Keep this page open: it changes when you are in. To use another name, enter again.", "請保持開啟此頁：獲批准後會自動更新。如想更改名稱，請再次報名。", "このページを開いたままにしてください。承認されると表示が変わります。名前を変えるには、もう一度エントリーしてください。")</p>
+                        }
+                    </section>
+                }
                 @if (t.Entry == EntryMode.SharedCode && t.EntryOpen && !t.Started)
                 {
                     <form class="settings-group" @onsubmit="Join">
@@ -322,7 +333,7 @@
                             <input type="text" maxlength="@GameSession.MaxNameLength" autocomplete="nickname" value="@nickname" @oninput='e => nickname = (string?)e.Value ?? ""' />
                         </label>
                         <p class="hint small"><a href="terms" target="_blank">@L.H("By entering you agree to the terms of use", "報名即表示你同意使用條款", "エントリーすると利用規約に同意したことになります")</a></p>
-                        <button type="submit" class="primary" disabled="@(busy || string.IsNullOrWhiteSpace(nickname))">@L.H("Enter", "報名", "エントリー")</button>
+                        <button type="submit" class="@(v.WaitingAs is null ? "primary" : "")" disabled="@(busy || string.IsNullOrWhiteSpace(nickname) || nickname.Trim() == v.WaitingAs)">@L.H("Enter", "報名", "エントリー")</button>
                     </form>
                 }
                 <section class="settings-group">

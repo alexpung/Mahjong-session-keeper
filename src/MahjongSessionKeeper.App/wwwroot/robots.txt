@@ -8,6 +8,7 @@ Disallow: /watch/
 Disallow: /display/
 Disallow: /tournament/
 Disallow: /organize/
+Disallow: /owner
 Disallow: /games
 Disallow: /session
 

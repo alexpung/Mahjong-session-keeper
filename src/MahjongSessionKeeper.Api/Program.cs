@@ -40,7 +40,7 @@ var origins = (builder.Configuration.GetSection(CorsOptions.Section).Get<CorsOpt
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
     policy.WithOrigins(origins).WithHeaders("Content-Type", "If-None-Match", KeeperKeys.Header, CloudflareTurnstile.Header, TableSeats.Header,
-            TournamentEndpoints.JudgeHeader, TournamentEndpoints.HaveHeader, Once.Header).AllowAnyMethod()
+            TournamentEndpoints.JudgeHeader, TournamentEndpoints.HaveHeader, Once.Header, OwnerEndpoints.Header).AllowAnyMethod()
         .WithExposedHeaders("ETag", "Retry-After")
         // Browsers ask leave before every request from another site, and forget it after 5 seconds unless told otherwise.
         .SetPreflightMaxAge(TimeSpan.FromHours(2));
@@ -59,10 +59,13 @@ builder.Services.AddProblemDetails();
 builder.Services.AddGuestAccess(builder.Configuration);
 builder.Services.AddKeeperAccess(builder.Configuration);
 builder.Services.AddTournaments(builder.Configuration, cosmos.IsConfigured);
+builder.Services.AddOwner(builder.Configuration);
 
 // Pages only ever send a code or a key.
 builder.Services.AddSignalR(o => o.MaximumReceiveMessageSize = 1024);
 builder.Services.AddSingleton<LiveSignals>();
+builder.Services.Configure<LiveOptions>(builder.Configuration.GetSection(LiveOptions.Section));
+builder.Services.AddSingleton<LiveLimits>();
 
 var app = builder.Build();
 
@@ -90,12 +93,14 @@ app.Use((http, next) =>
     }
     return next(http);
 });
+app.Use((http, next) => http.RequestServices.GetRequiredService<LiveLimits>().CountAsync(http, next));
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapSessionEndpoints();
 app.MapGuestEndpoints();
 app.MapTableSeats();
 app.MapTournamentEndpoints();
+app.MapOwner();
 app.MapHub<LiveHub>(LiveHub.Path, o => o.Transports = HttpTransportType.WebSockets).RequireRateLimiting(GuestEndpoints.RateLimitPolicy);
 
 app.Run();

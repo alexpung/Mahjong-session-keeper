@@ -48,7 +48,7 @@ public sealed class WebPushTests : IDisposable
 
     public WebPushTests()
     {
-        factory = new() { TestServices = s => s.AddHttpClient(WebPush.Client).ConfigurePrimaryHttpMessageHandler(() => maker) };
+        factory = new() { ExtraSettings = new Dictionary<string, string?> { ["Tournaments:AlertsPerTable"] = "6" }, TestServices = s => s.AddHttpClient(WebPush.Client).ConfigurePrimaryHttpMessageHandler(() => maker) };
         organizer = factory.Keeper();
     }
 

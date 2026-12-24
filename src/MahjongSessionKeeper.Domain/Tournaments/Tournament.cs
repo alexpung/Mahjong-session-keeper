@@ -21,6 +21,11 @@ public sealed record TournamentPlayer(int Id, string Name, string Code, string? 
     public bool Withdrawn => WithdrawnAfter is not null;
 }
 
+/// <summary>Someone who entered with the shared code and whom the organizer hasn't let in yet. Not a player: nobody else sees them.</summary>
+/// <param name="Id">For the organizer's choice; not the number they get as a player.</param>
+/// <param name="Phone">The hash of the guest key of their phone.</param>
+public sealed record WaitingEntry(int Id, string Name, string Phone);
+
 /// <summary>How a table's game ended, by seat.</summary>
 /// <param name="Points">What counts for the tournament, in tenths: riichi results with uma and oka, or chips won or lost.</param>
 /// <param name="Places">1 for first to 4 for last.</param>
@@ -168,6 +173,14 @@ public sealed partial record Tournament
     /// <summary>Players may still enter with the shared code.</summary>
     public bool EntryOpen { get; init; }
 
+    /// <summary>Those who enter with the shared code wait until the organizer lets them in (<see cref="Waiting"/>).</summary>
+    public bool ApproveEntries { get; init; }
+
+    public IReadOnlyList<WaitingEntry> Waiting { get; init; } = [];
+
+    /// <summary>More than a full tournament, so that made-up entries don't soon keep real ones off the list.</summary>
+    public const int MaxWaiting = 300;
+
     /// <summary>Everyone with an entry, replacement players too: see <see cref="Entrants"/>.</summary>
     public IReadOnlyList<TournamentPlayer> Players { get; init; } = [];
     public IReadOnlyList<TournamentRound> Rounds { get; init; } = [];
@@ -220,18 +233,19 @@ public sealed partial record Tournament
     public Tournament Public() => this with
     {
         Seed = 0,
+        Waiting = [],
         Players = [.. Players.Select(p => p with { Code = "", UsedCode = null, Phone = p.Phone is null ? null : "yes" })],
         Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty, Result = t.Result is { } result ? result with { BigHands = null } : null })] })],
     };
 
     // ---- Setting up ----
 
-    public static Tournament Create(string? name, TournamentRules? rules, EntryMode entry, Random random)
+    public static Tournament Create(string? name, TournamentRules? rules, EntryMode entry, Random random, bool approveEntries = false)
     {
         name = name?.Trim() ?? "";
         if (name.Length is 0 or > MaxNameLength) throw new InvalidOperationException($"Give the tournament a name of up to {MaxNameLength} characters.");
         if (!Enum.IsDefined(entry)) throw new InvalidOperationException("A tournament setting is out of range.");
-        return new Tournament { Name = name, Rules = Checked(rules), Entry = entry, EntryOpen = entry == EntryMode.SharedCode, Seed = random.Next() };
+        return new Tournament { Name = name, Rules = Checked(rules), Entry = entry, EntryOpen = entry == EntryMode.SharedCode, Seed = random.Next(), ApproveEntries = approveEntries };
     }
 
     private static TournamentRules Checked(TournamentRules? rules)
@@ -321,8 +335,49 @@ public sealed partial record Tournament
         if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
         if (Entry != EntryMode.SharedCode) throw new InvalidOperationException("Enter the code the organizer gave you: each player has their own.");
         if (!EntryOpen || Started) throw new InvalidOperationException("Entry is closed. Ask the organizer.");
+        if (ApproveEntries) return AskToEnter(name, phone);
         var after = AddPlayers([name ?? ""], newCode);
-        return after.With(after.Players[^1] with { Phone = phone });
+        return after.With(after.Players[^1] with { Phone = phone }).NotWaiting(phone);
+    }
+
+    private Tournament AskToEnter(string? typed, string phone)
+    {
+        // Asked again with another name: that one counts.
+        var others = Waiting.Where(w => w.Phone != phone).ToList();
+        var name = CheckName(typed, [.. Players, .. others.Select(w => new TournamentPlayer(-1, w.Name, ""))], null);
+        if (Waiting.Any(w => w.Phone == phone && w.Name == name)) return this;
+        if (others.Count >= MaxWaiting) throw new InvalidOperationException("Too many people are waiting to be let in. Ask the organizer.");
+        // A new number each time: what the organizer chose is the name they saw.
+        return this with { Waiting = [.. others, new(Random.Shared.Next(1, int.MaxValue), name, phone)] };
+    }
+
+    private Tournament NotWaiting(string phone) => Waiting.Any(w => w.Phone == phone) ? this with { Waiting = [.. Waiting.Where(w => w.Phone != phone)] } : this;
+
+    /// <summary>Whether entries wait to be let in. Those already waiting still do.</summary>
+    public Tournament ApproveBefore(bool on) => this with { ApproveEntries = on };
+
+    /// <summary>Makes players of some of those waiting.</summary>
+    public Tournament LetIn(IReadOnlyList<int> waiting, Func<string> newCode)
+    {
+        ArgumentNullException.ThrowIfNull(waiting);
+        var chosen = Waiting.Where(w => waiting.Contains(w.Id)).ToList();
+        if (chosen.Count == 0) return this; // done already
+        var after = AddPlayers([.. chosen.Select(w => w.Name)], newCode);
+        var phones = chosen.ToDictionary(w => w.Name, w => w.Phone);
+        return after with
+        {
+            Waiting = [.. Waiting.Except(chosen)],
+            Players = [.. after.Players.Select((p, i) => i < Players.Count ? p : p with { Phone = phones[p.Name] })],
+        };
+    }
+
+    public Tournament TurnAway(IReadOnlyList<int> waiting) => this with { Waiting = [.. Waiting.Where(w => !waiting.Contains(w.Id))] };
+
+    /// <summary>Removes several entries at once, before the start.</summary>
+    public Tournament RemoveSeveral(IReadOnlyList<int> players)
+    {
+        if (Started) throw new InvalidOperationException("The tournament has started: players leave one by one.");
+        return this with { Players = [.. Players.Where(p => !players.Contains(p.Id))] };
     }
 
     /// <summary>
@@ -336,7 +391,7 @@ public sealed partial record Tournament
         if (entry.Phone == phone) return this;
         if (entry.Code != code) throw new InvalidOperationException("That code has already been used on another phone. Ask the organizer for a new one.");
         if (Players.Any(p => p.Phone == phone)) throw new InvalidOperationException("This phone has already entered a player.");
-        return With(entry with { Phone = phone, Code = newCode(), UsedCode = code });
+        return With(entry with { Phone = phone, Code = newCode(), UsedCode = code }).NotWaiting(phone);
     }
 
     /// <summary>Takes a player off the phone they play on, and gives them a new code.</summary>
@@ -576,7 +631,7 @@ public sealed partial record Tournament
     public Tournament StartRound(DateTimeOffset now)
     {
         if (Current is not { State: RoundState.Paired } round) throw new InvalidOperationException("Pair the round first.");
-        return WithCurrent(round with { State = RoundState.Playing, Clock = round.Clock?.Start(now), StartedAt = now }) with { Break = null };
+        return WithCurrent(round with { State = RoundState.Playing, Clock = round.Clock?.Start(now), StartedAt = now }) with { Break = null, Waiting = [] };
     }
 
     public Tournament RunClock(bool run, DateTimeOffset now)

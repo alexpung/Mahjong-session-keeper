@@ -84,7 +84,7 @@ public static class SessionEndpoints
                 !await turnstile.VerifyAsync(http.Request.Headers[CloudflareTurnstile.Header].ToString(), CloudflareTurnstile.RemoteIp(http), ct))
                 return Results.Problem("Confirm you're a person to save a new game, then try again.", statusCode: StatusCodes.Status428PreconditionRequired);
 
-            switch (limits.TrySave(GuestGuard.ClientKey(http), id, isNew: existing is null))
+            switch (limits.TrySave(GuestGuard.LockoutKey(http), id, isNew: existing is null))
             {
                 case KeeperGuard.Verdict.TooMany:
                     http.Response.Headers.RetryAfter = "60";
