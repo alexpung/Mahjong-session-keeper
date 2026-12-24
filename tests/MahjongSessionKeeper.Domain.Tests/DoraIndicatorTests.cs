@@ -207,4 +207,61 @@ public class DoraIndicatorTests
         var won = HandAssembler.SetApartTile(d, hand, melds);
         Assert.Equal("5m", d[hand[won!.Value].DetectionIndex].Label);
     }
+
+    /// <summary>IMG_8861 and IMG_8860 (an open hand, no riichi) with only some of their indicators on the table.</summary>
+    [Theory]
+    [InlineData(8861, "3m")]
+    [InlineData(8861, "4z")]
+    [InlineData(8860, "9p")]
+    public void One_tile_beyond_a_whole_hand_is_the_dora(int photo, string shown)
+    {
+        List<Detection> d = [.. (photo == 8860 ? Photo8860 : Photo8861).Where(t => t.Y > 400 || t.Label == shown)];
+        var (dora, ura) = HandAssembler.FindIndicators(d, 900);
+        Assert.Equal(shown, Labels(d, dora));
+        Assert.Empty(ura);
+        var hand = HandAssembler.Arrange(d, out _, 900, dora);
+        Assert.Equal(14, hand.Count);
+    }
+
+    [Theory]
+    [InlineData("3m9p4z")]
+    [InlineData("3m9p4z1s")]
+    [InlineData("3m9p4z1s2z")]
+    public void A_row_beyond_a_whole_hand_is_all_dora(string row)
+    {
+        List<Detection> d = [.. Row("123m456p789s11z222z", 0, 400), .. Row(row, 200, 200)];
+        var (dora, ura) = HandAssembler.FindIndicators(d, 600);
+        Assert.Equal(row, Labels(d, dora));
+        Assert.Empty(ura);
+    }
+
+    [Fact]
+    public void One_tile_that_completes_a_ready_hand_is_the_winning_tile()
+    {
+        List<Detection> d = [.. Row("123m456p789s1z222z", 0, 400), .. Row("1z", 200, 250)];
+        Assert.Empty(HandAssembler.FindIndicators(d, 600).Dora);
+        d[^1] = d[^1] with { Label = "3z" }; // completes nothing: the dora, the winning tile left on the table
+        Assert.Equal("3z", Labels(d, HandAssembler.FindIndicators(d, 600).Dora));
+    }
+
+    [Fact]
+    public void One_tile_beyond_a_short_hand_is_not_taken_for_the_dora()
+    {
+        List<Detection> d = [.. Row("123m456p789s22z", 0, 400), .. Row("1z", 200, 200)];
+        Assert.Empty(HandAssembler.FindIndicators(d, 600).Dora);
+    }
+
+    [Fact]
+    public void A_tile_in_line_with_the_hand_is_not_the_dora()
+    {
+        List<Detection> d = [.. Row("123m456p789s11z222z", 0, 400), .. Row("3z", 700, 400)];
+        Assert.Empty(HandAssembler.FindIndicators(d, 600).Dora);
+    }
+
+    [Fact]
+    public void A_tile_cut_off_by_the_photos_edge_is_not_the_dora()
+    {
+        List<Detection> d = [.. Row("123m456p789s11z222z", 0, 400), .. Row("3z", 200, 200), .. Row("9s", 500, 0)];
+        Assert.Equal("3z", Labels(d, HandAssembler.FindIndicators(d, 600).Dora));
+    }
 }

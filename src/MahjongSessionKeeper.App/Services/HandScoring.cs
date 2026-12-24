@@ -84,6 +84,40 @@ public sealed class RiichiContext
     public RiichiBonus Bonuses { get; set; }
     public List<Tile> Dora { get; } = [];
     public List<Tile> Ura { get; } = [];
+
+    /// <summary>
+    /// Two indicators the photo shows side by side: after riichi the left is the dora and the right the ura-dora;
+    /// without riichi no ura-dora is turned over, so both are dora.
+    /// </summary>
+    private (Tile Left, Tile Right)? pair;
+
+    /// <summary>Takes the indicators read from a photo in place of any entered before.</summary>
+    /// <param name="sideBySide">One dora and one ura-dora, laid side by side: what they are depends on riichi.</param>
+    public void SetFromPhoto(IReadOnlyList<Tile> dora, IReadOnlyList<Tile> ura, bool sideBySide)
+    {
+        Dora.Clear();
+        Dora.AddRange(dora);
+        Ura.Clear();
+        Ura.AddRange(ura);
+        pair = sideBySide && dora.Count == 1 && ura.Count == 1 ? (dora[0], ura[0]) : null;
+        ArrangePair();
+    }
+
+    /// <summary>Puts the photo's pair where riichi, or none, says it belongs, unless the indicators were changed by hand.</summary>
+    public void ArrangePair()
+    {
+        if (pair is not var (left, right)) return;
+        if (Riichi == RiichiCall.None && Dora.SequenceEqual([left]) && Ura.SequenceEqual([right]))
+        {
+            Dora.Add(right);
+            Ura.Clear();
+        }
+        else if (Riichi != RiichiCall.None && Dora.SequenceEqual([left, right]) && Ura.Count == 0)
+        {
+            Dora.RemoveAt(1);
+            Ura.Add(right);
+        }
+    }
     public int RedFives { get; set; }
     /// <summary>The red fives marked in the hand editor, one per red tile, and whether the winning tile is one.</summary>
     public List<Tile> RedTiles { get; } = [];
