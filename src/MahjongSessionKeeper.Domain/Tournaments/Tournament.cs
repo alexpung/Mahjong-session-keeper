@@ -735,7 +735,7 @@ public sealed partial record Tournament
     }
 
     /// <summary>A seat's place at a table. Where places count for points, level scores share one, unless the game's rules say who is ahead.</summary>
-    private int PlaceOf(TableResult result, int seat) =>
+    public int PlaceOf(TableResult result, int seat) =>
         Rules.PlacePoints is null || Rules.Game is { Ruleset: RulesetKind.Japanese, SplitTies: not true } ? result.Places[seat]
             : result.Scores.Count(s => s > result.Scores[seat]) + 1;
 
