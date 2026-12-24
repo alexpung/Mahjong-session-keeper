@@ -1,0 +1,96 @@
+@* On the organizer's page: every penalty and dead hand the judges gave, by round or by player. *@
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<section class="settings-group penalty-record">
+    @if (Entries.Count == 0)
+    {
+        <p class="hint">@L.H("No penalties so far.", "暫時沒有罰分。", "罰符はまだありません。")</p>
+    }
+    else
+    {
+        <div class="button-row">
+            <button type="button" class="@(byPlayer ? "" : "selected")" aria-pressed="@(!byPlayer)" @onclick="() => byPlayer = false">@L.H("By round", "按輪次", "回戦ごと")</button>
+            <button type="button" class="@(byPlayer ? "selected" : "")" aria-pressed="@byPlayer" @onclick="() => byPlayer = true">@L.H("By player", "按玩家", "プレイヤーごと")</button>
+        </div>
+        @if (byPlayer)
+        {
+            @* Whoever has the most comes first. *@
+            @foreach (var player in Entries.GroupBy(e => e.Player).OrderByDescending(g => g.Count()).ThenBy(g => Tournament.NameOf(g.Key), StringComparer.CurrentCulture))
+            {
+                <h2>@Tournament.NameOf(player.Key) <small>@Sum(player)</small></h2>
+                @List(player)
+            }
+        }
+        else
+        {
+            @foreach (var round in Entries.GroupBy(e => e.Round).OrderByDescending(g => g.Key))
+            {
+                <h2>@TournamentText.Round(L, Tournament, Tournament.Rounds[round.Key - 1])</h2>
+                @List(round.Reverse())
+            }
+        }
+    }
+    <p class="hint small">@L.H("Judges give these on a table's page. Any that were taken back, and corrections of the score, aren't listed.", "由裁判在牌桌頁面作出。已撤銷的罰分及分數更正不會列出。", "審判が卓のページで科したものです。取り消したものと点数の訂正は表示されません。")</p>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<PenaltyEntry> Entries { get; set; } = [];
+
+    private bool byPlayer;
+
+    private RenderFragment List(IEnumerable<PenaltyEntry> entries) => __builder =>
+    {
+        <ol class="penalty-entries">
+            @foreach (var e in entries)
+            {
+                <li>
+                    <div class="penalty-entry-head">
+                        @if (!byPlayer)
+                        {
+                            <b>@Tournament.NameOf(e.Player)</b>
+                        }
+                        <span class="penalty-what">@What(e)</span>
+                    </div>
+                    @if (Why(e) is { } why)
+                    {
+                        <div>@why</div>
+                    }
+                    <small>@Where(e)</small>
+                </li>
+            }
+        </ol>
+    };
+
+    private MarkupString What(PenaltyEntry e) => e.Kind switch
+    {
+        PenaltyKind.DeadHand => L.H("Dead hand", "放棄和牌", "アガリ放棄"),
+        PenaltyKind.Pool => L.H($"{e.Points:N0} into the pool", $"放 {e.Points:N0} 分到供託", $"{e.Points:N0}点を供託"),
+        PenaltyKind.Replaced => L.H($"−{e.Points:N0} for being replaced", $"被替補，扣 {e.Points:N0} 分", $"交代により −{e.Points:N0}点"),
+        _ => L.H($"−{e.Points:N0} off the result", $"從結果扣 {e.Points:N0} 分", $"結果から −{e.Points:N0}点"),
+    };
+
+    private string? Why(PenaltyEntry e) =>
+        e.Kind == PenaltyKind.DeadHand ? e.Note : e.Reason is { } reason ? AdjustmentText.Why(L, reason, e.Note) : null;
+
+    private string Where(PenaltyEntry e)
+    {
+        List<string> parts = [];
+        if (byPlayer) parts.Add(L.T($"Round {e.Round}", $"第 {e.Round} 輪", $"{e.Round}回戦"));
+        parts.Add(L.T($"Table {e.Table}", $"第 {e.Table} 桌", $"{e.Table}卓"));
+        if (e.Hand is { } hand) parts.Add(L.Round(hand));
+        if (e.At is { } at) parts.Add(at.ToLocalTime().ToString("HH:mm"));
+        return string.Join(" · ", parts);
+    }
+
+    private string Sum(IEnumerable<PenaltyEntry> entries)
+    {
+        var points = entries.Where(e => e.Kind is PenaltyKind.Points or PenaltyKind.Replaced).Sum(e => e.Points);
+        var dead = entries.Count(e => e.Kind == PenaltyKind.DeadHand);
+        List<string> parts = [];
+        if (points > 0) parts.Add($"−{points:N0}");
+        if (dead > 0) parts.Add(L.T(dead == 1 ? "1 dead hand" : $"{dead} dead hands", $"放棄和牌 {dead} 次", $"アガリ放棄{dead}回"));
+        return string.Join(" · ", parts);
+    }
+}

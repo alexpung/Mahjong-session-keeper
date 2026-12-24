@@ -197,8 +197,8 @@ public static class TournamentEndpoints
     {
         var t = d.Snapshot.Tournament;
         // The organizer hands the players' codes out; the phones' keys stay here all the same.
-        var shown = t.Public() with { Players = [.. t.Players.Select(p => p with { UsedCode = null, Phone = p.Phone is null ? null : "yes" })], Waiting = [.. t.Waiting.Select(w => w with { Phone = "" })] };
-        return new OrganizerView(d.Id, d.TournamentCode, d.JudgeCode, shown, tournaments.Now, d.ExpiresAt, await tournaments.LiveAsync(t, ct));
+        var shown = t.Public(penalties: true) with { Players = [.. t.Players.Select(p => p with { UsedCode = null, Phone = p.Phone is null ? null : "yes" })], Waiting = [.. t.Waiting.Select(w => w with { Phone = "" })] };
+        return new OrganizerView(d.Id, d.TournamentCode, d.JudgeCode, shown, tournaments.Now, d.ExpiresAt, await tournaments.LiveAsync(t, ct, penalties: true));
     }
 
     /// <summary>Tags the answer by what it is made from; an answer without content when the caller already has it, otherwise null.</summary>

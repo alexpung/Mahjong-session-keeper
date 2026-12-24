@@ -47,7 +47,7 @@ else
                     </span>
                     @if (Riichi && !s.IsOver)
                     {
-                        <button type="button" class="riichi-toggle @(s.PendingRiichi[seat] ? "on" : "") @(asking == $"riichi{seat}" ? "asking" : "")" aria-pressed="@s.PendingRiichi[seat]" disabled="@busy"
+                        <button type="button" class="riichi-toggle @(s.PendingRiichi[seat] ? "on" : "") @(asking == $"riichi{seat}" ? "asking" : "")" aria-pressed="@s.PendingRiichi[seat]" disabled="@(busy || (s.HasDeadHand(seat) && !s.PendingRiichi[seat]))"
                                 @onclick='() => Twice($"riichi{seat}", new(JudgeAction.Riichi, s.Hands.Count, seat))'>
                             @(asking == $"riichi{seat}" ? s.PendingRiichi[seat] ? L.H("Take back?", "取消？", "取消？") : L.H("Sure?", "確定？", "確定？") : L.H("Riichi", "立直", "リーチ"))
                         </button>
@@ -95,6 +95,10 @@ else
                     <button type="button" class="button" @onclick="() => entering = new(s, true)">@L.H($"Someone else also won on {from}'s discard", $"{from} 的捨牌另有人和牌", $"{from}の捨て牌で他にも和了（ダブロン）")</button>
                 }
                 <button type="button" class="button" @onclick='() => Open("adjust")'>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</button>
+                @if (!s.IsOver && !OnlyScores)
+                {
+                    <button type="button" class="button" @onclick='() => Open("dead")'>@L.H("Dead hand", "放棄和牌", "アガリ放棄")</button>
+                }
                 @if (!OnlyScores)
                 {
                     <button type="button" class="button" @onclick='() => Open("scores")'>@L.H("Enter the final scores", "輸入最終分數", "最終得点を入力")</button>
@@ -117,8 +121,8 @@ else
                         {
                             var seat = i;
                             <label class="choice">
-                                <input type="checkbox" checked="@(s.PendingRiichi[seat] || tenpai[seat])" disabled="@s.PendingRiichi[seat]" @onchange="() => tenpai[seat] ^= true" />
-                                <span>@s.Players[seat]</span>
+                                <input type="checkbox" checked="@(!s.HasDeadHand(seat) && (s.PendingRiichi[seat] || tenpai[seat]))" disabled="@(s.PendingRiichi[seat] || s.HasDeadHand(seat))" @onchange="() => tenpai[seat] ^= true" />
+                                <span>@s.Players[seat]@(s.HasDeadHand(seat) ? L.T(" (dead hand)", "（放棄和牌）", "（アガリ放棄）") : "")</span>
                             </label>
                         }
                     }
@@ -158,26 +162,33 @@ else
                     </label>
                     <button type="button" class="primary" disabled="@(busy || Number(amount) is null or 0)"
                             @onclick="() => Send(new(settle, s.Hands.Count, who, Amount: settle == JudgeAction.Adjust ? Number(amount) ?? 0 : Math.Abs(Number(amount) ?? 0), Note: note))">@L.H("Apply", "套用", "適用")</button>
-                    @if (s.Adjustments.Any(a => a.AtEnd || a.ToPool))
-                    {
-                        <ol class="penalty-list">
-                            @foreach (var given in s.Adjustments.Where(a => a.AtEnd || a.ToPool))
-                            {
-                                var key = $"penalty{given.At.Ticks}";
-                                <li>
-                                    <span>@AdjustmentText.Describe(L, s, given)</span>
-                                    @if (s.CanRemoveAdjustment(s.Adjustments.IndexOf(given)))
-                                    {
-                                        <button type="button" class="link @(asking == key ? "danger" : "")" disabled="@busy" @onclick="() => Twice(key, new(JudgeAction.CancelPenalty, s.Hands.Count, Given: given.At))">@(asking == key ? L.H("Tap again", "再按一次", "もう一度") : L.H("Take back", "撤銷", "取り消す"))</button>
-                                    }
-                                    else
-                                    {
-                                        <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
-                                    }
-                                </li>
-                            }
-                        </ol>
-                    }
+                    @Given(s)
+                </section>
+            }
+            else if (panel == "dead" && !s.IsOver)
+            {
+                <section class="draw-panel judge-form">
+                    <h2>@L.H("Dead hand", "放棄和牌", "アガリ放棄")</h2>
+                    <p class="hint small">@(Riichi
+                        ? L.H("For the hand being played only: the player can't win or declare riichi, and counts as not ready (noten) at a draw, also after a riichi. No points are taken off.", "只限目前這局：該玩家不能和牌或立直，流局時當作沒有聽牌，已立直亦然。不會扣分。", "この局だけ、和了とリーチができず、流局時はリーチ後でもノーテン扱いになります。減点はありません。")
+                        : L.H("For the hand being played only: the player can't win it. No points are taken off.", "只限目前這局：該玩家不能和牌。不會扣分。", "この局だけ、和了できません。減点はありません。"))</p>
+                    <div class="choices" role="radiogroup" aria-label="@L.T("Player", "玩家", "プレイヤー")">
+                        @for (var i = 0; i < GameSession.PlayerCount; i++)
+                        {
+                            var seat = i;
+                            <label class="choice">
+                                <input type="radio" name="judge-dead" checked="@(dead == seat)" disabled="@s.HasDeadHand(seat)" @onchange="() => dead = seat" />
+                                <span>@s.Players[seat]</span>
+                            </label>
+                        }
+                    </div>
+                    <label class="field">
+                        <span class="sub-label">@L.H("Reason", "原因", "理由")</span>
+                        <input type="text" maxlength="@PointAdjustment.MaxNoteLength" value="@note" @oninput='e => note = (string?)e.Value ?? ""' />
+                    </label>
+                    <button type="button" class="primary" disabled="@(busy || dead is not { } chosen || s.HasDeadHand(chosen))"
+                            @onclick="() => Send(new(JudgeAction.DeadHand, s.Hands.Count, dead, Note: note))">@L.H("Rule the hand dead", "裁定放棄和牌", "アガリ放棄にする")</button>
+                    @Given(s)
                 </section>
             }
             else if (panel == "scores")
@@ -256,6 +267,7 @@ else
     private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
     private readonly string[] finals = new string[GameSession.PlayerCount];
     private int who;
+    private int? dead;
     private const string Stick = "1000";
     private JudgeAction settle = JudgeAction.Penalty;
     private string amount = "";
@@ -265,6 +277,30 @@ else
     private bool OnlyScores => watcher.Session?.Settings is CustomSettings;
 
     private bool Riichi => watcher.Session?.Settings is JapaneseSettings;
+
+    /// <summary>What was given at this table, each with a way to take it back.</summary>
+    private RenderFragment Given(GameSession s) => __builder =>
+    {
+        var list = s.Adjustments.Where(a => a.AtEnd || a.ToPool || a.DeadHand).ToList();
+        if (list.Count == 0) return;
+        <ol class="penalty-list">
+            @foreach (var given in list)
+            {
+                var key = $"penalty{given.At.Ticks}";
+                <li>
+                    <span>@AdjustmentText.Describe(L, s, given)</span>
+                    @if (s.CanRemoveAdjustment(s.Adjustments.IndexOf(given)))
+                    {
+                        <button type="button" class="link @(asking == key ? "danger" : "")" disabled="@busy" @onclick="() => Twice(key, new(JudgeAction.CancelPenalty, s.Hands.Count, Given: given.At))">@(asking == key ? L.H("Tap again", "再按一次", "もう一度") : L.H("Take back", "撤銷", "取り消す"))</button>
+                    }
+                    else if (given.ToPool)
+                    {
+                        <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
+                    }
+                </li>
+            }
+        </ol>
+    };
 
     protected override void OnInitialized()
     {
@@ -287,6 +323,7 @@ else
         panel = panel == which ? null : which;
         asking = null;
         error = null;
+        dead = null;
         Array.Clear(tenpai);
         (amount, note) = (settle == JudgeAction.PoolPenalty ? Stick : "", "");
         for (var i = 0; i < finals.Length; i++) finals[i] = OnlyScores && !watcher.Session!.IsOver ? "" : watcher.Session!.Scores[i].ToString();

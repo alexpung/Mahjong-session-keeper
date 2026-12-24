@@ -38,6 +38,10 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
 
+    /// <summary>What the judges gave at the table, for the organizer's record; left out of what phones get.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TablePenalty>? Penalties { get; init; }
+
     public static TableResult Of(GameSession session)
     {
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
@@ -52,13 +56,14 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
         // A game nobody played a hand of counts for nothing else, not for the uma of the starting seats.
         // Under the organizer's own rules it is over once a judge has entered the scores, whatever they are.
-        var played = session.Hands.Count > 0 || session.Adjustments.Any(a => !a.AtEnd) || session is { Settings: CustomSettings, IsOver: true };
+        var played = session.Hands.Count > 0 || session.Adjustments.Any(a => a is { AtEnd: false, DeadHand: false }) || session is { Settings: CustomSettings, IsOver: true };
         var points = !played ? penalties.ToArray()
             : over.FinalPoints is { } final ? final.ToArray()
             : over.Scores.Zip(penalties, (s, p) => (s - over.Settings.StartingScore) * 10 + p).ToArray();
         return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session), played)
         {
             FormerPenalties = session.FormerPenalties is { Count: > 0 } former ? former : null,
+            Penalties = TablePenalty.Of(session) is { Count: > 0 } given ? given : null,
         };
     }
 }
@@ -230,12 +235,13 @@ public sealed partial record Tournament
     public string NameOf(int id) => Player(id)?.Name ?? "?";
 
     /// <summary>The copy anyone may see: no personal codes, phones or session ids.</summary>
-    public Tournament Public() => this with
+    /// <param name="penalties">Keeps the record of the penalties, for the organizer.</param>
+    public Tournament Public(bool penalties = false) => this with
     {
         Seed = 0,
         Waiting = [],
         Players = [.. Players.Select(p => p with { Code = "", UsedCode = null, Phone = p.Phone is null ? null : "yes" })],
-        Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty, Result = t.Result is { } result ? result with { BigHands = null } : null })] })],
+        Rounds = [.. Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t with { SessionId = Guid.Empty, Result = t.Result is { } result ? result with { BigHands = null, Penalties = penalties ? result.Penalties : null } : null })] })],
     };
 
     // ---- Setting up ----

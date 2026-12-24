@@ -89,6 +89,7 @@ public sealed record SeatChange(int Seat, int Hands, FormerPlayer Leaving);
 /// <param name="AfterHand">How many hands had been played when it was made, to list it in order.</param>
 /// <param name="AtEnd">True for a penalty that comes off the result only, not the score at the table.</param>
 /// <param name="ToPool">True when the points lie on the table as sticks, for the next winner.</param>
+/// <param name="DeadHand">True for a judge's ruling that the hand being played is dead: no points move, but the player can't win it.</param>
 /// <param name="Former">Whom it was given to, once someone else sits in their seat; null for whoever sits there.</param>
 public sealed record PointAdjustment(
     int Seat,
@@ -99,7 +100,8 @@ public sealed record PointAdjustment(
     DateTimeOffset At,
     bool AtEnd = false,
     bool ToPool = false,
-    FormerPlayer? Former = null)
+    FormerPlayer? Former = null,
+    bool DeadHand = false)
 {
     public const int MaxAmount = 1_000_000;
     public const int MaxNoteLength = 200;
@@ -150,6 +152,14 @@ public sealed record PointAdjustment(
         }
         return new PointAdjustment(seat, reason, note, [.. deltas], afterHand, at, payment == AdjustmentPayment.DeductAtEnd,
             payment == AdjustmentPayment.IntoPool);
+    }
+
+    /// <summary>A ruling that a player's hand is dead: see <see cref="GameSession.RuleHandDead"/>.</summary>
+    internal static PointAdjustment Dead(int seat, string? note, int afterHand, DateTimeOffset at)
+    {
+        CheckSeat(seat, nameof(seat));
+        var reason = string.IsNullOrWhiteSpace(note) ? AdjustmentReason.Conduct : AdjustmentReason.Other;
+        return new PointAdjustment(seat, reason, CheckNote(reason, note), [0, 0, 0, 0], afterHand, at, DeadHand: true);
     }
 
     /// <summary>The sticks it put on the table.</summary>

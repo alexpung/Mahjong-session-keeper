@@ -29,7 +29,7 @@
 {
     case Step.Winner:
         <div class="choices">
-            @foreach (var seat in TurnOrder(Scored).Where(seat => !Also || CanAlsoWin(Session, seat)))
+            @foreach (var seat in TurnOrder(Scored).Where(seat => !Scored.HasDeadHand(seat) && (!Also || CanAlsoWin(Session, seat))))
             {
                 <button type="button" class="choice-button" @onclick="() => PickWinner(seat)">
                     <span class="seat-wind">@L.WindMark(Scored.SeatWind(seat))</span> @Session.Players[seat]
@@ -165,7 +165,7 @@
             @foreach (var seat in TurnOrder(Session))
             {
                 <label class="choice">
-                    <input type="checkbox" checked="@(nagashiTenpai[seat] || Session.PendingRiichi[seat])" disabled="@Session.PendingRiichi[seat]"
+                    <input type="checkbox" checked="@(!Session.HasDeadHand(seat) && (nagashiTenpai[seat] || Session.PendingRiichi[seat]))" disabled="@(Session.PendingRiichi[seat] || Session.HasDeadHand(seat))"
                            @onchange="() => nagashiTenpai[seat] = !nagashiTenpai[seat]" />
                     <span>@Session.Players[seat]@(Session.PendingRiichi[seat] ? L.T(" (riichi)", "（立直）", "（リーチ）") : "")</span>
                 </label>

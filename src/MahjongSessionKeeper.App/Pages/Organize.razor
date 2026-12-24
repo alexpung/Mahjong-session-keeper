@@ -237,6 +237,9 @@
                     </section>
                 }
                 break;
+            case "penalties":
+                <PenaltyRecord Tournament="t" Entries="t.PenaltyRecord(v.Live)" />
+                break;
             case "schedule":
                 @if (!t.IsOver)
                 {
@@ -468,6 +471,11 @@
                     {
                         <MenuTile Href="@To("standings")" Title="@Name("standings")" Note="@TournamentText.Plain("1. " + t.NameOf(t.Standings()[0].Player))" />
                     }
+                    @if (t.Rounds.Any(r => r.State != RoundState.Paired))
+                    {
+                        var penalties = t.PenaltyRecord(v.Live).Count;
+                        <MenuTile Href="@To("penalties")" Title="@Name("penalties")" Note="@(penalties == 0 ? L.H("none", "沒有", "なし") : L.H($"{penalties} given", $"{penalties} 項", $"{penalties}件"))" />
+                    }
                     @if (!t.IsOver)
                     {
                         <MenuTile Href="@To("schedule")" Title="@Name("schedule")" Note="@TournamentText.ClockNote(L, t.Rules)" />
@@ -584,6 +592,7 @@
         "codes" => L.H("Hand out codes", "派發代碼", "コードを渡す"),
         "screen" => L.H("Big screen", "大螢幕", "大画面"),
         "standings" => L.H("Standings", "排名", "順位表"),
+        "penalties" => L.H("Penalty record", "罰分紀錄", "罰符の記録"),
         "schedule" => L.H("Schedule", "時間表", "タイムテーブル"),
         "hands" => L.H("Big hands", "大牌", "高い手"),
         "rules" => L.H("Rules, end or delete", "規則、結束或刪除", "ルール・終了・削除"),

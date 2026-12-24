@@ -48,10 +48,20 @@
                 <button type="button" class="link" @onclick="() => { choosing = true; confirming = false; }">@L.H("Change seat", "換座位", "席を変更")</button>
             }
         </div>
+        @if (Dead)
+        {
+            <p class="my-seat-state on" role="status">@(Riichi
+                ? L.H("A judge ruled your hand dead. You can't win or declare riichi this hand, and you count as not ready at a draw.", "裁判裁定你放棄和牌：這局不能和牌或立直，流局時當作沒有聽牌。", "審判の裁定でアガリ放棄です。この局は和了もリーチもできず、流局時はノーテン扱いです。")
+                : L.H("A judge ruled your hand dead: you can't win this hand.", "裁判裁定你放棄和牌：這局不能和牌。", "審判の裁定でアガリ放棄です。この局は和了できません。"))</p>
+        }
         @if (Asking)
         {
             @* The scorekeeper called a draw: were you ready? *@
-            @if (Session.PendingRiichi[mine])
+            @if (Dead)
+            {
+                <p class="my-seat-state">@L.H("The hand is a draw. Waiting for the others to answer.", "流局。正等候其他玩家回覆。", "流局です。他の人の回答を待っています。")</p>
+            }
+            else if (Session.PendingRiichi[mine])
             {
                 <p class="my-seat-state on">@L.H("The hand is a draw. You're in riichi, so you count as ready.", "流局。你已立直，當作聽牌。", "流局です。リーチ中なのでテンパイ扱いです。")</p>
             }
@@ -76,7 +86,7 @@
                 <button type="button" class="link" disabled="@busy" @onclick="() => DeclareAsync(PlayerAction.CancelDraw)">@L.H("It wasn't a draw: play on", "並非流局：繼續打", "流局ではない：続ける")</button>
             }
         }
-        else if (!Riichi || Session.IsOver || WinSent)
+        else if (!Riichi || Session.IsOver || WinSent || (Dead && !Session.PendingRiichi[mine]))
         {
         }
         else if (Session.PendingRiichi[mine])
@@ -114,11 +124,11 @@
         }
         else if (Session.PlayersDeclare && !confirming)
         {
-            @if (!Session.IsOver && !Asking)
+            @if (!Session.IsOver && !Asking && !Dead)
             {
                 <button type="button" class="button my-seat-win" @onclick="() => OnWin.InvokeAsync(false)">@L.H("I won", "我食糊", "和了")</button>
             }
-            @if (Session.CanAddRonWinner && Session.LastRonWinners is var ron && ron[0].Discarder != mine && ron.All(w => w.Winner != mine))
+            @if (Session.CanAddRonWinner && Session.LastRonWinners is var ron && ron[0].Discarder != mine && ron.All(w => w.Winner != mine) && !Session.HasDeadHand(mine, Session.LastHandStart))
             {
                 var from = Session.Players[ron[0].Discarder!.Value];
                 <button type="button" class="button my-seat-also" @onclick="() => OnWin.InvokeAsync(true)">@L.H($"I also won on {from}'s discard", $"我也和了 {from} 的捨牌", $"{from}の捨て牌で自分も和了")</button>
@@ -214,6 +224,7 @@
     }
 
     private bool Riichi => Session.Settings is JapaneseSettings;
+    private bool Dead => Seat is { } mine && !Session.IsOver && Session.HasDeadHand(mine);
     private bool Asking => Session is { PlayersDeclare: true, DrawCalled: true, IsOver: false };
 
     private bool choosing;
@@ -235,6 +246,7 @@
         }
         // Declared after all: only the answer to it was lost.
         var inRiichi = Seat is { } mine && Session.PendingRiichi[mine];
+        if (Dead) confirming = false;
         if (inRiichi && !wasInRiichi && !busy) (error, confirming) = (null, false);
         wasInRiichi = inRiichi;
     }
