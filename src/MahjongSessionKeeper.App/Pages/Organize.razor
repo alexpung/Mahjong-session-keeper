@@ -278,7 +278,7 @@
                 break;
             case "hands":
                 @* Each choice is saved as it is made. *@
-                <ShowcaseFields Value="t.Rules.Showcase" Riichi="@(t.Rules.Game.Ruleset == RulesetKind.Japanese)" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
+                <ShowcaseFields Value="t.Rules.Showcase" Ruleset="t.Rules.Game.Ruleset" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
                 break;
             case "rules":
                 @* What the players see on their Rules page. *@

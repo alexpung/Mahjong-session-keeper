@@ -1,4 +1,5 @@
 @* When the big screen shows off the biggest hands: on the new tournament form and, at any time, on the organizer's page. *@
+@using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Tournaments
 
 <fieldset class="settings-group">
@@ -22,11 +23,20 @@
             }
         </select>
     </label>
-    @if (Riichi)
+    @if (Ruleset is RulesetKind.Japanese or RulesetKind.ZungJung)
     {
         <label class="choice">
             <input type="checkbox" checked="@Value.Voice" @onchange="() => ValueChanged.InvokeAsync(Value with { Voice = !Value.Voice })" />
-            <span>@L.H("Voice: the big screen calls out the yaku and the limit", "語音：大螢幕讀出役種及滿貫等", "音声：大画面で役と満貫などを読み上げる")</span>
+            <span>
+                @if (Ruleset == RulesetKind.Japanese)
+                {
+                    @L.H("Voice: the big screen calls out the yaku and the limit", "語音：大螢幕讀出役種及滿貫等", "音声：大画面で役と満貫などを読み上げる")
+                }
+                else
+                {
+                    @L.H("Voice: the big screen calls out the patterns in Cantonese", "語音：大螢幕以廣東話讀出番種", "音声：大画面で役を広東語で読み上げる")
+                }
+            </span>
         </label>
         @if (Value.Voice)
         {
@@ -38,7 +48,7 @@
 
 @code {
     [Parameter, EditorRequired] public HandShowcase Value { get; set; } = default!;
-    /// <summary>The voice only knows riichi hands.</summary>
-    [Parameter] public bool Riichi { get; set; }
+    /// <summary>The voice knows riichi and Zung Jung hands, and calls each in its own language.</summary>
+    [Parameter, EditorRequired] public RulesetKind Ruleset { get; set; }
     [Parameter] public EventCallback<HandShowcase> ValueChanged { get; set; }
 }

@@ -70,7 +70,7 @@
             <button type="button" class="@(showInfo ? "selected" : "")" aria-expanded="@showInfo" @onclick="() => showInfo = !showInfo">@L.H("Table info", "牌桌資料", "卓の情報")</button>
             <button type="button" @onclick="Rotate" title="@L.T("Turn the seats to match the table")">@L.H("Rotate seats")</button>
             <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
-            @if (muted && s.Announcement.Voice && s.Settings is Domain.Rules.Japanese.JapaneseSettings)
+            @if (muted && s.Announcement.Voice && VoiceCalls.Speaks(s.Settings))
             {
                 @* Browsers keep sound off until the page is touched: one tap here (or anywhere) turns the calls on. *@
                 <button type="button" class="sound-on" @onclick="SoundOn">🔊 @L.H("Turn on the voice", "開啟語音", "音声をオン")</button>

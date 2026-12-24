@@ -9,8 +9,8 @@
 @inject VoiceCalls Calls
 
 @* Full-screen winning-hand announcement: on the big-screen display for Seconds, or until tapped; on a
-   guest's phone when they tap the last hand (Seconds 0: no timer, until tapped). At a riichi table with
-   Voice on, each yaku is called out as its line comes up, then the limit. *@
+   guest's phone when they tap the last hand (Seconds 0: no timer, until tapped). With Voice on,
+   each yaku is called out as its line comes up, then the limit (riichi), or each pattern (Zung Jung). *@
 @{
     var w = (WinRecord)Session.Hands[HandIndex];
     var players = Session.PlayersAt(HandIndex);
@@ -261,7 +261,7 @@
     /// <summary>Group the concealed tiles into the sets the scorer read (for a phone's narrow screen).</summary>
     [Parameter] public bool Sets { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
-    /// <summary>Call the yaku and the limit out loud (riichi tables).</summary>
+    /// <summary>Call the yaku and the limit, or the Zung Jung patterns, out loud.</summary>
     [Parameter] public bool Voice { get; set; }
     /// <summary>The browser kept the voice off: nothing on the page has been tapped yet.</summary>
     [Parameter] public EventCallback OnMuted { get; set; }
