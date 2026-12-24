@@ -1,12 +1,13 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using MahjongSessionKeeper.App.Services;
 
 namespace MahjongSessionKeeper.App.Tests;
 
 /// <summary>Keeps sitemap.xml and robots.txt in step with the app's pages.</summary>
 public partial class SitemapTests
 {
-    private const string Site = "https://mjkeeper.win";
+    private const string Site = PublicPages.Site;
 
     /// <summary>Pages with nothing to find in a search: they ask for a code, or only make sense in the middle of a game.</summary>
     private static readonly string[] Unlisted = ["/watch", "/display", "/win", "/not-found"];
@@ -26,6 +27,16 @@ public partial class SitemapTests
         // A page missing here is new: add it to sitemap.xml, to robots.txt as Disallow, or to Unlisted above.
         Assert.Equal(pages.Order(), Listed().Order());
     }
+
+    /// <summary>tools/prerender makes the files from <see cref="PublicPages"/>.</summary>
+    [Fact]
+    public void Sitemap_lists_the_public_pages_in_each_language() =>
+        Assert.Equal(
+            from p in PublicPages.All
+            from l in new[] { Language.English, Language.Chinese, Language.Japanese }
+            orderby PublicPages.Address(p.Path, l)
+            select "/" + PublicPages.Address(p.Path, l),
+            Listed().Order());
 
     [Fact]
     public void Robots_names_the_sitemap() => Assert.Contains($"Sitemap: {Site}/sitemap.xml", Robots);

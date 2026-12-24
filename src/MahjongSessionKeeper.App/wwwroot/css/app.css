@@ -3606,3 +3606,50 @@ a.guest-patterns-button {
     align-items: center;
     gap: 0.3em;
 }
+
+/* What the app does, at the bottom of the home page. */
+.about-app {
+    margin: 1.75rem 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+}
+
+.about-app h2 {
+    margin: 0 0 0.5rem;
+    color: var(--text);
+    font-size: 1.1rem;
+}
+
+.about-app ul {
+    margin: 0;
+    padding-left: 1.2rem;
+}
+
+.about-app li {
+    margin-bottom: 0.35rem;
+}
+
+/* The text sent with a public page, shown until the app has loaded (tools/prerender). */
+.prerendered button {
+    pointer-events: none;
+    opacity: 0.6;
+}
+
+.prerendered ~ .loading-progress,
+.prerendered ~ .loading-progress-text,
+.other-language .prerendered {
+    display: none;
+}
+
+.other-language .prerendered ~ .loading-progress,
+.other-language .prerendered ~ .loading-progress-text {
+    display: block;
+}
+
+.prerendered .opening {
+    color: var(--muted);
+}
+
+.prerendered .opening::after {
+    content: " " var(--blazor-load-percentage-text, "");
+}

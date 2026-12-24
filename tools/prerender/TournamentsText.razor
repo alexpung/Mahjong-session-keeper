@@ -1,0 +1,11 @@
+@* The tournaments page before the app has loaded: no form, as nothing could be done with it yet. *@
+<main class="page tournament">
+    <header class="page-header with-back">
+        <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <h1>@L.H("Tournaments", "比賽", "大会")</h1>
+        <p>@PublicPages.All.First(p => p.Path == "tournament").Description.In(L.Mode)</p>
+        <p class="opening">@L.H("Opening the app…", "正在開啟程式…", "アプリを開いています…")</p>
+    </header>
+    <p class="guide-link"><a class="button" href="@L.Link("guide/tournament")">@L.H("Read the tournament guide", "請看比賽使用說明", "大会の使い方") ›</a></p>
+    <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a></p>
+</main>

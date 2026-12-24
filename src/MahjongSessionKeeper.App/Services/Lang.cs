@@ -44,7 +44,15 @@ public sealed class Lang(IJSRuntime js)
         _ => "zh-Hant",
     };
 
-    public async Task InitializeAsync()
+    /// <summary>The address of a public page in this language (<see cref="PublicPages"/>), for links.</summary>
+    public string Link(string page) => PublicPages.Address(page, Mode);
+
+    /// <summary>
+    /// The language picked on this device; without one, the language of the address opened (/zh, /ja), then the browser's.
+    /// The script in index.html hides the text sent with the page by the same order: change both together.
+    /// </summary>
+    /// <param name="address">The address opened, relative to the app's root.</param>
+    public async Task InitializeAsync(string address)
     {
         try
         {
@@ -52,6 +60,12 @@ public sealed class Lang(IJSRuntime js)
             if (Enum.TryParse<Language>(stored, out var mode) && Enum.IsDefined(mode))
             {
                 Mode = mode;
+            }
+            else if (PublicPages.LanguageOf(address) is { } asked)
+            {
+                Mode = asked;
+                // Kept, so a game started from here stays in this language.
+                await js.InvokeVoidAsync("localStorage.setItem", StorageKey, asked.ToString());
             }
             else
             {

@@ -41,7 +41,7 @@ Run the tests with `dotnet test`. Browsers allow camera access only on `https://
 
 ## Deployment (GitHub Pages)
 
-`.github/workflows/deploy-pages.yml` runs the tests and builds the app on every push and pull request. Pushes to `main` are also deployed to `https://<owner>.github.io/<repo>/`. The workflow sets the app's `<base href>` to the repo path, adds `404.html` so in-app links survive a page reload, and adds `.nojekyll` so GitHub serves the `_framework` folder.
+`.github/workflows/deploy-pages.yml` runs the tests and builds the app on every push and pull request. Pushes to `main` are also deployed to `https://<owner>.github.io/<repo>/`. The workflow sets the app's `<base href>` to the repo path, runs `tools/prerender`, which writes the public pages (home, guides, tournaments, terms) as files with their own text in English, Chinese (`/zh`) and Japanese (`/ja`) for search engines, adds `404.html` so in-app links survive a page reload, and adds `.nojekyll` so GitHub serves the `_framework` folder.
 
 One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 

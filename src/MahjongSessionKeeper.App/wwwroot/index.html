@@ -7,8 +7,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#10201a" />
     <title>Mahjong Session Keeper</title>
-    <!-- What search engines show under the title. -->
+    <!-- What search engines show under the title. tools/prerender gives each public page its own title, description and text. -->
     <meta name="description" content="Free mahjong score keeper for your phone. Photograph the winning hand to score it, in riichi or Zung Jung rules, share live scores and run tournaments." />
+    <!-- The card shown when someone shares a link. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mahjong Session Keeper" />
+    <meta property="og:title" content="Mahjong Session Keeper" />
+    <meta property="og:description" content="Free mahjong score keeper for your phone. Photograph the winning hand to score it, in riichi or Zung Jung rules, share live scores and run tournaments." />
+    <meta property="og:image" content="https://mjkeeper.win/img/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!-- Rewritten to "/<repo-name>/" by the GitHub Pages workflow. -->
     <base href="/" />
     <!-- iPhones only give notifications to sites added to the home screen with a manifest. -->
@@ -24,6 +33,19 @@
     <!-- If you add any scoped CSS files, uncomment the following to load them
     <link href="MahjongSessionKeeper.App.styles.css" rel="stylesheet" /> -->
     <script type="importmap"></script>
+    <script>
+        // The text sent with a public page is in one language. If this phone uses another, hide it until the app has loaded.
+        // Same order as Lang.InitializeAsync: the language picked, then the address's, then the browser's.
+        (() => {
+            let picked = null;
+            try { picked = localStorage.getItem("msk.language"); } catch { }
+            const page = document.documentElement.lang.slice(0, 2);
+            const browser = navigator.language.slice(0, 2);
+            const mine = { English: "en", Chinese: "zh", Both: "zh", Japanese: "ja" }[picked]
+                ?? (page !== "en" ? page : browser === "zh" || browser === "ja" ? browser : "en");
+            if (mine !== page) document.documentElement.classList.add("other-language");
+        })();
+    </script>
 </head>
 
 <body>

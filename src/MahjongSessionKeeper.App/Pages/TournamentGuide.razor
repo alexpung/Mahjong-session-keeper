@@ -1,14 +1,16 @@
 @page "/guide/tournament"
+@page "/zh/guide/tournament"
+@page "/ja/guide/tournament"
 @inject IJSRuntime JS
 
 @* How to run, play in and judge a tournament. Linked from the tournament pages and the user guide.
    Buttons are named here as they read on screen in each language: change both together. *@
 
-<PageTitle>@L.T("Tournament guide", "比賽使用說明", "大会の使い方") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@PublicPages.Title("guide/tournament", L.Mode)</PageTitle>
 
 <main class="page user-guide">
     <header class="page-header with-back">
-        <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+        <a class="back" href="@L.Link("tournament")">‹ @L.H("Tournaments", "比賽", "大会")</a>
         <LanguagePicker />
         <h1>@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</h1>
         <p>@L.H("For organizers, players and judges, with many tables playing at once.", "供主辦、玩家及裁判參考，適合多桌同時進行的比賽。", "多くの卓で同時に行う大会の、主催者・プレイヤー・審判向けの説明です。")</p>
@@ -38,7 +40,7 @@
         <ol>
             <li>
                 @L.H("Open this page and tap “New tournament”:", "開啟以下頁面，按「新比賽」：", "次のページを開き、「新しい大会」をタップします：")
-                <a href="tournament">@L.H("Tournaments", "比賽", "大会")</a>
+                <a href="@L.Link("tournament")">@L.H("Tournaments", "比賽", "大会")</a>
             </li>
             <li>@L.H("Give it a name and choose how players enter: one code for everyone, or a list of names with a code for each player.", "輸入名稱，並選擇報名方式：所有人共用一個代碼，或使用玩家名單，每人一個專屬代碼。", "大会名を入力し、エントリー方法を選びます。全員共通のコードか、名簿を使って一人ずつの専用コードです。")</li>
             <li>@L.H("The buttons below open the other settings, a page each. Each button shows what is set now.", "下方按鈕各開啟一頁設定，按鈕上會顯示目前的設定。", "その下のボタンから、他の設定を1ページずつ開けます。ボタンには今の設定が表示されます。")</li>
@@ -194,8 +196,8 @@
         </dl>
     </section>
 
-    <p class="user-guide-end"><a class="button primary" href="tournament">@L.H("Go to Tournaments", "前往比賽頁面", "大会のページへ")</a></p>
-    <p><a href="guide">@L.H("The user guide explains entering hands, photos and single games", "一般使用說明：輸入牌、拍照及單場牌局", "手牌の入力、写真、通常の対局については「使い方」へ") ›</a></p>
+    <p class="user-guide-end"><a class="button primary" href="@L.Link("tournament")">@L.H("Go to Tournaments", "前往比賽頁面", "大会のページへ")</a></p>
+    <p><a href="@L.Link("guide")">@L.H("The user guide explains entering hands, photos and single games", "一般使用說明：輸入牌、拍照及單場牌局", "手牌の入力、写真、通常の対局については「使い方」へ") ›</a></p>
 
     <VersionLine />
 </main>

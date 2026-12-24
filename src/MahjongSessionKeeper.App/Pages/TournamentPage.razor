@@ -61,7 +61,7 @@
         }
         <header class="page-header with-back">
             <div class="header-row wraps">
-                <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+                <a class="back" href="@L.Link("tournament")">‹ @L.H("Tournaments", "比賽", "大会")</a>
                 <div class="guest-tools">
                     @if (view is not null)
                     {
@@ -91,7 +91,7 @@
                 <strong>@removed</strong>
                 <p>@L.H("This tournament is no longer available: the organizer deleted it, or it has expired.") @L.H("It has been removed from your list.", "已從你的列表移除。", "一覧から削除しました。")</p>
             </section>
-            <a class="button primary" href="tournament">@L.H("Back to Tournaments", "返回比賽頁面", "大会ページに戻る")</a>
+            <a class="button primary" href="@L.Link("tournament")">@L.H("Back to Tournaments", "返回比賽頁面", "大会ページに戻る")</a>
         }
         else if (view is not { } v)
         {
@@ -340,7 +340,7 @@
                             <span class="sub-label">@L.H("Your nickname", "你的暱稱", "ニックネーム")</span>
                             <input type="text" maxlength="@GameSession.MaxNameLength" autocomplete="nickname" value="@nickname" @oninput='e => nickname = (string?)e.Value ?? ""' />
                         </label>
-                        <p class="hint small"><a href="terms" target="_blank">@L.H("By entering you agree to the terms of use", "報名即表示你同意使用條款", "エントリーすると利用規約に同意したことになります")</a></p>
+                        <p class="hint small"><a href="@L.Link("terms")" target="_blank">@L.H("By entering you agree to the terms of use", "報名即表示你同意使用條款", "エントリーすると利用規約に同意したことになります")</a></p>
                         <button type="submit" class="@(v.WaitingAs is null ? "primary" : "")" disabled="@(busy || string.IsNullOrWhiteSpace(nickname) || nickname.Trim() == v.WaitingAs)">@L.H("Enter", "報名", "エントリー")</button>
                     </form>
                 }
@@ -431,7 +431,7 @@
                     <p class="hint">@L.H("Enter it on another phone to play from there. Keep it to yourself.", "在另一部手機輸入便可改用該手機參賽。請勿告訴別人。", "別のスマホで入力すると、そちらで参加できます。人には見せないでください。")</p>
                 </details>
             }
-            <p class="hint"><a href="tournament/@v.Code/screen">@L.H("Big screen", "大螢幕", "大画面")</a> · <a href="guide/tournament">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
+            <p class="hint"><a href="tournament/@v.Code/screen">@L.H("Big screen", "大螢幕", "大画面")</a> · <a href="@L.Link("guide/tournament")">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
         }
     }
 </main>

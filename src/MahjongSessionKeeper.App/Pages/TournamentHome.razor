@@ -1,4 +1,6 @@
 @page "/tournament"
+@page "/zh/tournament"
+@page "/ja/tournament"
 @using System.Net
 @using MahjongSessionKeeper.Domain.Tournaments
 @inject Account Account
@@ -6,16 +8,16 @@
 @inject TournamentCodes Codes
 @inject NavigationManager Nav
 
-<PageTitle>@L.T("Tournaments", "比賽", "大会") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@PublicPages.Title("tournament", L.Mode)</PageTitle>
 
 <main class="page tournament">
     <header class="page-header with-back">
-        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
         <LanguagePicker />
         <h1>@L.H("Tournaments", "比賽", "大会")</h1>
     </header>
 
-    <p class="guide-link"><a class="button" href="guide/tournament">@L.H("Read the tournament guide", "請看比賽使用說明", "大会の使い方") ›</a></p>
+    <p class="guide-link"><a class="button" href="@L.Link("guide/tournament")">@L.H("Read the tournament guide", "請看比賽使用說明", "大会の使い方") ›</a></p>
 
     @if (!Account.IsConfigured)
     {
@@ -63,7 +65,7 @@
         </section>
     }
 
-    <p class="hint small terms-link"><a href="terms">@L.H("Terms of use", "使用條款", "利用規約")</a></p>
+    <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a></p>
 
     <VersionLine />
 </main>
