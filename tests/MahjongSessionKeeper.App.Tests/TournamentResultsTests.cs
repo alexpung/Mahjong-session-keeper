@@ -115,15 +115,16 @@ public class TournamentResultsTests
             new(0, PenaltyKind.Points, 20000, AdjustmentReason.FalseWin, "ron on 5p", new(0, 1, 2), T0.AddMinutes(5)),
             new(2, PenaltyKind.DeadHand, 0, AdjustmentReason.Other, "Too few tiles", null, T0.AddMinutes(9)),
             new(3, PenaltyKind.Pool, 1000, AdjustmentReason.WrongCall, null, null, T0.AddMinutes(12)),
+            new(3, PenaltyKind.Warning, 0, AdjustmentReason.Conduct, "Phone rang", null, T0.AddMinutes(15)),
         ];
         t = t.Replace(seats[1], t.Players.Single(p => p.Substitute).Id, 2000, disqualify: false);
         t = t.FinishRound(new Dictionary<int, TableResult> { [1] = new([40000, 30000, 20000, 10000], [323, 100, -200, -423], [1, 2, 3, 4]) { Penalties = given } }, T0.AddHours(1));
         var rows = Rows(t, 2).Skip(3).ToList();
-        Assert.Equal([seats[0], seats[2], seats[3], seats[1]], rows.Select(r => t.Players.Single(p => p.Name == r[3].Text).Id));
-        Assert.Equal((string?[])["East 2, 2 honba", null, null, null], rows.Select(r => r[2].Text));
-        Assert.Equal((string?[])["Off the result", "Dead hand", "Into the pool", "For being replaced"], rows.Select(r => r[4].Text));
-        Assert.Equal([-20000, null, -1000, -2000], rows.Select(r => r[5].Number));
-        Assert.Equal((string?[])["Chombo: false win · ron on 5p", "Too few tiles", "Wrong call", null], rows.Select(r => r[6].Text));
+        Assert.Equal([seats[0], seats[2], seats[3], seats[3], seats[1]], rows.Select(r => t.Players.Single(p => p.Name == r[3].Text).Id));
+        Assert.Equal((string?[])["East 2, 2 honba", null, null, null, null], rows.Select(r => r[2].Text));
+        Assert.Equal((string?[])["Off the result", "Dead hand", "Into the pool", "Warning", "For being replaced"], rows.Select(r => r[4].Text));
+        Assert.Equal([-20000, null, -1000, null, -2000], rows.Select(r => r[5].Number));
+        Assert.Equal((string?[])["Chombo: false win · ron on 5p", "Too few tiles", "Wrong call", "Slow play or conduct · Phone rang", null], rows.Select(r => r[6].Text));
         Assert.All(rows, r => Assert.Equal(["Round 1", 1m], new object?[] { r[0].Text, r[1].Number }));
     }
 

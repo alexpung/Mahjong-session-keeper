@@ -135,6 +135,7 @@ public static class TournamentResults
     private static string Kind(Lang L, PenaltyKind kind) => kind switch
     {
         PenaltyKind.DeadHand => L.T("Dead hand", "放棄和牌", "アガリ放棄"),
+        PenaltyKind.Warning => L.T("Warning", "警告", "警告"),
         PenaltyKind.Pool => L.T("Into the pool", "放到供託", "供託"),
         PenaltyKind.Replaced => L.T("For being replaced", "被替補", "交代"),
         _ => L.T("Off the result", "從結果扣除", "結果から減点"),
