@@ -53,7 +53,7 @@
                         }
                         <span class="penalty-what">@What(e)</span>
                     </div>
-                    @if (Why(e) is { } why)
+                    @if (AdjustmentText.Why(L, e) is { } why)
                     {
                         <div>@why</div>
                     }
@@ -70,9 +70,6 @@
         PenaltyKind.Replaced => L.H($"−{e.Points:N0} for being replaced", $"被替補，扣 {e.Points:N0} 分", $"交代により −{e.Points:N0}点"),
         _ => L.H($"−{e.Points:N0} off the result", $"從結果扣 {e.Points:N0} 分", $"結果から −{e.Points:N0}点"),
     };
-
-    private string? Why(PenaltyEntry e) =>
-        e.Kind == PenaltyKind.DeadHand ? e.Note : e.Reason is { } reason ? AdjustmentText.Why(L, reason, e.Note) : null;
 
     private string Where(PenaltyEntry e)
     {

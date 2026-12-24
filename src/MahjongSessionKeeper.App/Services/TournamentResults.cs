@@ -1,10 +1,11 @@
+using System.Globalization;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
 
 namespace MahjongSessionKeeper.App.Services;
 
-/// <summary>A tournament's results as a spreadsheet, for the organizer to keep or send round: the ranking, and every table of every round.</summary>
+/// <summary>A tournament's results as a spreadsheet, for the organizer to keep or send round: the ranking, every table of every round, and the penalties.</summary>
 public static class TournamentResults
 {
     /// <summary>"Winter Open - results.xlsx", without what file names can't hold.</summary>
@@ -16,7 +17,7 @@ public static class TournamentResults
 
     public static byte[] File(Lang L, Tournament t) => Spreadsheet.Write(Sheets(L, t));
 
-    public static IReadOnlyList<Sheet> Sheets(Lang L, Tournament t) => [Ranking(L, t), Tables(L, t)];
+    public static IReadOnlyList<Sheet> Sheets(Lang L, Tournament t) => [Ranking(L, t), Tables(L, t), Penalties(L, t)];
 
     private static Sheet Ranking(Lang L, Tournament t)
     {
@@ -107,6 +108,38 @@ public static class TournamentResults
         }
     }
 
+    /// <summary>The organizer's penalty record. A sheet of its own, last, so that it is easy to take out before the file is sent round.</summary>
+    private static Sheet Penalties(Lang L, Tournament t)
+    {
+        List<Cell> heads =
+        [
+            Cell.Heading(L.T("Round", "輪次", "回戦")), Cell.NumberHeading(L.T("Table", "牌桌", "卓")), Cell.Heading(L.T("Hand", "局", "局")),
+            Cell.Heading(L.T("Player", "玩家", "プレイヤー")), Cell.Heading(L.T("Penalty", "罰則", "罰則")), Cell.NumberHeading(L.T("Points", "分數", "点数")),
+            Cell.Heading(L.T("Reason", "原因", "理由")), Cell.Heading(L.T("Time", "時間", "時刻")),
+        ];
+        List<IReadOnlyList<Cell>> rows = [.. Title(t), heads];
+        // The tournament is over, so no table is being played.
+        foreach (var e in t.PenaltyRecord([]))
+        {
+            rows.Add(
+            [
+                Round(L, t.Rounds[e.Round - 1]), e.Table, e.Hand is { } hand ? L.Round(hand) : null, t.NameOf(e.Player), Kind(L, e.Kind),
+                Cell.Of(e.Points == 0 ? null : -e.Points, CellStyle.Whole), AdjustmentText.Why(L, e),
+                e.At?.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+            ]);
+        }
+        if (rows.Count == 3) rows.Add([L.T("No penalties", "沒有罰則", "罰則なし")]);
+        return new(L.T("Penalties", "罰則", "罰則"), rows, 3);
+    }
+
+    private static string Kind(Lang L, PenaltyKind kind) => kind switch
+    {
+        PenaltyKind.DeadHand => L.T("Dead hand", "放棄和牌", "アガリ放棄"),
+        PenaltyKind.Pool => L.T("Into the pool", "放到供託", "供託"),
+        PenaltyKind.Replaced => L.T("For being replaced", "被替補", "交代"),
+        _ => L.T("Off the result", "從結果扣除", "結果から減点"),
+    };
+
     private static IEnumerable<TournamentRound> Finished(Tournament t) => t.Rounds.Where(r => r.State == RoundState.Finished);
 
     /// <summary>Its name, and the days it was played.</summary>
@@ -115,7 +148,7 @@ public static class TournamentResults
         yield return [Cell.Heading(t.Name)];
         var first = t.Rounds.Select(r => r.StartedAt).FirstOrDefault(at => at is not null);
         var last = t.Rounds.Select(r => r.FinishedAt).LastOrDefault(at => at is not null);
-        string?[] days = [.. new[] { first, last }.Select(at => at?.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Where(d => d is not null).Distinct()];
+        string?[] days = [.. new[] { first, last }.Select(at => at?.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Where(d => d is not null).Distinct()];
         yield return [string.Join(" – ", days)];
     }
 

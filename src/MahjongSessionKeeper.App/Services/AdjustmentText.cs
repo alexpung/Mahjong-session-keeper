@@ -1,4 +1,5 @@
 using MahjongSessionKeeper.Domain.Sessions;
+using MahjongSessionKeeper.Domain.Tournaments;
 
 namespace MahjongSessionKeeper.App.Services;
 
@@ -114,6 +115,10 @@ public static class AdjustmentText
 
         return what + " (" + Why(L, a.Reason, a.Note) + ")";
     }
+
+    /// <summary>Why a penalty in the organizer's record was given, or null when nothing was said.</summary>
+    public static string? Why(Lang L, PenaltyEntry e) =>
+        e.Kind == PenaltyKind.DeadHand ? e.Note : e.Reason is { } reason ? Why(L, reason, e.Note) : null;
 
     /// <summary>The reason with the explanation given, or only that when it says it all.</summary>
     public static string Why(Lang L, AdjustmentReason reason, string? note) =>
