@@ -1121,4 +1121,115 @@ public sealed class TournamentApiTests : IDisposable
         public Task SaveAsync(SessionDocument document, CancellationToken ct) => store.SaveAsync(document, ct);
         public Task<bool> DeleteAsync(Guid id, CancellationToken ct) => store.DeleteAsync(id, ct);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_judge_rules_a_hand_dead(bool zungJung)
+    {
+        var (code, judgeCode, seats) = await Playing(Rules(zungJung));
+        var judge = Phone(judgeCode);
+        var win = zungJung ? new WinDeclaration { SelfDrawn = true, HandValue = 40, Patterns = [] } : Mangan(null);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Judge(seats[0], code, new(JudgeAction.DeadHand, 0, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.DeadHand, 0, 1, Note: "Too few tiles"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.DeadHand, 0, 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Call(seats[1], code, new(PlayerAction.Win, 0, win))).StatusCode);
+
+        var given = (await Table(seats[1], code)).Adjustments.Single().At;
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: given))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(seats[1], code, new(PlayerAction.Win, 0, win))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_dead_hand_answers_the_question_who_was_ready()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        await Call(seats[0], code, new(PlayerAction.Draw, 0));
+        foreach (var seat in new[] { 0, 2, 3 }) await Call(seats[seat], code, new(PlayerAction.Tenpai, 0, Ready: seat == 0));
+        Assert.Empty((await Table(seats[0], code)).Hands);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(Phone(judgeCode), code, new(JudgeAction.DeadHand, 0, 1))).StatusCode);
+        var s = await Table(seats[0], code);
+        Assert.Equal([true, false, false, false], Assert.IsType<DrawRecord>(s.Hands.Single()).Tenpai.ToArray());
+
+        // Called before the draw: nobody waits for them.
+        await Judge(Phone(judgeCode), code, new(JudgeAction.DeadHand, 1, 1));
+        await Call(seats[0], code, new(PlayerAction.Draw, 1));
+        foreach (var seat in new[] { 0, 2, 3 }) await Call(seats[seat], code, new(PlayerAction.Tenpai, 1, Ready: true));
+        Assert.Equal(2, (await Table(seats[0], code)).Hands.Count);
+    }
+
+    [Fact]
+    public async Task The_organizer_has_a_record_of_what_the_judges_gave()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        var ids = (await View(seats[0], code)).Tournament.Current!.Tables[0].Seats;
+        await Judge(judge, code, new(JudgeAction.DeadHand, 0, 1, Note: "Too few tiles"));
+        await Judge(judge, code, new(JudgeAction.Adjust, 0, 2, Amount: 100)); // a correction is no penalty
+        await Call(seats[0], code, new(PlayerAction.Win, 0, Mangan(null)));
+        await Judge(judge, code, new(JudgeAction.Penalty, 1, 3, Amount: 20000, Note: "Chombo"));
+        await Judge(judge, code, new(JudgeAction.PoolPenalty, 1, 0, Amount: 1000));
+
+        async Task<OrganizerView> Mine() => (await organizer.GetFromJsonAsync<OrganizerView>($"/api/tournaments/{id}", Json))!;
+        void Check(OrganizerView v, params (int, PenaltyKind, int, string?)[] expected) =>
+            Assert.Equal(expected, v.Tournament.PenaltyRecord(v.Live).Select(p => (p.Player, p.Kind, p.Points, p.Note)));
+        (int, PenaltyKind, int, string?)[] all = [(ids[1], PenaltyKind.DeadHand, 0, "Too few tiles"), (ids[3], PenaltyKind.Points, 20000, "Chombo"), (ids[0], PenaltyKind.Pool, 1000, null)];
+        var now = await Mine();
+        Check(now, all);
+        Assert.Equal([0, 1, 1], now.Tournament.PenaltyRecord(now.Live).Select(p => p.Hand!.Value.Honba));
+
+        // Whoever is replaced keeps theirs, with the one for being replaced.
+        await Do(new(OrganizerAction.Replace, ids[1], Text: "Nora", Number: 5000));
+        all = [.. all, (ids[1], PenaltyKind.Replaced, 5000, null)];
+        Check(await Mine(), all);
+
+        // Kept with the finished round. The judges get it too, the players don't.
+        Check(await Do(new(OrganizerAction.FinishRound, On: true)), all);
+        Check(await Mine(), all);
+        var judged = await View(judge, code, live: true);
+        Assert.Equal(4, judged.Tournament.PenaltyRecord(judged.Live!).Count);
+        var seen = await View(seats[0], code, live: true);
+        Assert.All(seen.Live!, l => Assert.Null(l.Penalties));
+        Assert.All(seen.Tournament.Rounds.SelectMany(r => r.Tables), t => Assert.Null(t.Result!.Penalties));
+    }
+
+    [Fact]
+    public async Task A_dead_hand_alone_does_not_make_a_game_that_was_played()
+    {
+        var (code, judgeCode, _) = await Playing();
+        await Judge(Phone(judgeCode), code, new(JudgeAction.DeadHand, 0, 1));
+        var result = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament.Current!.Tables[0].Result!;
+        Assert.False(result.Played);
+        Assert.All(result.Points, p => Assert.Equal(0, p));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_warning_costs_nothing_and_is_kept_on_record(bool ownRules)
+    {
+        var (code, judgeCode, seats) = await Playing(ownRules ? American() : null);
+        var judge = Phone(judgeCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Judge(seats[0], code, new(JudgeAction.Warn, 0, 1))).StatusCode);
+        foreach (var note in new[] { "Slow play", null, "By mistake" })
+            Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Warn, 0, 1, Note: note))).StatusCode);
+        var s = await Table(seats[1], code);
+        Assert.All(s.Scores, score => Assert.Equal(s.Settings.StartingScore, score));
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: s.Adjustments[2].At))).StatusCode);
+
+        // Scores entered and taken back leave them be.
+        if (ownRules)
+        {
+            await Judge(judge, code, new(JudgeAction.SetScores, 0, Scores: [1, 2, 3, 4]));
+            await Judge(judge, code, new(JudgeAction.Undo, 0));
+        }
+        var live = (await View(judge, code, live: true)).Live![0];
+        Assert.Equal(["Slow play", null], live.Penalties!.Select(p => p.Note));
+        Assert.All(live.Penalties!, p => Assert.Equal((PenaltyKind.Warning, 0), (p.Kind, p.Points)));
+        if (ownRules) return;
+
+        var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
+        Assert.False(done.Current!.Tables[0].Result!.Played);
+        Assert.Equal(2, done.PenaltyRecord([]).Count);
+    }
 }

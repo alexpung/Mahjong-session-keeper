@@ -810,6 +810,48 @@ section.banner p {
     gap: 0.6rem;
 }
 
+.warned-before {
+    color: var(--danger);
+    margin-left: 0.4rem;
+}
+
+.penalty-record h2 small {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.penalty-record button.selected {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.penalty-entries {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .penalty-entries li {
+        padding: 0.6rem 0;
+        border-top: 1px solid #2c4a43;
+        overflow-wrap: anywhere;
+    }
+
+    .penalty-entries small {
+        color: var(--muted);
+    }
+
+.penalty-entry-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+}
+
+.penalty-what {
+    color: var(--danger);
+}
+
 .judge-score {
     flex-direction: row;
     align-items: center;

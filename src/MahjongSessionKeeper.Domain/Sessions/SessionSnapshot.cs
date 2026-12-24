@@ -124,6 +124,7 @@ public sealed record SessionSnapshot
         if (settings is CustomSettings && hands.Count > 0) throw new FormatException("Hands can't be recorded under these rules.");
         if (adjustments.Any(a => a.ToPool && (settings is not JapaneseSettings || a.AfterHand > hands.Count)))
             throw new FormatException("The penalty sticks don't fit the session.");
+        if (settings is CustomSettings && adjustments.Any(a => a.DeadHand)) throw new FormatException("Hands can't be recorded under these rules.");
         if (SeatChanges is { } changes && (changes.Count > MaxAdjustments || changes.Any(c => c is not { Seat: >= 0 and < GameSession.PlayerCount, Hands: >= 0, Leaving.IsValid: true })))
             throw new FormatException("The seat changes don't fit the session.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
@@ -151,6 +152,10 @@ public sealed record SessionSnapshot
                 (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } ||
                  !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, n, session.PositionOf(i).Dealer))))
                 throw new FormatException($"Hand {i + 1}: the nagashi mangan payments don't fit.");
+            // A player in riichi was ready, unless a judge had ruled their hand dead.
+            if (hand is DrawRecord { Abortive: false } draw &&
+                Enumerable.Range(0, GameSession.PlayerCount).Any(seat => draw.Riichi[seat] && !draw.Tenpai[seat] && !session.HasDeadHand(seat, i)))
+                throw new FormatException($"Hand {i + 1}: the draw's payments don't fit who was ready.");
             var expected = hand switch
             {
                 WinRecord => session.PositionOf(i).Pot * JapaneseSettings.RiichiStick,
@@ -446,7 +451,7 @@ public sealed record HandSnapshot
             var fits = nagashi.Any(n => n)
                 ? !Abortive
                 : deltas.SequenceEqual(RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive));
-            if (!fits || (Abortive && tenpai.Any(t => t)) || riichi.Where((r, seat) => r && !tenpai[seat] && !Abortive).Any())
+            if (!fits || (Abortive && tenpai.Any(t => t)))
                 throw new FormatException($"{label}: the draw's payments don't fit who was ready.");
             return new DrawRecord(At) { Tenpai = [.. tenpai], Riichi = [.. riichi], Abortive = Abortive, Nagashi = [.. nagashi], DrawDeltas = [.. deltas] };
         }
@@ -568,6 +573,14 @@ public sealed record AdjustmentSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ToPool { get; init; }
 
+    /// <summary>Set for a judge's ruling that the hand was dead; no points move.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DeadHand { get; init; }
+
+    /// <summary>Set for a judge's warning; no points move.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Warning { get; init; }
+
     /// <summary>Whom it was given to, when someone else has taken their seat since.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FormerPlayer? Former { get; init; }
@@ -575,7 +588,7 @@ public sealed record AdjustmentSnapshot
     public static AdjustmentSnapshot From(PointAdjustment a) => new()
     {
         At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd, ToPool = a.ToPool,
-        Former = a.Former,
+        Former = a.Former, DeadHand = a.DeadHand, Warning = a.Warning,
     };
 
     internal PointAdjustment ToAdjustment(int index)
@@ -587,6 +600,10 @@ public sealed record AdjustmentSnapshot
             throw new FormatException($"{label}: the points must be four numbers.");
         if (ToPool && (AtEnd || Deltas[Seat] >= 0 || Deltas[Seat] % JapaneseSettings.RiichiStick != 0 || Deltas.Where((d, i) => i != Seat).Any(d => d != 0)))
             throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
+        if (DeadHand && (AtEnd || ToPool || Deltas.Any(d => d != 0)))
+            throw new FormatException($"{label}: a dead hand moves no points.");
+        if (Warning && (AtEnd || ToPool || DeadHand || Deltas.Any(d => d != 0)))
+            throw new FormatException($"{label}: a warning moves no points.");
         if (Former is { IsValid: false })
             throw new FormatException($"{label}: the name isn't valid.");
         string? note;
@@ -598,6 +615,6 @@ public sealed record AdjustmentSnapshot
         {
             throw new FormatException($"{label}: {e.Message}", e);
         }
-        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool, Former);
+        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool, Former, DeadHand, Warning);
     }
 }

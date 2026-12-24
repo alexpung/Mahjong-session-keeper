@@ -203,12 +203,16 @@ public sealed class TournamentService : IDisposable
         return (T?)await reading.GetOrAdd(what, mine).Value.WaitAsync(ct);
     }
 
-    public async Task<IReadOnlyList<LiveTable>> LiveAsync(Tournament t, CancellationToken ct)
+    /// <param name="penalties">With what the judges gave there, for the organizer and the judges.</param>
+    public async Task<IReadOnlyList<LiveTable>> LiveAsync(Tournament t, CancellationToken ct, bool penalties = false)
     {
         var live = new List<LiveTable>();
         foreach (var table in t.Current?.Tables ?? [])
             if (await GetTableAsync(table.SessionId, ct) is { } d)
-                live.Add(liveTables.GetValue(d, x => LiveTable.Of(table.Number, x.Snapshot.ToSession(), x.JudgeWanted)));
+            {
+                var now = liveTables.GetValue(d, x => LiveTable.Of(table.Number, x.Snapshot.ToSession(), x.JudgeWanted));
+                live.Add(penalties || now.Penalties is null ? now : now with { Penalties = null });
+            }
         return live;
     }
 

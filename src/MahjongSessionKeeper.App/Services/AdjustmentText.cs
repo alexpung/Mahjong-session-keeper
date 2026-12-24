@@ -79,7 +79,15 @@ public static class AdjustmentText
         var amount = Math.Abs(own).ToString("N0");
         var receivers = Enumerable.Range(0, GameSession.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();
         string what;
-        if (a.AtEnd)
+        if (a.DeadHand)
+        {
+            var hand = a.AfterHand < s.Hands.Count || !s.IsOver ? L.Round(s, Math.Min(a.AfterHand, s.Hands.Count)) : null;
+            what = L.T($"{who}: dead hand", $"{who}：放棄和牌", $"{who}：アガリ放棄") + (hand is null ? "" : $" · {hand}");
+            return a.Note is null ? what : what + " (" + a.Note + ")";
+        }
+        if (a.Warning)
+            what = L.T($"{who}: warning", $"{who}：警告", $"{who}：警告");
+        else if (a.AtEnd)
             what = L.T($"{who}: −{amount} off the result", $"{who}：從結果扣 {amount} 分", $"{who}：結果から −{amount}点");
         else if (a.ToPool)
             what = L.T($"{who}: {amount} into the pool", $"{who}：放 {amount} 分到供託", $"{who}：{amount}点を供託");
@@ -106,8 +114,10 @@ public static class AdjustmentText
         else
             what = L.T($"{who} +{amount}", $"{who} 加 {amount} 分", $"{who} +{amount}点");
 
-        var why = a.Reason == AdjustmentReason.Other && a.Note is { } text ? text
-            : ShortReason(L, a.Reason) + (a.Note is { } note ? $" · {note}" : "");
-        return what + " (" + why + ")";
+        return what + " (" + Why(L, a.Reason, a.Note) + ")";
     }
+
+    /// <summary>The reason with the explanation given, or only that when it says it all.</summary>
+    public static string Why(Lang L, AdjustmentReason reason, string? note) =>
+        reason == AdjustmentReason.Other && note is not null ? note : ShortReason(L, reason) + (note is null ? "" : $" · {note}");
 }

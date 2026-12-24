@@ -420,4 +420,59 @@ public class RiichiSessionTests
         Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { Deltas = [0, 1000, 0, 0] }] }).ToSession());
         Assert.Throws<FormatException>(() => (snapshot with { Adjustments = [snapshot.Adjustments![0] with { AfterHand = 3 }] }).ToSession());
     }
+
+    [Fact]
+    public void A_dead_hand_cannot_win_or_declare_riichi_until_the_hand_is_over()
+    {
+        var s = New().RuleHandDead(1, "Too few tiles", T0);
+        Assert.Equal([25000, 25000, 25000, 25000], s.Scores.ToArray());
+        Assert.Throws<InvalidOperationException>(() => Win(s, 1, 0));
+        Assert.Throws<InvalidOperationException>(() => s.ToggleRiichi(1));
+        Assert.Throws<InvalidOperationException>(() => s.RuleHandDead(1, null, T0));
+
+        // They still pay, and the next hand is a new one.
+        var next = Win(s, 2, 1);
+        Assert.False(next.HasDeadHand(1));
+        Assert.Equal(1, Win(next, 1, 0).Hands.OfType<WinRecord>().Last().Winner);
+        // Taken back only by undoing the hand first; played over, the hand is still dead.
+        Assert.Throws<InvalidOperationException>(() => next.RemoveAdjustment(0));
+        Assert.True(next.UndoLastHand().HasDeadHand(1));
+        Assert.False(next.UndoLastHand().RemoveAdjustment(0).HasDeadHand(1));
+        Assert.True(SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession().HasDeadHand(1));
+    }
+
+    [Fact]
+    public void A_dead_hand_is_not_ready_at_a_draw_even_after_riichi()
+    {
+        var s = New().ToggleRiichi(1).RuleHandDead(1, null, T0).RecordRiichiDraw([false, true, true, false], abortive: false, T0);
+        Assert.Equal([24000, 23000, 28000, 24000], s.Scores.ToArray());
+        Assert.Equal(1, s.Pot);
+        var saved = SessionSnapshot.From(s);
+        Assert.Equal(s.Scores.ToArray(), saved.ToSession().Scores.ToArray());
+        // Without the ruling, a player in riichi was ready.
+        Assert.Throws<FormatException>(() => (saved with { Adjustments = null }).ToSession());
+    }
+
+    [Fact]
+    public void A_dead_hand_stays_with_its_hand_when_a_second_ron_is_recorded_or_undone()
+    {
+        var first = Win(Win(New(), 1, 0), 1, 0); // hand 2
+        var s = first.RuleHandDead(3, null, T0); // in hand 3
+        RiichiValue value = new(1, 30);
+        // Dan's hand was good in hand 2.
+        var both = s.RecordRiichiWin(3, 0, value, [], T0, sameDiscard: true);
+        Assert.True(both.HasDeadHand(3));
+        Assert.True(both.UndoLastHand().HasDeadHand(3));
+        Assert.False(Win(both, 2, 0).HasDeadHand(3));
+
+        // Undoing hand 2 itself: it is played over with a good hand, and hand 3 with the dead one.
+        var over = s.UndoLastHand();
+        Assert.False(over.HasDeadHand(3));
+        Assert.True(Win(over, 1, 0).HasDeadHand(3));
+
+        // Dead in the hand that was won: no second ron.
+        var dead = Win(New().RuleHandDead(3, null, T0), 1, 0);
+        Assert.Throws<InvalidOperationException>(() => dead.RecordRiichiWin(3, 0, value, [], T0, sameDiscard: true));
+    }
+
 }

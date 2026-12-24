@@ -72,12 +72,13 @@ public static class TableRules
         }
     }
 
-    /// <summary>Records the draw once everyone has said whether they were ready; players in riichi were.</summary>
+    /// <summary>Records the draw once everyone has said whether they were ready; players in riichi were, and a dead hand wasn't.</summary>
     private static SessionDocument WhenAllAnswered(SessionDocument table, GameSession s, IReadOnlyList<TableCall> answers, DateTimeOffset now)
     {
         var ready = new bool[GameSession.PlayerCount];
         for (var seat = 0; seat < ready.Length; seat++)
         {
+            if (s.HasDeadHand(seat)) continue; // not ready, whatever they say
             if (s.PendingRiichi[seat]) ready[seat] = true;
             else if (answers.LastOrDefault(a => a.Seat == seat) is { } answer) ready[seat] = answer.Ready;
             else return Saved(table, s, answers);
@@ -108,7 +109,7 @@ public static class TableRules
         // A win may also be for the hand just over, on the same discard.
         if (call.Hand != s.Hands.Count && !(call.Action == JudgeAction.Win && s.IsLastRonHand(call.Hand)))
             throw new InvalidOperationException(MovedOn);
-        if (s.Settings is CustomSettings && call.Action is not (JudgeAction.SetScores or JudgeAction.Undo or JudgeAction.Penalty or JudgeAction.CancelPenalty))
+        if (s.Settings is CustomSettings && call.Action is not (JudgeAction.SetScores or JudgeAction.Undo or JudgeAction.Penalty or JudgeAction.Warn or JudgeAction.CancelPenalty))
             throw new InvalidOperationException(OnlyScores);
         try
         {
@@ -130,12 +131,17 @@ public static class TableRules
                 JudgeAction.Adjust => Adjust(s, Seat(call), call.Amount, call.Note, now),
                 JudgeAction.Penalty => Penalize(s, Seat(call), call.Amount, call.Note, now),
                 JudgeAction.PoolPenalty => IntoPool(s, Seat(call), call.Amount, call.Note, now),
+                JudgeAction.DeadHand => s.RuleHandDead(Seat(call), call.Note, now),
+                JudgeAction.Warn => s.Warn(Seat(call), call.Note, now),
                 JudgeAction.CancelPenalty => CancelPenalty(s, call.Given),
                 JudgeAction.SetScores => SetScores(s, call.Scores, now),
                 JudgeAction.End => s.EndNow(now),
                 _ => throw new FormatException("Unknown action."),
             };
-            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.PoolPenalty or JudgeAction.CancelPenalty ? table.Calls : null)
+            // Theirs may have been the only answer still missing.
+            if (call.Action == JudgeAction.DeadHand && after.DrawCalled)
+                return WhenAllAnswered(table, after, [.. (table.Calls ?? []).Where(c => c.Kind == TableCallKind.Tenpai && c.Hand == call.Hand)], now) with { JudgeWanted = null };
+            return Saved(table, after, call.Action is JudgeAction.Riichi or JudgeAction.Adjust or JudgeAction.Penalty or JudgeAction.PoolPenalty or JudgeAction.DeadHand or JudgeAction.Warn or JudgeAction.CancelPenalty ? table.Calls : null)
                 with { JudgeWanted = null }; // a judge is there
         }
         catch (ArgumentException e)
@@ -169,14 +175,14 @@ public static class TableRules
 
     private static GameSession CancelPenalty(GameSession s, DateTimeOffset? given)
     {
-        var at = s.Adjustments.FindIndex(a => (a.AtEnd || a.ToPool) && a.At == given);
+        var at = s.Adjustments.FindIndex(a => a.IsPenalty && a.At == given);
         return at >= 0 ? s.RemoveAdjustment(at) : throw new InvalidOperationException("That penalty has already been taken back.");
     }
 
     /// <summary>The scores a judge entered are the whole game: without them it is as it was at the start, but for the penalties.</summary>
     private static GameSession WithoutScores(GameSession s) =>
-        s.Adjustments.All(a => a.AtEnd) ? s.Reopen()
-            : (SessionSnapshot.From(s) is var table ? table with { EndedEarlyAt = null, Adjustments = [.. table.Adjustments!.Where((_, i) => s.Adjustments[i].AtEnd)] } : table).ToSession();
+        s.Adjustments.All(a => a.IsPenalty) ? s.Reopen()
+            : (SessionSnapshot.From(s) is var table ? table with { EndedEarlyAt = null, Adjustments = [.. table.Adjustments!.Where((_, i) => s.Adjustments[i].IsPenalty)] } : table).ToSession();
 
     private static GameSession SetScores(GameSession s, IReadOnlyList<int>? scores, DateTimeOffset now)
     {

@@ -133,7 +133,7 @@
     [Parameter] public EventCallback<int> OnShowHand { get; set; }
 
     /// <summary>What changed the scores at the table outside a hand. Penalties have a row of their own.</summary>
-    private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => !a.AtEnd);
+    private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => a is { AtEnd: false, DeadHand: false, Warning: false });
 
     /// <summary>The first hand of the two rounds (East and South, then West and North) that hand <paramref name="last"/> closes.</summary>
     private int BlockStart(int last)
