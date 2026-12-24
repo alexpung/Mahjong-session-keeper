@@ -129,6 +129,7 @@
         // Riichi gone: so are ippatsu and the ura dora.
         if (Context.Riichi == RiichiCall.None) Context.Bonuses &= ~RiichiBonus.Ippatsu;
         if (Context.Riichi != RiichiCall.None) Context.Bonuses &= ~(RiichiBonus.FirstDraw | RiichiBonus.Renhou);
+        Context.ArrangePair();
         return Changed.InvokeAsync();
     }
 }

@@ -36,7 +36,11 @@
         <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。", $"{photo.ElapsedMs}ミリ秒で{foundCount}枚の牌を見つけました。写真と見比べて確認してください。")</p>
         @if (indicators.Count > 0)
         {
-            <p class="hint small">@L.H("Dora indicators found apart from the hand (gold on the photo): the top row or left tile as dora, the bottom row or right tile as ura-dora. Check them under Dora below.", "在手牌以外找到寶牌指示牌（相片上以金色標示）：上行或左邊為寶牌，下行或右邊為裏寶牌。請在下面「寶牌」檢查。", "手牌から離れたドラ表示牌を見つけました（写真では金色）。上の段または左がドラ、下の段または右が裏ドラです。下の「ドラ」で確認してください。")</p>
+            <p class="hint small">@L.H("Dora indicators found apart from the hand (gold on the photo). After riichi, the top row or left tile is the dora and the bottom row or right tile the ura-dora; without riichi, a single row is all dora. Check them under Dora below.", "在手牌以外找到寶牌指示牌（相片上以金色標示）。立直時，上行或左邊為寶牌，下行或右邊為裏寶牌；沒有立直時，單獨一行全是寶牌。請在下面「寶牌」檢查。", "手牌から離れたドラ表示牌を見つけました（写真では金色）。リーチ時は上の段または左がドラ、下の段または右が裏ドラです。リーチなしの一列は全てドラです。下の「ドラ」で確認してください。")</p>
+        }
+        else if (FindDora)
+        {
+            <p class="hint small">@L.H("No dora indicators found in the photo. Add them by hand with + under Dora below.", "相片中找不到寶牌指示牌。請在下面「寶牌」用 + 自行加入。", "写真にドラ表示牌が見つかりませんでした。下の「ドラ」の + で追加してください。")</p>
         }
         @if (strays.Count > 0)
         {
@@ -244,7 +248,7 @@
     [Parameter] public bool FindDora { get; set; }
 
     /// <summary>Told the dora and ura-dora indicators found in the photo (once per photo, only when some were found).</summary>
-    [Parameter] public Action<IReadOnlyList<Tile>, IReadOnlyList<Tile>>? OnIndicators { get; set; }
+    [Parameter] public Action<IReadOnlyList<Tile>, IReadOnlyList<Tile>, bool>? OnIndicators { get; set; }
 
     /// <summary>Boxes of the dora indicators found in the photo.</summary>
     private IReadOnlyList<int> indicators = [];
@@ -335,7 +339,8 @@
             var (dora, ura) = HandAssembler.FindIndicators(detections, Photo.Height);
             indicators = [.. dora, .. ura];
             if (indicators.Count > 0)
-                OnIndicators?.Invoke([.. dora.Select(i => Tile.Parse(detections[i].Label))], [.. ura.Select(i => Tile.Parse(detections[i].Label))]);
+                OnIndicators?.Invoke([.. dora.Select(i => Tile.Parse(detections[i].Label))], [.. ura.Select(i => Tile.Parse(detections[i].Label))],
+                    dora.Count == 1 && ura.Count == 1 && HandAssembler.InOneRow(detections[dora[0]], detections[ura[0]]));
         }
         var arranged = HandAssembler.Arrange(detections, out strays, Photo.Height, indicators);
         foundCount = arranged.Count;

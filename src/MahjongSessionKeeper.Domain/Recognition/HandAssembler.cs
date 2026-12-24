@@ -609,7 +609,9 @@ public static class HandAssembler
     /// <summary>
     /// Dora indicators laid out apart from the hand, for riichi: two tiles side by side (the left one the dora
     /// indicator, the right one the ura-dora indicator), or two rows of one to five tiles, one above the other
-    /// (the top row dora indicators, the bottom row ura-dora). The group stands on its own: upright tiles of the
+    /// (the top row dora indicators, the bottom row ura-dora). A hand won without riichi has no ura-dora: its
+    /// indicators are one tile, or one row of them, all dora (two side by side are still returned as one of each:
+    /// the caller knows whether riichi was declared, see <see cref="InOneRow"/>). The group stands on its own: upright tiles of the
     /// hand's size, touching each other and at least <see cref="IndicatorApart"/> tile lengths from every other
     /// tile. Nothing is found when no such group, or more than one, is in the photo, when there is no hand beside it, or
     /// when other tiles lie about (discards or walls: a photo of the whole table).
@@ -634,9 +636,10 @@ public static class HandAssembler
         }
 
         var found = new List<(List<int> Dora, List<int> Ura)>();
+        var doraOnly = new List<List<int>>();
         foreach (var g in groups)
         {
-            if (g.Count is < 2 or > 10 || g.Any(i => IsFaceDown(detections[i]) || Aspect(detections[i]) > 1.0
+            if (g.Count > 10 || g.Any(i => IsFaceDown(detections[i]) || Aspect(detections[i]) > 1.0
                 || detections[i].Confidence < MinConfidence || !Tile.TryParse(detections[i].Label, out _))) continue;
             if (g.Any(i => Math.Abs(Long(detections[i]) - handSize) > (SizeRatio - 1) * handSize)) continue;
             // the rest of the hand is still a hand without it
@@ -652,8 +655,46 @@ public static class HandAssembler
             else if (rows.Count == 2 && rows[0].Count == rows[1].Count && rows[0].Count <= 5
                 && rows[0].Zip(rows[1]).All(p => Stacked(detections[p.First], detections[p.Second])))
                 found.Add((rows[0], rows[1]));
+            else if (rows.Count == 1 && g.Count <= 5 && IsDoraRow(detections, rows[0], hand, photoHeight))
+                doraOnly.Add(rows[0]);
         }
+        if (found.Count == 0 && doraOnly.Count == 1) return (doraOnly[0], []);
         return found.Count == 1 ? (found[0].Dora, found[0].Ura) : ([], []);
+    }
+
+    /// <summary>
+    /// One tile, or a row of three to five, apart from the hand is taken for dora indicators only when it can be
+    /// nothing else: off the hand's rows, and the hand has its full count without it (13 tiles, or 14 with the
+    /// winning one; a kong counts as three), so it is no meld and no tile of the hand laid aside. With 13, one
+    /// tile that completes the hand is the winning tile.
+    /// </summary>
+    private static bool IsDoraRow(IReadOnlyList<Detection> detections, List<int> row, List<int> hand, double photoHeight)
+    {
+        // cut off by the photo's edge: the wall or a discard, not something laid out to be read
+        if (row.Any(i => detections[i].X < 1 || detections[i].Y < 1)) return false;
+        if (row.Zip(row.Skip(1)).Any(p => !Beside(detections[p.First], detections[p.Second]))) return false;
+        if (row.Any(i => hand.Any(h => !row.Contains(h) &&
+            Math.Abs(detections[h].CenterY - detections[i].CenterY) < 0.5 * Long(detections[i])))) return false;
+
+        var rest = Arrange(detections, out _, photoHeight, row);
+        var melds = FindMelds(detections, rest);
+        var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
+        var concealed = rest.Where((_, i) => !inMelds.Contains(i)).Select(t => t.Tile).ToList();
+        var count = concealed.Count + 3 * melds.Count;
+        if (count == 14) return true;
+        if (count != 13) return false;
+        if (row.Count > 1 || concealed.Any(t => t is null)) return row.Count > 1;
+        var last = Tile.Parse(detections[row[0]].Label);
+        return !ZungJungScorer.IsComplete(new WinningHand([.. concealed.Select(t => t!.Value), last],
+            [.. melds.Select(m => m.Meld)], last, false, Wind.East));
+    }
+
+    /// <summary>Two tiles lie side by side, not one above the other.</summary>
+    public static bool InOneRow(Detection a, Detection b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return Beside(a, b);
     }
 
     /// <summary>Tiles of the indicators' group touch: gaps under this share of a tile length.</summary>

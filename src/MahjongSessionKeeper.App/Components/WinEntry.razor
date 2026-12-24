@@ -423,13 +423,7 @@
     }
 
     /// <summary>Dora and ura-dora indicators read from the photo replace any entered before.</summary>
-    private void Indicators(IReadOnlyList<Tile> dora, IReadOnlyList<Tile> ura)
-    {
-        riichi.Dora.Clear();
-        riichi.Dora.AddRange(dora);
-        riichi.Ura.Clear();
-        riichi.Ura.AddRange(ura);
-    }
+    private void Indicators(IReadOnlyList<Tile> dora, IReadOnlyList<Tile> ura, bool sideBySide) => riichi.SetFromPhoto(dora, ura, sideBySide);
 
     /// <summary>The red fives marked in the hand: they count as dora (up to the rules' number).</summary>
     private void RedFives(IReadOnlyList<Tile> red, bool winning)
