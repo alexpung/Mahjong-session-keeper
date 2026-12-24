@@ -1,6 +1,10 @@
-@* Under a player's name: penalties, which come off the result and not the score at the table. *@
+@* Under a player's name: a dead hand in the hand being played, and penalties, which come off the result and not the score at the table. *@
 @using MahjongSessionKeeper.Domain.Sessions
 
+@if (!Session.IsOver && Session.HasDeadHand(Seat))
+{
+    <small class="end-deduction">@L.H("Dead hand", "放棄和牌", "アガリ放棄")</small>
+}
 @if (Session.Penalties[Seat] is < 0 and var penalty)
 {
     <small class="end-deduction">@L.H($"Penalty {penalty:N0}", $"罰分 {penalty:N0}", $"罰符 {penalty:N0}")@(Result is { } result ? L.H($", result {result:N0}", $"，結果 {result:N0}", $"、結果 {result:N0}") : default)</small>

@@ -289,6 +289,20 @@ public sealed record GameSession
         return last;
     }
 
+    /// <summary>
+    /// A judge has ruled the seat's hand dead for the hand being played: it can't win or declare riichi, and counts as
+    /// not ready at a draw. Whoever takes the seat over plays on with the same hand.
+    /// </summary>
+    public bool HasDeadHand(int seat) => HasDeadHand(seat, Hands.Count);
+
+    /// <param name="start">The first record of the hand meant, or <see cref="HandNumber"/> for the one being played.</param>
+    public bool HasDeadHand(int seat, int start)
+    {
+        // Another winner on the discard before may have been recorded after the ruling: it still belongs to this hand.
+        var before = start == 0 ? -1 : GroupStart(start - 1);
+        return Adjustments.Any(a => a.DeadHand && a.Seat == seat && a.AfterHand > before && a.AfterHand <= start);
+    }
+
     /// <summary>The first record of the hand that record <paramref name="index"/> belongs to.</summary>
     private int GroupStart(int index)
     {
@@ -459,6 +473,7 @@ public sealed record GameSession
             throw new ArgumentException("These rules need to know who discarded the winning tile.", nameof(discarder));
 
         if (Settings is JapaneseSettings) throw new InvalidOperationException("Record a riichi win with its han and fu.");
+        EnsureLiveHand(winner, Hands.Count);
 
         var deltas = Settings.Payout(handValue, winner, selfDrawn ? null : discarder);
         return this with
@@ -487,6 +502,7 @@ public sealed record GameSession
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(value));
         if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details);
         EnsureInProgress();
+        EnsureLiveHand(winner, Hands.Count);
 
         var position = Position;
         var basePoints = RiichiPoints.BasePoints(value, j);
@@ -575,6 +591,7 @@ public sealed record GameSession
         if (group.Any(w => w.Winner == winner)) throw new ArgumentException("That player has already won this hand.", nameof(winner));
 
         var start = GroupStart(Hands.Count - 1);
+        EnsureLiveHand(winner, start);
         var position = PositionOf(start);
         var riichi = group[0].RiichiSeats;
         var basePoints = RiichiPoints.BasePoints(value, j);
@@ -649,7 +666,7 @@ public sealed record GameSession
 
     /// <summary>
     /// Records a riichi draw. At an exhaustive draw the players not ready pay 3,000 between them to those ready
-    /// (players who declared riichi count as ready); at an abortive draw nobody pays. The riichi sticks stay on
+    /// (players who declared riichi count as ready, those whose hand is dead don't); at an abortive draw nobody pays. The riichi sticks stay on
     /// the table for the next win.
     /// </summary>
     /// <param name="tenpai">The seats that were ready, at an exhaustive draw.</param>
@@ -667,7 +684,9 @@ public sealed record GameSession
         if (paid.Length != PlayerCount) throw new ArgumentException($"Give {PlayerCount} seats.", nameof(nagashi));
         if (paid.Any(n => n) && (abortive || !jp.NagashiMangan || jp.NagashiAsWin))
             throw new InvalidOperationException("Nagashi mangan needs an exhaustive draw, under rules that have it.");
-        ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => t || PendingRiichi[seat])];
+        for (var seat = 0; seat < PlayerCount; seat++)
+            if (paid[seat]) EnsureLiveHand(seat, Hands.Count);
+        ImmutableArray<bool> ready = abortive ? HandRecords.NoSeats : [.. tenpai.Select((t, seat) => (t || PendingRiichi[seat]) && !HasDeadHand(seat))];
         return RecordDrawRecord(new DrawRecord(now)
         {
             Tenpai = ready,
@@ -690,6 +709,7 @@ public sealed record GameSession
         EnsureInProgress();
         if (Settings is not JapaneseSettings) throw new InvalidOperationException("Riichi is for riichi rules.");
         CheckSeat(seat, nameof(seat));
+        if (!PendingRiichi[seat]) EnsureLiveHand(seat, Hands.Count);
         return this with { PendingRiichi = PendingRiichi.SetItem(seat, !PendingRiichi[seat]) };
     }
 
@@ -731,11 +751,13 @@ public sealed record GameSession
             _ => HandRecords.NoSeats,
         };
         var hands = Hands.RemoveAt(Hands.Count - 1);
+        // Only one of several winners goes: the hand being played stays the same, and so do the rulings in it.
+        var sameHand = Hands[^1] is WinRecord { SameDiscard: true };
         return this with
         {
             Hands = hands, EndedEarlyAt = null, PendingRiichi = riichi,
             // Penalty sticks put down since are still on the table, for the hand that is played over.
-            Adjustments = [.. Adjustments.Select(a => a.ToPool && a.AfterHand > hands.Count ? a with { AfterHand = hands.Count } : a)],
+            Adjustments = [.. Adjustments.Select(a => (a.ToPool || (a.DeadHand && sameHand)) && a.AfterHand > hands.Count ? a with { AfterHand = hands.Count } : a)],
         };
     }
 
@@ -769,15 +791,36 @@ public sealed record GameSession
         return this with { Adjustments = Adjustments.Add(PointAdjustment.Create(seat, payment, amount, to, reason, note, Hands.Count, now, DealerSeat)) };
     }
 
-    /// <summary>False for penalty sticks that a winner has already taken: that hand has to be undone first.</summary>
-    public bool CanRemoveAdjustment(int index) =>
-        Adjustments[index] is not { ToPool: true } a || !Hands.Skip(a.AfterHand).Any(h => h is WinRecord { SameDiscard: false });
+    /// <summary>
+    /// A judge rules a player's hand dead for the hand being played (in Japanese, agari hōki): see <see cref="HasDeadHand(int)"/>.
+    /// A riichi stick already put out stays on the table.
+    /// </summary>
+    public GameSession RuleHandDead(int seat, string? note, DateTimeOffset now)
+    {
+        EnsureInProgress();
+        if (Settings is CustomSettings) throw new InvalidOperationException("Hands aren't recorded under these rules.");
+        var ruling = PointAdjustment.Dead(seat, note, Hands.Count, now);
+        if (HasDeadHand(seat)) throw new InvalidOperationException("That player's hand is already dead.");
+        return this with { Adjustments = Adjustments.Add(ruling) };
+    }
+
+    /// <summary>
+    /// False for penalty sticks that a winner has already taken, and for a dead hand once that hand is over: the hand has
+    /// to be undone first.
+    /// </summary>
+    public bool CanRemoveAdjustment(int index) => Adjustments[index] switch
+    {
+        { ToPool: true } a => !Hands.Skip(a.AfterHand).Any(h => h is WinRecord { SameDiscard: false }),
+        { DeadHand: true } a => Hands.Count == 0 || a.AfterHand > LastHandStart,
+        _ => true,
+    };
 
     /// <summary>Takes back an adjustment, by its place in <see cref="Adjustments"/>.</summary>
     public GameSession RemoveAdjustment(int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Adjustments.Count);
+        if (!CanRemoveAdjustment(index) && Adjustments[index].DeadHand) throw new InvalidOperationException("That hand is over. Undo it first.");
         if (!CanRemoveAdjustment(index)) throw new InvalidOperationException("A winner has already taken that stick. Undo the hand first.");
         return this with { Adjustments = Adjustments.RemoveAt(index) };
     }
@@ -809,6 +852,11 @@ public sealed record GameSession
         if (deadline > LatestDeadline)
             throw new ArgumentOutOfRangeException(nameof(deadline), $"A session can last at most {TimeLimit.MaxMinutes} minutes.");
         return this with { EndsAt = deadline };
+    }
+
+    private void EnsureLiveHand(int seat, int start)
+    {
+        if (HasDeadHand(seat, start)) throw new InvalidOperationException("A judge has ruled that player's hand dead: it can't win or declare riichi.");
     }
 
     private void EnsureInProgress()

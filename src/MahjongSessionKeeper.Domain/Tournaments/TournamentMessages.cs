@@ -114,6 +114,8 @@ public enum JudgeAction
     CancelPenalty,
     /// <summary>A small penalty at the table: <see cref="JudgeCall.Amount"/> points as sticks into the pool, for the next winner.</summary>
     PoolPenalty,
+    /// <summary>The seat's hand is dead: it can't win the hand being played, and counts as not ready at a draw. Taken back with <see cref="CancelPenalty"/>.</summary>
+    DeadHand,
     /// <summary>A judge is on the way to the table that called one.</summary>
     Answer,
     /// <summary>The call that a judge answered is dealt with.</summary>
@@ -166,10 +168,14 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
 
+    /// <summary>What the judges gave at the table so far; only for the organizer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TablePenalty>? Penalties { get; init; }
+
     public static LiveTable Of(int number, GameSession s, JudgeWanted? wanted = null)
     {
         var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
-        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties };
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties, Penalties = result?.Penalties };
     }
 }
 
