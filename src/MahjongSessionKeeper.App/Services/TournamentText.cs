@@ -162,6 +162,8 @@ public static class TournamentText
             yield return r.Elimination == EliminationRule.LowestTotals
                 ? L.H($"After each elimination round, at least the {r.OutPerRound} lowest totals go out, down to a final table.", $"每輪淘汰賽後，累積分數最低的至少 {r.OutPerRound} 人出局，直至剩下決賽桌。", $"各回戦のあと、合計点の下位{r.OutPerRound}人以上が敗退し、最後の1卓が決勝です。")
                 : L.H($"The first {r.AdvancePerTable} at each table go on, down to a final table.", $"每桌前 {r.AdvancePerTable} 名晉級，直至剩下決賽桌。", $"各卓の上位{r.AdvancePerTable}人が勝ち上がり、最後の1卓が決勝です。");
+        if (r.HasElimination)
+            yield return L.H("If players are level on everything at the cut, the organizer decides who advances.", "如晉級位的玩家各項成績完全相同，由主辦決定誰晉級。", "進出ラインですべての成績が並んだ場合は、だれが進出するかを主催者が決めます。");
         if (r.PlacePoints is { Count: GameSession.PlayerCount } places)
         {
             string[] p = [.. places.Select(PlacePoints)];

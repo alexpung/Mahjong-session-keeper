@@ -1,7 +1,14 @@
 @* On a player's page: where they stand in the tournament as the tables are now, and what takes them further. *@
 @using MahjongSessionKeeper.Domain.Tournaments
 
-@if (Tournament.Current is { State: RoundState.Finished, Out.Count: > 0 } && Tournament.In.Any(p => p.Id == Me))
+@if (Tournament.OpenTie?.Players.Contains(Me) == true)
+{
+    <section class="advance" role="status">
+        <strong>@L.H("You are level with others at the cut.", "你與其他玩家在晉級位同分。", "進出ラインでほかの人と並んでいます。")</strong>
+        <p>@L.H("The organizer decides who advances. The result appears here.", "由主辦決定誰晉級，結果會在此顯示。", "だれが進出するかは主催者が決めます。結果はここに表示されます。")</p>
+    </section>
+}
+else if (Tournament.Current is { State: RoundState.Finished } last && (last.Out.Count > 0 || last.Tie is not null) && Tournament.In.Any(p => p.Id == Me))
 {
     <section class="advance in" role="status"><strong>@L.H("You advance to the next round!", "你已晉級下一輪！", "次の回戦に進出です！")</strong></section>
 }
@@ -31,6 +38,10 @@ else if (Tournament.AdvancingOf(Me, Live ?? []) is { } a)
         {
             var total = TournamentText.Points(Tournament, a.Total);
             <p>@L.H($"Now {TournamentText.Ordinal(place)} of {a.Of}, score {total}", $"現時第 {place}／{a.Of} 名，總分 {total}", $"現在{a.Of}人中{place}位、合計{total}")</p>
+        }
+        @if (a.Cut && a.Level)
+        {
+            <p class="advance-now">@L.H("Level at the cut as it stands: the organizer would decide", "現時在晉級位同分，將由主辦決定", "現時点で進出ライン上の同点：主催者が決めます")</p>
         }
         @if (a.Cut && a.GoingOn is { } going && !(a.ByTable && a.TablePlace is null))
         {

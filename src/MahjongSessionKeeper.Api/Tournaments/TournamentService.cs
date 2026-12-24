@@ -349,6 +349,8 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.LetIn => before.LetIn(c.Several ?? [], NewCode),
             OrganizerAction.TurnAway => before.TurnAway(c.Several ?? []),
             OrganizerAction.RemoveSeveral => before.RemoveSeveral(c.Several ?? []),
+            OrganizerAction.DecideTie => before.DecideTie(c.Several ?? []),
+            OrganizerAction.UndoTieDecision => before.UndoTieDecision(),
             _ => throw new InvalidOperationException("Unknown action."),
         };
 

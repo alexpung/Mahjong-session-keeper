@@ -103,6 +103,26 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_organizer_decides_a_tie_at_the_cut()
+    {
+        await Create(EntryMode.NameList, Rules(zungJung: true) with { Format = TournamentFormat.Elimination, OutPerRound = 4 });
+        await Do(new(OrganizerAction.AddPlayers, Text: string.Join('\n', Enumerable.Range(1, 8).Select(i => $"P{i}"))));
+        await Do(new(OrganizerAction.Pair));
+        await Do(new(OrganizerAction.StartRound));
+        // Nobody played a hand: all 8 are level, for 4 places.
+        var over = await Do(new(OrganizerAction.FinishRound, On: true));
+        Assert.Equal((8, 4), (over.Tournament.OpenTie!.Players.Count, over.Tournament.OpenTie.Places));
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.Pair))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.DecideTie))).StatusCode);
+        await Do(new(OrganizerAction.DecideTie, Several: [5, 6, 7, 8]));
+        Assert.NotNull((await Do(new(OrganizerAction.UndoTieDecision))).Tournament.OpenTie);
+        await Do(new(OrganizerAction.DecideTie, Several: [2, 4, 6, 8]));
+        var final = await Do(new(OrganizerAction.Pair));
+        Assert.True(final.Tournament.Current!.Final);
+        Assert.Equal([2, 4, 6, 8], final.Tournament.Current.Tables[0].Seats.Order());
+    }
+
+    [Fact]
     public async Task The_organizer_lets_each_player_in()
     {
         var made = await organizer.PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode, ApproveEntries: true), Json);

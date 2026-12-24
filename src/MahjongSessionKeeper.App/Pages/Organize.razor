@@ -363,28 +363,45 @@
                                 <p>@L.H("Out:", "出局：", "敗退：") @string.Join(L.IsCjk ? "、" : ", ", t.Current.Out.Select(t.NameOf))</p>
                             }
                         }
-                        @if (t.ToBringBack() is { Count: > 0 } back)
+                        @if (t.OpenTie is { } tie)
                         {
-                            <p class="hint">@L.H("Back in, for those who left:", "補上退出者的空位：", "棄権者に代わって復帰：") @string.Join(L.IsCjk ? "、" : ", ", back.Select(t.NameOf))</p>
+                            var chosen = tie.Players.Where(through.Contains).ToList();
+                            <div class="tie" role="group" aria-label="@L.T("Tie at the cut", "晉級位同分", "進出ラインで同点")">
+                                <p class="notice" role="alert">@L.H($"Tie at the cut: these {tie.Players.Count} players are level on everything. Choose {tie.Places} to advance.", $"晉級位同分：以下 {tie.Players.Count} 人各項成績完全相同。請選擇晉級的 {tie.Places} 人。", $"進出ラインで同点：次の{tie.Players.Count}人はすべての成績が並んでいます。進出する{tie.Places}人を選んでください。")</p>
+                                <NamePicks Names="[.. tie.Players.Select(p => (p, t.NameOf(p)))]" All="false" @bind-Picked="through" />
+                                <button type="button" class="primary" disabled="@(busy || chosen.Count != tie.Places)" @onclick="() => DecideTie(chosen)">@L.H($"Confirm ({chosen.Count} of {tie.Places} chosen)", $"確定（已選 {chosen.Count}／{tie.Places} 人）", $"確定（{tie.Places}人中{chosen.Count}人を選択）")</button>
+                                <p class="hint small">@L.H("The next round can be paired after that. The players see that you are deciding.", "確定後才可編排下一輪。玩家會看到正由主辦決定。", "確定すると次の組み合わせを作れます。プレイヤーには主催者が決定中と表示されます。")</p>
+                            </div>
                         }
-                        @if (t.SubstitutesFor(players) is > 0 and var filling)
+                        else
                         {
-                            <p class="hint">@L.H($"Replacement players in the next round: {filling}. Nobody sits out.", $"下一輪有 {filling} 位替補玩家上場，無人輪空。", $"次の回戦は代打ちが{filling}人入り、お休みはありません。")</p>
+                            @if (t.TieDecided)
+                            {
+                                <p class="hint">@L.H("You decided the tie at the cut.", "你已決定晉級位同分者的去留。", "進出ラインの同点は決定済みです。") <button type="button" class="link" disabled="@busy" @onclick="() => Run(new(OrganizerAction.UndoTieDecision))">@L.H("Choose again", "重新選擇", "選び直す")</button></p>
+                            }
+                            @if (t.ToBringBack() is { Count: > 0 } back)
+                            {
+                                <p class="hint">@L.H("Back in, for those who left:", "補上退出者的空位：", "棄権者に代わって復帰：") @string.Join(L.IsCjk ? "、" : ", ", back.Select(t.NameOf))</p>
+                            }
+                            @if (t.SubstitutesFor(players) is > 0 and var filling)
+                            {
+                                <p class="hint">@L.H($"Replacement players in the next round: {filling}. Nobody sits out.", $"下一輪有 {filling} 位替補玩家上場，無人輪空。", $"次の回戦は代打ちが{filling}人入り、お休みはありません。")</p>
+                            }
+                            else if (players >= 4 && players % 4 != 0)
+                            {
+                                <p class="hint">@L.H($"{players % 4} will sit out the next round, in turn: the number isn't a multiple of 4.", $"人數不是 4 的倍數，下一輪有 {players % 4} 人輪空（輪流）。", $"4の倍数ではないため、次の回戦は{players % 4}人が順番にお休みです。")
+                                    <a href="@To("replacements")">@(4 - players % 4 - t.Substitutes.Count is var more && more == 1
+                                        ? L.H("Add 1 replacement player so that nobody does", "加入 1 位替補玩家便無人輪空", "代打ちを1人追加すると、お休みがなくなります")
+                                        : L.H($"Add {more} replacement players so that nobody does", $"加入 {more} 位替補玩家便無人輪空", $"代打ちを{more}人追加すると、お休みがなくなります"))</a></p>
+                            }
+                            else if (t.Started && players < 4)
+                            {
+                                <p class="hint">@L.H($"Players left: {players}. A round needs at least 4: end the tournament here, or fill the table with replacement players.", $"尚餘 {players} 位玩家。每輪最少需要 4 人：可在此結束比賽，或以替補玩家補足人數。", $"残り{players}人です。回戦には4人以上が必要です。ここで大会を終了するか、代打ちで卓を埋めてください。")
+                                    <a href="@To("replacements")">@L.H("Add replacement players", "加入替補玩家", "代打ちを追加")</a></p>
+                                <button type="button" class="@Ask("end")" disabled="@busy" @onclick='() => Twice("end", new(OrganizerAction.End))'>@(asking == "end" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("End the tournament here", "在此結束比賽", "ここで大会を終了"))</button>
+                            }
+                            <button type="button" class="primary" disabled="@(busy || !t.CanFillTable)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players <= 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
                         }
-                        else if (players >= 4 && players % 4 != 0)
-                        {
-                            <p class="hint">@L.H($"{players % 4} will sit out the next round, in turn: the number isn't a multiple of 4.", $"人數不是 4 的倍數，下一輪有 {players % 4} 人輪空（輪流）。", $"4の倍数ではないため、次の回戦は{players % 4}人が順番にお休みです。")
-                                <a href="@To("replacements")">@(4 - players % 4 - t.Substitutes.Count is var more && more == 1
-                                    ? L.H("Add 1 replacement player so that nobody does", "加入 1 位替補玩家便無人輪空", "代打ちを1人追加すると、お休みがなくなります")
-                                    : L.H($"Add {more} replacement players so that nobody does", $"加入 {more} 位替補玩家便無人輪空", $"代打ちを{more}人追加すると、お休みがなくなります"))</a></p>
-                        }
-                        else if (t.Started && players < 4)
-                        {
-                            <p class="hint">@L.H($"Players left: {players}. A round needs at least 4: end the tournament here, or fill the table with replacement players.", $"尚餘 {players} 位玩家。每輪最少需要 4 人：可在此結束比賽，或以替補玩家補足人數。", $"残り{players}人です。回戦には4人以上が必要です。ここで大会を終了するか、代打ちで卓を埋めてください。")
-                                <a href="@To("replacements")">@L.H("Add replacement players", "加入替補玩家", "代打ちを追加")</a></p>
-                            <button type="button" class="@Ask("end")" disabled="@busy" @onclick='() => Twice("end", new(OrganizerAction.End))'>@(asking == "end" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("End the tournament here", "在此結束比賽", "ここで大会を終了"))</button>
-                        }
-                        <button type="button" class="primary" disabled="@(busy || !t.CanFillTable)" @onclick="() => Run(new(OrganizerAction.Pair))">@(t.NextIsElimination && players <= 4 ? L.H("Pair the final", "編排決賽", "決勝の組み合わせを作成") : L.H($"Pair round {t.Rounds.Count + 1}", $"編排第 {t.Rounds.Count + 1} 輪", $"{t.Rounds.Count + 1}回戦の組み合わせを作成"))</button>
                     }
                     else if (t.Current.State == RoundState.Paired)
                     {
@@ -600,9 +617,9 @@
     }
 
     /// <summary>The first tap asks, the second does it.</summary>
-    // Those ticked under "Waiting to be let in", and to be removed.
+    // Those ticked under "Waiting to be let in", to be removed, and to advance from a tie.
     private static readonly IReadOnlySet<int> NoOne = new HashSet<int>();
-    private IReadOnlySet<int> letIn = NoOne, removals = NoOne;
+    private IReadOnlySet<int> letIn = NoOne, removals = NoOne, through = NoOne;
     private bool removingSeveral;
 
     private Task Twice(string what, OrganizerCommand command)
@@ -641,6 +658,12 @@
     private async Task AddSubstitutes()
     {
         if (await Run(new(OrganizerAction.AddSubstitutes, Text: substitutes))) substitutes = "";
+    }
+
+    private async Task DecideTie(IReadOnlyList<int> players)
+    {
+        await Run(new(OrganizerAction.DecideTie, Several: players));
+        through = NoOne; // also when refused: the tie has changed
     }
 
     private async Task Swap()

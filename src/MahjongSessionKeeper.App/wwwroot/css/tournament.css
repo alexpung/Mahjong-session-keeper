@@ -593,6 +593,23 @@ section.banner p {
 
 /* ---- Organizer and judges ---- */
 
+.tie {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #2c4a43;
+}
+
+    .next-step .tie p {
+        margin: 0;
+        padding: 0;
+    }
+
+    .next-step .tie .notice {
+        font-weight: 600;
+    }
+
 .next-step {
     display: flex;
     flex-direction: column;
