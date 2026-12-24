@@ -1,0 +1,19 @@
+@* Saves the results of a tournament that is over as a spreadsheet: the ranking, every table of every round, and the penalties. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+
+<a class="button primary" href="@href" download="@TournamentResults.FileName(L, Tournament)" data-share>@L.H("Save the results (Excel)", "儲存賽果（Excel）", "結果を保存（Excel）")</a>
+
+@code {
+    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+
+    private string href = "";
+    private (Tournament, Language)? made;
+
+    // Not at every render: the organizer's page renders often, and the file only changes with these.
+    protected override void OnParametersSet()
+    {
+        if (made is { } m && ReferenceEquals(m.Item1, Tournament) && m.Item2 == L.Mode) return;
+        made = (Tournament, L.Mode);
+        href = $"data:{Spreadsheet.MediaType};base64,{Convert.ToBase64String(TournamentResults.File(L, Tournament))}";
+    }
+}

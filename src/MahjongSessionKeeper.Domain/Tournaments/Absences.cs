@@ -99,7 +99,7 @@ public sealed partial record Tournament
     private TournamentRound Unfinished() => Current is { State: not RoundState.Finished } round ? round : throw new InvalidOperationException("No round is being played.");
 
     /// <summary>A replaced player's result for the round, in tenths.</summary>
-    private int PenaltyOf(TournamentRound round, Absence absence)
+    public int PenaltyOf(TournamentRound round, Absence absence)
     {
         var points = absence.Penalty + round.EarlierPenalty(absence);
         return Rules.Game.Ruleset == RulesetKind.Japanese ? -points / 100 : -points * 10;

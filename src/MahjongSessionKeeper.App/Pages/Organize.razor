@@ -234,6 +234,10 @@
                 {
                     <section class="settings-group">
                         <div class="scroll-x"><TournamentStandings Tournament="t" /></div>
+                        @if (t.IsOver)
+                        {
+                            <TournamentExport Tournament="t" />
+                        }
                     </section>
                 }
                 break;
@@ -349,6 +353,7 @@
                     @if (t.IsOver)
                     {
                         <p>@L.H("The tournament is over. The big screen shows the final standings.", "比賽已結束，大螢幕顯示最終排名。", "大会は終了しました。大画面に最終順位が表示されています。")</p>
+                        <TournamentExport Tournament="t" />
                         <button type="button" class="@Ask("reopen")" disabled="@busy" @onclick='() => Twice("reopen", new(OrganizerAction.ReopenRound))'>@(asking == "reopen" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Go back to the last round, to correct it", "返回最後一輪以更正", "最後の回戦に戻って訂正"))</button>
                     }
                     else if (t.Current is null or { State: RoundState.Finished })
