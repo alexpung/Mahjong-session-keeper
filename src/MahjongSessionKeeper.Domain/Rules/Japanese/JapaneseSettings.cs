@@ -11,6 +11,9 @@ public enum MultipleRon
 
     /// <summary>Every winner is paid the honba and takes their own riichi stick back; other sticks go to the first in turn order (EMA).</summary>
     AllWinOwnSticksBack,
+
+    /// <summary>Every winner is paid the honba; all the riichi sticks go to the first in turn order.</summary>
+    AllWinHonbaEach,
 }
 
 /// <summary>A named set of riichi rules to start from.</summary>

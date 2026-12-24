@@ -87,6 +87,10 @@ public class WinDeclarationTests
     [InlineData(MultipleRon.AllWinOwnSticksBack, true, false)]
     [InlineData(MultipleRon.AllWinOwnSticksBack, false, true)]
     [InlineData(MultipleRon.AllWinOwnSticksBack, false, false)]
+    [InlineData(MultipleRon.AllWinHonbaEach, true, true)]
+    [InlineData(MultipleRon.AllWinHonbaEach, true, false)]
+    [InlineData(MultipleRon.AllWinHonbaEach, false, true)]
+    [InlineData(MultipleRon.AllWinHonbaEach, false, false)]
     public void Honba_and_sticks_of_a_double_ron_from_two_phones(MultipleRon rule, bool firstInTurnDeclaresFirst, bool riichiOnTable)
     {
         // The dealer, in riichi, is ready at a draw: honba 1, one stick left, and 3,000 paid to them.
@@ -100,9 +104,13 @@ public class WinDeclarationTests
         foreach (var seat in order) s = ron.ApplyTo(s, seat, 1, Now);
 
         // Tenhou: seat 1 takes the honba (300) and all four sticks. EMA: 300 each, own sticks back, the other two to seat 1.
-        int[] expected = rule == MultipleRon.AllWin
-            ? [-2300, 1000 + 300 + 4000 - 1000, 1000 - 1000, -1000]
-            : [-2600, 1000 + 300 + 3000 - 1000, 1000 + 300 + 1000 - 1000, -1000];
+        // Honba each: 300 each, all four sticks to seat 1.
+        int[] expected = rule switch
+        {
+            MultipleRon.AllWin => [-2300, 1000 + 300 + 4000 - 1000, 1000 - 1000, -1000],
+            MultipleRon.AllWinHonbaEach => [-2600, 1000 + 300 + 4000 - 1000, 1000 + 300 - 1000, -1000],
+            _ => [-2600, 1000 + 300 + 3000 - 1000, 1000 + 300 + 1000 - 1000, -1000],
+        };
         Assert.Equal(expected, s.Scores.Select((x, i) => x - start[i]).ToArray());
         Assert.Equal(100_000, s.Scores.Sum());
         Assert.Equal((0, 0), (s.Position.Honba, s.Position.Pot));

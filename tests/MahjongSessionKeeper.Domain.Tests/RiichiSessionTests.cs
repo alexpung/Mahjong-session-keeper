@@ -181,6 +181,18 @@ public class RiichiSessionTests
     }
 
     [Fact]
+    public void Honba_can_go_to_each_winner_with_all_the_sticks_to_the_first_in_turn()
+    {
+        var s = DoubleRon(JapaneseSettings.Default with { MultipleRon = MultipleRon.AllWinHonbaEach });
+        // Ben was in riichi, but Ann takes his stick; Dan pays the 300 honba twice.
+        Assert.Equal([28800, 25300, 25000, 20900], s.Scores.ToArray());
+
+        var back = SessionSnapshot.FromJson(SessionSnapshot.From(s).ToJson()).ToSession();
+        Assert.Equal(s.Scores.ToArray(), back.Scores.ToArray());
+        Assert.Equal(s.Settings.ToString(), back.Settings.ToString());
+    }
+
+    [Fact]
     public void Head_bump_rules_allow_one_winner()
     {
         var s = Win(New(JapaneseSettings.Default with { MultipleRon = MultipleRon.HeadBump }), 1, 3);
