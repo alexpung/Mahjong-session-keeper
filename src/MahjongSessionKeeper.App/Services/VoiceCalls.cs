@@ -1,14 +1,18 @@
+using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
 using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
+using MahjongSessionKeeper.Domain.Rules.ZungJung;
+using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
 using MahjongSessionKeeper.Domain.Sessions;
 using Microsoft.JSInterop;
 
 namespace MahjongSessionKeeper.App.Services;
 
 /// <summary>
-/// Spoken calls for riichi tables, in Japanese: "リーチ！" when a player declares riichi, and on the win screen
-/// each yaku in turn, then the limit ("満貫です！"). The clips were generated with elevenlabs.io (free plan),
-/// which asks for that credit wherever they are used: see <see cref="Credit"/>.
+/// Spoken calls. Riichi tables, in Japanese: "リーチ！" when a player declares riichi, and on the win screen
+/// each yaku in turn, then the limit ("満貫です！"). Zung Jung tables, in Cantonese: each pattern on the win
+/// screen. The clips were generated with elevenlabs.io, the Japanese ones on its free plan, which asks for
+/// that credit wherever they are used: see <see cref="Credit"/>.
 /// </summary>
 public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
 {
@@ -22,6 +26,7 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     public const int MaxDoraCall = 13;
 
     private const string Folder = "audio/ja/";
+    private const string ZungJungFolder = "audio/yue/";
 
     /// <summary>Bumped when the clips change, so phones don't keep playing cached old ones.</summary>
     private const string Version = "?v=3";
@@ -31,14 +36,27 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     private static readonly HashSet<string> Yaku = new(
         RiichiYaku.All.Select(y => y.Name).Append(RiichiYaku.NagashiMangan.Name), StringComparer.OrdinalIgnoreCase);
 
+    // Every Zung Jung pattern has a clip, named the same way.
+    private static readonly HashSet<string> ZungJungNames = new(
+        ZungJungPatterns.All.Select(p => p.Name).Append(ZungJungPatterns.ChickenHand), StringComparer.OrdinalIgnoreCase);
+
     private IJSObjectReference? module;
 
+    /// <summary>Whether wins are called out under these rules.</summary>
+    public static bool Speaks(RulesetSettings settings) => settings is JapaneseSettings or ZungJungSettings;
+
     /// <summary>
-    /// The clips for a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
+    /// The clips for a Zung Jung win: its patterns in the order they are listed, each once however many sets it
+    /// counts for. For a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
     /// and red fives: "ドラ3"), then the limit. Empty otherwise.
     /// </summary>
     public static IReadOnlyList<string> ForWin(GameSession session, WinRecord win)
     {
+        if (session.Settings is ZungJungSettings)
+        {
+            var patterns = win.Details?.Patterns.Select(p => p.Name) ?? win.Patterns.Select(p => Parse(p).Name);
+            return [.. patterns.Where(ZungJungNames.Contains).Distinct().Select(p => ZungJungFolder + FileName(p) + Version)];
+        }
         if (session.Settings is not JapaneseSettings rules) return [];
         var named = win.Details?.Patterns.Select(p => (p.Name, Count: p.Number == RiichiScore.DoraKind ? p.Count : 1)).ToList()
                     ?? win.Patterns.Select(Parse).ToList();
@@ -68,7 +86,9 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
         _ => yaku.ToLowerInvariant().Replace(' ', '-'),
     } + ".mp3";
 
-    /// <summary>Calls the win's yaku and limit, starting after delaySeconds. False when the browser keeps sound off.</summary>
+    private static string FileName(string pattern) => pattern.ToLowerInvariant().Replace(' ', '-') + ".mp3";
+
+    /// <summary>Calls the win's yaku and limit, or its patterns, starting after delaySeconds. False when the browser keeps sound off.</summary>
     public async Task<bool> PlayWinAsync(GameSession session, WinRecord win, double delaySeconds)
     {
         var clips = ForWin(session, win);

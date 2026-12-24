@@ -25,11 +25,20 @@
                         aria-label="@L.T("Longer", "延長", "長く")" @onclick="() => Set(a with { Seconds = Math.Min(WinAnnouncement.MaxSeconds, a.Seconds + Step) })">+</button>
             </div>
         </div>
-        @if (s.Settings is JapaneseSettings)
+        @if (VoiceCalls.Speaks(s.Settings))
         {
             <label class="choice">
                 <input type="checkbox" checked="@a.Voice" @onchange="() => Set(a with { Voice = !a.Voice })" />
-                <span>@L.H("Voice: call out riichi on the player's phone, and the yaku and the limit with the winning hand", "語音：在玩家手機讀出立直，並在顯示食糊牌時讀出役種及滿貫等", "音声：リーチをプレイヤーのスマホで、役と満貫などを和了画面で読み上げる")</span>
+                <span>
+                    @if (s.Settings is JapaneseSettings)
+                    {
+                        @L.H("Voice: call out riichi on the player's phone, and the yaku and the limit with the winning hand", "語音：在玩家手機讀出立直，並在顯示食糊牌時讀出役種及滿貫等", "音声：リーチをプレイヤーのスマホで、役と満貫などを和了画面で読み上げる")
+                    }
+                    else
+                    {
+                        @L.H("Voice: call out the patterns in Cantonese with the winning hand", "語音：顯示食糊牌時以廣東話讀出番種", "音声：和了画面で役を広東語で読み上げる")
+                    }
+                </span>
             </label>
             <p class="hint small">@L.H("A big screen plays the voice once it has been tapped or clicked.", "大螢幕需先按一下才會播放語音。", "大画面は一度タップかクリックすると音声が鳴ります。") @VoiceCalls.Credit</p>
         }

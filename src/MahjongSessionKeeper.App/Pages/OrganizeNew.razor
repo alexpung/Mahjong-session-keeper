@@ -46,7 +46,7 @@
                     <CarryOverFields Form="schedule" Rules="Rules" Changed="StateHasChanged" />
                     break;
                 case "hands":
-                    <ShowcaseFields @bind-Value="showcase" Riichi="@(ruleset == RulesetKind.Japanese)" />
+                    <ShowcaseFields @bind-Value="showcase" Ruleset="ruleset" />
                     break;
                 default:
                     @if (Section == "game")
