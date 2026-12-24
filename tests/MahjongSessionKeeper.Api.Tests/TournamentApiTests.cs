@@ -149,6 +149,47 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_can_take_down_any_tournament_with_the_right_key_only()
+    {
+        var (code, _, seats) = await Playing();
+        async Task<HttpStatusCode> Delete(ApiFactory f, string tournament, string? key)
+        {
+            var client = f.CreateClient();
+            if (key is not null) client.DefaultRequestHeaders.Add(OwnerEndpoints.Header, key);
+            return (await client.DeleteAsync($"/api/owner/tournaments/{tournament}")).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.NotFound, await Delete(factory, code, "")); // no key is set on this server
+        Assert.NotNull((await View(seats[0], code)).Table);
+
+        var key = KeeperKeys.New();
+        using var owned = new ApiFactory { ExtraSettings = new Dictionary<string, string?> { ["Owner:Key"] = key } };
+        var made = await (await owned.Keeper().PutAsJsonAsync($"/api/tournaments/{id}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json)).Content.ReadFromJsonAsync<OrganizerView>(Json);
+        Assert.Equal(HttpStatusCode.Forbidden, await Delete(owned, made!.Code, null));
+        Assert.Equal(HttpStatusCode.Forbidden, await Delete(owned, made.Code, KeeperKeys.New()));
+        Assert.Equal(HttpStatusCode.NotFound, await Delete(owned, "AAAA2222", key));
+        Assert.Equal(HttpStatusCode.NotFound, await Delete(owned, made.JudgeCode, key)); // only the tournament's own code
+        Assert.Equal(HttpStatusCode.OK, (await owned.CreateClient().GetAsync($"/api/tournament/{made.Code}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, await Delete(owned, made.Code, key));
+        Assert.Equal(HttpStatusCode.NotFound, (await owned.CreateClient().GetAsync($"/api/tournament/{made.Code}")).StatusCode);
+
+        for (var i = 0; i < 8; i++) await Delete(owned, made.Code, KeeperKeys.New());
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Delete(owned, made.Code, key));
+    }
+
+    [Fact]
+    public async Task New_tournaments_and_new_games_have_limits_of_their_own()
+    {
+        using var strict = new ApiFactory { ExtraSettings = new Dictionary<string, string?> { ["Keepers:NewTournamentsPerHour"] = "2" } };
+        async Task<HttpStatusCode> Make() =>
+            (await strict.Keeper().PutAsJsonAsync($"/api/tournaments/{Guid.NewGuid()}", new TournamentSetup("Cup", Rules(), EntryMode.SharedCode), Json)).StatusCode;
+        Assert.Equal(HttpStatusCode.OK, await Make());
+        Assert.Equal(HttpStatusCode.OK, await Make());
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Make());
+        var game = SessionSnapshot.From(GameSession.Start(ZungJungSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(1), DateTimeOffset.UtcNow));
+        Assert.Equal(HttpStatusCode.OK, (await strict.Keeper().PutAsJsonAsync($"/api/sessions/{game.Id}", game, Json)).StatusCode);
+    }
+
+    [Fact]
     public async Task One_tournament_that_changes_too_much_does_not_stop_another()
     {
         var (strict, keeper, _, busy) = await Strict(("ChangesPerMinute", "5"));

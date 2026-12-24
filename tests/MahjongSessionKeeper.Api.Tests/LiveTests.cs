@@ -16,7 +16,7 @@ namespace MahjongSessionKeeper.Api.Tests;
 public sealed class LiveTests : IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = SessionSnapshot.JsonOptions;
-    private readonly ApiFactory factory = new();
+    private ApiFactory factory = new();
     private readonly List<HubConnection> open = [];
 
     public Task InitializeAsync() => Task.CompletedTask;
@@ -65,6 +65,35 @@ public sealed class LiveTests : IAsyncLifetime
     {
         client.DefaultRequestHeaders.Add(TableSeats.Header, KeeperKeys.New());
         return client;
+    }
+
+    [Fact]
+    public async Task Connections_and_what_they_ask_are_limited()
+    {
+        await factory.DisposeAsync();
+        factory = new ApiFactory { ExtraSettings = new Dictionary<string, string?> { ["Live:ConnectionsPerAddress"] = "2", ["Live:MessagesPerMinute"] = "3" } };
+        var (first, _) = await Connect();
+        var (second, _) = await Connect();
+        await Assert.ThrowsAnyAsync<Exception>(() => Connect());
+
+        for (var i = 0; i < 3; i++) await second.InvokeAsync("Unfollow", "");
+        var closed = new TaskCompletionSource();
+        second.Closed += _ => { closed.TrySetResult(); return Task.CompletedTask; };
+        await Assert.ThrowsAnyAsync<Exception>(() => second.InvokeAsync("Unfollow", "").WaitAsync(TimeSpan.FromSeconds(10)));
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await first.InvokeAsync("Unfollow", ""); // others aren't affected
+
+        // Its place is free again, once the server has noticed.
+        for (var tries = 0; ; tries++)
+            try
+            {
+                await Connect();
+                break;
+            }
+            catch (Exception) when (tries < 50)
+            {
+                await Task.Delay(100);
+            }
     }
 
     [Fact]

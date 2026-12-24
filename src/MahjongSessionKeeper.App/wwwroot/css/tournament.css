@@ -1,6 +1,7 @@
 /* Tournaments: the organizer's page, players' and judges' phones, and the hall's big screen. */
 
 .tournament input[type=text],
+.tournament input[type=password],
 .tournament input[type=datetime-local],
 .tournament textarea {
     font: inherit;
@@ -857,6 +858,11 @@ section.banner p {
 .picks .choice span {
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+/* All of it must be seen, to copy it. */
+.owner-key {
+    white-space: normal;
 }
 
 .sub-choice {

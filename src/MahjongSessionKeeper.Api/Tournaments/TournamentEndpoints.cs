@@ -62,9 +62,9 @@ public static class TournamentEndpoints
             // As for a new game: a person's browser behind it when Turnstile is set up, and only so many an hour.
             if (turnstile.IsEnabled && !await turnstile.VerifyAsync(http.Request.Headers[CloudflareTurnstile.Header].ToString(), CloudflareTurnstile.RemoteIp(http), ct))
                 return Results.Problem("Confirm you're a person to save a new game, then try again.", statusCode: StatusCodes.Status428PreconditionRequired);
-            switch (limits.TrySave(GuestGuard.ClientKey(http), id, isNew: true))
+            switch (limits.TryStartTournament(GuestGuard.LockoutKey(http)))
             {
-                case KeeperGuard.Verdict.TooMany: return TooMany(http, "Too many new games from here. Try again later.");
+                case KeeperGuard.Verdict.TooMany: return TooMany(http, "Too many new tournaments from here. Try again later.");
                 case KeeperGuard.Verdict.Busy: return Busy(http);
             }
             return Results.Ok(await ViewAsync(await tournaments.CreateAsync(id, owner, setup, options.Value.KeepDays * 24 * 60 * 60), tournaments, ct));
@@ -221,7 +221,7 @@ public static class TournamentEndpoints
     }
 
     /// <summary>Turns refusals into answers the apps can show.</summary>
-    private static async ValueTask<object?> Answer(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> Answer(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
         {

@@ -206,9 +206,10 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
 
 - **The keeper key** is 24 characters from 31 letters and digits (about 119 bits), made on the phone
   with a secure random generator, so it can't be guessed. The server keeps only its SHA-256 hash.
-- **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games an hour.
+- **Per address:** 120 requests a minute to the keeper calls, and at most 10 new games and 10 new tournaments an hour (IPv6 addresses
+  count by /56, since one customer often has many /64 blocks).
 - **Per game:** at most 30 saves a minute (a game makes one per hand). A saved game is at most 256 KB.
-- **For everyone together:** at most 120 new games an hour, 600 saves a minute and 1,200 other keeper calls
+- **For everyone together:** at most 120 new games and 60 new tournaments an hour, 600 saves a minute and 1,200 other keeper calls
   a minute. Past that the API answers "busy" for a minute rather than running up costs. These are far above
   what a few tables use.
 - **New games need a person** when Cloudflare Turnstile is set up (`Turnstile__SecretKey`): the app gets a
@@ -231,12 +232,30 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
   `Tournaments__AlertsPerMinute`, `Tournaments__AlertsPerMinuteInAll`.
 - **Judge codes:** an address that tries 100 different wrong ones in 15 minutes isn't believed for the rest of that time,
   except phones that used the right one before.
+- **Live connections:** at most 600 open at a time per address and 5,000 in all, and 60 messages a minute on each. A page
+  that gets none asks every few seconds instead. Settings: `Live__ConnectionsPerAddress`, `Live__ConnectionsInAll`,
+  `Live__MessagesPerMinute`.
 - **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
 - **Expiry:** every game is deleted 60 days after its last change.
 
 The limits are app settings: `Keepers__KeepDays`, `Keepers__RequestsPerMinute`, `Keepers__NewGamesPerHour`,
-`Keepers__NewGamesPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
+`Keepers__NewGamesPerHourInAll`, `Keepers__NewTournamentsPerHour`, `Keepers__NewTournamentsPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
 `Keepers__ReadsPerMinuteInAll`.
+
+### Taking a tournament down
+
+Anyone can make a tournament, so whoever runs the server can delete one by its code:
+
+1. Open `/owner` on the site, then **Set up the owner key → Make a key**. Keep a copy in a password manager.
+2. In the Azure portal: the web app → Settings → Environment variables → add `Owner__Key` with that key, and apply. The
+   app restarts, so not during a tournament.
+3. To delete a tournament, open `/owner`, look up its code, enter the key and tap **Delete this tournament** twice. It
+   and its tables are gone for everyone at once, and can't be brought back.
+
+Without `Owner__Key` nobody can do this. An address that tries 10 wrong keys is refused for 15 minutes. Reports come to
+`report@mjkeeper.win` (see the terms page), which Cloudflare Email Routing forwards to the owner's inbox: **Email Routing →
+Add records and enable**, then **Routing rules → Create address**. The domain may have only one SPF record, so remove
+`v=spf1 -all` first; the DMARC and DKIM records can stay.
 
 ## How the table code is protected
 

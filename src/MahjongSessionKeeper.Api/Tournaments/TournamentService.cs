@@ -492,12 +492,25 @@ public sealed class TournamentService : IDisposable
         if (await GetAsync(id, ToTheEnd, http) is not { } asked || asked.OrganizerKeyHash != owner) return false;
         using var turn = await locks.EnterAsync(id, ToTheEnd);
         if (await GetAsync(id, ToTheEnd) is not { } document || document.OrganizerKeyHash != owner) return false;
+        await DropAsync(document);
+        return true;
+    }
+
+    /// <summary>Deletes a tournament for whoever runs the server: see <see cref="OwnerEndpoints"/>.</summary>
+    public async Task TakeDownAsync(Guid id)
+    {
+        using var turn = await locks.EnterAsync(id, ToTheEnd);
+        if (await GetAsync(id, ToTheEnd) is { } document) await DropAsync(document);
+    }
+
+    private async Task DropAsync(TournamentDocument document)
+    {
+        var id = document.Id;
         foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table);
         await store.DeleteAsync(id, ToTheEnd);
         cache.Remove(id);
         cache.Set(("deleted", document.TournamentCode), true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = RememberDeletedFor, Size = 1 });
         live.TournamentChanged(id);
-        return true;
     }
 
     private async Task DropTableAsync(TournamentTable table)

@@ -199,6 +199,14 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
     public Task DeleteTournamentAsync(Guid id, CancellationToken ct = default) =>
         SendAsync<JsonElement>(new HttpRequestMessage(HttpMethod.Delete, $"api/tournaments/{id}"), ct);
 
+    /// <summary>Deletes any tournament, for whoever runs the server.</summary>
+    public async Task TakeDownTournamentAsync(string code, string ownerKey, CancellationToken ct = default)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Delete, $"api/owner/tournaments/{Uri.EscapeDataString(code)}");
+        request.Headers.TryAddWithoutValidation("X-Owner-Key", ownerKey);
+        await ReadAsync<JsonElement>(await AskAsync(request, ct), ct);
+    }
+
     /// <summary>Enters any tournament code: the tournament's (with a nickname, to play), the player's own or the judges'.</summary>
     public async Task<EntryAnswer> EnterTournamentAsync(string code, string? name, CancellationToken ct = default)
     {

@@ -147,7 +147,7 @@ public sealed class GuestGuard : IDisposable
     public static string ClientKey(HttpContext http) => ClientAddress.Key(http);
 
     /// <summary>
-    /// Who is asking, for the wrong-code lockout: IPv6 by /56, since one customer often has many /64s
+    /// Who is asking, for the wrong-code lockout and what one customer may start: IPv6 by /56, since one often has many /64s
     /// and could otherwise try 10 codes from each.
     /// </summary>
     public static string LockoutKey(HttpContext http) => ClientAddress.Key(http, ipv6PrefixBits: 56);
