@@ -95,6 +95,7 @@ else
                     <button type="button" class="button" @onclick="() => entering = new(s, true)">@L.H($"Someone else also won on {from}'s discard", $"{from} 的捨牌另有人和牌", $"{from}の捨て牌で他にも和了（ダブロン）")</button>
                 }
                 <button type="button" class="button" @onclick='() => Open("adjust")'>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</button>
+                <button type="button" class="button" @onclick='() => Open("warn")'>@L.H("Warning", "警告", "警告")</button>
                 @if (!s.IsOver && !OnlyScores)
                 {
                     <button type="button" class="button" @onclick='() => Open("dead")'>@L.H("Dead hand", "放棄和牌", "アガリ放棄")</button>
@@ -172,22 +173,20 @@ else
                     <p class="hint small">@(Riichi
                         ? L.H("For the hand being played only: the player can't win or declare riichi, and counts as not ready (noten) at a draw, also after a riichi. No points are taken off.", "只限目前這局：該玩家不能和牌或立直，流局時當作沒有聽牌，已立直亦然。不會扣分。", "この局だけ、和了とリーチができず、流局時はリーチ後でもノーテン扱いになります。減点はありません。")
                         : L.H("For the hand being played only: the player can't win it. No points are taken off.", "只限目前這局：該玩家不能和牌。不會扣分。", "この局だけ、和了できません。減点はありません。"))</p>
-                    <div class="choices" role="radiogroup" aria-label="@L.T("Player", "玩家", "プレイヤー")">
-                        @for (var i = 0; i < GameSession.PlayerCount; i++)
-                        {
-                            var seat = i;
-                            <label class="choice">
-                                <input type="radio" name="judge-dead" checked="@(dead == seat)" disabled="@s.HasDeadHand(seat)" @onchange="() => dead = seat" />
-                                <span>@s.Players[seat]</span>
-                            </label>
-                        }
-                    </div>
-                    <label class="field">
-                        <span class="sub-label">@L.H("Reason", "原因", "理由")</span>
-                        <input type="text" maxlength="@PointAdjustment.MaxNoteLength" value="@note" @oninput='e => note = (string?)e.Value ?? ""' />
-                    </label>
-                    <button type="button" class="primary" disabled="@(busy || dead is not { } chosen || s.HasDeadHand(chosen))"
-                            @onclick="() => Send(new(JudgeAction.DeadHand, s.Hands.Count, dead, Note: note))">@L.H("Rule the hand dead", "裁定放棄和牌", "アガリ放棄にする")</button>
+                    @WhoAndWhy(s, seat => s.HasDeadHand(seat))
+                    <button type="button" class="primary" disabled="@(busy || chosen is not { } one || s.HasDeadHand(one))"
+                            @onclick="() => Send(new(JudgeAction.DeadHand, s.Hands.Count, chosen, Note: note))">@L.H("Rule the hand dead", "裁定放棄和牌", "アガリ放棄にする")</button>
+                    @Given(s)
+                </section>
+            }
+            else if (panel == "warn")
+            {
+                <section class="draw-panel judge-form">
+                    <h2>@L.H("Warning", "警告", "警告")</h2>
+                    <p class="hint small">@L.H("For a minor offence or misconduct. It costs no points. The player sees it on their phone, and it goes on the penalty record.", "適用於輕微犯規或行為不當，不會扣分。玩家的手機會顯示警告，並記入罰分紀錄。", "軽い違反やマナー違反に使います。減点はありません。本人のスマホに表示され、罰符の記録に残ります。")</p>
+                    @WhoAndWhy(s, _ => false)
+                    <button type="button" class="primary" disabled="@(busy || chosen is null)"
+                            @onclick="() => Send(new(JudgeAction.Warn, s.Hands.Count, chosen, Note: note))">@L.H("Give a warning", "發出警告", "警告する")</button>
                     @Given(s)
                 </section>
             }
@@ -255,6 +254,9 @@ else
     /// <summary>The round is being played.</summary>
     [Parameter] public bool CanAct { get; set; }
 
+    /// <summary>What the judges gave in the whole tournament: a judge sees whether a player was warned before.</summary>
+    [Parameter] public IReadOnlyList<PenaltyEntry> Record { get; set; } = [];
+
     private sealed record Entering(GameSession Session, bool Also);
 
     private TableWatcher watcher = default!;
@@ -267,7 +269,7 @@ else
     private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
     private readonly string[] finals = new string[GameSession.PlayerCount];
     private int who;
-    private int? dead;
+    private int? chosen;
     private const string Stick = "1000";
     private JudgeAction settle = JudgeAction.Penalty;
     private string amount = "";
@@ -278,10 +280,36 @@ else
 
     private bool Riichi => watcher.Session?.Settings is JapaneseSettings;
 
+    /// <summary>The player a warning or a ruling is for, with their earlier warnings, and the reason.</summary>
+    private RenderFragment WhoAndWhy(GameSession s, Func<int, bool> not) => __builder =>
+    {
+        <div class="choices" role="radiogroup" aria-label="@L.T("Player", "玩家", "プレイヤー")">
+            @for (var i = 0; i < GameSession.PlayerCount; i++)
+            {
+                var seat = i;
+                var warnings = Record.Count(p => p.Kind == PenaltyKind.Warning && p.Player == Table.Seats[seat]);
+                <label class="choice">
+                    <input type="radio" name="judge-who" checked="@(chosen == seat)" disabled="@not(seat)" @onchange="() => chosen = seat" />
+                    <span>
+                        @s.Players[seat]
+                        @if (warnings > 0)
+                        {
+                            <small class="warned-before">@L.H(warnings == 1 ? "1 warning so far" : $"{warnings} warnings so far", $"已有 {warnings} 次警告", $"これまでに警告{warnings}回")</small>
+                        }
+                    </span>
+                </label>
+            }
+        </div>
+        <label class="field">
+            <span class="sub-label">@L.H("Reason", "原因", "理由")</span>
+            <input type="text" maxlength="@PointAdjustment.MaxNoteLength" value="@note" @oninput='e => note = (string?)e.Value ?? ""' />
+        </label>
+    };
+
     /// <summary>What was given at this table, each with a way to take it back.</summary>
     private RenderFragment Given(GameSession s) => __builder =>
     {
-        var list = s.Adjustments.Where(a => a.AtEnd || a.ToPool || a.DeadHand).ToList();
+        var list = s.Adjustments.Where(a => a.IsPenalty).ToList();
         if (list.Count == 0) return;
         <ol class="penalty-list">
             @foreach (var given in list)
@@ -323,7 +351,7 @@ else
         panel = panel == which ? null : which;
         asking = null;
         error = null;
-        dead = null;
+        chosen = null;
         Array.Clear(tenpai);
         (amount, note) = (settle == JudgeAction.PoolPenalty ? Stick : "", "");
         for (var i = 0; i < finals.Length; i++) finals[i] = OnlyScores && !watcher.Session!.IsOver ? "" : watcher.Session!.Scores[i].ToString();

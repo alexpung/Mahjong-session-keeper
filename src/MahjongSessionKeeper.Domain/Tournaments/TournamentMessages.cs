@@ -116,6 +116,8 @@ public enum JudgeAction
     PoolPenalty,
     /// <summary>The seat's hand is dead: it can't win the hand being played, and counts as not ready at a draw. Taken back with <see cref="CancelPenalty"/>.</summary>
     DeadHand,
+    /// <summary>A warning for a minor offence: it costs nothing and goes on the record. Taken back with <see cref="CancelPenalty"/>.</summary>
+    Warn,
     /// <summary>A judge is on the way to the table that called one.</summary>
     Answer,
     /// <summary>The call that a judge answered is dealt with.</summary>
@@ -168,7 +170,7 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
 
-    /// <summary>What the judges gave at the table so far; only for the organizer.</summary>
+    /// <summary>What the judges gave at the table so far; only for the organizer and the judges.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TablePenalty>? Penalties { get; init; }
 

@@ -804,6 +804,10 @@ public sealed record GameSession
         return this with { Adjustments = Adjustments.Add(ruling) };
     }
 
+    /// <summary>A judge warns a player: no points move and the game goes on. Also once it is over, and as often as needed.</summary>
+    public GameSession Warn(int seat, string? note, DateTimeOffset now) =>
+        this with { Adjustments = Adjustments.Add(PointAdjustment.Caution(seat, note, Hands.Count, now)) };
+
     /// <summary>
     /// False for penalty sticks that a winner has already taken, and for a dead hand once that hand is over: the hand has
     /// to be undone first.

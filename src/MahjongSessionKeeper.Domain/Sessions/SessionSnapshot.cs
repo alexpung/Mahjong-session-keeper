@@ -577,6 +577,10 @@ public sealed record AdjustmentSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool DeadHand { get; init; }
 
+    /// <summary>Set for a judge's warning; no points move.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Warning { get; init; }
+
     /// <summary>Whom it was given to, when someone else has taken their seat since.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FormerPlayer? Former { get; init; }
@@ -584,7 +588,7 @@ public sealed record AdjustmentSnapshot
     public static AdjustmentSnapshot From(PointAdjustment a) => new()
     {
         At = a.At, Seat = a.Seat, Reason = a.Reason, Note = a.Note, Deltas = [.. a.Deltas], AfterHand = a.AfterHand, AtEnd = a.AtEnd, ToPool = a.ToPool,
-        Former = a.Former, DeadHand = a.DeadHand,
+        Former = a.Former, DeadHand = a.DeadHand, Warning = a.Warning,
     };
 
     internal PointAdjustment ToAdjustment(int index)
@@ -598,6 +602,8 @@ public sealed record AdjustmentSnapshot
             throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
         if (DeadHand && (AtEnd || ToPool || Deltas.Any(d => d != 0)))
             throw new FormatException($"{label}: a dead hand moves no points.");
+        if (Warning && (AtEnd || ToPool || DeadHand || Deltas.Any(d => d != 0)))
+            throw new FormatException($"{label}: a warning moves no points.");
         if (Former is { IsValid: false })
             throw new FormatException($"{label}: the name isn't valid.");
         string? note;
@@ -609,6 +615,6 @@ public sealed record AdjustmentSnapshot
         {
             throw new FormatException($"{label}: {e.Message}", e);
         }
-        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool, Former, DeadHand);
+        return new PointAdjustment(Seat, Reason, note, [.. Deltas], AfterHand, At, AtEnd, ToPool, Former, DeadHand, Warning);
     }
 }

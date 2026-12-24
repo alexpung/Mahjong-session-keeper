@@ -810,6 +810,11 @@ section.banner p {
     gap: 0.6rem;
 }
 
+.warned-before {
+    color: var(--danger);
+    margin-left: 0.4rem;
+}
+
 .penalty-record h2 small {
     color: var(--muted);
     font-weight: 400;

@@ -131,7 +131,7 @@ public static class TournamentEndpoints
             if (tag is not null) return tag;
             // With ?changes=true, what the caller's copy already has right is left out: most news is a score at some other table.
             var held = changes == true ? Held(http) : [];
-            var samePhone = held.Length == 5 && held[3] == (me?.Id ?? 0);
+            var samePhone = held.Length == 5 && held[3] == (me?.Id ?? 0) && held[4] == (judge ? 1 : 0); // a judge's copy holds more
             var sameTournament = samePhone && held[0] == d.UpdatedAt.UtcTicks;
             var sameTable = samePhone && table is not null && held[1] == table.UpdatedAt.UtcTicks;
 
@@ -141,9 +141,9 @@ public static class TournamentEndpoints
                 var seat = t.Current!.TableOf(me!.Id)!.Seats.ToList().IndexOf(me.Id);
                 tenpai = table.Calls?.LastOrDefault(c => c.Kind == TableCallKind.Tenpai && c.Seat == seat && c.Hand == table.Snapshot.Hands.Count)?.Ready;
             }
-            return Results.Ok(new TournamentView(d.TournamentCode, sameTournament ? null! : t.Public(), tournaments.Now, me?.Id, me?.Code,
+            return Results.Ok(new TournamentView(d.TournamentCode, sameTournament ? null! : t.Public(penalties: judge), tournaments.Now, me?.Id, me?.Code,
                 table is null || sameTable ? null : table.Snapshot with { Id = GuestEndpoints.GuestId(table.ShareCode!) }, tenpai, judge,
-                all ? await tournaments.LiveAsync(t, ct) : null, all ? await tournaments.HandsToShowAsync(t, ct) : null, sameTournament, sameTable,
+                all ? await tournaments.LiveAsync(t, ct, penalties: judge) : null, all ? await tournaments.HandsToShowAsync(t, ct) : null, sameTournament, sameTable,
                 phone is null ? null : t.Waiting.FirstOrDefault(w => w.Phone == phone)?.Name));
         });
 

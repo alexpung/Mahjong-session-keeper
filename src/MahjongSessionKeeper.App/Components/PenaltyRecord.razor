@@ -1,4 +1,4 @@
-@* On the organizer's page: every penalty and dead hand the judges gave, by round or by player. *@
+@* On the organizer's page: every penalty, dead hand and warning the judges gave, by round or by player. *@
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tournaments
 
@@ -66,6 +66,7 @@
     private MarkupString What(PenaltyEntry e) => e.Kind switch
     {
         PenaltyKind.DeadHand => L.H("Dead hand", "放棄和牌", "アガリ放棄"),
+        PenaltyKind.Warning => L.H("Warning", "警告", "警告"),
         PenaltyKind.Pool => L.H($"{e.Points:N0} into the pool", $"放 {e.Points:N0} 分到供託", $"{e.Points:N0}点を供託"),
         PenaltyKind.Replaced => L.H($"−{e.Points:N0} for being replaced", $"被替補，扣 {e.Points:N0} 分", $"交代により −{e.Points:N0}点"),
         _ => L.H($"−{e.Points:N0} off the result", $"從結果扣 {e.Points:N0} 分", $"結果から −{e.Points:N0}点"),
@@ -88,9 +89,11 @@
     {
         var points = entries.Where(e => e.Kind is PenaltyKind.Points or PenaltyKind.Replaced).Sum(e => e.Points);
         var dead = entries.Count(e => e.Kind == PenaltyKind.DeadHand);
+        var warnings = entries.Count(e => e.Kind == PenaltyKind.Warning);
         List<string> parts = [];
         if (points > 0) parts.Add($"−{points:N0}");
         if (dead > 0) parts.Add(L.T(dead == 1 ? "1 dead hand" : $"{dead} dead hands", $"放棄和牌 {dead} 次", $"アガリ放棄{dead}回"));
+        if (warnings > 0) parts.Add(L.T(warnings == 1 ? "1 warning" : $"{warnings} warnings", $"警告 {warnings} 次", $"警告{warnings}回"));
         return string.Join(" · ", parts);
     }
 }
