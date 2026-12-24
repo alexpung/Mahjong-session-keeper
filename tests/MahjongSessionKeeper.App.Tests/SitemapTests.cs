@@ -30,6 +30,15 @@ public partial class SitemapTests
     [Fact]
     public void Robots_names_the_sitemap() => Assert.Contains($"Sitemap: {Site}/sitemap.xml", Robots);
 
+    /// <summary>Without these, Google showed the hidden "An unhandled error has occurred" as the site's description.</summary>
+    [Fact]
+    public void Search_results_get_a_description_and_not_the_error_message()
+    {
+        var html = File.ReadAllText(Path.Combine(App, "wwwroot", "index.html"));
+        Assert.Matches(@"<meta name=""description"" content=""[^""]{50,160}"" />", html);
+        Assert.Contains(@"<div id=""blazor-error-ui"" data-nosnippet>", html);
+    }
+
     private static IEnumerable<string> Listed()
     {
         XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
