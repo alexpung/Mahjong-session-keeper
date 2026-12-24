@@ -1,4 +1,6 @@
 @page "/guide"
+@page "/zh/guide"
+@page "/ja/guide"
 @using MahjongSessionKeeper.Domain.Tiles
 @inject Account Account
 @inject IJSRuntime JS
@@ -6,11 +8,11 @@
 @* How to use the app, for the scorekeeper, the players and the people watching. Linked from the home page.
    Buttons are named here as they read on screen in each language: change both together. *@
 
-<PageTitle>@L.T("User guide", "使用說明", "使い方") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@PublicPages.Title("guide", L.Mode)</PageTitle>
 
 <main class="page user-guide">
     <header class="page-header with-back">
-        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
         <h1>@L.H("User guide", "使用說明", "使い方")</h1>
         <p>@L.H("One phone keeps the score. Everyone else can follow on their own phone or on a big screen.", "一部手機負責記分，其他人可用自己的手機或大螢幕觀看。", "1台のスマホで点数を記録し、他の人は自分のスマホや大画面で見られます。")</p>
     </header>
@@ -152,7 +154,7 @@
         <section id="guide-share-tournament">
             <h2>@Heading("share-tournament")</h2>
             <p>@L.H("For many tables at once. There is no scorekeeper: players declare from their phones, and only a judge can undo.", "適合多桌同時進行。不設記分者：玩家用手機宣告，只有裁判可以撤銷。", "多くの卓で同時に行う大会用です。記録係は置かず、プレイヤーがスマホから宣言し、取り消せるのは審判だけです。")</p>
-            <p><a class="button" href="guide/tournament">@L.H("Read the tournament guide", "請看比賽使用說明", "大会の使い方") ›</a></p>
+            <p><a class="button" href="@L.Link("guide/tournament")">@L.H("Read the tournament guide", "請看比賽使用說明", "大会の使い方") ›</a></p>
         </section>
     }
 
@@ -199,7 +201,7 @@
         </dl>
     </section>
 
-    <p class="user-guide-end"><a class="button primary" href="">@L.H("Go to the home page", "前往主頁", "ホームへ")</a></p>
+    <p class="user-guide-end"><a class="button primary" href="@L.Link("")">@L.H("Go to the home page", "前往主頁", "ホームへ")</a></p>
 
     <ZungJungCredit />
 

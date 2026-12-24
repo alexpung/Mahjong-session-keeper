@@ -102,12 +102,11 @@ jobs:
           rm -f index.html.gz index.html.br
           # Serve unknown paths with the app so client-side routes survive a reload.
           cp index.html 404.html
-          # Those come with status 404, which search engines drop: the sitemap's pages get a file each, for a 200.
-          PAGES=$(sed -n 's|.*<loc>https://[^/]*/\(..*\)</loc>.*|\1|p' sitemap.xml)
-          [[ -n "$PAGES" ]] || { echo "no pages found in sitemap.xml"; exit 1; }
-          for page in $PAGES; do
-            mkdir -p "$(dirname "$page")"
-            cp index.html "$page.html"
+          # Those come with status 404, which search engines drop: each public page gets a file of its own, in each
+          # language, for a 200 with its title, description and text. This rewrites index.html, so it goes after 404.html.
+          dotnet run --project "$GITHUB_WORKSPACE/tools/prerender" -c Release -- "$PWD" "$API_BASE_URL"
+          for page in $(sed -n 's|.*<loc>https://[^/]*/\(..*\)</loc>.*|\1|p' sitemap.xml); do
+            [[ -f "$page.html" ]] || { echo "::error::sitemap.xml lists /$page, but it has no file"; exit 1; }
           done
           # Stop Jekyll from hiding the _framework folder.
           touch .nojekyll

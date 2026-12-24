@@ -1,4 +1,5 @@
 @implements IDisposable
+@inject NavigationManager Nav
 
 <CascadingValue Name="Language" Value="L.Mode">
     <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
@@ -11,7 +12,12 @@
 @code {
     protected override void OnInitialized() => L.Changed += OnChanged;
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        StateHasChanged();
+        // On a page with an address per language, the address follows the choice.
+        if (PublicPages.Switch(Nav.ToBaseRelativePath(Nav.Uri), L.Mode) is { } address) Nav.NavigateTo(address == "" ? Nav.BaseUri : address, replace: true);
+    });
 
     public void Dispose() => L.Changed -= OnChanged;
 }

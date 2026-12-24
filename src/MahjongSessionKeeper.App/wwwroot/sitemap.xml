@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The public pages. The GitHub Pages workflow also makes a file for each one, so that it answers 200. -->
+<!-- The public pages, in each language. tools/prerender makes a file for each one, so that it answers 200 with its own text. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://mjkeeper.win/</loc></url>
+  <url><loc>https://mjkeeper.win/zh</loc></url>
+  <url><loc>https://mjkeeper.win/ja</loc></url>
   <url><loc>https://mjkeeper.win/guide</loc></url>
+  <url><loc>https://mjkeeper.win/zh/guide</loc></url>
+  <url><loc>https://mjkeeper.win/ja/guide</loc></url>
   <url><loc>https://mjkeeper.win/guide/tournament</loc></url>
-  <url><loc>https://mjkeeper.win/terms</loc></url>
+  <url><loc>https://mjkeeper.win/zh/guide/tournament</loc></url>
+  <url><loc>https://mjkeeper.win/ja/guide/tournament</loc></url>
   <url><loc>https://mjkeeper.win/tournament</loc></url>
+  <url><loc>https://mjkeeper.win/zh/tournament</loc></url>
+  <url><loc>https://mjkeeper.win/ja/tournament</loc></url>
+  <url><loc>https://mjkeeper.win/terms</loc></url>
+  <url><loc>https://mjkeeper.win/zh/terms</loc></url>
+  <url><loc>https://mjkeeper.win/ja/terms</loc></url>
 </urlset>

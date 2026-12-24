@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using MahjongSessionKeeper.App;
@@ -30,7 +31,8 @@ builder.Services.AddSingleton<TournamentCodes>();
 var host = builder.Build();
 host.Services.GetRequiredService<SessionSync>(); // saves every change to the cloud under this phone's key
 host.Services.GetRequiredService<TableCalls>(); // riichi declared from players' phones
-await host.Services.GetRequiredService<Lang>().InitializeAsync();
+var nav = host.Services.GetRequiredService<NavigationManager>();
+await host.Services.GetRequiredService<Lang>().InitializeAsync(nav.ToBaseRelativePath(nav.Uri));
 await host.Services.GetRequiredService<GameStore>().InitializeAsync();
 await host.Services.GetRequiredService<Account>().InitializeAsync();
 _ = host.Services.GetRequiredService<PhotoStore>().PruneAsync();

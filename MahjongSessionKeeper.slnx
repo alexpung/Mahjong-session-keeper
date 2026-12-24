@@ -9,4 +9,7 @@
     <Project Path="tests/MahjongSessionKeeper.App.Tests/MahjongSessionKeeper.App.Tests.csproj" />
     <Project Path="tests/MahjongSessionKeeper.Domain.Tests/MahjongSessionKeeper.Domain.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/prerender/Prerender.csproj" />
+  </Folder>
 </Solution>

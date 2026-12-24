@@ -10,5 +10,5 @@
 }
 else if (GameListing.FromPhone(Store).Any(g => !g.IsOver))
 {
-    <a class="button keeper-back" href="">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
+    <a class="button keeper-back" href="@L.Link("")">‹ @L.H("Back to scorekeeping", "返回記分", "記録に戻る")</a>
 }

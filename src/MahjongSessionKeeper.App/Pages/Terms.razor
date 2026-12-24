@@ -1,10 +1,12 @@
 @page "/terms"
+@page "/zh/terms"
+@page "/ja/terms"
 
-<PageTitle>@L.T("Terms of use", "使用條款", "利用規約") – @L.T("Mahjong Session Keeper")</PageTitle>
+<PageTitle>@PublicPages.Title("terms", L.Mode)</PageTitle>
 
 <main class="page terms">
     <header class="page-header with-back">
-        <a class="back" href="">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
         <h1>@L.H("Terms of use", "使用條款", "利用規約")</h1>
         <p>@L.H("Last updated 24 December 2026.", "最後更新：2026 年 12 月 24 日。", "最終更新：2026年12月24日。")</p>
     </header>

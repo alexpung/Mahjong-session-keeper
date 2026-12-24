@@ -1,0 +1,11 @@
+@* The home page before the app has loaded: no form, as nothing could be done with it yet. *@
+<main class="page">
+    <header class="page-header">
+        <h1>@L.H("Mahjong Session Keeper")</h1>
+        <p class="opening">@L.H("Opening the app…", "正在開啟程式…", "アプリを開いています…")</p>
+    </header>
+    <p class="guide-link"><a class="button" href="@L.Link("guide")">@L.H("New here? Read the user guide", "第一次使用？請看使用說明", "初めての方へ：使い方") ›</a></p>
+    <p class="past-games-link"><a href="@L.Link("tournament")">@L.H("Tournaments: play, judge or organize one", "比賽：參賽、裁判或主辦", "大会：参加・審判・主催") ›</a></p>
+    <AboutApp />
+    <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a></p>
+</main>

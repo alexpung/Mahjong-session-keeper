@@ -26,7 +26,7 @@
             }
             else
             {
-                <a class="back" href="tournament">‹ @L.H("Tournaments", "比賽", "大会")</a>
+                <a class="back" href="@L.Link("tournament")">‹ @L.H("Tournaments", "比賽", "大会")</a>
             }
             <SettingsMenu />
         </div>
@@ -491,7 +491,7 @@
                     }
                     <MenuTile Href="@To("rules")" Title="@Name("rules")" Note="@TournamentText.FormatNote(L, t.Rules)" />
                 </nav>
-                <p class="hint"><a href="guide/tournament">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
+                <p class="hint"><a href="@L.Link("guide/tournament")">@L.H("Tournament guide", "比賽使用說明", "大会の使い方")</a></p>
                 break;
         }
 
