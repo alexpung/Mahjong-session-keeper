@@ -1183,10 +1183,12 @@ public sealed class TournamentApiTests : IDisposable
         all = [.. all, (ids[1], PenaltyKind.Replaced, 5000, null)];
         Check(await Mine(), all);
 
-        // Kept with the finished round, and not sent to the players or judges.
+        // Kept with the finished round. The judges get it too, the players don't.
         Check(await Do(new(OrganizerAction.FinishRound, On: true)), all);
         Check(await Mine(), all);
-        var seen = await View(judge, code, live: true);
+        var judged = await View(judge, code, live: true);
+        Assert.Equal(4, judged.Tournament.PenaltyRecord(judged.Live!).Count);
+        var seen = await View(seats[0], code, live: true);
         Assert.All(seen.Live!, l => Assert.Null(l.Penalties));
         Assert.All(seen.Tournament.Rounds.SelectMany(r => r.Tables), t => Assert.Null(t.Result!.Penalties));
     }
@@ -1201,4 +1203,33 @@ public sealed class TournamentApiTests : IDisposable
         Assert.All(result.Points, p => Assert.Equal(0, p));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_warning_costs_nothing_and_is_kept_on_record(bool ownRules)
+    {
+        var (code, judgeCode, seats) = await Playing(ownRules ? American() : null);
+        var judge = Phone(judgeCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Judge(seats[0], code, new(JudgeAction.Warn, 0, 1))).StatusCode);
+        foreach (var note in new[] { "Slow play", null, "By mistake" })
+            Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Warn, 0, 1, Note: note))).StatusCode);
+        var s = await Table(seats[1], code);
+        Assert.All(s.Scores, score => Assert.Equal(s.Settings.StartingScore, score));
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 0, Given: s.Adjustments[2].At))).StatusCode);
+
+        // Scores entered and taken back leave them be.
+        if (ownRules)
+        {
+            await Judge(judge, code, new(JudgeAction.SetScores, 0, Scores: [1, 2, 3, 4]));
+            await Judge(judge, code, new(JudgeAction.Undo, 0));
+        }
+        var live = (await View(judge, code, live: true)).Live![0];
+        Assert.Equal(["Slow play", null], live.Penalties!.Select(p => p.Note));
+        Assert.All(live.Penalties!, p => Assert.Equal((PenaltyKind.Warning, 0), (p.Kind, p.Points)));
+        if (ownRules) return;
+
+        var done = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament;
+        Assert.False(done.Current!.Tables[0].Result!.Played);
+        Assert.Equal(2, done.PenaltyRecord([]).Count);
+    }
 }

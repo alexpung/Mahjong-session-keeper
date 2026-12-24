@@ -203,7 +203,7 @@ public sealed class TournamentService : IDisposable
         return (T?)await reading.GetOrAdd(what, mine).Value.WaitAsync(ct);
     }
 
-    /// <param name="penalties">With what the judges gave there, for the organizer.</param>
+    /// <param name="penalties">With what the judges gave there, for the organizer and the judges.</param>
     public async Task<IReadOnlyList<LiveTable>> LiveAsync(Tournament t, CancellationToken ct, bool penalties = false)
     {
         var live = new List<LiveTable>();

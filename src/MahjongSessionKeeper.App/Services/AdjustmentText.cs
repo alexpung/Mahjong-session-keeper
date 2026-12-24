@@ -86,7 +86,9 @@ public static class AdjustmentText
             what = L.T($"{who}: dead hand", $"{who}：放棄和牌", $"{who}：アガリ放棄") + (hand is null ? "" : $" · {hand}");
             return a.Note is null ? what : what + " (" + a.Note + ")";
         }
-        if (a.AtEnd)
+        if (a.Warning)
+            what = L.T($"{who}: warning", $"{who}：警告", $"{who}：警告");
+        else if (a.AtEnd)
             what = L.T($"{who}: −{amount} off the result", $"{who}：從結果扣 {amount} 分", $"{who}：結果から −{amount}点");
         else if (a.ToPool)
             what = L.T($"{who}: {amount} into the pool", $"{who}：放 {amount} 分到供託", $"{who}：{amount}点を供託");

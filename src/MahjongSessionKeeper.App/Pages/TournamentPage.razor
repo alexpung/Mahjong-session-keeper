@@ -247,6 +247,10 @@
                         {
                             <section class="banner" role="status">@L.H("Time is up: this is the last hand.")</section>
                         }
+                        @if (s.Adjustments.LastOrDefault(a => a is { Warning: true, Former: null } && a.Seat == seat) is { } warning)
+                        {
+                            <section class="banner my-warning" role="status"><strong>@L.H("A judge gave you a warning.", "裁判向你發出警告。", "審判から警告を受けました。")</strong> @AdjustmentText.Why(L, warning.Reason, warning.Note)</section>
+                        }
                         <h2 class="round-title">@SessionText.Round(L, s)</h2>
                         @if (s.Settings is CustomSettings)
                         {
@@ -366,7 +370,7 @@
                     </div>
                     @if (judged.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
                     {
-                        <JudgeTable @key="chosen.Code" Code="@v.Code" Table="chosen" JudgeCode="@judgeCode" CanAct="@(judged.State == RoundState.Playing)" />
+                        <JudgeTable @key="chosen.Code" Code="@v.Code" Table="chosen" JudgeCode="@judgeCode" CanAct="@(judged.State == RoundState.Playing)" Record="t.PenaltyRecord(v.Live ?? [])" />
                     }
                 </section>
             }

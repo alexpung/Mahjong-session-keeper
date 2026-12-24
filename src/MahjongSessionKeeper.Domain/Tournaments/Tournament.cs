@@ -38,7 +38,7 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
 
-    /// <summary>What the judges gave at the table, for the organizer's record; left out of what phones get.</summary>
+    /// <summary>What the judges gave at the table, for the record; only the organizer and the judges get it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TablePenalty>? Penalties { get; init; }
 
@@ -56,7 +56,7 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
         // A game nobody played a hand of counts for nothing else, not for the uma of the starting seats.
         // Under the organizer's own rules it is over once a judge has entered the scores, whatever they are.
-        var played = session.Hands.Count > 0 || session.Adjustments.Any(a => a is { AtEnd: false, DeadHand: false }) || session is { Settings: CustomSettings, IsOver: true };
+        var played = session.Hands.Count > 0 || session.Adjustments.Any(a => a is { AtEnd: false, DeadHand: false, Warning: false }) || session is { Settings: CustomSettings, IsOver: true };
         var points = !played ? penalties.ToArray()
             : over.FinalPoints is { } final ? final.ToArray()
             : over.Scores.Zip(penalties, (s, p) => (s - over.Settings.StartingScore) * 10 + p).ToArray();
@@ -235,7 +235,7 @@ public sealed partial record Tournament
     public string NameOf(int id) => Player(id)?.Name ?? "?";
 
     /// <summary>The copy anyone may see: no personal codes, phones or session ids.</summary>
-    /// <param name="penalties">Keeps the record of the penalties, for the organizer.</param>
+    /// <param name="penalties">Keeps the record of the penalties, for the organizer and the judges.</param>
     public Tournament Public(bool penalties = false) => this with
     {
         Seed = 0,

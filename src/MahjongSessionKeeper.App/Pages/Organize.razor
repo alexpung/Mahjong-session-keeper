@@ -71,7 +71,7 @@
                             </div>
                             @if (round.Tables.FirstOrDefault(x => x.Number == judging) is { } chosen)
                             {
-                                <JudgeTable @key="chosen.Code" Code="@v.Code" Table="chosen" CanAct="true" />
+                                <JudgeTable @key="chosen.Code" Code="@v.Code" Table="chosen" CanAct="true" Record="t.PenaltyRecord(v.Live)" />
                             }
                         }
                         @if (round.State == RoundState.Paired)

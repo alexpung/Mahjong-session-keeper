@@ -12,13 +12,15 @@ public enum PenaltyKind
     Pool,
     /// <summary>The player couldn't win the hand.</summary>
     DeadHand,
+    /// <summary>A warning: it costs nothing.</summary>
+    Warning,
     /// <summary>Points off the result for being replaced.</summary>
     Replaced,
 }
 
 /// <summary>A penalty or a ruling given at a table. Corrections of the score aren't among them.</summary>
 /// <param name="Former">The player's number in the tournament, when someone else has taken their seat since.</param>
-/// <param name="Points">Points it cost; 0 for a dead hand.</param>
+/// <param name="Points">Points it cost; 0 for a dead hand or a warning.</param>
 /// <param name="Hand">The hand being played when it was given; null when the game was over, or has no hands.</param>
 public sealed record TablePenalty(int Seat, PenaltyKind Kind, int Points, AdjustmentReason Reason, string? Note, HandPosition? Hand, DateTimeOffset At,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Former = null)
@@ -26,8 +28,8 @@ public sealed record TablePenalty(int Seat, PenaltyKind Kind, int Points, Adjust
     public static IReadOnlyList<TablePenalty> Of(GameSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
-        return [.. session.Adjustments.Where(a => a.AtEnd || a.ToPool || a.DeadHand).Select(a => new TablePenalty(a.Seat,
-            a.DeadHand ? PenaltyKind.DeadHand : a.ToPool ? PenaltyKind.Pool : PenaltyKind.Points, -a.Deltas[a.Seat], a.Reason, a.Note, HandOf(session, a), a.At, a.Former?.Id))];
+        return [.. session.Adjustments.Where(a => a.IsPenalty).Select(a => new TablePenalty(a.Seat,
+            a.Warning ? PenaltyKind.Warning : a.DeadHand ? PenaltyKind.DeadHand : a.ToPool ? PenaltyKind.Pool : PenaltyKind.Points, -a.Deltas[a.Seat], a.Reason, a.Note, HandOf(session, a), a.At, a.Former?.Id))];
     }
 
     private static HandPosition? HandOf(GameSession s, PointAdjustment a)
@@ -47,8 +49,8 @@ public sealed record PenaltyEntry(int Round, int Table, int Player, PenaltyKind 
 
 public sealed partial record Tournament
 {
-    /// <summary>Every penalty and dead hand of the tournament, in the order of the rounds and of time.</summary>
-    /// <param name="live">The tables of the round being played, as the organizer gets them.</param>
+    /// <summary>Every penalty, dead hand and warning of the tournament, in the order of the rounds and of time.</summary>
+    /// <param name="live">The tables of the round being played, as the organizer and the judges get them.</param>
     public IReadOnlyList<PenaltyEntry> PenaltyRecord(IReadOnlyList<LiveTable> live)
     {
         ArgumentNullException.ThrowIfNull(live);
