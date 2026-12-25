@@ -25,7 +25,18 @@ public class VoiceCallsTests
 
     [Fact]
     public void Patterns_are_called_once_each_in_the_order_listed() =>
-        Assert.Equal(["audio/yue/mixed-one-suit.mp3", "audio/yue/value-honor.mp3"], Calls("Mixed One-Suit", "Value Honor ×2"));
+        Assert.Equal(["audio/yue/mixed-one-suit.mp3", "audio/yue/value-honor.mp3"], Calls("Mixed One-Suit", "Value Honor"));
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Value_Honor_is_called_with_its_number_of_sets(int sets)
+    {
+        var clip = Assert.Single(Calls($"Value Honor ×{sets}"));
+        Assert.Equal($"audio/yue/value-honor-{sets}.mp3", clip);
+        Assert.True(File.Exists(Path.Combine(Root(), "src", "MahjongSessionKeeper.App", "wwwroot", clip)));
+    }
 
     [Fact]
     public void A_hand_with_its_tiles_is_called_from_the_scorers_patterns()

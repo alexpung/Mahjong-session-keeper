@@ -25,6 +25,9 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     /// <summary>The most dora with a clip of its own ("ドラ13"); past it, "ドラたくさん".</summary>
     public const int MaxDoraCall = 13;
 
+    /// <summary>The most sets with a clip of their own ("番牌四組"): a hand has no more than four.</summary>
+    private const int MaxSetsCall = 4;
+
     private const string Folder = "audio/ja/";
     private const string ZungJungFolder = "audio/yue/";
 
@@ -46,16 +49,17 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     public static bool Speaks(RulesetSettings settings) => settings is JapaneseSettings or ZungJungSettings;
 
     /// <summary>
-    /// The clips for a Zung Jung win: its patterns in the order they are listed, each once however many sets it
-    /// counts for. For a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
+    /// The clips for a Zung Jung win: its patterns in the order they are listed, Value Honor with its number of sets
+    /// when there is more than one ("番牌兩組"). For a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
     /// and red fives: "ドラ3"), then the limit. Empty otherwise.
     /// </summary>
     public static IReadOnlyList<string> ForWin(GameSession session, WinRecord win)
     {
         if (session.Settings is ZungJungSettings)
         {
-            var patterns = win.Details?.Patterns.Select(p => p.Name) ?? win.Patterns.Select(p => Parse(p).Name);
-            return [.. patterns.Where(ZungJungNames.Contains).Distinct().Select(p => ZungJungFolder + FileName(p) + Version)];
+            var patterns = win.Details?.Patterns.Select(p => (p.Name, p.Count)) ?? win.Patterns.Select(Parse);
+            return [.. patterns.Where(p => ZungJungNames.Contains(p.Name)).DistinctBy(p => p.Name)
+                .Select(p => ZungJungFolder + ZungJungFile(p.Name, p.Count) + Version)];
         }
         if (session.Settings is not JapaneseSettings rules) return [];
         var named = win.Details?.Patterns.Select(p => (p.Name, Count: p.Number == RiichiScore.DoraKind ? p.Count : 1)).ToList()
@@ -86,7 +90,9 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
         _ => yaku.ToLowerInvariant().Replace(' ', '-'),
     } + ".mp3";
 
-    private static string FileName(string pattern) => pattern.ToLowerInvariant().Replace(' ', '-') + ".mp3";
+    /// <summary>A Zung Jung pattern's file: "value-honor.mp3" for one set, "value-honor-2.mp3" to "-4" for more.</summary>
+    private static string ZungJungFile(string pattern, int sets) =>
+        pattern.ToLowerInvariant().Replace(' ', '-') + (sets > 1 ? $"-{Math.Min(sets, MaxSetsCall)}" : "") + ".mp3";
 
     /// <summary>Calls the win's yaku and limit, or its patterns, starting after delaySeconds. False when the browser keeps sound off.</summary>
     public async Task<bool> PlayWinAsync(GameSession session, WinRecord win, double delaySeconds)
