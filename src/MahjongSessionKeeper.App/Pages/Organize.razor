@@ -276,6 +276,14 @@
                     </section>
                 }
                 break;
+            case "look":
+                @* Each choice is saved as it is made. *@
+                <ScreenLookFields Background="t.Background" BackgroundChanged="b => Run(new(OrganizerAction.ChangeBackground, Background: b))" Name="@t.Name" Busy="busy"
+                                  HasLogo="t.Logo is not null" LogoChanged="data => Run(new(OrganizerAction.ChangeLogo, Text: data))">
+                    <Logo><ScreenLogo Code="@v.Code" Tag="@t.Logo" /></Logo>
+                </ScreenLookFields>
+                <a class="button" href="tournament/@v.Code/screen" target="_blank">@L.H("Open the big screen", "開啟大螢幕", "大画面を開く") ↗</a>
+                break;
             case "hands":
                 @* Each choice is saved as it is made. *@
                 <ShowcaseFields Value="t.Rules.Showcase" Ruleset="t.Rules.Game.Ruleset" ValueChanged="s => Run(new(OrganizerAction.ChangeShowcase, Showcase: s))" />
@@ -472,6 +480,7 @@
                         <MenuTile Href="@To("codes")" Title="@Name("codes")" Note="@L.H($"{waiting} not on a phone yet", $"{waiting} 人未連手機", $"未接続 {waiting}人")" />
                     }
                     <MenuTile Href="@To("screen")" Title="@Name("screen")" Note="@TournamentText.Plain(ShareCode.Display(v.Code))" />
+                    <MenuTile Href="@To("look")" Title="@Name("look")" Note="@TournamentText.Background(L, t.Background)" />
                     @if (t.Rounds.Any(r => r.State == RoundState.Finished))
                     {
                         <MenuTile Href="@To("standings")" Title="@Name("standings")" Note="@TournamentText.Plain("1. " + t.NameOf(t.Standings()[0].Player))" />
@@ -599,6 +608,7 @@
         "standings" => L.H("Standings", "排名", "順位表"),
         "penalties" => L.H("Penalty record", "罰分紀錄", "罰符の記録"),
         "schedule" => L.H("Schedule", "時間表", "タイムテーブル"),
+        "look" => L.H("Background and logo", "背景及標誌", "背景とロゴ"),
         "hands" => L.H("Big hands", "大牌", "高い手"),
         "rules" => L.H("Rules, end or delete", "規則、結束或刪除", "ルール・終了・削除"),
         _ => null,

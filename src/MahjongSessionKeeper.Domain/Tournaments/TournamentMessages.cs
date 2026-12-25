@@ -6,7 +6,10 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 // What the apps and the server send each other about a tournament.
 
 /// <summary>A new tournament.</summary>
-public sealed record TournamentSetup(string? Name, TournamentRules? Rules, EntryMode Entry, bool ApproveEntries = false);
+public sealed record TournamentSetup(string? Name, TournamentRules? Rules, EntryMode Entry, bool ApproveEntries = false, ScreenBackground Background = ScreenBackground.Green);
+
+/// <summary>The picture itself, fetched when <see cref="Tournament.Logo"/> says there is a new one.</summary>
+public sealed record LogoAnswer(string Data);
 
 public enum OrganizerAction
 {
@@ -64,12 +67,16 @@ public enum OrganizerAction
     DecideTie,
     /// <summary>Takes that choice back, until the next round is paired.</summary>
     UndoTieDecision,
+    /// <summary>The big screen gets <see cref="OrganizerCommand.Background"/>.</summary>
+    ChangeBackground,
+    /// <summary>The logo in <see cref="OrganizerCommand.Text"/>, as a data: URL, goes on the big screen; without one, the logo comes off.</summary>
+    ChangeLogo,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>
 public sealed record OrganizerCommand(OrganizerAction Action, int? Player = null, int? Other = null, string? Text = null, int? Number = null,
     bool On = false, TournamentRules? Rules = null, TournamentScreen Screen = TournamentScreen.Auto, TournamentSchedule? Schedule = null, HandShowcase? Showcase = null,
-    IReadOnlyList<int>? Several = null);
+    IReadOnlyList<int>? Several = null, ScreenBackground Background = ScreenBackground.Green);
 
 public enum PlayerAction
 {

@@ -1,0 +1,89 @@
+@* The big screen's background and logo: on the new tournament form and, at any time, on the organizer's page. *@
+@using MahjongSessionKeeper.Domain.Tournaments
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<fieldset class="settings-group">
+    <legend>@L.H("Background of the big screen", "大螢幕背景", "大画面の背景")</legend>
+    <div class="background-choices">
+        @foreach (var choice in Enum.GetValues<ScreenBackground>())
+        {
+            <label class="background-choice">
+                <input type="radio" class="visually-hidden" name="screen-background" checked="@(choice == Background)" disabled="@Busy" @onchange="() => BackgroundChanged.InvokeAsync(choice)" />
+                <span class="swatch @TournamentText.BackgroundClass(choice)" aria-hidden="true">@(choice == Background ? "✓" : "")</span>
+                <span>@TournamentText.Background(L, choice)</span>
+            </label>
+        }
+    </div>
+</fieldset>
+
+<section class="settings-group">
+    <h2>@L.H("Logo", "標誌", "ロゴ")</h2>
+    <p class="hint small">@L.H("It stands beside the tournament's name on the big screen. Anyone with the tournament's code can see it. Only use a logo that you may use.", "標誌會顯示在大螢幕的比賽名稱旁。任何人有比賽代碼便可看到。請只使用你有權使用的標誌。", "大画面の大会名の横に表示されます。大会コードを知っている人は誰でも見られます。使用してよいロゴだけを使ってください。")</p>
+    @if (HasLogo)
+    {
+        <div class="logo-preview @TournamentText.BackgroundClass(Background)">
+            @Logo
+            <span>@Name</span>
+        </div>
+    }
+    <div class="button-row">
+        <label class="button file-button">
+            @(reading ? L.H("Reading…", "讀取中…", "読み込み中…") : HasLogo ? L.H("Choose another logo", "更換標誌", "ロゴを変更") : L.H("Choose a logo", "選擇標誌", "ロゴを選ぶ"))
+            <input type="file" accept="image/*" class="visually-hidden" @ref="input" @onchange="Read" disabled="@(Busy || reading)" />
+        </label>
+        @if (HasLogo)
+        {
+            <button type="button" disabled="@(Busy || reading)" @onclick="() => LogoChanged.InvokeAsync(null)">@L.H("Remove the logo", "移除標誌", "ロゴを外す")</button>
+        }
+    </div>
+    @if (failed)
+    {
+        <p class="errors" role="alert">@L.H("That file isn't a picture the app can read.")</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ScreenBackground Background { get; set; }
+    [Parameter] public EventCallback<ScreenBackground> BackgroundChanged { get; set; }
+
+    /// <summary>The logo there is now, to show under the choice.</summary>
+    [Parameter] public RenderFragment? Logo { get; set; }
+    [Parameter, EditorRequired] public bool HasLogo { get; set; }
+
+    /// <summary>A new logo as a small data: URL, or null to take it off.</summary>
+    [Parameter] public EventCallback<string?> LogoChanged { get; set; }
+
+    /// <summary>The tournament's name, to see the logo beside.</summary>
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public bool Busy { get; set; }
+
+    private ElementReference input;
+    private IJSObjectReference? module;
+    private bool reading, failed;
+
+    private async Task Read()
+    {
+        (reading, failed) = (true, false);
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/logo.js");
+            if (await module.InvokeAsync<string?>("read", input, TournamentLogo.MaxBytes) is { } data) await LogoChanged.InvokeAsync(data);
+            else failed = true;
+        }
+        catch (JSException)
+        {
+            failed = true;
+        }
+        finally
+        {
+            reading = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

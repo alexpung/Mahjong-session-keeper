@@ -837,6 +837,75 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeShowcase, Showcase: new() { AtEnd = 9 }))).StatusCode);
     }
 
+    private static string Png(int size, byte fill = 1) => "data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. Enumerable.Repeat(fill, size - 8)]);
+
+    [Fact]
+    public async Task The_organizer_sets_the_big_screens_background_and_logo()
+    {
+        var setup = new TournamentSetup("Winter Cup", Rules(), EntryMode.SharedCode, Background: ScreenBackground.Navy);
+        var made = (await (await organizer.PutAsJsonAsync($"/api/tournaments/{id}", setup, Json)).Content.ReadFromJsonAsync<OrganizerView>(Json))!;
+        Assert.Equal(ScreenBackground.Navy, made.Tournament.Background);
+        await Do(new(OrganizerAction.ChangeBackground, Background: ScreenBackground.Ink));
+        var screen = Phone();
+        var address = $"/api/tournament/{made.Code}/logo";
+        Assert.Equal(HttpStatusCode.NotFound, (await screen.GetAsync(address)).StatusCode);
+
+        var tag = (await Do(new(OrganizerAction.ChangeLogo, Text: Png(TournamentLogo.MaxBytes)))).Tournament.Logo;
+        await Do(new(OrganizerAction.ChangeRules, Rules: Rules() with { Rounds = 3 })); // leaves the look alone
+        var view = await View(screen, made.Code);
+        Assert.Equal((ScreenBackground.Ink, tag), (view.Tournament.Background, view.Tournament.Logo));
+        Assert.NotNull(tag);
+        Assert.Equal(Png(TournamentLogo.MaxBytes), (await screen.GetFromJsonAsync<LogoAnswer>(address, Json))!.Data);
+
+        // Another one takes its place, and refused ones don't.
+        Assert.NotEqual(tag, (await Do(new(OrganizerAction.ChangeLogo, Text: Png(100, 2)))).Tournament.Logo);
+        foreach (var bad in new[]
+                 {
+                     Png(TournamentLogo.MaxBytes + 1), "", "https://example.com/logo.png", "data:image/png;base64,%%%", Png(100).Replace("png", "jpeg"),
+                     "data:image/svg+xml;base64," + Convert.ToBase64String("<svg xmlns='http://www.w3.org/2000/svg'/>"u8),
+                 })
+            Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeLogo, Text: bad))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeBackground, Background: (ScreenBackground)99))).StatusCode);
+        Assert.Equal(Png(100, 2), (await screen.GetFromJsonAsync<LogoAnswer>(address, Json))!.Data);
+        Assert.Equal(HttpStatusCode.NotFound, (await factory.Keeper(KeeperKeys.New()).PostAsJsonAsync($"/api/tournaments/{id}", new OrganizerCommand(OrganizerAction.ChangeLogo), Json)).StatusCode);
+
+        Assert.Null((await Do(new(OrganizerAction.ChangeLogo))).Tournament.Logo);
+        Assert.Equal(HttpStatusCode.NotFound, (await screen.GetAsync(address)).StatusCode);
+
+        // It goes with the tournament.
+        await Do(new(OrganizerAction.ChangeLogo, Text: Png(100)));
+        var store = factory.Services.GetRequiredService<ITournamentStore>();
+        Assert.NotNull(await store.GetLogoAsync(id, default));
+        await organizer.DeleteAsync($"/api/tournaments/{id}");
+        Assert.Null(await store.GetLogoAsync(id, default));
+    }
+
+    [Fact]
+    public async Task A_logo_is_kept_as_long_as_its_tournament()
+    {
+        var made = await Create(EntryMode.SharedCode);
+        await Do(new(OrganizerAction.ChangeLogo, Text: Png(100)));
+        var store = factory.Services.GetRequiredService<ITournamentStore>();
+        var saved = (await store.GetLogoAsync(id, default))!;
+        Assert.InRange((made.ExpiresAt - saved.ExpiresAt).Duration(), TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        // Saved long ago, with the tournament changed since; a server that has just started has neither in memory.
+        await store.SaveLogoAsync(id, saved with { ExpiresAt = saved.ExpiresAt.AddDays(-30) }, 1000, default);
+        var fresh = ActivatorUtilities.CreateInstance<TournamentService>(factory.Services);
+        var document = (await fresh.GetAsync(id, default))!;
+        Assert.Equal(Png(100), await fresh.LogoAsync(document, new DefaultHttpContext(), default));
+        Assert.Equal(document.ExpiresAt, (await store.GetLogoAsync(id, default))!.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task One_address_fetches_only_so_many_logos()
+    {
+        var (strict, keeper, made, cup) = await Strict(("LogosPerMinute", "2"));
+        using var _ = strict;
+        (await keeper.PostAsJsonAsync($"/api/tournaments/{cup}", new OrganizerCommand(OrganizerAction.ChangeLogo, Text: Png(100)), Json)).EnsureSuccessStatusCode();
+        for (var i = 0; i < 2; i++) Assert.Equal(HttpStatusCode.OK, (await keeper.GetAsync($"/api/tournament/{made.Code}/logo")).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await keeper.GetAsync($"/api/tournament/{made.Code}/logo")).StatusCode);
+    }
+
     private static async Task<HttpResponseMessage> SendAs(HttpClient client, string request, string address, object body)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, address) { Content = JsonContent.Create(body, body.GetType(), options: Json) };
@@ -1101,6 +1170,9 @@ public sealed class TournamentApiTests : IDisposable
         public Task<IReadOnlyList<TournamentDocument>> ListAsync(string organizerKeyHash, CancellationToken ct) => store.ListAsync(organizerKeyHash, ct);
         public Task SaveAsync(TournamentDocument document, CancellationToken ct) => store.SaveAsync(document, ct);
         public Task DeleteAsync(Guid id, CancellationToken ct) => store.DeleteAsync(id, ct);
+        public Task<SavedLogo?> GetLogoAsync(Guid tournament, CancellationToken ct) => store.GetLogoAsync(tournament, ct);
+        public Task SaveLogoAsync(Guid tournament, SavedLogo logo, int keepSeconds, CancellationToken ct) => store.SaveLogoAsync(tournament, logo, keepSeconds, ct);
+        public Task DeleteLogoAsync(Guid tournament, CancellationToken ct) => store.DeleteLogoAsync(tournament, ct);
         public Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct) => store.KeepPushKeyAsync(make, ct);
     }
 

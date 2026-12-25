@@ -1,0 +1,170 @@
+/* The tournament big screen's backgrounds, and the organizer's logo on it. The pictures are drawn by
+   tools/screens/make-backgrounds.mjs. All are dark, so that names and scores stay readable across a hall. */
+
+.screen-red, .screen-navy, .screen-ink, .screen-gold, .screen-tiles {
+    background-color: var(--bg);
+    background-position: center;
+}
+
+.screen-green {
+    background: radial-gradient(ellipse at center, #1c4a3a 0%, var(--bg) 75%);
+}
+
+.screen-red {
+    --bg: #240607;
+    --surface: #3d0f10;
+    --surface-2: #5a1a19;
+    --muted: #dcb9ae;
+    background-image: url(../img/screens/red.svg), radial-gradient(ellipse at center, #6b1414 0%, var(--bg) 80%);
+    background-size: 44vmin auto, cover;
+}
+
+.screen-navy {
+    --bg: #0a1224;
+    --surface: #14213d;
+    --surface-2: #203358;
+    --muted: #aebbd3;
+    background-image: radial-gradient(ellipse at center, #1d3563 0%, var(--bg) 78%);
+}
+
+.screen-ink {
+    --bg: #17191b;
+    --surface: #25282b;
+    --surface-2: #383c40;
+    --muted: #bcc0c2;
+    background-image: url(../img/screens/ink.svg), linear-gradient(#1b1d1f, #2b2e30 60%, #1c1e20);
+    background-size: cover;
+}
+
+.screen-gold {
+    --bg: #0c0906;
+    --surface: #211a10;
+    --surface-2: #3a2d18;
+    --muted: #cdbf9f;
+    background-image: url(../img/screens/gold.svg), radial-gradient(ellipse at 50% 40%, #2a2011 0%, var(--bg) 75%);
+    background-size: cover;
+}
+
+.screen-tiles {
+    --bg: #071c20;
+    --surface: #10323a;
+    --surface-2: #1b4852;
+    --muted: #a5c4c6;
+    background-image: url(../img/screens/tiles.svg), radial-gradient(ellipse at center, #124a52 0%, var(--bg) 78%);
+    background-size: 62vmin auto, cover;
+}
+
+/* Over the clouds and the mountains, what lies straight on the background gets a darker ground. */
+.hall.screen-gold .pairing, .hall.screen-ink .pairing, .hall.screen-gold .hall-entrants li, .hall.screen-ink .hall-entrants li {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+    .hall.screen-gold .hall-entrants li.here, .hall.screen-ink .hall-entrants li.here {
+        background: var(--surface-2);
+    }
+
+.hall.screen-gold .hall-standings, .hall.screen-ink .hall-standings, .hall.screen-gold .hall-schedule, .hall.screen-ink .hall-schedule {
+    border-radius: var(--radius);
+    background: rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 0 1.5vmin rgba(0, 0, 0, 0.5);
+}
+
+/* ---- The logo, beside the tournament's name ---- */
+
+.hall-title {
+    display: flex;
+    align-items: center;
+    gap: 2.5vmin;
+    min-width: 0;
+}
+
+.screen-logo {
+    display: block;
+    object-fit: contain;
+    border-radius: 0.5rem;
+}
+
+.hall-title .screen-logo {
+    flex: none;
+    max-width: 34vmin;
+    height: 13vmin;
+    border-radius: 1vmin;
+}
+
+/* ---- Choosing them ---- */
+
+.background-choices {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: 0.75rem;
+}
+
+.background-choice {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    cursor: pointer;
+    font-size: 0.95rem;
+}
+
+    .background-choice .swatch {
+        aspect-ratio: 16 / 9;
+        padding: 0.5rem 0.6rem;
+        border-radius: 8px;
+        outline: 1px solid rgba(255, 255, 255, 0.15);
+        color: var(--text);
+        font-weight: 700;
+        overflow: hidden;
+    }
+
+    /* The patterns repeat: as many of them as on the screen. */
+    .background-choice .screen-red {
+        background-size: 25% auto, cover;
+    }
+
+    .background-choice .screen-tiles {
+        background-size: 35% auto, cover;
+    }
+
+    .background-choice input:checked + .swatch {
+        outline: 3px solid var(--accent);
+    }
+
+    .background-choice input:focus-visible + .swatch {
+        outline: 3px solid var(--text);
+    }
+
+.logo-preview {
+    clear: both;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+    .logo-preview .screen-logo {
+        flex: none;
+        max-width: 50%;
+        height: 4rem;
+    }
+
+    .logo-preview span {
+        min-width: 0;
+    }
+
+.file-button {
+    position: relative;
+    flex: 1 1 auto;
+    padding: 0.6rem;
+    text-align: center;
+}
+
+    .file-button:focus-within {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }

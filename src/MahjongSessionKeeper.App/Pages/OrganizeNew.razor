@@ -45,6 +45,11 @@
                     <ScheduleFields Form="schedule" Changed="StateHasChanged" />
                     <CarryOverFields Form="schedule" Rules="Rules" Changed="StateHasChanged" />
                     break;
+                case "look":
+                    <ScreenLookFields @bind-Background="background" Name="@name" HasLogo="logo is not null" LogoChanged="data => logo = data">
+                        <Logo><img class="screen-logo" src="@logo" alt="" /></Logo>
+                    </ScreenLookFields>
+                    break;
                 case "hands":
                     <ShowcaseFields @bind-Value="showcase" Ruleset="ruleset" />
                     break;
@@ -123,6 +128,7 @@
                     <MenuTile Href="organize/new/scoring" Title="@Name("scoring")" Note="@ScoringNote" />
                     <MenuTile Href="organize/new/hands" Title="@Name("hands")" Note="@TournamentText.ShowcaseNote(L, showcase)" />
                 }
+                <MenuTile Href="organize/new/look" Title="@Name("look")" Note="@TournamentText.Background(L, background)" />
             </nav>
 
             <ErrorList Errors="Errors" />
@@ -147,6 +153,8 @@
     private RulesetKind ruleset = RulesetKind.Japanese;
     private readonly TournamentForm form = new();
     private HandShowcase showcase = new();
+    private ScreenBackground background;
+    private string? logo;
     private readonly ScheduleForm schedule = new();
     private readonly JapaneseForm japanese = new();
     private readonly ZungJungForm zungJung = new();
@@ -165,6 +173,7 @@
         "game" => L.H("Ruleset", "規則", "ルール"),
         "points" => L.H("Points", "點數", "点数"),
         "scoring" => L.H("Scoring rules", "計分規則", "採点ルール"),
+        "look" => L.H("Background and logo", "背景及標誌", "背景とロゴ"),
         "hands" => L.H("Big hands", "大牌", "高い手"),
         _ => null,
     };
@@ -220,8 +229,9 @@
         (busy, error) = (true, null);
         try
         {
-            if (!created) await Api.CreateTournamentAsync(id, new(name, Rules, entry, approve && entry == EntryMode.SharedCode));
+            if (!created) await Api.CreateTournamentAsync(id, new(name, Rules, entry, approve && entry == EntryMode.SharedCode, background));
             created = true;
+            if (logo is not null) await Api.RunTournamentAsync(id, new(OrganizerAction.ChangeLogo, Text: logo));
             if (entry == EntryMode.NameList && Tournament.ReadNames(list).Count > 0)
                 await Api.RunTournamentAsync(id, new(OrganizerAction.AddPlayers, Text: list));
             Nav.NavigateTo($"organize/{id}");

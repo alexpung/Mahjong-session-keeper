@@ -46,6 +46,11 @@ public sealed class TournamentOptions
     /// <summary>Entries from one address in a minute: a hall's phones share one, and all 160 players may scan the code at once.</summary>
     public int EntriesPerMinute { get; set; } = 200;
 
+    /// <summary>
+    /// Logos one address may fetch in a minute. Only the big screens and the organizer's page show it, and each keeps it.
+    /// </summary>
+    public int LogosPerMinute { get; set; } = 60;
+
     /// <summary>What one player's phone may declare in a minute.</summary>
     public int CallsPerMinute { get; set; } = 40;
 
@@ -234,6 +239,34 @@ public sealed class TournamentService : IDisposable
         return latest;
     }
 
+    /// <summary>The tournament's logo as a data: URL, or null.</summary>
+    public async Task<string?> LogoAsync(TournamentDocument d, HttpContext http, CancellationToken ct)
+    {
+        limits.FetchesLogo(GuestGuard.LockoutKey(http));
+        if (d.Snapshot.Tournament.Logo is null) return null;
+        if (cache.TryGetValue(("logo", d.Id), out TournamentLogo? found)) return found!.Data;
+        return (await ReadOnceAsync(("logo", d.Id), async () =>
+        {
+            // Not while it is being replaced: what was read before could then be kept over the new one.
+            using var turn = await locks.EnterAsync(d.Id, ToTheEnd);
+            if (await GetAsync(d.Id, ToTheEnd) is not { Snapshot.Tournament.Logo: not null } now || await store.GetLogoAsync(d.Id, ToTheEnd) is not { } saved) return null;
+            // Every change to the tournament keeps that for longer, so the logo has to follow.
+            if (saved.ExpiresAt < now.ExpiresAt.AddDays(-1)) await SaveLogoAsync(now, saved.Logo);
+            else RememberLogo(d.Id, saved.Logo);
+            return saved.Logo;
+        }, ct))?.Data;
+    }
+
+    /// <summary>With the tournament's lock held. The logo goes when the tournament does.</summary>
+    private async Task SaveLogoAsync(TournamentDocument d, TournamentLogo logo)
+    {
+        await store.SaveLogoAsync(d.Id, new(logo, d.ExpiresAt), (int)(d.ExpiresAt - Now).TotalSeconds, ToTheEnd);
+        RememberLogo(d.Id, logo);
+    }
+
+    private void RememberLogo(Guid tournament, TournamentLogo logo) =>
+        cache.Set(("logo", tournament), logo, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = CacheFor, Size = 1 });
+
     private void Spend()
     {
         if (!guard.TryStartLookup()) throw new TournamentLimits.BusyException();
@@ -297,7 +330,7 @@ public sealed class TournamentService : IDisposable
             return existing.OrganizerKeyHash == owner ? existing : throw new InvalidOperationException("This tournament was made with another key; only that key can change it.");
         // Games are kept in the same place: with the id of one, the tournament would be saved over it.
         if (await games.GetAsync(id, ToTheEnd) is not null) throw new InvalidOperationException("That id is already in use.");
-        var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared, setup.ApproveEntries);
+        var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared, setup.ApproveEntries).ChangeBackground(setup.Background);
         var document = new TournamentDocument(id, owner, NewCode(), NewCode(), [], Now, keepSeconds, new(made));
         await SaveAsync(document);
         return document;
@@ -318,6 +351,7 @@ public sealed class TournamentService : IDisposable
             cache.Remove(document.JudgeCode);
             document = document with { JudgeCode = NewCode(), JudgePhones = document.JudgePhones?.Where(p => p.Organizer).ToList() };
         }
+        var logo = c is { Action: OrganizerAction.ChangeLogo, Text: { } picture } ? TournamentLogo.Read(picture) : null;
         var after = c.Action switch
         {
             OrganizerAction.AddPlayers => before.AddPlayers(Tournament.ReadNames(c.Text), NewCode),
@@ -355,11 +389,20 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.RemoveSeveral => before.RemoveSeveral(c.Several ?? []),
             OrganizerAction.DecideTie => before.DecideTie(c.Several ?? []),
             OrganizerAction.UndoTieDecision => before.UndoTieDecision(),
+            OrganizerAction.ChangeBackground => before.ChangeBackground(c.Background),
+            OrganizerAction.ChangeLogo => before with { Logo = logo?.Tag },
             _ => throw new InvalidOperationException("Unknown action."),
         };
 
         switch (c.Action)
         {
+            case OrganizerAction.ChangeLogo when logo is not null:
+                await SaveLogoAsync(document.With(after, now), logo);
+                break;
+            case OrganizerAction.ChangeLogo:
+                await store.DeleteLogoAsync(id, ToTheEnd);
+                cache.Remove(("logo", id));
+                break;
             case OrganizerAction.Pair or OrganizerAction.PairAgain or OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound:
                 await SetTablesAsync(document, before, after, now);
                 break;
@@ -402,6 +445,7 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound or OrganizerAction.FinishRound or OrganizerAction.RunClock
                 or OrganizerAction.AddTime or OrganizerAction.Rename => tables,
             OrganizerAction.Replace or OrganizerAction.PutBack or OrganizerAction.Arrived => 2,
+            OrganizerAction.ChangeLogo => 1,
             _ => 0,
         };
     }
@@ -513,6 +557,11 @@ public sealed class TournamentService : IDisposable
     {
         var id = document.Id;
         foreach (var table in document.Snapshot.Tournament.Rounds.SelectMany(r => r.Tables)) await DropTableAsync(table);
+        if (document.Snapshot.Tournament.Logo is not null)
+        {
+            await store.DeleteLogoAsync(id, ToTheEnd);
+            cache.Remove(("logo", id));
+        }
         await store.DeleteAsync(id, ToTheEnd);
         cache.Remove(id);
         cache.Set(("deleted", document.TournamentCode), true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = RememberDeletedFor, Size = 1 });

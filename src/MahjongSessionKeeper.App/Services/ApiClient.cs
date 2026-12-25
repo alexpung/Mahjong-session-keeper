@@ -224,6 +224,10 @@ public sealed class ApiClient(ApiOptions options, Account account, IJSRuntime js
         return (changes ? view?.Onto(held!) : view, tag);
     }
 
+    /// <summary>The organizer's logo, as a data: URL.</summary>
+    public async Task<string> TournamentLogoAsync(string code, CancellationToken ct = default) =>
+        (await ReadAsync<LogoAnswer>(await AskAsync(new(HttpMethod.Get, $"api/tournament/{Uri.EscapeDataString(code)}/logo"), ct), ct)).Data;
+
     /// <summary>Declares something at this player's table: it is recorded at once.</summary>
     public Task DeclareAsync(string code, PlayerCall call, CancellationToken ct = default) =>
         OnceAsync(HttpMethod.Post, $"api/tournament/{Uri.EscapeDataString(code)}/call", call,

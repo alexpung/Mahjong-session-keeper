@@ -212,6 +212,13 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
         Assert.Equal(saved.Id, Assert.Single(await tournaments.ListAsync("keeper", default)).Id);
         Assert.Equal(game.Id, Assert.Single(await store.ListAsync("keeper", now.AddDays(-1), default)).Id);
 
+        var logo = new SavedLogo(new("tag", "data:image/png;base64,AAAA"), now.AddDays(1));
+        Assert.Null(await tournaments.GetLogoAsync(saved.Id, default));
+        await tournaments.SaveLogoAsync(saved.Id, logo, 1000, default);
+        Assert.Equal(logo, await tournaments.GetLogoAsync(saved.Id, default));
+        await tournaments.DeleteLogoAsync(saved.Id, default);
+        Assert.Null(await tournaments.GetLogoAsync(saved.Id, default));
+
         await tournaments.DeleteAsync(saved.Id, default);
         Assert.Null(await tournaments.GetAsync(saved.Id, default));
     }

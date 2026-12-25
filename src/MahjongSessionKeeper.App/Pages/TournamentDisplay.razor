@@ -12,7 +12,7 @@
 
 <PageTitle>@(follower?.Value?.Tournament.Name ?? L.T("Tournament", "比賽", "大会")) – @L.T("Big-screen display")</PageTitle>
 
-<div class="display hall lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
+<div class="display hall @TournamentText.BackgroundClass(follower?.Value?.Tournament.Background ?? ScreenBackground.Green) lang-@L.Mode.ToString().ToLowerInvariant()" @ref="root">
     <div class="display-controls">
         <LanguagePicker />
         <button type="button" @onclick="ToggleFullscreen">@L.H("Full screen")</button>
@@ -27,13 +27,16 @@
         var t = v.Tournament;
         var show = Showing(t);
         <header class="hall-head">
-            <div>
-                <p class="hall-name">@t.Name</p>
-                <h1>@(show == TournamentScreen.Schedule && t.Current is null or { State: RoundState.Finished } && t.Break is null ? L.H("Schedule", "時間表", "タイムテーブル") : TournamentText.Stage(L, t))</h1>
-                @if (t.Break is null && t.Current is { State: not RoundState.Finished } && TournamentText.OwnLength(L, t) is { } own)
-                {
-                    <p class="hall-name">@own</p>
-                }
+            <div class="hall-title">
+                <ScreenLogo Code="@v.Code" Tag="@t.Logo" />
+                <div>
+                    <p class="hall-name">@t.Name</p>
+                    <h1>@(show == TournamentScreen.Schedule && t.Current is null or { State: RoundState.Finished } && t.Break is null ? L.H("Schedule", "時間表", "タイムテーブル") : TournamentText.Stage(L, t))</h1>
+                    @if (t.Break is null && t.Current is { State: not RoundState.Finished } && TournamentText.OwnLength(L, t) is { } own)
+                    {
+                        <p class="hall-name">@own</p>
+                    }
+                </div>
             </div>
             @if (t.Break is not null || t.Current is { State: not RoundState.Finished })
             {

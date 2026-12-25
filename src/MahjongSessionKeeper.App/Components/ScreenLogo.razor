@@ -1,0 +1,44 @@
+@* The organizer's logo: fetched once, and again when the tournament says there is another. *@
+@inject ApiClient Api
+
+@if (data is not null)
+{
+    <img class="screen-logo" src="@data" alt="" />
+}
+
+@code {
+    /// <summary>The tournament's code.</summary>
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+    /// <summary>Tournament.Logo: null without one.</summary>
+    [Parameter, EditorRequired] public string? Tag { get; set; }
+
+    private string? data;
+    private string? shown;
+    private string? asking;
+    private DateTime notBefore;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Tag is not { } wanted)
+        {
+            (data, shown) = (null, null);
+            return;
+        }
+        if (wanted == shown || wanted == asking || DateTime.UtcNow < notBefore) return;
+        asking = wanted;
+        try
+        {
+            var found = await Api.TournamentLogoAsync(Code);
+            if (asking == wanted && Tag == wanted) (data, shown) = (found, wanted);
+        }
+        catch (ApiException)
+        {
+            // The old one stays. Asked again with the tournament's next news, or the screen's next page.
+            notBefore = DateTime.UtcNow.AddSeconds(15);
+        }
+        finally
+        {
+            if (asking == wanted) asking = null;
+        }
+    }
+}
