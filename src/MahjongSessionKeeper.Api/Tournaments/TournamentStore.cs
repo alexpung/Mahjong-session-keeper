@@ -26,8 +26,21 @@ public sealed record TournamentDocument(Guid Id, string OrganizerKeyHash, string
 
     public bool Has(string code) => TournamentCode == code || JudgeCode == code || EntryCodes.Contains(code);
 
-    public TournamentDocument With(Tournament tournament, DateTimeOffset now) => this with
+    /// <summary>A plan further ahead than this doesn't keep a tournament: a year typed wrong would keep it for ever.</summary>
+    private const int MostDaysAhead = 180;
+
+    /// <summary>The time until the last day in its schedule: one set up weeks ahead mustn't be gone before it is played.</summary>
+    private static int WaitSeconds(Tournament t, DateTimeOffset now)
     {
+        if (t.IsOver) return 0;
+        var last = t.Rules.Schedule.Breaks.Select(b => b.Until).Append(t.Rules.Schedule.StartsAt).Max() ?? now;
+        return (int)Math.Clamp((last - now).TotalSeconds, 0, TimeSpan.FromDays(MostDaysAhead).TotalSeconds);
+    }
+
+    /// <param name="keepSeconds">How long it is kept after this change, or after the last day it is planned for.</param>
+    public TournamentDocument With(Tournament tournament, DateTimeOffset now, int keepSeconds) => this with
+    {
+        Ttl = keepSeconds + WaitSeconds(tournament, now),
         Snapshot = new(tournament),
         EntryCodes = [.. tournament.Players.SelectMany(p => p.UsedCode is { } used ? new[] { p.Code, used } : [p.Code])],
         UpdatedAt = now,

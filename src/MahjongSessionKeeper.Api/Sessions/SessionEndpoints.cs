@@ -101,7 +101,7 @@ public static class SessionEndpoints
             // The share code is the server's: kept from the saved game, or made for a new one.
             var shareCode = existing?.ShareCode ?? await NewShareCodeAsync(store, ct);
             // Seats claimed from the guest page stay; what players declared stays until recorded or their hand is over.
-            var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepDays * 24 * 60 * 60,
+            var document = new SessionDocument(id, owner, now, snapshot, shareCode, options.Value.KeepSeconds,
                 existing?.Seats, TableSeats.Waiting(existing?.Calls, snapshot));
             // From here on it goes through, also when the phone drops off: everyone following has to hear of it.
             await store.SaveAsync(document, CancellationToken.None);

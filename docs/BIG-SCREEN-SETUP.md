@@ -2,7 +2,7 @@
 
 The phone keeps score and saves every game on itself. With this setup, every change is also sent to a
 small API on Azure, which keeps the game, winning hands included, in an Azure Cosmos DB database for
-**60 days after its last change**. Each saved game gets a **table code** (like `7K9Y-83AB`). With that
+**14 days after its last change**. Each saved game gets a **table code** (like `7K9Y-83AB`). With that
 code, a computer can show the table full screen (`https://alexpung.github.io/Mahjong-session-keeper/display`)
 and guests can follow it on their phones (`…/watch`).
 
@@ -14,7 +14,7 @@ belong to that key. Typing the key into another phone shows the same games there
 phone (scores, photos) ──PUT game + keeper key──▶ API on Azure App Service ◀──table code, read only── computer (/display)
                                                    rate limits per address  ◀──table code, read only── guests' phones (/watch)
                                                          │
-                                                  Azure Cosmos DB (games, deleted 60 days after their last change)
+                                                  Azure Cosmos DB (games, deleted 14 days after their last change)
 ```
 
 Without this setup the app works on its own: games and photos stay on the phone, with no cloud copy,
@@ -53,7 +53,7 @@ The output `apiBaseUrl` is the API address. This creates:
 - a **serverless** Cosmos DB account `<your-app-name>-db` with a database `MahjongSessionKeeper` and a
   container `sessions`. Serverless is billed per request: a game night is a few hundred small writes, so
   expect pennies a month. Account keys are turned off. The container has **Time to Live** on, so each
-  game is deleted 60 days after its last change, at no cost;
+  game is deleted 14 days after its last change, at no cost;
 - read and write access for the web app's managed identity to that database only. The app signs in to
   the database as itself, so there is no database password to keep.
 
@@ -151,7 +151,7 @@ If the API was set up when it still had Google sign-in:
 1. **Turn on Time to Live** for the existing container, so old games are deleted: in the portal, the Cosmos
    DB account → **Data Explorer** → `MahjongSessionKeeper` → `sessions` → **Settings** → **Time to Live:
    On (no default)** → **Save**. (Running the deployment in step 1 again does the same.) Until then the API
-   logs a warning at start-up, and still hides games older than 60 days.
+   logs a warning at start-up, and still hides games older than 14 days.
 2. **The old games** were saved with the scorekeeper's Google name and email. The new API can't open
    them (they have no keeper key) and they have no expiry date, so they stay until deleted. To remove
    them, select them in Data Explorer and delete them, or delete the `sessions` container and run the
@@ -169,7 +169,7 @@ If the API was set up when it still had Google sign-in:
   - **Your key** on the home page shows this phone's keeper key. **Copy** it somewhere safe (a note, a
     password manager): it is the only way to reach the games from another phone, or after the phone's
     browser data is cleared. **Use a key from another phone** switches this phone to that key.
-  - **Past games** lists the games on this phone and those saved under the key in the last 60 days.
+  - **Past games** lists the games on this phone and those saved under the key in the last 14 days.
     Unfinished ones can be carried on; the home page also offers the latest unfinished ones.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
   - **Turning the big screen:** under the code, a small map shows which name is on each side of the big
@@ -236,7 +236,7 @@ stays within the free plan's CPU quota and a few cents of Cosmos DB however it i
   that gets none asks every few seconds instead. Settings: `Live__ConnectionsPerAddress`, `Live__ConnectionsInAll`,
   `Live__MessagesPerMinute`.
 - **Values are capped:** a hand is worth at most 100,000 and a payment at most 400,000, so totals can't overflow.
-- **Expiry:** every game is deleted 60 days after its last change.
+- **Expiry:** every game is deleted 14 days after its last change.
 
 The limits are app settings: `Keepers__KeepDays`, `Keepers__RequestsPerMinute`, `Keepers__NewGamesPerHour`,
 `Keepers__NewGamesPerHourInAll`, `Keepers__NewTournamentsPerHour`, `Keepers__NewTournamentsPerHourInAll`, `Keepers__SavesPerMinutePerGame`, `Keepers__SavesPerMinuteInAll` and
@@ -331,7 +331,7 @@ Cloudflare's ranges (https://www.cloudflare.com/ips/). The F1 plan can't take a 
 - **Games:** player names (as typed in), settings, scores and every hand result. A won hand also keeps
   the winning hand: its tiles, melds, winning tile and the scored patterns. Each game is one item in the
   Cosmos DB container `sessions`, with the hash of its keeper key, its table code and a `ttl` field: Cosmos
-  DB deletes it 60 days after its last save. It is saved after every change, so nothing is lost if the
+  DB deletes it 14 days after its last save. It is saved after every change, so nothing is lost if the
   phone's battery dies. About 6 KB for a 16-hand game. No email, account or IP address is stored.
 - **Looking at the data:** account keys are off, so to browse it in the portal's **Data Explorer**, give
   yourself read access once (use `…-000000000002` instead for read and write):

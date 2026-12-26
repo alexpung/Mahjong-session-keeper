@@ -27,6 +27,7 @@ var components = new Dictionary<string, Type>
     ["guide/tournament"] = typeof(TournamentGuide),
     ["tournament"] = typeof(TournamentsText),
     ["terms"] = typeof(Terms),
+    ["privacy"] = typeof(Privacy),
 };
 (Language Language, string Tag)[] languages = [(Language.English, "en"), (Language.Chinese, "zh-Hant"), (Language.Japanese, "ja")];
 

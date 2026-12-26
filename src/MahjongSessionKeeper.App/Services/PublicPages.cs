@@ -46,9 +46,14 @@ public static class PublicPages
                 "麻雀大会の主催・審判・参加がブラウザで無料でできます。卓の組み合わせ、時計、全卓の点数記録、リアルタイムの順位表に対応しています。")),
         new("terms",
             new("Terms of use – Mahjong Session Keeper", "使用條款 – 麻雀記分", "利用規約 – 麻雀スコア記録"),
-            new("The terms of use of Mahjong Session Keeper: what is saved about your games and tournaments, for how long, and who can see it.",
-                "麻雀記分的使用條款：會儲存哪些牌局及比賽資料、保存多久，以及誰可以看到。",
-                "麻雀スコア記録の利用規約。対局や大会について保存される内容、保存期間、見られる人について説明します。")),
+            new("The terms of use of Mahjong Session Keeper, for scorekeepers, for players in a tournament and for those who organize one.",
+                "麻雀記分的使用條款，適用於記分者、參加比賽的玩家及比賽主辦。",
+                "麻雀スコア記録の利用規約。記録者、大会の参加者、大会の主催者に適用されます。")),
+        new("privacy",
+            new("Privacy – Mahjong Session Keeper", "私隱 – 麻雀記分", "プライバシー – 麻雀スコア記録"),
+            new("What Mahjong Session Keeper keeps about your games and tournaments, for how long, who can see it, and how to have your name taken out.",
+                "麻雀記分會保存哪些牌局及比賽資料、保存多久、誰可以看到，以及如何移除你的名字。",
+                "麻雀スコア記録が対局や大会について保存する内容、保存期間、見られる人、名前を消す方法について説明します。")),
     ];
 
     /// <summary>The page's title in the current language, for its PageTitle.</summary>

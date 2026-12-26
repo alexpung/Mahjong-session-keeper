@@ -1,0 +1,182 @@
+@page "/privacy"
+@page "/zh/privacy"
+@page "/ja/privacy"
+
+@* What UK and EU data protection law asks to be told. Keep it true: change it, and its date, with what is stored, for how long, or who gets it. *@
+
+<PageTitle>@PublicPages.Title("privacy", L.Mode)</PageTitle>
+
+<main class="page terms">
+    <header class="page-header with-back">
+        <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
+        <h1>@L.H("Privacy", "私隱", "プライバシー")</h1>
+        <p>@L.H("Last updated 26 December 2026.", "最後更新：2026 年 12 月 26 日。", "最終更新：2026年12月26日。")</p>
+    </header>
+
+    <p>
+        @L.H("In short: there are no accounts, ads or tracking. The app keeps the names you type in and the scores, so that a game can be followed on other phones, and deletes them after 14 days.",
+             "簡單而言：本應用程式沒有帳戶、廣告或追蹤，只會保存你輸入的名字及分數，讓其他手機可以跟進牌局，並在 14 天後刪除。",
+             "要点：アカウント、広告、トラッキングはありません。他のスマホで対局を見られるように、入力した名前と点数を保存し、14日後に削除します。")
+    </p>
+
+    <h2>@L.H("If you don't want your real name stored", "如不想儲存真實姓名", "本名を保存されたくない場合")</h2>
+    <ul>
+        <li>
+            @L.H("Joining a tournament yourself: enter a nickname instead of your real name.",
+                 "自行報名參加比賽：請輸入暱稱，不要輸入真實姓名。",
+                 "自分で大会にエントリーする場合：本名ではなくニックネームを入力してください。")
+        </li>
+        <li>
+            @L.H("If the organizer enters the names: ask them to put you down under a nickname. If your real name is already there, ask them to change it.",
+                 "由主辦輸入名字：請要求主辦以暱稱為你登記。如已輸入真實姓名，請要求主辦更改。",
+                 "主催者が名前を入力する場合：ニックネームで登録するよう頼んでください。すでに本名が入っている時は、変更を頼んでください。")
+        </li>
+        <li>
+            @L.H("In an ordinary game: ask the scorekeeper to use a nickname for you.",
+                 "一般牌局：請要求記分者使用你的暱稱。",
+                 "通常の対局の場合：記録する人に、ニックネームを使うよう頼んでください。")
+        </li>
+    </ul>
+
+    <h2>@L.H("Who is responsible", "由誰負責", "管理者")</h2>
+    <p>
+        @L.H("The app is run by Alex (alexpung on GitHub), a private person, who decides how it uses data. For any question or request about your data, write to:",
+             "本應用程式由個人 Alex（GitHub：alexpung）營運，並由其決定如何使用資料。如對你的資料有任何疑問或要求，請電郵至：",
+             "本アプリは個人のAlex（GitHub：alexpung）が運営し、データの使い方を決めています。データに関するご質問やご依頼は、こちらにメールでお送りください：")
+        <a href="mailto:report@mjkeeper.win">report@mjkeeper.win</a>
+    </p>
+    <p>
+        @L.H("A tournament's organizer decides who is in it and which names are entered, and is responsible for that and for any copy of the results they save.",
+             "比賽的主辦決定參賽者及輸入哪些名字，並須對此及其儲存的賽果副本負責。",
+             "大会の参加者や入力する名前は主催者が決めます。それらと、主催者が保存した結果のコピーについては、主催者が責任を負います。")
+    </p>
+
+    <h2>@L.H("What is kept, and for how long", "保存甚麼、保存多久", "保存する内容と期間")</h2>
+    <ul>
+        <li>
+            @L.H("Games: the names typed in, the scores, the winning hands, and any penalties with their notes. They are on the server under a random key made by the scorekeeper's phone, and are deleted 14 days after the last change, or at once when the scorekeeper takes the game out of the cloud.",
+                 "牌局：輸入的名字、分數、食糊的牌，以及罰分及其備註。這些資料以記分者手機產生的隨機密鑰儲存在伺服器上，最後更改後 14 天刪除，或在記分者把牌局移出雲端時即時刪除。",
+                 "対局：入力した名前、点数、和了の手牌、罰符とそのメモ。記録者のスマホが作るランダムなパスキーとともにサーバーに保存され、最後の変更から14日後、または記録者がクラウドから削除した時点で消去されます。")
+        </li>
+        <li>
+            @L.H("Tournaments: the players' names or nicknames, seats, scores, hands, penalties and judges' notes, who left or was disqualified, and the organizer's logo. They are deleted 14 days after the last change or the last day planned in the schedule, whichever is later, or at once when the organizer deletes the tournament.",
+                 "比賽：玩家的名字或暱稱、座位、分數、牌、罰分及裁判備註、誰退出或被取消資格，以及主辦的標誌。這些資料會在最後更改或時間表最後一天（以較後者為準）後 14 天刪除，或在主辦刪除比賽時即時刪除。",
+                 "大会：プレイヤーの名前またはニックネーム、席、点数、手牌、罰符と審判のメモ、棄権や失格の記録、主催者のロゴ。最後の変更と、タイムテーブルの最終日のうち遅い方から14日後、または主催者が大会を削除した時点で消去されます。")
+        </li>
+        <li>
+            @L.H("Entries waiting for the organizer's approval: only the organizer sees the name. It is deleted when the entry is turned away or the first round starts.",
+                 "等候主辦批准的報名：只有主辦看到該名字；如被拒絕或第一輪開始，該名字便會刪除。",
+                 "主催者の承認を待つエントリー：名前を見られるのは主催者だけで、断られた時、または1回戦が始まった時に消去されます。")
+        </li>
+        <li>
+            @L.H("A seat taken on a phone: a scrambled form of a random code that phone made, kept with the game. It says nothing about you or your phone.",
+                 "手機認領的座位：該手機產生的隨機代碼會經加密轉換後與牌局一起儲存，不會透露你或手機的任何資料。",
+                 "スマホで選んだ席：そのスマホが作ったランダムなコードを元に戻せない形に変換し、対局とともに保存します。本人やスマホの情報は含まれません。")
+        </li>
+        <li>
+            @L.H("Judge alerts for a locked phone, if a judge or organizer turns them on: that phone's notification address, until they are turned off or the tournament is deleted. Each alert holds the tournament's name, the table number and the name of the player who called.",
+                 "手機鎖定時的裁判通知（如裁判或主辦已開啟）：該手機的通知位址，直至關閉通知或比賽被刪除。每則通知包含比賽名稱、桌號及叫裁判的玩家名字。",
+                 "ロック中のスマホへの審判通知（審判や主催者がオンにした場合）：そのスマホの通知用アドレスを、オフにするか大会が削除されるまで保存します。通知には大会名、卓番号、審判を呼んだプレイヤーの名前が含まれます。")
+        </li>
+        <li>
+            @L.H("Your network (IP) address: used while you are connected, and for up to a day after, to limit requests and stop abuse. It is not saved with the games.",
+                 "你的網絡（IP）位址：在你連線期間及其後最多一天內，用於限制請求次數及防止濫用，不會與牌局一起儲存。",
+                 "ネットワーク（IP）アドレス：接続中とその後最長1日、リクエストの制限と不正防止のために使います。対局と一緒には保存しません。")
+        </li>
+        <li>
+            @L.H("Emails you send: for as long as it takes to deal with them.", "你發送的電郵：保留至處理完畢為止。", "お送りいただいたメール：対応に必要な間だけ保管します。")
+        </li>
+    </ul>
+
+    <h2>@L.H("On your phone", "在你的手機上", "スマホに保存するもの")</h2>
+    <p>
+        @L.H("The app saves your games, your key, the tournaments you joined and your settings in the browser, because it can't work without them. Photos of hands stay on your phone, for 60 days, unless you share them yourself. Nothing is used to follow you to other sites. You can delete it all by clearing this site's data in the browser.",
+             "本應用程式會把你的牌局、密鑰、參加過的比賽及設定儲存在瀏覽器內，因為運作時必須用到。牌相只會留在你的手機上，保存 60 天，除非你自行分享。這些資料不會用來追蹤你瀏覽其他網站。在瀏覽器清除本網站的資料，便可全部刪除。",
+             "対局、パスキー、参加した大会、設定は、アプリの動作に必要なためブラウザに保存します。手牌の写真は、ご自身で共有しない限りスマホの中だけに60日間保存されます。他のサイトでの行動を追跡するものは一切ありません。ブラウザでこのサイトのデータを消去すると、すべて削除できます。")
+    </p>
+
+    <h2>@L.H("Why it may be used", "使用資料的依據", "利用の根拠")</h2>
+    <p>
+        @L.H("Names, scores and network addresses are used on the basis of legitimate interests: keeping the score you or your organizer asked for, letting others follow it, and keeping the app safe. Judge alerts are sent only with that phone's permission, which can be taken back at any time by turning them off. Nothing is sold, used for advertising or used to profile you, and nothing is decided about you automatically.",
+             "使用名字、分數及網絡位址的法律依據是合法權益：按你或主辦的要求記分、讓其他人跟進，以及保障本應用程式安全。裁判通知只會在該手機允許後發送，關閉通知即可隨時撤回。資料不會出售、不會用於廣告或分析你，亦不會用來對你作出自動決定。",
+             "名前、点数、ネットワークアドレスは「正当な利益」に基づいて利用します。ご自身や主催者が求めた点数の記録、他の人による観戦、アプリの安全の確保のためです。審判通知は、そのスマホで許可された場合にのみ送り、オフにすればいつでも取り消せます。販売、広告、利用者の分析には使わず、自動的な判断も行いません。")
+    </p>
+
+    <h2>@L.H("Who can see it", "誰可以看到", "見られる人")</h2>
+    <ul>
+        <li>
+            @L.H("Anyone with the code of a table or a tournament sees its names, scores, hands and penalties. The code and the names may be on a big screen.",
+                 "任何人有牌桌或比賽的代碼，便可看到其中的名字、分數、牌及罰分。代碼及名字可能會在大螢幕上顯示。",
+                 "卓や大会のコードを知っている人は、名前、点数、手牌、罰符を見られます。コードと名前は大画面に表示されることがあります。")
+        </li>
+        <li>
+            @L.H("Companies that run the servers handle the data for the app: Microsoft (Azure) keeps the games and tournaments, GitHub hosts the site, and Cloudflare passes the site on to you. All of them see your network address when you connect.",
+                 "以下公司為本應用程式處理資料：Microsoft（Azure）儲存牌局及比賽，GitHub 寄存網站，Cloudflare 負責傳送網站。你連線時，這些公司均會看到你的網絡位址。",
+                 "サーバーを運営する次の会社が、アプリのためにデータを扱います。Microsoft（Azure）は対局と大会を保存し、GitHubはサイトを置き、Cloudflareはサイトを配信します。接続すると、いずれの会社にもネットワークアドレスが伝わります。")
+        </li>
+        <li>
+            @L.H("When you start a game or a tournament, Cloudflare Turnstile checks that you are a person. It uses your network address and details of your browser, and Cloudflare also uses them to improve that check.",
+                 "你開始牌局或建立比賽時，Cloudflare Turnstile 會檢查你是否真人。它會使用你的網絡位址及瀏覽器資料；Cloudflare 亦會用這些資料改良該檢查。",
+                 "対局や大会を始める時、Cloudflare Turnstileが人による操作かどうかを確認します。ネットワークアドレスとブラウザの情報を使い、Cloudflareはこれを確認機能の改善にも利用します。")
+            <a href="https://www.cloudflare.com/turnstile-privacy-policy/" target="_blank" rel="noopener">@L.H("Turnstile's privacy notice", "Turnstile 私隱聲明", "Turnstileのプライバシー通知")</a>
+        </li>
+        <li>
+            @L.H("Judge alerts go, encrypted, through the maker of the phone's browser, such as Apple or Google.",
+                 "裁判通知會加密後經手機瀏覽器的開發商（例如 Apple 或 Google）傳送。",
+                 "審判通知は、暗号化したうえでブラウザの提供元（AppleやGoogleなど）を通じて送られます。")
+        </li>
+    </ul>
+    <p>
+        @L.H("These companies work worldwide, so data may be handled outside the UK and the EU, including in the United States, under the safeguards in their data protection terms:",
+             "這些公司在全球營運，因此資料可能在英國及歐盟以外（包括美國）處理，並受其資料保護條款的保障措施約束：",
+             "これらの会社は世界中で事業を行っているため、データは米国を含む英国・EU域外で扱われることがあります。その際は、各社のデータ保護条件に定める保護措置が適用されます：")
+        <a href="https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA" target="_blank" rel="noopener">Microsoft</a>,
+        <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub</a>,
+        <a href="https://www.cloudflare.com/cloudflare-customer-dpa/" target="_blank" rel="noopener">Cloudflare</a>
+    </p>
+
+    <h2>@L.H("Your rights", "你的權利", "あなたの権利")</h2>
+    <p>
+        @L.H("You can ask to see the data about you, to have it corrected or deleted, or to limit its use.",
+             "你可要求查閱、更正或刪除有關你的資料，或限制其使用。",
+             "ご自身のデータについて、開示、訂正、削除、利用の制限を求めることができます。")
+        <strong>@L.H("You can also object to its use at any time.", "你亦可隨時反對使用你的資料。", "また、いつでも利用に異議を申し立てることができます。")</strong>
+    </p>
+    <ul>
+        <li>
+            @L.H("In a tournament, ask the organizer first: they can change your name, or take it out of every round. Your results then stay under a number, such as “Player 12”.",
+                 "如屬比賽，請先聯絡主辦：主辦可更改你的名字，或把它從所有輪次中移除。你的賽果會以編號（例如「玩家 12」）保留。",
+                 "大会の場合は、まず主催者に連絡してください。主催者は名前を変更したり、すべての回戦から消したりできます。結果は「プレイヤー12」のような番号で残ります。")
+        </li>
+        <li>
+            @L.H("In a game, ask whoever kept the score: they can take it out of the cloud.",
+                 "如屬一般牌局，請聯絡記分者：記分者可把牌局移出雲端。",
+                 "通常の対局の場合は、記録した人に連絡してください。クラウドから削除できます。")
+        </li>
+        <li>
+            @L.H("If that doesn't help, write to the address above with the code of the table or tournament and the name you played under. Without the code your data can't be found, as nothing else links it to you.",
+                 "如未能解決，請電郵至上述地址，並提供牌桌或比賽的代碼，以及你使用的名字。資料沒有其他方式與你連繫，因此沒有代碼便無法找到。",
+                 "解決しない場合は、卓または大会のコードと、使った名前を添えて、上記のアドレスにメールしてください。他に本人と結びつく情報がないため、コードがないとデータを見つけられません。")
+        </li>
+    </ul>
+
+    <h2>@L.H("Complaints", "投訴", "苦情")</h2>
+    <p>
+        @L.H("To complain about how your data is used, write to the address above. You will get a reply within 30 days to say it has arrived, and the outcome once it has been looked into. You can also complain to the regulator at any time: in the UK that is the Information Commissioner's Office (ICO), and in the EU the data protection authority where you live.",
+             "如要投訴資料的使用方式，請電郵至上述地址。你會在 30 天內收到確認回覆，並在調查後獲告知結果。你亦可隨時向監管機構投訴：在英國是資訊專員公署（ICO），在歐盟則是你居住地的資料保護機構。",
+             "データの扱いに関する苦情は、上記のアドレスにメールでお送りください。30日以内に受け取りをお知らせし、調査のうえ結果をご連絡します。監督機関にもいつでも申し立てられます。英国では情報コミッショナー事務局（ICO）、EUではお住まいの地域のデータ保護機関です。")
+        <a href="https://ico.org.uk/make-a-complaint/" target="_blank" rel="noopener">ico.org.uk/make-a-complaint</a>
+    </p>
+
+    <h2>@L.H("Changes", "更改", "変更")</h2>
+    <p>
+        @L.H("This page can be updated. The date it was last updated is shown at the top.",
+             "本頁內容可能會更新，最後更新日期載於頁面頂部。",
+             "このページは更新されることがあります。最終更新日はページの上部に表示しています。")
+    </p>
+    <p>
+        <a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a>
+    </p>
+
+    <VersionLine />
+</main>

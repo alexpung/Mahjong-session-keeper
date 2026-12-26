@@ -7,7 +7,9 @@ public sealed class KeeperOptions
     public const string Section = "Keepers";
 
     /// <summary>Saved games are removed this long after their last change (Cosmos DB time to live).</summary>
-    public int KeepDays { get; set; } = 60;
+    public int KeepDays { get; set; } = 14;
+
+    public int KeepSeconds => KeepDays * 24 * 60 * 60;
 
     /// <summary>Calls one address may make to the keeper endpoints in a minute.</summary>
     public int RequestsPerMinute { get; set; } = 120;

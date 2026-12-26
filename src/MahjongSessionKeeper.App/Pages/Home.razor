@@ -101,6 +101,10 @@
         <form class="settings" @onsubmit="Start">
             <fieldset class="settings-group">
                 <legend>@L.H("Players")</legend>
+                @if (Account.IsConfigured)
+                {
+                    <p class="hint small">@L.H("Nicknames are best: anyone with the table's code can see them.", "建議使用暱稱：任何人有牌桌代碼便可看到。", "ニックネームがおすすめです。卓コードを知っている人は誰でも見られます。") <a href="@L.Link("privacy")" target="_blank">@L.H("Privacy", "私隱", "プライバシー")</a></p>
+                }
                 @for (var i = 0; i < GameSession.PlayerCount; i++)
                 {
                     var index = i;
@@ -127,7 +131,7 @@
 
     <AboutApp />
 
-    <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a></p>
+    <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a> · <a href="@L.Link("privacy")">@L.H("Privacy", "私隱", "プライバシー")</a></p>
 
     <VersionLine />
 </main>

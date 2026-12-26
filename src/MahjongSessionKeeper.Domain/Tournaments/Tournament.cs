@@ -404,6 +404,41 @@ public sealed partial record Tournament
         return With(entry with { Name = CheckName(name, Players, player) });
     }
 
+    /// <summary>
+    /// Takes a player's name out of the whole tournament, for someone who no longer wants to be named: their results stay, under
+    /// <paramref name="instead"/>. What the judges wrote about them goes too, and so does their phone once they have no more to play.
+    /// </summary>
+    public Tournament EraseName(int player, string? instead)
+    {
+        if (!Started) throw new InvalidOperationException("The tournament hasn't started: remove the player instead.");
+        var after = Rename(player, instead);
+        var (name, now) = (NameOf(player), after.Need(player));
+        if (IsOver || now.Withdrawn) after = after.With(now with { Phone = null, UsedCode = null });
+        return after with
+        {
+            Rounds = [.. after.Rounds.Select(r => r with { Tables = [.. r.Tables.Select(t => t.Result?.Penalties is not { } given ? t : t with
+            {
+                Result = t.Result with { Penalties = [.. given.Select(p => p with { Note = NoteWithout(p.Note, (p.Former ?? t.Seats[p.Seat]) == player, name, now.Name) })] },
+            })] })],
+        };
+    }
+
+    /// <summary>A judge's note without a player's name.</summary>
+    /// <param name="aboutThem">The whole note goes. It is replaced, as some penalties can't be without one.</param>
+    public static string? NoteWithout(string? note, bool aboutThem, string name, string instead)
+    {
+        if (note is null || aboutThem) return note is null ? null : "–";
+        // "Al" isn't meant in "Also"; Chinese and Japanese names have no spaces around them.
+        var without = Regex.Replace(note, $"(?<![A-Za-z]){Regex.Escape(name)}(?![A-Za-z])", _ => instead, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return without.Length <= PointAdjustment.MaxNoteLength ? without : without[..PointAdjustment.MaxNoteLength];
+    }
+
+    /// <summary>The tables whose games can have this player's name in them, in every round.</summary>
+    public IEnumerable<TournamentTable> TablesNaming(int player) =>
+        // A replacement player whose replacement was undone sat at a table that no longer says so.
+        Need(player).Substitute ? Rounds.SelectMany(r => r.Tables)
+            : Rounds.Select(r => r.TableOf(player) ?? (r.ReplacementOf(player)?.Substitute is { } other ? r.TableOf(other) : null)).OfType<TournamentTable>();
+
     /// <summary>Removes an entry before the start; after it, the player leaves the tournament and keeps their results.</summary>
     public Tournament Remove(int player)
     {

@@ -71,7 +71,7 @@ resource container 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/container
     resource: {
       id: containerName
       partitionKey: { paths: ['/id'], kind: 'Hash' }
-      // Time to live on, with no default: each game carries its own "ttl" (60 days from its last save),
+      // Time to live on, with no default: each game carries its own "ttl" (14 days from its last save),
       // after which Cosmos DB deletes it at no cost.
       defaultTtl: -1
       // Only the top-level fields are queried; the game itself (most of the bytes) needn't be indexed.

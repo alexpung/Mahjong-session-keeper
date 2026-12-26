@@ -71,6 +71,8 @@ public enum OrganizerAction
     ChangeBackground,
     /// <summary>The logo in <see cref="OrganizerCommand.Text"/>, as a data: URL, goes on the big screen; without one, the logo comes off.</summary>
     ChangeLogo,
+    /// <summary>Puts <see cref="OrganizerCommand.Text"/> in place of a player's name in every round, and takes out what the judges wrote about them.</summary>
+    EraseName,
 }
 
 /// <summary>Something the organizer does; which of the rest is used depends on the action.</summary>

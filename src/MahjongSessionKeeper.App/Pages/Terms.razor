@@ -8,7 +8,7 @@
     <header class="page-header with-back">
         <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
         <h1>@L.H("Terms of use", "使用條款", "利用規約")</h1>
-        <p>@L.H("Last updated 25 December 2026.", "最後更新：2026 年 12 月 25 日。", "最終更新：2026年12月25日。")</p>
+        <p>@L.H("Last updated 26 December 2026.", "最後更新：2026 年 12 月 26 日。", "最終更新：2026年12月26日。")</p>
     </header>
 
     <p>
@@ -26,62 +26,31 @@
 
     <h2>@L.H("Your data", "你的資料", "データについて")</h2>
     <p>
-        @L.H("Data is collected only to keep track of your games, and is not used in any other way. It is not sold, shared for advertising or used to profile you. There are no accounts, ads or tracking.",
-             "收集資料只為記錄你的牌局，不會作任何其他用途。資料不會出售、不會用於廣告，也不會用來分析你。本應用程式沒有帳戶、廣告或追蹤。",
-             "データは対局の記録のためだけに収集され、それ以外には一切使用しません。販売・広告への提供・利用者の分析には使いません。アカウント、広告、トラッキングはありません。")
+        @L.H("Data is collected only to keep track of your games and to keep the app safe. It is not sold, used for advertising or used to profile you. There are no accounts, ads or tracking. Games and tournaments are deleted from the server after 14 days, so save anything you want to keep.",
+             "收集資料只為記錄你的牌局及保障本應用程式安全。資料不會出售、不會用於廣告，也不會用來分析你。本應用程式沒有帳戶、廣告或追蹤。伺服器上的牌局及比賽會在 14 天後刪除，如想保留請自行儲存。",
+             "データは対局の記録とアプリの安全のためだけに収集します。販売・広告・利用者の分析には使いません。アカウント、広告、トラッキングはありません。サーバー上の対局と大会は14日後に削除されるため、残したいものはご自身で保存してください。")
+        <a href="@L.Link("privacy")">@L.H("What is kept, who sees it, and your rights", "保存甚麼、誰可看到，以及你的權利", "保存する内容、見られる人、あなたの権利")</a>
     </p>
-    <ul>
-        <li>
-            @L.H("Each game you keep (the names you type in, the scores and the hands) is saved on your phone. Hand photos stay on your phone unless you share them yourself.",
-                 "你記錄的每局（你輸入的名字、分數及牌）都儲存在你的手機上。牌相留在你的手機上，除非你自行分享。",
-                 "記録した各対局（入力した名前、点数、手牌）はスマホに保存されます。手牌の写真は、ご自身で共有しない限りスマホから出ません。")
-        </li>
-        <li>
-            @L.H("The game is also kept on the app's server under a random key your phone makes, so another phone, a display or watchers can follow it. It is deleted 60 days after its last change, or sooner when you take it out of the cloud.",
-                 "牌局亦會以你手機產生的隨機密鑰儲存在本應用程式的伺服器上，讓另一部手機、顯示屏或觀眾可以跟進。它會在最後更改後 60 天刪除，或在你把它移出雲端時即時刪除。",
-                 "対局は、スマホが作るランダムなパスキーとともにアプリのサーバーにも保存され、別のスマホやディスプレイ、観戦者が見られるようになります。最後の変更から60日後、またはクラウドから削除した時点で消去されます。")
-        </li>
-        <li>
-            @L.H("Your network address is used briefly to limit requests and stop abuse. It is not saved with your games.",
-                 "你的網絡位址只會短暫用於限制請求次數及防止濫用，不會與你的牌局一起儲存。",
-                 "ネットワークアドレスは、リクエストの制限と不正防止のために一時的に使うだけで、対局と一緒には保存しません。")
-        </li>
-    </ul>
 
     <h2>@L.H("Playing in a tournament", "參加比賽", "大会に参加する方へ")</h2>
     <ul>
         <li>
-            @L.H("A tournament is kept on the app's server: the players' names or nicknames, seats, scores, hands and penalties, and who left or was disqualified.",
-                 "比賽儲存在本應用程式的伺服器上，包括玩家的名字或暱稱、座位、分數、牌、罰分，以及誰退出或被取消資格。",
-                 "大会はアプリのサーバーに保存されます。内容は、プレイヤーの名前またはニックネーム、席、点数、手牌、罰符、棄権や失格の記録です。")
+            @L.H("Anyone with the tournament's code can see the players' names, seats, scores, hands and penalties, and who left or was disqualified. The code may be on a big screen in the hall. The big screen can also show names, standings and big hands. Use a nickname if you don't want your real name seen.",
+                 "任何人有比賽代碼便可看到玩家的名字、座位、分數、牌、罰分，以及誰退出或被取消資格。代碼可能會在場地的大螢幕上顯示。大螢幕亦可顯示名字、排名及大牌。如不想公開真實姓名，請使用暱稱。",
+                 "大会コードを知っている人は誰でも、プレイヤーの名前、席、点数、手牌、罰符、棄権や失格の記録を見られます。コードは会場の大画面に表示されることがあり、大画面には名前、順位表、高い手も表示されることがあります。本名を見られたくない場合はニックネームをお使いください。")
         </li>
         <li>
-            @L.H("Anyone with the tournament's code can see all of this, and the code may be on a big screen in the hall. The big screen can also show names, standings and big hands. Use a nickname if you don't want your real name seen.",
-                 "任何人有比賽代碼便可看到以上全部內容，而代碼可能會在場地的大螢幕上顯示。大螢幕亦可顯示名字、排名及大牌。如不想公開真實姓名，請使用暱稱。",
-                 "大会コードを知っている人は誰でも、これらをすべて見られます。コードは会場の大画面に表示されることがあり、大画面には名前、順位表、高い手も表示されることがあります。本名を見られたくない場合はニックネームをお使いください。")
+            @L.H("To have your name changed or taken out, ask the organizer. Before the first round is paired your entry can be removed. After that your name can be taken out of every round; your results stay under a number.",
+                 "如要更改或移除你的名字，請聯絡主辦。編排第一輪前，可移除你的報名；其後可把名字從所有輪次中移除，賽果則以編號保留。",
+                 "名前の変更や削除は主催者に依頼してください。1回戦の組み合わせを作る前なら、エントリーを削除できます。その後は、すべての回戦から名前を消すことができ、結果は番号で残ります。")
         </li>
         <li>
-            @L.H("Some organizers let each player in. Until then only the organizer sees the name you entered with. It is deleted when you are turned away or the first round starts.",
-                 "有些主辦會逐一批准報名。批准前，只有主辦看到你報名所用的名字；如被拒絕或第一輪開始，該名字便會刪除。",
-                 "主催者がエントリーを1人ずつ承認する大会もあります。承認されるまで、入力した名前を見られるのは主催者だけです。断られた時、または1回戦が始まった時に消去されます。")
-        </li>
-        <li>
-            @L.H("To have your name changed or taken out, ask the organizer. Before the first round is paired your entry can be removed. After that your name can be changed, but the records of rounds already finished keep the old one until the tournament is deleted.",
-                 "如要更改或移除你的名字，請聯絡主辦。編排第一輪前，可移除你的報名；其後可更改名字，但已完結各輪的紀錄會保留舊名字，直至比賽被刪除。",
-                 "名前の変更や削除は主催者に依頼してください。1回戦の組み合わせを作る前なら、エントリーを削除できます。その後は名前の変更はできますが、終了した回戦の記録には、大会が削除されるまで元の名前が残ります。")
-        </li>
-        <li>
-            @L.H("A tournament is deleted 60 days after its last change, or at once when its organizer deletes it.",
-                 "比賽會在最後更改後 60 天刪除，或在主辦刪除比賽時即時刪除。",
-                 "大会は、最後の変更から60日後、または主催者が削除した時点で消去されます。")
+            @L.H("A tournament is deleted 14 days after its last change or the last day in its schedule, or at once when its organizer deletes it.",
+                 "比賽會在最後更改或時間表最後一天後 14 天刪除，或在主辦刪除比賽時即時刪除。",
+                 "大会は、最後の変更またはタイムテーブルの最終日から14日後、または主催者が削除した時点で消去されます。")
             @L.H("The organizer can save the results, with the players' names, as a file. That copy is theirs to look after and isn't deleted with the tournament.",
                  "主辦可把賽果連同玩家名字儲存為檔案。該檔案由主辦負責保管，不會隨比賽一併刪除。",
                  "主催者は、プレイヤーの名前を含む結果をファイルとして保存できます。そのファイルは主催者が管理するもので、大会を削除しても消えません。")
-        </li>
-        <li>
-            @L.H("If a judge or organizer turns on alerts for a locked phone, the server keeps that phone's notification address with the tournament until they are turned off or the tournament is deleted. Each alert holds the tournament's name, the table number and the name of the player who called. It is sent encrypted through the maker of the phone's browser, such as Apple or Google.",
-                 "如裁判或主辦開啟手機鎖定時的通知，伺服器會把該手機的通知位址與比賽一起儲存，直至關閉通知或比賽被刪除。每則通知包含比賽名稱、桌號及叫裁判的玩家名字，加密後經手機瀏覽器的開發商（例如 Apple 或 Google）傳送。",
-                 "審判や主催者がロック中の通知をオンにすると、オフにするか大会が削除されるまで、そのスマホの通知用アドレスが大会とともにサーバーに保存されます。通知には大会名、卓番号、審判を呼んだプレイヤーの名前が含まれ、暗号化したうえでブラウザの提供元（AppleやGoogleなど）を通じて送られます。")
         </li>
     </ul>
 
@@ -93,9 +62,9 @@
                  "大会を運営するのは主催者であり、本アプリの制作者ではありません。ルール、組み合わせ、審判の判断、罰符、結果、参加費や賞品がある場合はその扱いについて、主催者が責任を負います。制作者は大会に関与せず、争いの仲裁も行いません。")
         </li>
         <li>
-            @L.H("Tell players that their names and results can be seen by others, and only enter the names of people who agree to it.",
-                 "請告知玩家，其他人可看到他們的名字及成績；只輸入已同意者的名字。",
-                 "名前と結果が他の人に見えることをプレイヤーに伝え、同意した人の名前だけを入力してください。")
+            @L.H("Tell players that their names and results can be seen by others, and only enter the names of people who agree to it. Use a nickname for anyone who prefers one, and take a name out when its owner asks.",
+                 "請告知玩家，其他人可看到他們的名字及成績；只輸入已同意者的名字。如玩家希望使用暱稱，請用暱稱；如要求移除名字，請照辦。",
+                 "名前と結果が他の人に見えることをプレイヤーに伝え、同意した人の名前だけを入力してください。希望する人にはニックネームを使い、削除を求められたら名前を消してください。")
         </li>
         <li>
             @L.H("If you add a logo, it must be one you have the right to use. A small copy is kept on the app's server with the tournament and deleted when you remove it or the tournament is deleted. Anyone with the tournament's code can see it.",

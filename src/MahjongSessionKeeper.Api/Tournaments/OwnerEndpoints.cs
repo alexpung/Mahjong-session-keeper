@@ -67,7 +67,7 @@ public static class OwnerEndpoints
             if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(given), Encoding.ASCII.GetBytes(key)))
             {
                 Interlocked.Increment(ref tried.Value);
-                log.LogWarning("Wrong owner key from {Client}.", client);
+                log.LogWarning("Wrong owner key."); // The lockout above counts by address, in memory; the log leaves the address out.
                 return Results.Problem("That isn't the owner key.", statusCode: StatusCodes.Status403Forbidden);
             }
 

@@ -245,7 +245,7 @@ public static class GuestEndpoints
                 http.Response.Headers.RetryAfter = "30";
                 return (null, Results.Problem("The server is busy. Try again shortly.", statusCode: failure));
             case StatusCodes.Status404NotFound:
-                if (guard.IsLockedOut(GuestGuard.LockoutKey(http))) log.LogWarning("Guest access shut out for {Client} after too many wrong codes.", GuestGuard.LockoutKey(http));
+                if (guard.IsLockedOut(GuestGuard.LockoutKey(http))) log.LogWarning("Guest access shut out for an address after too many wrong codes."); // The guard knows the address, in memory; the log leaves it out.
                 return (null, Results.Problem("No table has that code, or it has been changed.", statusCode: failure));
         }
         return (document, null);

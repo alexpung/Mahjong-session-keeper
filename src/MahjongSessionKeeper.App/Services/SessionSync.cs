@@ -15,7 +15,7 @@ public enum SyncStatus
 
 /// <summary>
 /// Sends the game to the server after every change, under this phone's keeper key, so it is kept in the cloud
-/// (for 60 days after the last change) and any display or phone following it updates. Saves happen one at a
+/// (for 14 days after the last change) and any display or phone following it updates. Saves happen one at a
 /// time and always send the latest state.
 /// </summary>
 public sealed class SessionSync
