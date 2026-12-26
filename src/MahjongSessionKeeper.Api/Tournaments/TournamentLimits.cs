@@ -23,7 +23,7 @@ public sealed class TournamentLimits : IDisposable
 
     private readonly TournamentOptions options;
     private readonly PartitionedRateLimiter<Guid> organizers, others, alerts, tables;
-    private readonly PartitionedRateLimiter<string> entries, phones, strangers;
+    private readonly PartitionedRateLimiter<string> entries, phones, strangers, logos;
     private readonly RateLimiter changesInAll, strangersInAll, alertsInAll;
 
     // The wrong judge codes each address tried, and the phones that gave the right one.
@@ -39,6 +39,7 @@ public sealed class TournamentLimits : IDisposable
         entries = Each<string>(o.EntriesPerMinute, Minute);
         phones = Each<string>(o.CallsPerMinute, Minute);
         strangers = Each<string>(o.StrangersLookupsPerMinute, Minute);
+        logos = Each<string>(o.LogosPerMinute, Minute);
         strangersInAll = Window(o.StrangersLookupsPerMinuteInAll, Minute);
         tables = Each<Guid>(o.AlertsPerTable, TimeSpan.FromSeconds(90));
         alerts = Each<Guid>(o.AlertsPerMinute, Minute);
@@ -71,6 +72,12 @@ public sealed class TournamentLimits : IDisposable
     public void Enters(string client)
     {
         if (!Take(entries, client)) throw new TooManyException(TooManyEntries);
+    }
+
+    /// <summary>An address fetches a logo.</summary>
+    public void FetchesLogo(string client)
+    {
+        if (!Take(logos, client)) throw new TooManyException("Too many requests at once. Wait a minute, then try again.");
     }
 
     /// <summary>A player's phone declares something.</summary>
@@ -134,7 +141,7 @@ public sealed class TournamentLimits : IDisposable
 
     public void Dispose()
     {
-        foreach (var limiter in new IDisposable[] { organizers, others, alerts, tables, entries, phones, strangers, changesInAll, strangersInAll, alertsInAll, wrongJudgeCodes, judges })
+        foreach (var limiter in new IDisposable[] { organizers, others, alerts, tables, entries, phones, strangers, logos, changesInAll, strangersInAll, alertsInAll, wrongJudgeCodes, judges })
             limiter.Dispose();
     }
 }

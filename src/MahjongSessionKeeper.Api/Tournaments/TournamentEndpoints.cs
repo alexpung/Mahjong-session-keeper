@@ -147,6 +147,14 @@ public static class TournamentEndpoints
                 phone is null ? null : t.Waiting.FirstOrDefault(w => w.Phone == phone)?.Name));
         });
 
+        // The organizer's logo, for the big screen. As text, so that no address here serves a picture.
+        open.MapGet("/{code}/logo", async (string code, HttpContext http, TournamentService tournaments, CancellationToken ct) =>
+        {
+            if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
+            http.Response.Headers.CacheControl = "no-store";
+            return await tournaments.LogoAsync(d, http, ct) is { } data ? Results.Ok(new LogoAnswer(data)) : Results.Problem("This tournament has no logo.", statusCode: StatusCodes.Status404NotFound);
+        });
+
         // A player declares something at their own table: recorded at once.
         open.MapPost("/{code}/call", async (string code, [FromBody] PlayerCall call, HttpContext http, TournamentService tournaments, Once once, CancellationToken ct) =>
         {

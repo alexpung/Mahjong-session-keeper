@@ -40,6 +40,10 @@ public sealed record TournamentContent(Tournament Tournament);
 /// <param name="Organizer">It has the organizer's key, not the judge code: a new judge code leaves it be.</param>
 public sealed record JudgePhone(string Endpoint, string P256dh, string Auth, string Language, bool Organizer);
 
+/// <summary>A tournament's logo as it is saved: apart from the tournament, which is saved again with every change.</summary>
+/// <param name="ExpiresAt">When the database removes it: no later than the tournament.</param>
+public sealed record SavedLogo(TournamentLogo Logo, DateTimeOffset ExpiresAt);
+
 public interface ITournamentStore
 {
     Task<IReadOnlyList<TournamentDocument>> ListAsync(string organizerKeyHash, CancellationToken ct);
@@ -49,6 +53,12 @@ public interface ITournamentStore
     Task<TournamentDocument?> FindAsync(string code, CancellationToken ct);
     Task SaveAsync(TournamentDocument document, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
+
+    Task<SavedLogo?> GetLogoAsync(Guid tournament, CancellationToken ct);
+
+    /// <summary>Saves a tournament's logo in place of the one it had.</summary>
+    Task SaveLogoAsync(Guid tournament, SavedLogo logo, int keepSeconds, CancellationToken ct);
+    Task DeleteLogoAsync(Guid tournament, CancellationToken ct);
 
     /// <summary>The server's key for notifications: the one kept, or this one from now on when there is none yet.</summary>
     Task<string> KeepPushKeyAsync(Func<string> make, CancellationToken ct);
@@ -77,6 +87,9 @@ public sealed class FileTournamentStore : ITournamentStore
                 log.LogWarning(e, "Skipped unreadable tournament file {File}", file);
             }
         }
+        // The logos of tournaments that have expired.
+        foreach (var file in Directory.EnumerateFiles(folder, "*.logo"))
+            if (Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var id) && !tournaments.ContainsKey(id)) File.Delete(file);
     }
 
     public Task<IReadOnlyList<TournamentDocument>> ListAsync(string organizerKeyHash, CancellationToken ct) =>
@@ -109,6 +122,24 @@ public sealed class FileTournamentStore : ITournamentStore
         if (!File.Exists(path)) await File.WriteAllTextAsync(path, make(), ct);
         return await File.ReadAllTextAsync(path, ct);
     }
+
+    public async Task<SavedLogo?> GetLogoAsync(Guid tournament, CancellationToken ct) =>
+        File.Exists(LogoPathFor(tournament)) ? JsonSerializer.Deserialize<SavedLogo>(await File.ReadAllTextAsync(LogoPathFor(tournament), ct), SessionSnapshot.JsonOptions) : null;
+
+    public async Task SaveLogoAsync(Guid tournament, SavedLogo logo, int keepSeconds, CancellationToken ct)
+    {
+        var path = LogoPathFor(tournament);
+        await File.WriteAllTextAsync(path + ".tmp", JsonSerializer.Serialize(logo, SessionSnapshot.JsonOptions), ct);
+        File.Move(path + ".tmp", path, overwrite: true);
+    }
+
+    public Task DeleteLogoAsync(Guid tournament, CancellationToken ct)
+    {
+        File.Delete(LogoPathFor(tournament));
+        return Task.CompletedTask;
+    }
+
+    private string LogoPathFor(Guid id) => Path.Combine(folder, $"{id:N}.logo");
 
     private string PathFor(Guid id) => Path.Combine(folder, $"{id:N}.json");
 }
@@ -177,6 +208,38 @@ public sealed class CosmosTournamentStore(CosmosSessionStore games) : ITournamen
             // Another copy of the server was first, during a deployment.
             return (await container.ReadItemAsync<PushKeyItem>(id, new PartitionKey(id), cancellationToken: ct)).Resource.PushKey;
         }
+    }
+
+    /// <summary>Also under an id that is no Guid. The picture is under the path the container leaves out of its index.</summary>
+    private sealed record LogoItem(string Id, SavedLogo Snapshot, int Ttl);
+
+    private static string LogoKey(Guid tournament) => $"logo-{tournament:D}";
+
+    public async Task<SavedLogo?> GetLogoAsync(Guid tournament, CancellationToken ct)
+    {
+        var (container, id) = (await games.GetContainerAsync(ct), LogoKey(tournament));
+        try
+        {
+            return (await container.ReadItemAsync<LogoItem>(id, new PartitionKey(id), cancellationToken: ct)).Resource.Snapshot;
+        }
+        catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task SaveLogoAsync(Guid tournament, SavedLogo logo, int keepSeconds, CancellationToken ct) =>
+        await (await games.GetContainerAsync(ct)).UpsertItemAsync(new LogoItem(LogoKey(tournament), logo, Math.Max(1, keepSeconds)), new PartitionKey(LogoKey(tournament)),
+            new ItemRequestOptions { EnableContentResponseOnWrite = false }, ct);
+
+    public async Task DeleteLogoAsync(Guid tournament, CancellationToken ct)
+    {
+        var (container, id) = (await games.GetContainerAsync(ct), LogoKey(tournament));
+        try
+        {
+            await container.DeleteItemAsync<LogoItem>(id, new PartitionKey(id), cancellationToken: ct);
+        }
+        catch (CosmosException e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { }
     }
 
     private async Task<IReadOnlyList<TournamentDocument>> QueryAsync(QueryDefinition query, CancellationToken ct)

@@ -144,6 +144,27 @@ public static class TournamentText
             : L.H(string.Join(" · ", when.Select(w => w.En)), string.Join("・", when.Select(w => w.Zh)), string.Join("・", when.Select(w => w.Ja)));
     }
 
+    public static MarkupString Background(Lang L, ScreenBackground background) => background switch
+    {
+        ScreenBackground.Red => L.H("Dark red", "深紅", "深紅"),
+        ScreenBackground.Navy => L.H("Navy", "深藍", "紺"),
+        ScreenBackground.Ink => L.H("Ink wash", "水墨", "水墨画"),
+        ScreenBackground.Gold => L.H("Gold clouds", "金雲", "金雲"),
+        ScreenBackground.Tiles => L.H("Mahjong tiles", "麻雀牌", "麻雀牌"),
+        _ => L.H("Green felt", "綠色桌布", "緑のマット"),
+    };
+
+    /// <summary>Its look in css/screens.css.</summary>
+    public static string BackgroundClass(ScreenBackground background) => background switch
+    {
+        ScreenBackground.Red => "screen-red",
+        ScreenBackground.Navy => "screen-navy",
+        ScreenBackground.Ink => "screen-ink",
+        ScreenBackground.Gold => "screen-gold",
+        ScreenBackground.Tiles => "screen-tiles",
+        _ => "screen-green",
+    };
+
     /// <summary>Text already in the chosen language, made safe to show as markup.</summary>
     public static MarkupString Plain(string text) => new(System.Net.WebUtility.HtmlEncode(text));
 
