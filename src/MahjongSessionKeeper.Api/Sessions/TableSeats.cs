@@ -133,8 +133,8 @@ public static class TableSeats
             }, ct)).RequireRateLimiting(GuestEndpoints.RateLimitPolicy);
     }
 
-    private const string ClaimFirst = "Claim your seat first: only the player in a seat can declare for it.";
-    private const string NotAllowed = "The scorekeeper hasn't let players declare from their phones in this game.";
+    private const string ClaimFirst = "Claim your seat first: only the player in a seat can record its wins or tenpai.";
+    private const string NotAllowed = "The scorekeeper hasn't let players record wins or tenpai from their phones in this game.";
 
     private static IResult Conflict(string message) => Results.Problem(message, statusCode: StatusCodes.Status409Conflict);
 
@@ -157,7 +157,7 @@ public static class TableSeats
             // As it is now that it's this phone's turn; the code may just have been replaced.
             if (await store.GetAsync(found.Id, ct) is not { } document || document.ShareCode != found.ShareCode)
                 return Results.Problem("No table has that code, or it has been changed.", statusCode: StatusCodes.Status404NotFound);
-            if (document.Tournament is not null) return Conflict("This is a tournament table: declare from the tournament page.");
+            if (document.Tournament is not null) return Conflict("This is a tournament table: record your wins on the tournament page.");
             var (changed, answer) = change(document, key);
             if (changed is not null)
             {

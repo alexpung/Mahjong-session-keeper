@@ -231,7 +231,7 @@
                                 </li>
                             }
                         </ol>
-                        <p class="hint">@(settings is CustomSettings ? L.H("Take your seat. A judge enters the scores at the end of the round.", "請就座。本輪結束時由裁判輸入分數。", "席についてください。回戦の終わりに審判が得点を入力します。") : L.H("Take your seat. You can declare here once the organizer starts the round.", "請就座。主辦開始本輪後，你便可在此宣告。", "席についてください。主催者が開始すると、ここから宣言できます。"))</p>
+                        <p class="hint">@(settings is CustomSettings ? L.H("Take your seat. A judge enters the scores at the end of the round.", "請就座。本輪結束時由裁判輸入分數。", "席についてください。回戦の終わりに審判が得点を入力します。") : L.H("Take your seat. Once the organizer starts the round, you can record your wins here.", "請就座。主辦開始本輪後，你便可在此記錄自己的食糊。", "席についてください。主催者が開始すると、ここで自分の和了を入力できます。"))</p>
                     }
                     else if (t.Current.State == RoundState.Finished)
                     {
@@ -361,7 +361,7 @@
             {
                 <section class="judging">
                     <h2>@L.H("Judge", "裁判", "審判")</h2>
-                    <p class="hint">@(settings is CustomSettings ? L.H("Choose a table to enter its final scores.", "選擇牌桌，以輸入最終分數。", "卓を選んで、最終得点を入力します。") : L.H("Choose a table to undo or correct something, or to declare for a player without a phone.", "選擇牌桌，以撤銷、更正，或代沒有手機的玩家宣告。", "卓を選んで、取り消し・訂正や、スマホのない人の代わりの宣言ができます。"))</p>
+                    <p class="hint">@(settings is CustomSettings ? L.H("Choose a table to enter its final scores.", "選擇牌桌，以輸入最終分數。", "卓を選んで、最終得点を入力します。") : L.H("Choose a table to undo or correct something, or to record a win for a player without a phone.", "選擇牌桌，以撤銷、更正，或代沒有手機的玩家記錄食糊。", "卓を選んで、取り消し・訂正や、スマホのない人の和了の代理入力ができます。"))</p>
                     <div class="table-buttons">
                         @foreach (var table in judged.Tables)
                         {

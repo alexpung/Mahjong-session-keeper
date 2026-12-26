@@ -61,7 +61,7 @@
                     <section class="settings-group">
                         @if (round.State == RoundState.Playing)
                         {
-                            <p class="hint">@(t.Rules.Game.Ruleset == RulesetKind.Custom ? L.H("Tap a table's number to enter its final scores.", "按桌號以輸入該桌的最終分數。", "卓番号を押して、その卓の最終得点を入力します。") : L.H("Tap a table's number to correct it or to declare for a player without a phone.", "按桌號以更正，或代沒有手機的玩家宣告。", "卓番号を押すと、訂正やスマホのない人の代わりの宣言ができます。"))</p>
+                            <p class="hint">@(t.Rules.Game.Ruleset == RulesetKind.Custom ? L.H("Tap a table's number to enter its final scores.", "按桌號以輸入該桌的最終分數。", "卓番号を押して、その卓の最終得点を入力します。") : L.H("Tap a table's number to correct it or to record a win for a player without a phone.", "按桌號以更正，或代沒有手機的玩家記錄食糊。", "卓番号を押すと、訂正や、スマホのない人の和了の代理入力ができます。"))</p>
                             <div class="table-buttons">
                                 @foreach (var table in round.Tables)
                                 {

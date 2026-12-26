@@ -15,7 +15,7 @@ public static class TableRules
 {
     private const string MovedOn = "The table has moved on since. Look at it again.";
     private const string TooFewForRiichi = "Riichi needs 1,000 points under these rules.";
-    private const string OnlyScores = "Hands aren't declared under these rules. A judge enters the final scores.";
+    private const string OnlyScores = "Hands aren't entered in the app under these rules. A judge enters the final scores.";
     private const string AskJudge = "Only a judge can take back a riichi.";
 
     /// <summary>The table after a player's call.</summary>
