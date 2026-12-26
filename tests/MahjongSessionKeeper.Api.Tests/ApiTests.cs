@@ -83,7 +83,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var saved = await put.Content.ReadFromJsonAsync<JsonElement>();
         var expires = saved.GetProperty("expiresAt").GetDateTimeOffset();
-        Assert.InRange(expires - DateTimeOffset.UtcNow, TimeSpan.FromDays(59.9), TimeSpan.FromDays(60.1));
+        Assert.InRange(expires - DateTimeOffset.UtcNow, TimeSpan.FromDays(13.9), TimeSpan.FromDays(14.1));
 
         // Another phone with the same key (typed in with dashes) sees it too.
         var otherPhone = factory.Keeper(string.Join('-', key.Chunk(4).Select(c => new string(c))));
@@ -126,7 +126,7 @@ public sealed class ApiTests : IDisposable
         var stored = string.Concat(Directory.EnumerateFiles(Path.Combine(factory.DataDirectory, "sessions")).Select(File.ReadAllText));
         Assert.DoesNotContain(key, stored);
         Assert.Contains(KeeperKeys.Hash(key), stored);
-        Assert.Contains("\"ttl\":5184000", stored);
+        Assert.Contains("\"ttl\":1209600", stored);
     }
 
     [Fact]

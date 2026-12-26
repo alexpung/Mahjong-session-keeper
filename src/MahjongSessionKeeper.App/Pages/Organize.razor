@@ -139,6 +139,7 @@
                             <span class="sub-label">@L.H("Add names, one a line", "加入名單，每行一個", "名前を追加（1行に1人）")</span>
                             <textarea rows="3" value="@list" @oninput='e => list = (string?)e.Value ?? ""'></textarea>
                         </label>
+                        <p class="hint small">@L.H("Nicknames are fine. Anyone with the tournament's code can see the names, so ask players first.", "可使用暱稱。任何人有比賽代碼便可看到名字，請先徵得玩家同意。", "ニックネームでもかまいません。大会コードを知っている人は誰でも名前を見られるので、先に本人の了解を得てください。")</p>
                         <button type="button" disabled="@(busy || string.IsNullOrWhiteSpace(list))" @onclick="AddPlayers">@L.H("Add", "加入", "追加")</button>
                     }
                     @if (t.Players.Count > 0)
@@ -337,7 +338,7 @@
                     <p><button type="button" class="@Ask("end")" disabled="@busy" @onclick='() => Twice("end", new(OrganizerAction.End))'>@(asking == "end" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("End the tournament here", "在此結束比賽", "ここで大会を終了"))</button></p>
                 }
                 <button type="button" class="link danger" disabled="@busy" @onclick="Delete">@(asking == "delete" ? L.H("Tap again: this deletes every table and result", "再按一次：所有牌桌及賽果會被刪除", "もう一度押すと、すべての卓と結果が削除されます") : L.H("Delete this tournament", "刪除此比賽", "この大会を削除"))</button>
-                <p class="hint small">@L.H($"Kept until {L.When(v.ExpiresAt)}, 60 days after the last change.", $"保留至 {L.When(v.ExpiresAt)}（最後更新後 60 天）。", $"{L.When(v.ExpiresAt)}まで保存されます（最後の変更から60日）。")</p>
+                <p class="hint small">@L.H($"Kept until {L.When(v.ExpiresAt)}, 14 days after the last change or the last day in the schedule.", $"保留至 {L.When(v.ExpiresAt)}（最後更新或時間表最後一天後 14 天）。", $"{L.When(v.ExpiresAt)}まで保存されます（最後の変更またはタイムテーブルの最終日から14日）。")</p>
                 break;
             default:
                 <section class="next-step">
@@ -586,12 +587,30 @@
                                 }
                                 <button type="button" class="@Ask($"remove{player.Id}")" disabled="@busy" @onclick='() => Twice($"remove{player.Id}", new(OrganizerAction.Remove, player.Id))'>@(asking == $"remove{player.Id}" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : t.Started ? player.Substitute ? L.H("No longer available", "不再上場", "もう入れない") : L.H("Leaves the tournament", "退出比賽", "棄権") : L.H("Remove", "移除", "削除"))</button>
                             }
+                            @if (t.Started && player.Name != Unnamed(player.Id))
+                            {
+                                <button type="button" class="@Ask($"erase{player.Id}")" disabled="@busy" @onclick='() => Erase(player.Id)'>@(asking == $"erase{player.Id}" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Erase the name everywhere", "移除所有紀錄中的名字", "すべての記録から名前を消す"))</button>
+                                @if (asking == $"erase{player.Id}")
+                                {
+                                    <p class="hint small">@L.H($"Every round will show “{Unnamed(player.Id)}” instead, and the judges' notes about them go. Their results stay.", $"所有輪次會改為顯示「{Unnamed(player.Id)}」，裁判對該玩家的備註亦會刪除。賽果會保留。", $"すべての回戦で「{Unnamed(player.Id)}」と表示され、この人についての審判のメモも消えます。結果は残ります。")</p>
+                                }
+                            }
                         </div>
                     }
                 </li>
             }
         </ul>
     };
+
+    /// <summary>What a player whose name is erased is called, in the organizer's language.</summary>
+    private string Unnamed(int player) => L.Mode switch { Language.English => $"Player {player}", Language.Japanese => $"プレイヤー{player}", _ => $"玩家 {player}" };
+
+    private async Task Erase(int player)
+    {
+        var sure = asking == $"erase{player}";
+        await Twice($"erase{player}", new(OrganizerAction.EraseName, player, Text: Unnamed(player)));
+        if (sure && error is null) editing = null;
+    }
 
     private string To(string section) => $"organize/{Id}/{section}";
 

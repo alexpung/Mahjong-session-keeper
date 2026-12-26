@@ -340,6 +340,7 @@
                             <span class="sub-label">@L.H("Your nickname", "你的暱稱", "ニックネーム")</span>
                             <input type="text" maxlength="@GameSession.MaxNameLength" autocomplete="nickname" value="@nickname" @oninput='e => nickname = (string?)e.Value ?? ""' />
                         </label>
+                        <p class="hint small">@L.H("Your real name isn't needed: anyone with the tournament's code can see what you enter.", "毋須使用真實姓名：任何人有比賽代碼便可看到你輸入的名字。", "本名は必要ありません。大会コードを知っている人は誰でも、入力した名前を見られます。") <a href="@L.Link("privacy")" target="_blank">@L.H("Privacy", "私隱", "プライバシー")</a></p>
                         <p class="hint small"><a href="@L.Link("terms")" target="_blank">@L.H("By entering you agree to the terms of use", "報名即表示你同意使用條款", "エントリーすると利用規約に同意したことになります")</a></p>
                         <button type="submit" class="@(v.WaitingAs is null ? "primary" : "")" disabled="@(busy || string.IsNullOrWhiteSpace(nickname) || nickname.Trim() == v.WaitingAs)">@L.H("Enter", "報名", "エントリー")</button>
                     </form>

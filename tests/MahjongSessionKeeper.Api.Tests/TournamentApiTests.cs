@@ -710,6 +710,77 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_players_name_can_be_taken_out_of_every_round()
+    {
+        var (code, judge, seats) = await Playing();
+        var umpire = Phone(judge);
+        var me = (await View(seats[0], code)).Me!.Value;
+        var name = (await View(seats[0], code)).Tournament.NameOf(me);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.EraseName, 99, Text: "Player 99"))).StatusCode);
+        await Judge(umpire, code, new(JudgeAction.Warn, 0, 0, Note: "late again"));
+        await Judge(umpire, code, new(JudgeAction.Warn, 0, 1, Note: $"argued with {name.ToLowerInvariant()}, not {name}ette"));
+        var first = (await View(seats[0], code)).Tournament.Current!.Tables[0];
+        await Do(new(OrganizerAction.FinishRound, On: true));
+        await Do(new(OrganizerAction.Pair));
+
+        var after = await Do(new(OrganizerAction.EraseName, me, Text: "Player 1"));
+        Assert.DoesNotContain($"\"{name}\"", JsonSerializer.Serialize(after, Json));
+        Assert.Equal(["–", $"argued with Player 1, not {name}ette"], after.Tournament.PenaltyRecord([]).OrderBy(p => p.Player == me ? 0 : 1).Select(p => p.Note));
+        Assert.True(after.Tournament.Player(me)!.HasPhone); // still playing
+        var games = factory.Services.GetRequiredService<ISessionStore>();
+        foreach (var table in new[] { first, after.Tournament.Current!.Tables[0] })
+        {
+            var saved = (await games.FindByShareCodeAsync(table.Code, default))!.Snapshot;
+            Assert.Contains("Player 1", saved.Players!);
+            Assert.DoesNotContain(name, saved.Players!);
+            Assert.DoesNotContain("late again", JsonSerializer.Serialize(saved, Json));
+        }
+
+        await Do(new(OrganizerAction.Unpair));
+        await Do(new(OrganizerAction.End));
+        Assert.False((await Do(new(OrganizerAction.EraseName, me, Text: "Player 1"))).Tournament.Player(me)!.HasPhone);
+        Assert.Null((await View(seats[0], code)).Me);
+    }
+
+    [Fact]
+    public async Task A_replacement_players_name_goes_from_tables_they_were_taken_off()
+    {
+        var (code, _, seats) = await Playing();
+        await Call(seats[1], code, new(PlayerAction.Win, 0, Mangan(null)));
+        var gone = (await View(seats[0], code)).Me!.Value;
+        var nora = (await Do(new(OrganizerAction.Replace, gone, Text: "Nora"))).Tournament.Players[^1].Id;
+        await Call(seats[1], code, new(PlayerAction.Win, 1, Mangan(null)));
+        await Do(new(OrganizerAction.PutBack, gone));
+        var table = (await Do(new(OrganizerAction.FinishRound, On: true))).Tournament.Current!.Tables[0];
+        await Do(new(OrganizerAction.EraseName, nora, Text: "Player 5"));
+        var saved = JsonSerializer.Serialize((await factory.Services.GetRequiredService<ISessionStore>().FindByShareCodeAsync(table.Code, default))!.Snapshot, Json);
+        Assert.Contains("Player 5", saved);
+        Assert.DoesNotContain("Nora", saved);
+    }
+
+    [Fact]
+    public async Task Before_the_start_a_player_is_removed_instead()
+    {
+        await Create(EntryMode.NameList);
+        await Do(new(OrganizerAction.AddPlayers, Text: "Ann"));
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.EraseName, 1, Text: "Player 1"))).StatusCode);
+        Assert.Empty((await Do(new(OrganizerAction.Remove, 1))).Tournament.Players);
+    }
+
+    [Theory]
+    [InlineData(null, 14)]
+    [InlineData(-3, 14)]
+    [InlineData(30, 44)]
+    [InlineData(9000, 194)]
+    public async Task A_tournament_is_kept_14_days_after_its_last_change_or_planned_day(int? startsIn, int days)
+    {
+        var rules = Rules() with { Schedule = new() { StartsAt = startsIn is { } d ? DateTimeOffset.UtcNow.AddDays(d) : null } };
+        var made = await Create(EntryMode.NameList, rules);
+        Assert.InRange((made.ExpiresAt - DateTimeOffset.UtcNow).TotalDays, days - 0.1, days + 0.1);
+        Assert.InRange(((await Do(new(OrganizerAction.AddPlayers, Text: "Ann"))).ExpiresAt - DateTimeOffset.UtcNow).TotalDays, days - 0.1, days + 0.1);
+    }
+
+    [Fact]
     public async Task Zung_jung_draws_need_no_answers()
     {
         var (code, _, seats) = await Playing(Rules(zungJung: true));

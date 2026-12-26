@@ -199,7 +199,7 @@ public sealed class CosmosStoreTests : StoreContract, IAsyncLifetime
         var made = Tournament.Create("Cup", new TournamentRules { Game = SettingsSnapshot.From(ZungJungSettings.Default) }, EntryMode.NameList, new Random(1))
             .AddPlayers(["Ann"], () => "PLAYER22");
         var saved = new TournamentDocument(Guid.NewGuid(), "keeper", "CUPCODE2", "JUDGE222", [], now, 1000, new(made),
-            [new("https://fcm.googleapis.com/x", "key", "auth", "Both", true)]).With(made, now);
+            [new("https://fcm.googleapis.com/x", "key", "auth", "Both", true)]).With(made, now, 1000);
         await tournaments.SaveAsync(saved, default);
 
         foreach (var code in new[] { "CUPCODE2", "JUDGE222", "PLAYER22" }) Assert.Equal(saved.Id, (await tournaments.FindAsync(code, default))?.Id);

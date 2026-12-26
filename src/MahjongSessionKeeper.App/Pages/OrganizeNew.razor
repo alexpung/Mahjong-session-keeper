@@ -111,6 +111,7 @@
                         <span class="sub-label">@L.H("Player names, one a line (you can also add them later)", "玩家名單，每行一個（亦可稍後加入）", "プレイヤー名（1行に1人、あとからでも追加できます）")</span>
                         <textarea rows="4" value="@list" @oninput='e => list = (string?)e.Value ?? ""'></textarea>
                     </label>
+                    <p class="hint small">@L.H("Nicknames are fine. Anyone with the tournament's code can see the names, so ask players first.", "可使用暱稱。任何人有比賽代碼便可看到名字，請先徵得玩家同意。", "ニックネームでもかまいません。大会コードを知っている人は誰でも名前を見られるので、先に本人の了解を得てください。")</p>
                     @if (Tournament.ReadNames(list).Count is > 0 and var count)
                     {
                         <p class="hint small">@L.H(count == 1 ? "1 player" : $"{count} players", $"{count} 位玩家", $"{count}人")</p>

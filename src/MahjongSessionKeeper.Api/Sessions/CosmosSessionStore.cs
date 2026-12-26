@@ -149,7 +149,7 @@ public sealed class CosmosSessionStore : ISessionStore
             var properties = (await games.ReadContainerAsync(cancellationToken: cancellationToken)).Resource;
             if (properties.DefaultTimeToLive is null)
                 log.LogWarning("Time to live is off on Cosmos DB container {Container}, so old games are never removed. " +
-                               "Turn it on (\"On (no default)\" or 60 days) in the container's Settings.", options.Container);
+                               "Turn it on (\"On (no default)\" or 14 days) in the container's Settings.", options.Container);
         }
         catch (CosmosException e)
         {

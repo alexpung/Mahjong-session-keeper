@@ -1,6 +1,6 @@
 // The score-sharing API on Azure App Service (Linux). Deploy once with:
 //   az deployment group create -g <resource-group> -f infra/main.bicep -p appName=<globally-unique-name>
-// There is no sign-in: games belong to a keeper key made on the phone, and are kept 60 days.
+// There is no sign-in: games belong to a keeper key made on the phone, and are kept 14 days.
 // Sessions are kept in Azure Cosmos DB: a new serverless account by default, or a database added to an
 // existing account (e.g. the MttTracker's free-tier one) with createCosmosAccount=false. See docs/BIG-SCREEN-SETUP.md.
 

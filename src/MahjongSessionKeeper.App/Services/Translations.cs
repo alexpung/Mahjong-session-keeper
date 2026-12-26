@@ -227,6 +227,7 @@ public static partial class Translations
         ["Take back the pairing first, then remove the player."] = new("請先收回編排，再移除玩家。", "先に組み合わせを取り消してから、プレイヤーを外してください。"),
         ["Take back the pairing first, then bring the player back."] = new("請先收回編排，再恢復該玩家。", "先に組み合わせを取り消してから、プレイヤーを復帰させてください。"),
         ["This player has missed a round or others have gone out since they left, so they are out for good."] = new("該玩家退出後已缺席一輪或已有其他玩家出局，因此不能再參賽。", "棄権後に欠場した回戦があるか、敗退者が決まったため、もう復帰できません。"),
+        ["The tournament hasn't started: remove the player instead."] = new("比賽尚未開始，請直接移除該玩家。", "大会はまだ始まっていません。代わりにプレイヤーを削除してください。"),
         ["There is no such player."] = new("沒有這位玩家。", "そのプレイヤーはいません。"),
         ["The tournament is over."] = new("比賽已結束。", "大会は終了しました。"),
         ["Finish the round being played first."] = new("請先完結進行中的一輪。", "先に進行中の回戦を終了してください。"),

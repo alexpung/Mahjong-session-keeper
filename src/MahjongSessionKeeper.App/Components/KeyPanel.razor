@@ -9,8 +9,8 @@
     <section class="key-panel">
         <h2>@L.H("Your key", "你的密鑰", "あなたのパスキー")</h2>
         <p>
-            @L.H("Games you keep score of are saved in the cloud under this key, and removed 60 days after their last change. No sign-in, no email: type the key in on another phone to see your games there.",
-                 "你記分的牌局會以這個密鑰儲存在雲端，最後更新 60 天後刪除。不用登入，不用電郵：在另一部手機輸入密鑰，便可看到你的牌局。", "記録した対局はこのパスキーでクラウドに保存され、最後の変更から60日後に削除されます。ログインもメールも不要：別のスマホでパスキーを入力すれば、そこで対局を見られます。")
+            @L.H("Games you keep score of are saved in the cloud under this key, and removed 14 days after their last change. No sign-in, no email: type the key in on another phone to see your games there.",
+                 "你記分的牌局會以這個密鑰儲存在雲端，最後更新 14 天後刪除。不用登入，不用電郵：在另一部手機輸入密鑰，便可看到你的牌局。", "記録した対局はこのパスキーでクラウドに保存され、最後の変更から14日後に削除されます。ログインもメールも不要：別のスマホでパスキーを入力すれば、そこで対局を見られます。")
         </p>
         <p class="key-value" translate="no" aria-live="polite">@(shown ? key : Masked(key))</p>
         <div class="key-actions">

@@ -56,7 +56,7 @@ public static class TournamentEndpoints
         });
 
         mine.MapPut("/{id:guid}", async (Guid id, [FromBody] TournamentSetup setup, HttpContext http, TournamentService tournaments,
-            KeeperGuard limits, ITurnstile turnstile, IOptions<KeeperOptions> options, CancellationToken ct) =>
+            KeeperGuard limits, ITurnstile turnstile, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
             // As for a new game: a person's browser behind it when Turnstile is set up, and only so many an hour.
@@ -67,7 +67,7 @@ public static class TournamentEndpoints
                 case KeeperGuard.Verdict.TooMany: return TooMany(http, "Too many new tournaments from here. Try again later.");
                 case KeeperGuard.Verdict.Busy: return Busy(http);
             }
-            return Results.Ok(await ViewAsync(await tournaments.CreateAsync(id, owner, setup, options.Value.KeepDays * 24 * 60 * 60), tournaments, ct));
+            return Results.Ok(await ViewAsync(await tournaments.CreateAsync(id, owner, setup), tournaments, ct));
         });
 
         mine.MapGet("/{id:guid}", async (Guid id, HttpContext http, TournamentService tournaments, CancellationToken ct) =>

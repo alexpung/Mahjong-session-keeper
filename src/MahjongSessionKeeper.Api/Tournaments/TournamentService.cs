@@ -94,6 +94,7 @@ public sealed class TournamentService : IDisposable
     private readonly WebPush push;
     private readonly TournamentLimits limits;
     private readonly TimeProvider clock;
+    private readonly int keepSeconds;
     private readonly SessionLocks locks = new();
     private readonly GuestGuard guard;
 
@@ -117,8 +118,9 @@ public sealed class TournamentService : IDisposable
     private readonly ConcurrentDictionary<object, Lazy<Task<object?>>> reading = new();
 
     public TournamentService(ITournamentStore store, ISessionStore games, SessionLocks tableLocks, GuestGuard guests, LiveSignals live, WebPush push, TournamentLimits limits,
-        IOptions<TournamentOptions> options, TimeProvider clock)
+        IOptions<TournamentOptions> options, IOptions<KeeperOptions> keep, TimeProvider clock)
     {
+        keepSeconds = keep.Value.KeepSeconds;
         (this.store, this.games, this.tableLocks, this.guests, this.live, this.push, this.limits, this.clock) = (store, games, tableLocks, guests, live, push, limits, clock);
         // The same protection guests' table codes have, with room for a hall.
         guard = new GuestGuard(Options.Create(new GuestOptions
@@ -322,7 +324,7 @@ public sealed class TournamentService : IDisposable
     /// <summary>A code nothing else has: codes for tables, tournaments, players and judges are all typed into the same boxes.</summary>
     private static string NewCode() => ShareCodes.New();
 
-    public async Task<TournamentDocument> CreateAsync(Guid id, string owner, TournamentSetup setup, int keepSeconds)
+    public async Task<TournamentDocument> CreateAsync(Guid id, string owner, TournamentSetup setup)
     {
         using var turn = await locks.EnterAsync(id, ToTheEnd);
         // Asked again after an answer that got lost: the tournament is already there.
@@ -331,7 +333,7 @@ public sealed class TournamentService : IDisposable
         // Games are kept in the same place: with the id of one, the tournament would be saved over it.
         if (await games.GetAsync(id, ToTheEnd) is not null) throw new InvalidOperationException("That id is already in use.");
         var made = Tournament.Create(setup.Name, setup.Rules, setup.Entry, Random.Shared, setup.ApproveEntries).ChangeBackground(setup.Background);
-        var document = new TournamentDocument(id, owner, NewCode(), NewCode(), [], Now, keepSeconds, new(made));
+        var document = new TournamentDocument(id, owner, NewCode(), NewCode(), [], Now, keepSeconds, new(made)).With(made, Now, keepSeconds);
         await SaveAsync(document);
         return document;
     }
@@ -357,6 +359,7 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.AddPlayers => before.AddPlayers(Tournament.ReadNames(c.Text), NewCode),
             OrganizerAction.AddSubstitutes => before.AddSubstitutes(Tournament.ReadNames(c.Text), NewCode),
             OrganizerAction.Rename => before.Rename(Player(c), c.Text),
+            OrganizerAction.EraseName => before.EraseName(Player(c), c.Text),
             OrganizerAction.Remove => before.Remove(Player(c)),
             OrganizerAction.Restore => before.Restore(Player(c)),
             OrganizerAction.FreePhone => before.FreePhone(Player(c), NewCode),
@@ -397,7 +400,7 @@ public sealed class TournamentService : IDisposable
         switch (c.Action)
         {
             case OrganizerAction.ChangeLogo when logo is not null:
-                await SaveLogoAsync(document.With(after, now), logo);
+                await SaveLogoAsync(document.With(after, now, keepSeconds), logo);
                 break;
             case OrganizerAction.ChangeLogo:
                 await store.DeleteLogoAsync(id, ToTheEnd);
@@ -410,9 +413,11 @@ public sealed class TournamentService : IDisposable
                 foreach (var table in after.Current!.Tables)
                     await ChangeTableAsync(table.SessionId, s => s.IsOver ? s : s.WithRoundClock(after.Current.Clock!.EndsAt, after.LengthOf(after.Current).ExtraHands));
                 break;
-            case OrganizerAction.Rename when after.Current is { } round:
-                // Not only where they sit now: they may have been replaced at another table.
-                foreach (var table in round.Tables) await NameSeatsAsync(after, table);
+            case OrganizerAction.Rename:
+                foreach (var table in after.TablesNaming(Player(c))) await ChangeTableAsync(table.SessionId, s => Named(s, after, table));
+                break;
+            case OrganizerAction.EraseName:
+                foreach (var table in after.TablesNaming(Player(c))) await ChangeTableAsync(table.SessionId, s => WithoutNotes(Named(s, after, table), before, after, Player(c), table));
                 break;
             case OrganizerAction.Replace or OrganizerAction.PutBack:
                 await ChangeSeatsAsync(before, after);
@@ -428,7 +433,7 @@ public sealed class TournamentService : IDisposable
                 }
                 break;
         }
-        document = document.With(after, now);
+        document = document.With(after, now, keepSeconds);
         await SaveAsync(document);
         return document;
     }
@@ -443,7 +448,9 @@ public sealed class TournamentService : IDisposable
             OrganizerAction.Pair => next,
             OrganizerAction.PairAgain => tables + next,
             OrganizerAction.Unpair or OrganizerAction.Swap or OrganizerAction.StartRound or OrganizerAction.FinishRound or OrganizerAction.RunClock
-                or OrganizerAction.AddTime or OrganizerAction.Rename => tables,
+                or OrganizerAction.AddTime => tables,
+            // One table a round, but a replacement player can have been at more.
+            OrganizerAction.Rename or OrganizerAction.EraseName => t.Rounds.Count,
             OrganizerAction.Replace or OrganizerAction.PutBack or OrganizerAction.Arrived => 2,
             OrganizerAction.ChangeLogo => 1,
             _ => 0,
@@ -473,8 +480,6 @@ public sealed class TournamentService : IDisposable
             });
     }
 
-    private Task<GameSession?> NameSeatsAsync(Tournament t, TournamentTable table) => ChangeTableAsync(table.SessionId, s => Named(s, t, table));
-
     /// <summary>The table's game shows the names of those who sit there now, and of those who sat there before.</summary>
     private static GameSession Named(GameSession s, Tournament t, TournamentTable table)
     {
@@ -487,6 +492,20 @@ public sealed class TournamentService : IDisposable
             Players = names,
             Adjustments = game.Adjustments?.Select(a => a.Former is null ? a : a with { Former = Renamed(a.Former) }).ToList(),
             SeatChanges = game.SeatChanges?.Select(c => c with { Leaving = Renamed(c.Leaving) }).ToList(),
+        }).ToSession();
+    }
+
+    /// <summary>The table's game without what the judges wrote about a player, and without their name in what was written about others.</summary>
+    private static GameSession WithoutNotes(GameSession s, Tournament before, Tournament after, int player, TournamentTable table)
+    {
+        if (s.Adjustments.All(a => a.Note is null)) return s;
+        var game = SessionSnapshot.From(s);
+        return (game with
+        {
+            Adjustments = game.Adjustments?.Select(a => a with
+            {
+                Note = Tournament.NoteWithout(a.Note, (a.Former?.Id ?? table.Seats[a.Seat]) == player, before.NameOf(player), after.NameOf(player)),
+            }).ToList(),
         }).ToSession();
     }
 
@@ -587,7 +606,7 @@ public sealed class TournamentService : IDisposable
         var before = document.Snapshot.Tournament;
         var after = change(before);
         if (ReferenceEquals(before, after)) return document;
-        document = document.With(after, Now);
+        document = document.With(after, Now, keepSeconds);
         await SaveAsync(document);
         return document;
     }
