@@ -203,7 +203,7 @@ public static partial class Translations
         ["Other rules"] = new("其他規則", "その他のルール"),
         ["The final scores are in."] = new("最終分數已輸入。", "最終得点が入力されました。"),
         ["Hands can't be recorded under these rules."] = new("此規則不能記錄牌局。", "このルールでは局を記録できません。"),
-        ["Hands aren't declared under these rules. A judge enters the final scores."] = new("此規則不用宣告，由裁判輸入最終分數。", "このルールでは宣言はありません。審判が最終得点を入力します。"),
+        ["Hands aren't entered in the app under these rules. A judge enters the final scores."] = new("此規則不用在程式輸入每局結果，由裁判輸入最終分數。", "このルールでは各局の結果を入力しません。審判が最終得点を入力します。"),
         ["Give the tournament a name."] = new("請輸入比賽名稱。", "大会名を入力してください。"),
         ["No tournament has that code. Check it with the organizer."] = new("沒有比賽使用這個代碼，請向主辦確認。", "そのコードの大会はありません。主催者に確認してください。"),
         ["This tournament is no longer available: the organizer deleted it, or it has expired."] = new("此比賽已不存在：主辦已將其刪除，或保存期限已過。", "この大会はもうありません。主催者が削除したか、保存期間が過ぎました。"),
@@ -270,7 +270,7 @@ public static partial class Translations
         ["You have no table in this round."] = new("你在本輪沒有牌桌。", "この回戦にあなたの卓はありません。"),
         ["The round is over. Ask the organizer to go back to it if something is wrong."] = new("本輪已完結。如有錯誤，請主辦返回本輪。", "この回戦は終了しました。間違いがあれば、主催者に前の回戦へ戻してもらってください。"),
         ["The round hasn't started yet."] = new("本輪尚未開始。", "回戦はまだ始まっていません。"),
-        ["This is a tournament table: declare from the tournament page."] = new("這是比賽的牌桌，請在比賽頁面宣告。", "大会の卓です。大会ページから宣言してください。"),
+        ["This is a tournament table: record your wins on the tournament page."] = new("這是比賽的牌桌，請在比賽頁面記錄食糊。", "大会の卓です。大会ページで和了を入力してください。"),
 
         // Guests watching a table with its share code
         ["That isn't a table code. It has 8 letters and numbers, like ABCD-2345."] = new("這不是牌桌代碼。代碼有 8 個英文字母和數字，例如 ABCD-2345。", "卓コードではありません。卓コードは ABCD-2345 のような8文字の英数字です。"),
@@ -358,8 +358,8 @@ public static partial class Translations
         ["Riichi needs a closed hand."] = new("立直必須門前清（沒有副露）。", "リーチは門前（副露なし）でなければできません。"),
         ["There is no such seat."] = new("沒有這個座位。", "その席はありません。"),
         ["Someone else has already claimed that seat."] = new("這個座位已有其他人認領。", "その席はすでに他の人が選んでいます。"),
-        ["Claim your seat first: only the player in a seat can declare for it."] = new("請先認領座位：只有坐在該座位的玩家才可為它宣告。", "先に席を選んでください。宣言できるのはその席の人だけです。"),
-        ["The scorekeeper hasn't let players declare from their phones in this game."] = new("記分者未容許玩家在這場牌局用手機宣告。", "この対局では、プレイヤーのスマホからの宣言は許可されていません。"),
+        ["Claim your seat first: only the player in a seat can record its wins or tenpai."] = new("請先認領座位：只有坐在該座位的玩家才可記錄該座位的食糊或聽牌。", "先に席を選んでください。その席の和了やテンパイを入力できるのは、席の本人だけです。"),
+        ["The scorekeeper hasn't let players record wins or tenpai from their phones in this game."] = new("記分者未容許玩家在這場牌局用手機記錄食糊或聽牌。", "この対局では、プレイヤーのスマホからの和了やテンパイの入力は許可されていません。"),
         ["The scorekeeper isn't asking who was ready."] = new("記分者並未詢問誰聽牌。", "記録係はテンパイを確認していません。"),
         ["The declared win is empty."] = new("宣告的食糊沒有內容。", "宣言された和了の内容がありません。"),
         ["That hand is already over."] = new("那一局已經結束。", "その局はすでに終わっています。"),

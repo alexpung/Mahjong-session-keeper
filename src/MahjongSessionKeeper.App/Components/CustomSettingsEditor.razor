@@ -3,7 +3,7 @@
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Rules.Custom
 
-<p class="hint">@L.H("For rules the app doesn't score, such as American Mahjong. Players don't declare hands: each table keeps score its own way, and a judge enters the four final scores.", "適用於本程式不會計分的規則，例如美式麻雀。玩家不用宣告：各桌自行記分，再由裁判輸入四人的最終分數。", "アメリカ麻雀など、このアプリが計算しないルール用です。プレイヤーの宣言はなく、各卓が自分たちで点数をつけ、審判が4人の最終得点を入力します。")</p>
+<p class="hint">@L.H("For rules the app doesn't score, such as American Mahjong. Players don't enter their hands in the app: each table keeps score its own way, and a judge enters the four final scores.", "適用於本程式不會計分的規則，例如美式麻雀。玩家不用在程式輸入每局結果：各桌自行記分，再由裁判輸入四人的最終分數。", "アメリカ麻雀など、このアプリが計算しないルール用です。プレイヤーは各局の結果を入力せず、各卓が自分たちで点数をつけ、審判が4人の最終得点を入力します。")</p>
 <label class="field">
     <span>@L.H("Name of the rules", "規則名稱", "ルールの名前")</span>
     <input type="text" maxlength="@CustomSettings.MaxNameLength" autocomplete="off" placeholder="@L.T("American Mahjong", "美式麻雀", "アメリカ麻雀")" value="@Form.Name" @oninput='e => Set(() => Form.Name = (string?)e.Value ?? "")' />

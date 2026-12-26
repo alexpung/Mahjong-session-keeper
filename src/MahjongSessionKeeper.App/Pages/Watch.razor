@@ -107,7 +107,7 @@
 
             @if (demo is null && watcher.IsTournament)
             {
-                <p class="notice">@L.H("This is a tournament table. Its players declare from the tournament page.", "這是比賽的牌桌，玩家請在比賽頁面宣告。", "大会の卓です。プレイヤーは大会ページから宣言してください。") <a href="@L.Link("tournament")">@L.H("Go to the tournament", "前往比賽", "大会へ")</a></p>
+                <p class="notice">@L.H("This is a tournament table. Its players record their wins on the tournament page.", "這是比賽的牌桌，玩家請在比賽頁面記錄食糊。", "大会の卓です。プレイヤーは大会ページで和了を入力してください。") <a href="@L.Link("tournament")">@L.H("Go to the tournament", "前往比賽", "大会へ")</a></p>
             }
             else if (demo is null && (s.IsOver ? s.PlayersDeclare && (s.CanAddRonWinner || s.ThirdRonWinner is not null) && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
             {
@@ -207,7 +207,7 @@
         else
         {
             <ShareCodeForm Page="watch" Initial="@Code" Problem="@watcher.Problem" Busy="watcher.Loading" CoolingDown="watcher.CoolingDown" OnSubmit="Submit" />
-            <p class="hint">@L.H("Watching doesn't change the scores. Players who claim their seat may be able to declare from here.", "觀看不會更改分數。認領座位的玩家或可在此宣告。", "見るだけなら点数は変わりません。自分の席を選んだプレイヤーは、ここから宣言できる場合があります。")</p>
+            <p class="hint">@L.H("Watching doesn't change the scores. Players who claim their seat may be able to declare riichi or record their wins here.", "觀看不會更改分數。認領座位的玩家或可在此宣告立直或記錄食糊。", "見るだけなら点数は変わりません。自分の席を選んだプレイヤーは、ここでリーチの宣言や和了の入力ができる場合があります。")</p>
             <p><a href="@L.Link("")">@L.H("Back", "返回", "戻る")</a></p>
         }
     }
