@@ -24,6 +24,16 @@ public sealed record WinDeclaration
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Fu { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Yakuman { get; init; }
 
+    /// <summary>The player liable for a yakuman in the hand (pao), and for how many of its yakuman.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Pao { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PaoYakuman { get; init; }
+
+    /// <summary>
+    /// The third win on the last hand's discard, under rules where that makes the hand an abortive draw
+    /// (<see cref="GameSession.ThirdRonWinner"/>): what the hand scored doesn't matter then.
+    /// </summary>
+    public static WinDeclaration ThirdRon(GameSession session) => new() { Discarder = session.LastRonWinners[0].Discarder };
+
     /// <summary>Whether the winner had declared riichi, so their stick is paid to match; null leaves it as it is on the table.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Riichi { get; init; }
 
@@ -52,6 +62,9 @@ public sealed record WinDeclaration
         if (also && session.LastRonWinners.Any(w => w.Winner == seat))
             throw new InvalidOperationException("That player has already won this hand.");
 
+        if (also && session.ThirdRonWinner == seat) return SessionSnapshot.From(session.RecordTripleRonDraw()).ToSession();
+        if (also && !session.CanAddRonWinner) throw new InvalidOperationException("No other player can win on that discard.");
+
         try
         {
             var details = Hand?.ToDetails("The winning hand");
@@ -64,7 +77,8 @@ public sealed record WinDeclaration
                     if (also) session = session.WithLastRonRiichi(seat, riichi);
                     else if (riichi != session.PendingRiichi[seat]) session = session.ToggleRiichi(seat);
                 }
-                after = session.RecordRiichiWin(seat, Discarder, new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0), Patterns ?? [], now, details, also);
+                after = session.RecordRiichiWin(seat, Discarder, new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0), Patterns ?? [], now, details, also,
+                    Pao is { } liable ? new PaoLiability(liable, PaoYakuman ?? 1) : null);
             }
             else
             {

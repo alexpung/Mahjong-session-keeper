@@ -65,7 +65,7 @@ public sealed class TableCalls
     private static readonly TimeSpan AfterTheEnd = TimeSpan.FromMinutes(5);
 
     private bool Listening(GameSession s) => s.IsOver
-        ? s is { PlayersDeclare: true, CanAddRonWinner: true } && sessions.Now - s.Hands[^1].FinishedAt < AfterTheEnd
+        ? s.PlayersDeclare && (s.CanAddRonWinner || s.ThirdRonWinner is not null) && sessions.Now - s.Hands[^1].FinishedAt < AfterTheEnd
         : s.PlayersDeclare || s.Settings is JapaneseSettings;
 
     public event Action? Changed;

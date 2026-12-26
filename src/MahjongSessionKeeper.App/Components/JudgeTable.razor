@@ -94,6 +94,14 @@ else
                     var from = s.Players[s.LastRonWinners[0].Discarder!.Value];
                     <button type="button" class="button" @onclick="() => entering = new(s, true)">@L.H($"Someone else also won on {from}'s discard", $"{from} 的捨牌另有人和牌", $"{from}の捨て牌で他にも和了（ダブロン）")</button>
                 }
+                @if (s.ThirdRonWinner is { } third)
+                {
+                    <button type="button" class="button @(asking == "third" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("third", new(JudgeAction.Win, s.LastHandStart, third, WinDeclaration.ThirdRon(s)))'>
+                        @(asking == "third"
+                            ? L.H("Tap again: the two wins are taken back, and the hand is an abortive draw", "再按一次：取消兩人的和牌，本局作途中流局", "もう一度押すと、2人の和了を取り消して途中流局にします")
+                            : L.H($"{s.Players[third]} also won: abortive draw", $"{s.Players[third]} 也和牌：途中流局", $"{s.Players[third]}さんも和了：三家和で途中流局"))
+                    </button>
+                }
                 <button type="button" class="button" @onclick='() => Open("adjust")'>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</button>
                 <button type="button" class="button" @onclick='() => Open("warn")'>@L.H("Warning", "警告", "警告")</button>
                 @if (!s.IsOver && !OnlyScores)

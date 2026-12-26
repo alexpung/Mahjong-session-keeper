@@ -467,6 +467,10 @@ label.button {
 
 /* ---- Declare winner ---- */
 
+.field + .choices {
+    margin-top: 0.9rem;
+}
+
 .choices {
     display: flex;
     flex-direction: column;

@@ -275,6 +275,27 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public void A_third_win_on_one_discard_makes_the_hand_an_abortive_draw()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), ["Ann", "Ben", "Cai", "Dee"], DateTimeOffset.UtcNow).LetPlayersDeclare(true);
+        var table = new SessionDocument(s.Id, null, DateTimeOffset.UtcNow, SessionSnapshot.From(s));
+        var ron = new WinDeclaration { Discarder = 3, Han = 1, Fu = 30 };
+        foreach (var seat in new[] { 1, 0 }) table = TableRules.Apply(table, seat, new PlayerCall(PlayerAction.Win, 0, ron), DateTimeOffset.UtcNow);
+        var third = WinDeclaration.ThirdRon(table.Snapshot.ToSession());
+        foreach (var after in new[]
+        {
+            TableRules.Apply(table, 2, new PlayerCall(PlayerAction.Win, 0, third), DateTimeOffset.UtcNow),
+            TableRules.Apply(table, new JudgeCall(JudgeAction.Win, 0, 2, third), DateTimeOffset.UtcNow),
+        })
+        {
+            var draw = after.Snapshot.ToSession();
+            Assert.True(Assert.IsType<DrawRecord>(Assert.Single(draw.Hands)).Abortive);
+            Assert.All(draw.Scores, score => Assert.Equal(25000, score));
+        }
+        Assert.Throws<InvalidOperationException>(() => TableRules.Apply(table, 1, new PlayerCall(PlayerAction.Win, 0, third), DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
     public async Task A_game_waits_for_its_own_changes_only()
     {
         var locks = new SessionLocks();

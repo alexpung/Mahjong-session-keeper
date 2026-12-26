@@ -115,6 +115,76 @@ public class RiichiSessionTests
         Assert.False(on.IsOver);
     }
 
+    private static GameSession AfterEast(bool everyoneLevel)
+    {
+        // East only; three hands to reach the last one with everyone below 30,000.
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou) with { Length = new RoundLimit(JapaneseSettings.EastOnly) }, Names, T0);
+        for (var i = 0; i < 3; i++) s = s.RecordRiichiDraw(Nobody, abortive: false, T0);
+        return everyoneLevel ? s.RecordRiichiDraw(Nobody, abortive: false, T0) : s;
+    }
+
+    [Fact]
+    public void In_the_extra_round_a_dealer_who_keeps_the_deal_plays_on_unless_first()
+    {
+        var s = AfterEast(everyoneLevel: true);
+        Assert.Equal((1, 0), (s.Position.Round, s.DealerSeat));
+
+        var ben = s.RecordRiichiWin(1, 2, new RiichiValue(5, 30), ["Riichi"], T0);
+        Assert.True(ben.IsOver); // the dealer lost the deal
+        // The dealer is ready and keeps the deal; Ben is then ahead with more than 30,000.
+        var kept = s.RecordRiichiDraw([true, false, false, false], abortive: false, T0)
+            .ApplyAdjustment(1, AdjustmentPayment.GainsPoints, 9000, null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(kept.IsOver);
+        Assert.True(kept.RecordRiichiDraw(Nobody, abortive: false, T0).IsOver); // now the deal passes
+        // The dealer passes Ben, and has the points.
+        Assert.True(kept.RecordRiichiWin(0, 1, new RiichiValue(4, 30), ["Riichi"], T0).IsOver);
+        // First, but short of 30,000.
+        Assert.False(AfterEast(everyoneLevel: true).RecordRiichiWin(0, 1, new RiichiValue(1, 30), ["Riichi"], T0).IsOver);
+    }
+
+    [Fact]
+    public void In_the_last_hand_only_a_dealer_in_first_place_with_enough_points_ends_it()
+    {
+        var s = AfterEast(everyoneLevel: false);
+        Assert.Equal((0, 3), (s.Position.Round, s.DealerSeat));
+        Assert.False(s.RecordRiichiWin(3, 1, new RiichiValue(1, 30), ["Riichi"], T0).IsOver);
+        Assert.True(s.RecordRiichiWin(3, 1, new RiichiValue(4, 30), ["Riichi"], T0).IsOver);
+        // Someone else has 40,000 and the dealer keeps the deal.
+        var other = s.ApplyAdjustment(1, AdjustmentPayment.GainsPoints, 15000, null, AdjustmentReason.ScoreCorrection, null, T0);
+        Assert.False(other.RecordRiichiDraw([false, false, false, true], abortive: false, T0).IsOver);
+        Assert.True(other.RecordRiichiDraw(Nobody, abortive: false, T0).IsOver);
+    }
+
+    [Fact]
+    public void Three_wins_on_one_discard_are_an_abortive_draw()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), Names, T0).ToggleRiichi(1).ToggleRiichi(3);
+        Assert.Null(Win(s, 1, 3).ThirdRonWinner);
+        var two = Win(s, 1, 3).RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+        Assert.False(two.CanAddRonWinner);
+        Assert.Equal(2, two.ThirdRonWinner);
+        Assert.Throws<InvalidOperationException>(() => two.RecordRiichiWin(2, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true));
+
+        var draw = WinDeclaration.ThirdRon(two).ApplyTo(two, 2, two.LastHandStart, T0);
+        Assert.True(Assert.IsType<DrawRecord>(Assert.Single(draw.Hands)).Abortive);
+        Assert.Equal([25000, 24000, 25000, 24000], draw.Scores.ToArray());
+        Assert.Equal(new HandPosition(0, 0, Honba: 1, Pot: 2), draw.Position);
+        Assert.Throws<InvalidOperationException>(() => WinDeclaration.ThirdRon(two).ApplyTo(two, 1, two.LastHandStart, T0));
+
+        // Where all three win, nothing changes.
+        Assert.True(DoubleRon(JapaneseSettings.For(RiichiPreset.MahjongSoul)).CanAddRonWinner);
+    }
+
+    [Fact]
+    public void A_third_win_reopens_a_game_the_second_ended()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), Names, T0);
+        s = Win(s, 1, 3).RecordRiichiWin(0, 3, new RiichiValue(0, 0, 1), ["Kokushi"], T0, sameDiscard: true);
+        Assert.True(s.IsOver);
+        Assert.Equal(2, s.ThirdRonWinner);
+        Assert.False(s.RecordTripleRonDraw().IsOver);
+    }
+
     [Fact]
     public void Leftover_sticks_go_to_first_place()
     {

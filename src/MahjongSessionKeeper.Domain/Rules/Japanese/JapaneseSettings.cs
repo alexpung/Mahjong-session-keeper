@@ -16,6 +16,21 @@ public enum MultipleRon
     AllWinHonbaEach,
 }
 
+/// <summary>
+/// Pao: who feeds the last set of a yakuman the others could see coming (the third dragon of daisangen, the fourth wind
+/// of daisuushii) is liable for it. They pay it alone on a tsumo, and half of it on someone else's discard.
+/// </summary>
+public enum PaoRule
+{
+    None,
+
+    /// <summary>Only the yakuman they fed; others in the same hand are paid as usual.</summary>
+    FedYakuman,
+
+    /// <summary>The whole hand, with any other yakuman in it (Tenhou).</summary>
+    WholeHand,
+}
+
 /// <summary>A named set of riichi rules to start from.</summary>
 public enum RiichiPreset
 {
@@ -139,7 +154,7 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>Renhou: a non-dealer's ron before their first draw, with no calls, scores a mangan (it doesn't add to other yaku).</summary>
     public bool Renhou { get; init; }
 
-    /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA, WRC); otherwise the seat that dealt first is ahead.</summary>
+    /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA, WRC, M-League); otherwise the seat that dealt first is ahead.</summary>
     public bool SplitTies { get; init; }
 
     /// <summary>
@@ -157,6 +172,20 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>Abortive draws (nine terminals, four winds, four riichi, four kans) are played.</summary>
     public bool AbortiveDraws { get; init; } = true;
 
+    /// <summary>With <see cref="AbortiveDraws"/>: when three players win on one discard, nobody does and the hand is an abortive draw (Tenhou).</summary>
+    public bool TripleRonDraw { get; init; }
+
+    /// <summary>Three wins on one discard are an abortive draw under these rules, all taken together.</summary>
+    public bool ThreeRonsAbort => AbortiveDraws && TripleRonDraw && MultipleRon != MultipleRon.HeadBump;
+
+    public PaoRule Pao { get; init; } = PaoRule.FedYakuman;
+
+    /// <summary>Pao also covers suukantsu, for the fourth kan.</summary>
+    public bool PaoFourKans { get; init; }
+
+    /// <summary>The liable player pays all the honba; otherwise it is paid as for any win, with a share of 100 each on tsumo unless they pay the whole hand.</summary>
+    public bool PaoPaysHonba { get; init; } = true;
+
     /// <summary>A pair of a wind that is both the seat and the round wind is worth 4 fu rather than 2.</summary>
     public bool DoubleWindPairFourFu { get; init; }
 
@@ -165,13 +194,16 @@ public sealed record JapaneseSettings : RulesetSettings
 
     /// <summary>
     /// When nobody has reached <see cref="ReturnScore"/> after the last round, play goes on into the next
-    /// wind until someone does (at most one extra round).
+    /// wind until someone does (at most one extra round). A dealer who keeps the deal there plays on all the same, unless
+    /// they are in first place and <see cref="DealerMayEndInLead"/>.
     /// </summary>
     public bool PlayOnUntilReturnScore { get; init; }
 
     /// <summary>Riichi sticks still on the table when the game ends go to the player in first place
     /// (otherwise they are left out of the scores).</summary>
     public bool LeftoverSticksToFirst { get; init; } = true;
+
+    public override bool TiesShared => SplitTies;
 
     /// <summary>On a discard win the discarder pays the whole hand.</summary>
     public override bool PaymentDependsOnDiscarder => true;
@@ -195,8 +227,8 @@ public sealed record JapaneseSettings : RulesetSettings
     };
 
     /// <summary>
-    /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC Rules 2025 and the
-    /// usual summaries of the Tenhou, Mahjong Soul and M-League rules.
+    /// The settings of a well-known ruleset, hanchan length. Sources: the EMA Riichi Rules 2025, the WRC Rules 2025, tenhou.net/man
+    /// and m-league.jp/about; Mahjong Soul publishes no full rules, so the usual summaries.
     /// </summary>
     public static JapaneseSettings For(RiichiPreset preset) => preset switch
     {
@@ -205,7 +237,7 @@ public sealed record JapaneseSettings : RulesetSettings
             UmaSmall = 10, UmaLarge = 20, RedFives = 3, KiriageMangan = false, KazoeYakuman = true, DoubleYakuman = false, StackYakuman = true,
             DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true, AllowNegativeScores = false,
             DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
-            NagashiMangan = true,
+            NagashiMangan = true, TripleRonDraw = true, Pao = PaoRule.WholeHand, PaoFourKans = false, PaoPaysHonba = true,
         },
         RiichiPreset.MahjongSoul => Default with
         {
@@ -213,27 +245,28 @@ public sealed record JapaneseSettings : RulesetSettings
             DoubleYakuman = true, StackYakuman = true, DoubleWindPairFourFu = true, MultipleRon = MultipleRon.AllWin, AbortiveDraws = true,
             AllowNegativeScores = false, DealerMayEndInLead = true, PlayOnUntilReturnScore = true, LeftoverSticksToFirst = true,
             Renhou = false, SplitTies = false, NagashiMangan = true,
+            TripleRonDraw = false, Pao = PaoRule.FedYakuman, PaoFourKans = false, PaoPaysHonba = true,
         },
         RiichiPreset.MLeague => Default with
         {
-            UmaSmall = 10, UmaLarge = 30, RedFives = 3, KiriageMangan = true, KazoeYakuman = false, DoubleYakuman = false, StackYakuman = false,
+            UmaSmall = 10, UmaLarge = 30, RedFives = 3, KiriageMangan = true, KazoeYakuman = false, DoubleYakuman = false, StackYakuman = true,
             DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false, AllowNegativeScores = true,
-            DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = true, Renhou = false, SplitTies = false,
-            NagashiMangan = true, NagashiAsWin = true,
+            DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = true, Renhou = false, SplitTies = true,
+            NagashiMangan = false, Pao = PaoRule.FedYakuman, PaoFourKans = true, PaoPaysHonba = true,
         },
         RiichiPreset.Wrc => Default with
         {
             StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = true,
             DoubleYakuman = false, StackYakuman = true, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.HeadBump, AbortiveDraws = false,
             AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false, LeftoverSticksToFirst = false,
-            Renhou = true, SplitTies = true, NagashiMangan = false,
+            Renhou = true, SplitTies = true, NagashiMangan = false, Pao = PaoRule.FedYakuman, PaoFourKans = true, PaoPaysHonba = false,
         },
         RiichiPreset.Ema => Default with
         {
             StartingScore = 30_000, ReturnScore = 30_000, UmaSmall = 5, UmaLarge = 15, RedFives = 0, KiriageMangan = true, KazoeYakuman = false,
             DoubleYakuman = false, StackYakuman = false, DoubleWindPairFourFu = false, MultipleRon = MultipleRon.AllWinOwnSticksBack,
             AbortiveDraws = false, AllowNegativeScores = true, DealerMayEndInLead = false, PlayOnUntilReturnScore = false,
-            LeftoverSticksToFirst = true, Renhou = true, SplitTies = true, NagashiMangan = false,
+            LeftoverSticksToFirst = true, Renhou = true, SplitTies = true, NagashiMangan = false, Pao = PaoRule.FedYakuman, PaoFourKans = false, PaoPaysHonba = false,
         },
         _ => throw new ArgumentOutOfRangeException(nameof(preset)),
     };

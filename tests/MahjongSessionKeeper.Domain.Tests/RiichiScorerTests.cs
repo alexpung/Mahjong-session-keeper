@@ -198,5 +198,10 @@ public class RiichiScorerTests
         Assert.False(wrc.LeftoverSticksToFirst);
         Assert.True(wrc.SplitTies);
         Assert.True(wrc.StackYakuman);
+        // m-league.jp/about: ties are split and yakuman add up; nagashi mangan isn't among its rules.
+        var mleague = JapaneseSettings.For(RiichiPreset.MLeague);
+        Assert.True(mleague.SplitTies && mleague.StackYakuman && !mleague.NagashiMangan && mleague.PaoFourKans);
+        Assert.True(tenhou.ThreeRonsAbort);
+        Assert.Equal(PaoRule.WholeHand, tenhou.Pao);
     }
 }

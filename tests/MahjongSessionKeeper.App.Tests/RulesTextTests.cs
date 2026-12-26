@@ -42,6 +42,7 @@ public class RulesTextTests
             s with { MultipleRon = MultipleRon.HeadBump }, s with { MultipleRon = MultipleRon.AllWinOwnSticksBack },
             s with { MultipleRon = MultipleRon.AllWinHonbaEach }, s with { Renhou = !s.Renhou },
             s with { SplitTies = !s.SplitTies }, s with { NagashiMangan = !s.NagashiMangan }, s with { NagashiAsWin = !s.NagashiAsWin },
+            s with { TripleRonDraw = !s.TripleRonDraw }, s with { Pao = PaoRule.None }, s with { Pao = PaoRule.WholeHand }, s with { PaoFourKans = !s.PaoFourKans }, s with { PaoPaysHonba = !s.PaoPaysHonba },
             s with { AbortiveDraws = !s.AbortiveDraws }, s with { DoubleWindPairFourFu = !s.DoubleWindPairFourFu }, s with { DealerMayEndInLead = !s.DealerMayEndInLead },
             s with { PlayOnUntilReturnScore = !s.PlayOnUntilReturnScore }, s with { LeftoverSticksToFirst = !s.LeftoverSticksToFirst }, s with { AllowNegativeScores = !s.AllowNegativeScores },
         ];
@@ -59,7 +60,7 @@ public class RulesTextTests
         ZungJungSettings[] changed =
         [
             s with { Length = new RoundLimit(2) }, s with { Length = new TimeLimit(45) }, s with { StartingScore = 500 }, s with { AllowNegativeScores = false }, s with { DiscardCap = 30 },
-            s with { DiscardPayout = DiscardPayout.EveryonePaysSame }, s with { ChickenHand = ChickenHandRule.ZeroPoints }, s with { ChickenHand = ChickenHandRule.NotAllowed },
+            s with { DiscardPayout = DiscardPayout.EveryonePaysSame }, s with { ChickenHand = ChickenHandRule.ZeroPoints }, s with { ChickenHand = ChickenHandRule.NotAllowed }, s with { SplitTies = !s.SplitTies },
         ];
         var texts = changed.Select(Text).Append(Text(s)).ToList();
         Assert.Equal(texts.Count, texts.Distinct().Count());

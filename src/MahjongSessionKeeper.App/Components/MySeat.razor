@@ -134,6 +134,22 @@
                 <button type="button" class="button my-seat-also" @onclick="() => OnWin.InvokeAsync(true)">@L.H($"I also won on {from}'s discard", $"我也和了 {from} 的捨牌", $"{from}の捨て牌で自分も和了")</button>
             }
         }
+        @if (Session.PlayersDeclare && Session.ThirdRonWinner == mine && OnThirdRon is not null && !confirming && !WinSent)
+        {
+            @if (confirmingThird)
+            {
+                <p class="my-seat-state">@L.H("Three players won on this discard, so the hand becomes an abortive draw: the two wins are taken back and nobody pays.", "三人同時和同一張捨牌，本局作途中流局：取消兩人的和牌，無人付款。", "同じ捨て牌で3人が和了したため途中流局になります。2人の和了は取り消され、支払いはありません。")</p>
+                <div class="my-seat-actions">
+                    <button type="button" class="button primary" disabled="@busy" @onclick="ThirdRonAsync">@L.H("Yes, I won too", "確定，我也和牌", "はい、自分も和了")</button>
+                    <button type="button" class="button" @onclick="() => confirmingThird = false">@L.H("Cancel")</button>
+                </div>
+            }
+            else
+            {
+                var from = Session.Players[Session.LastRonWinners[0].Discarder!.Value];
+                <button type="button" class="button my-seat-also" @onclick="() => confirmingThird = true">@L.H($"I also won on {from}'s discard", $"我也和了 {from} 的捨牌", $"{from}の捨て牌で自分も和了")</button>
+            }
+        }
         @if (Judged && !Session.IsOver && !Asking && !confirming)
         {
             @if (confirmingDraw is { } draw)
@@ -200,6 +216,10 @@
 
     /// <summary>The player won: true when on the last hand's discard, after someone else did.</summary>
     [Parameter] public EventCallback<bool> OnWin { get; set; }
+
+    /// <summary>The player is the third to win on the last discard, where that is an abortive draw. Answers an error to show, or null.</summary>
+    [Parameter] public Func<Task<string?>>? OnThirdRon { get; set; }
+
     [Parameter] public Func<Task<string?>>? OnTakeBack { get; set; }
     [Parameter] public Func<bool, Task<string?>>? OnTenpai { get; set; }
 
@@ -242,6 +262,7 @@
             lastHand = Session.Hands.Count;
             confirming = false;
             confirmingDraw = null;
+            confirmingThird = false;
             error = null;
         }
         // Declared after all: only the answer to it was lost.
@@ -273,6 +294,16 @@
         busy = true;
         error = await OnTenpai(ready);
         busy = false;
+    }
+
+    private bool confirmingThird;
+
+    private async Task ThirdRonAsync()
+    {
+        busy = true;
+        error = await OnThirdRon!();
+        busy = false;
+        confirmingThird = false;
     }
 
     private async Task TakeBackAsync()

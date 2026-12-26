@@ -55,6 +55,9 @@ public sealed class SessionState(TimeProvider clock)
     public void RecordRiichiDraw(IReadOnlyList<bool> tenpai, bool abortive, IReadOnlyList<bool>? nagashi = null) =>
         Current = Require().RecordRiichiDraw(tenpai, abortive, Now, nagashi);
 
+    /// <summary>A third player also won on the last discard, where that makes the hand an abortive draw.</summary>
+    public void RecordTripleRonDraw() => Current = Require().RecordTripleRonDraw();
+
     /// <summary>Declares riichi for a seat in the hand being played, or takes it back.</summary>
     public void ToggleRiichi(int seat) => Current = Require().ToggleRiichi(seat);
 

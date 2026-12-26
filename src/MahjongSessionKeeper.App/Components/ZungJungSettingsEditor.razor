@@ -140,6 +140,13 @@
                    @onchange="() => Set(() => Form.AllowNegativeScores = false)" />
             <span>@L.H("End the session")</span>
         </label>
+        <label class="field">
+            <span class="sub-label">@L.H("Players tied on chips at the end", "終局時同分的玩家", "終局時に同点の場合")</span>
+            <select value="@(Form.SplitTies ? "share" : "seat")" @onchange="@(e => Set(() => Form.SplitTies = (string)e.Value! == "share"))">
+                <option value="share">@L.T("They share the place", "名次相同", "同順位")</option>
+                <option value="seat">@L.T("The seat that dealt first places higher", "先做莊者名次較高", "起家に近い方が上位")</option>
+            </select>
+        </label>
     </fieldset>
 }
 

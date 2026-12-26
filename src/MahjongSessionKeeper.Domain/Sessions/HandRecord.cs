@@ -41,6 +41,9 @@ public sealed record WinRecord(
 {
     public override ImmutableArray<int> Deltas => PaymentDeltas;
 
+    /// <summary>Riichi: who was liable for a yakuman in the hand, besides whoever dealt in.</summary>
+    public PaoLiability? Pao { get; init; }
+
     /// <summary>The seats that declared riichi this hand, as four flags.</summary>
     public ImmutableArray<bool> RiichiSeats => Riichi.IsDefaultOrEmpty ? HandRecords.NoSeats : Riichi;
 }

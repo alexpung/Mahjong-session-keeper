@@ -109,10 +109,10 @@
             {
                 <p class="notice">@L.H("This is a tournament table. Its players declare from the tournament page.", "這是比賽的牌桌，玩家請在比賽頁面宣告。", "大会の卓です。プレイヤーは大会ページから宣言してください。") <a href="@L.Link("tournament")">@L.H("Go to the tournament", "前往比賽", "大会へ")</a></p>
             }
-            else if (demo is null && (s.IsOver ? s.PlayersDeclare && s.CanAddRonWinner && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
+            else if (demo is null && (s.IsOver ? s.PlayersDeclare && (s.CanAddRonWinner || s.ThirdRonWinner is not null) && watcher.MySeat is not null : s.PlayersDeclare || s.Settings is JapaneseSettings))
             {
                 <MySeat Session="s" Taken="watcher.Taken" Seat="watcher.MySeat" RiichiSent="watcher.RiichiSent" Voice="s.Announcement.Voice" OnClaim="Claim" OnRiichi="DeclareRiichi"
-                        WinSent="watcher.WinSent" WinLost="@(lostAt == s.Hands.Count)" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />
+                        WinSent="watcher.WinSent" WinLost="@(lostAt == s.Hands.Count)" TenpaiSent="watcher.TenpaiSent" OnWin="also => StartWin(s, also)" OnThirdRon="() => ThirdRon(s)" OnTakeBack="TakeBackWin" OnTenpai="DeclareTenpai" />
             }
 
             @if (!s.IsOver)
@@ -271,7 +271,8 @@
         if (winWaiting && !watcher.WinSent && now is not null && watcher.MySeat is { } me)
         {
             var won = now.Hands.Skip(now.LastHandStart).OfType<WinRecord>().Any(w => w.Winner == me);
-            if (!won) lostAt = now.Hands.Count;
+            // Three wins on one discard may have made the hand an abortive draw.
+            if (!won && now.Hands.LastOrDefault() is not DrawRecord { Abortive: true }) lostAt = now.Hands.Count;
         }
         winWaiting = watcher.WinSent;
         if (before is null && now is { Settings: JapaneseSettings, Announcement.Voice: true }) await Voice.PreloadRiichiAsync();
@@ -382,6 +383,9 @@
         if (problem is null) declaring = null;
         return problem;
     }
+
+    private Task<string?> ThirdRon(GameSession s) =>
+        Send((code, key) => Api.DeclareWinAsync(code, s.LastHandStart, WinDeclaration.ThirdRon(s), key));
 
     private Task<string?> TakeBackWin()
     {

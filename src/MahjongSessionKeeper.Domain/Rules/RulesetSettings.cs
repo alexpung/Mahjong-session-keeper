@@ -37,6 +37,9 @@ public abstract record RulesetSettings
     /// <param name="discarder">Seat that dealt the winning tile, or null for a self-drawn win.</param>
     public abstract int[] Payout(int handValue, int winner, int? discarder);
 
+    /// <summary>Players with the same score at the end share a place; otherwise the seat that dealt first is ahead.</summary>
+    public abstract bool TiesShared { get; }
+
     /// <summary>True when who discarded the winning tile changes the payments, so it must be recorded.</summary>
     public abstract bool PaymentDependsOnDiscarder { get; }
 }

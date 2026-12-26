@@ -65,7 +65,15 @@ public static class SessionText
         return L.H(en, zh, ja);
     }
 
-    private static (string En, string Zh, string Ja) OutcomeText(GameSession s, HandRecord hand, IReadOnlyList<string> players) => hand switch
+    private static (string En, string Zh, string Ja) OutcomeText(GameSession s, HandRecord hand, IReadOnlyList<string> players)
+    {
+        var (en, zh, ja) = PlainOutcome(s, hand, players);
+        return hand is WinRecord { Pao: { } pao }
+            ? ($"{en}, {players[pao.Seat]} liable (pao)", $"{zh}，{players[pao.Seat]} 包牌", $"{ja}、{players[pao.Seat]} 責任払い")
+            : (en, zh, ja);
+    }
+
+    private static (string En, string Zh, string Ja) PlainOutcome(GameSession s, HandRecord hand, IReadOnlyList<string> players) => hand switch
     {
         WinRecord { HanFu: not null, SelfDrawn: true } w =>
             ($"{players[w.Winner]} won {w.HandValue:N0} by tsumo", $"{players[w.Winner]} 自摸 {w.HandValue:N0} 點",
@@ -136,8 +144,8 @@ public static class SessionText
         }
         : L.T(RoundLimit.Describe(rounds));
 
-    /// <summary>A seat's place: in riichi a tie goes by seat order, as the uma does; otherwise tied players share it.</summary>
-    public static int Rank(GameSession s, int seat) => s.Settings is JapaneseSettings
-        ? s.Placings.ToList().IndexOf(seat) + 1
-        : s.Scores.Count(other => other > s.Scores[seat]) + 1;
+    /// <summary>A seat's place: tied players share it, or the seat that dealt first is ahead, as the rules say.</summary>
+    public static int Rank(GameSession s, int seat) => s.Settings.TiesShared
+        ? s.Scores.Count(other => other > s.Scores[seat]) + 1
+        : s.Placings.ToList().IndexOf(seat) + 1;
 }

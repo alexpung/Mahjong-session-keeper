@@ -16,6 +16,9 @@ public sealed record CustomSettings : RulesetSettings
     /// <summary>The rules for the players to read, one a line; empty when they are given some other way.</summary>
     public string Description { get; init; } = "";
 
+    /// <summary>The app can't tell who comes first on level scores under rules it doesn't know.</summary>
+    public override bool TiesShared => true;
+
     public override bool PaymentDependsOnDiscarder => false;
 
     public override int[] Payout(int handValue, int winner, int? discarder) => throw new NotSupportedException();

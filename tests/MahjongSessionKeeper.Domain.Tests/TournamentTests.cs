@@ -493,6 +493,98 @@ public sealed class TournamentTests
         Assert.Null(t.End().OpenTie);
     }
 
+    /// <summary>A first round with the first ones at each table going on, where these scores say who is ahead.</summary>
+    private Tournament ByTable(bool share, int advance, params int[][] scores)
+    {
+        var game = SettingsSnapshot.From(ZungJungSettings.Default with { SplitTies = share });
+        return Finish(Make(scores.Length * 4, Rules(TournamentFormat.Elimination) with { Game = game, Elimination = EliminationRule.RoundPlacing, AdvancePerTable = advance }).PairNextRound(new Random(1), Code), scores);
+    }
+
+    [Fact]
+    public void A_tie_for_the_last_place_at_a_table_goes_to_the_organizer_or_by_seat()
+    {
+        // Second and third are level at the first table.
+        int[] tied = [50, 10, 10, -70], clear = [50, 20, -10, -60];
+        var t = ByTable(share: true, 2, tied, clear);
+        var seats = t.Current!.Tables[0].Seats;
+        Assert.Equal(seats.Skip(1).Take(2).Order(), t.OpenTie!.Players.Order());
+        Assert.Equal((1, 4), (t.OpenTie.Places, t.NextPlayers));
+        Assert.Equal(seats[2], Assert.Single(t.DecideTie([seats[2]]).In, p => seats.Skip(1).Contains(p.Id)).Id);
+
+        t = ByTable(share: false, 2, tied, clear);
+        Assert.Null(t.OpenTie);
+        Assert.Contains(t.In, p => p.Id == t.Current!.Tables[0].Seats[1]);
+    }
+
+    [Fact]
+    public void Ties_at_several_tables_are_decided_one_by_one()
+    {
+        int[] tied = [50, 10, 10, -70];
+        var t = ByTable(share: true, 2, tied, [60, 0, 0, -60]);
+        Assert.Equal(2, t.Current!.Ties.Count);
+        Assert.Equal(4, t.NextPlayers);
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        t = JsonSerializer.Deserialize<Tournament>(JsonSerializer.Serialize(t.Public(), json), json)!;
+        var first = t.OpenTie!.Players;
+        var one = t.DecideTie([first[1]]);
+        Assert.NotNull(one.OpenTie);
+        Assert.Empty(one.OpenTie.Players.Intersect(first));
+        Assert.Equal(4, one.NextPlayers);
+        var both = one.DecideTie([one.OpenTie.Players[0]]);
+        Assert.Null(both.OpenTie);
+        Assert.Equal(4, both.In.Count);
+        Assert.Equal(one.OpenTie.Players, both.UndoTieDecision().OpenTie!.Players);
+        Assert.Equal(first, both.UndoTieDecision().UndoTieDecision().OpenTie!.Players);
+        Assert.Empty(both.ReopenRound().Current!.Ties);
+        // Someone level leaves: there is room for the other.
+        Assert.Empty(one.Remove(one.OpenTie.Players[0]).OpenTie?.Players ?? []);
+    }
+
+    [Fact]
+    public void Two_level_for_first_place_take_both_places()
+    {
+        var t = ByTable(share: true, 2, [30, 30, 0, -60], [50, 20, -10, -60]);
+        Assert.Null(t.OpenTie);
+        Assert.Equal(4, t.In.Count);
+        Assert.Contains(t.In, p => p.Id == t.Current!.Tables[0].Seats[1]);
+    }
+
+    [Fact]
+    public void What_a_player_is_told_holds_with_shared_places()
+    {
+        var ties = 0;
+        for (var seed = 0; seed < 400; seed++)
+        {
+            var random = new Random(seed);
+            var t = Make(4 * random.Next(2, 6) + random.Next(0, 3), Rules(TournamentFormat.Elimination) with
+            {
+                Game = SettingsSnapshot.From(ZungJungSettings.Default), Elimination = EliminationRule.RoundPlacing, AdvancePerTable = random.Next(1, 4),
+            });
+            t = t.PairNextRound(random, Code).StartRound(T0);
+            if (seed % 3 == 0) t = t.Remove(t.In[random.Next(t.In.Count)].Id);
+            var live = t.Current!.Tables.Select(x =>
+            {
+                var scores = Enumerable.Range(0, 4).Select(_ => random.Next(-2, 3)).ToArray();
+                return new LiveTable(x.Number, scores, 1, default!, false, false, [.. scores.Select(s => s * 10)], [.. scores.Select((p, i) => scores.Where((q, j) => q > p || (q == p && j < i)).Count() + 1)]);
+            }).ToList();
+            var told = t.In.ToDictionary(p => p.Id, p => t.AdvancingOf(p.Id, live)!);
+            t = t.FinishRound(live.ToDictionary(l => l.Number, l => new TableResult(l.Scores, l.Points!, l.Places!)), T0);
+            var tied = t.Current!.Ties.SelectMany(x => x.Players).ToList();
+            Assert.Equal(tied.Count, tied.Distinct().Count());
+            ties += t.Current.Ties.Count;
+            var next = t.NextPlayers;
+            foreach (var (id, a) in told)
+            {
+                Assert.Equal(tied.Contains(id), a.Level);
+                Assert.Equal(tied.Contains(id) ? null : t.In.Any(p => p.Id == id), a.GoingOn);
+            }
+            while (t.OpenTie is not null) t = Decide(t);
+            Assert.Equal(next, t.In.Count);
+            Assert.Equal(told.First().Value.Stay, t.In.Count);
+        }
+        Assert.True(ties > 100);
+    }
+
     [Fact]
     public void The_best_of_the_next_place_can_be_level_too()
     {

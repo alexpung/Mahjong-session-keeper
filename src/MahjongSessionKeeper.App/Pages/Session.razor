@@ -73,7 +73,11 @@
         {
             var who = s.Players[news.Seat];
             <section class="banner player-win" role="status">
-                @if (news.Error is null)
+                @if (news.Error is null && s.Hands.LastOrDefault() is DrawRecord { Abortive: true })
+                {
+                    <span>@L.H($"{who} declared a third win on the same discard, so the hand is an abortive draw.", $"{who} 宣告同一張捨牌的第三個和牌，本局作途中流局。", $"{who}さんが同じ捨て牌で3人目の和了を宣言したため、途中流局になりました。")</span>
+                }
+                else if (news.Error is null)
                 {
                     <span>@L.H($"{who} declared this win from their phone.", $"{who} 用自己的手機宣告食糊。", $"{who}さんがスマホで和了を宣言しました。")</span>
                 }
@@ -223,6 +227,14 @@
             {
                 var ron = s.LastRonWinners;
                 <a class="button" href="win?also=1">@L.H($"Someone else also won on {s.Players[ron[0].Discarder!.Value]}'s discard", $"{s.Players[ron[0].Discarder!.Value]} 的捨牌另有人和牌", $"{s.Players[ron[0].Discarder!.Value]}の捨て牌で他にも和了（ダブロン）")</a>
+            }
+            @if (s.ThirdRonWinner is { } third)
+            {
+                <button class="button @(confirmingThird == s.Hands.Count ? "primary" : "")" @onclick="ThirdRon">
+                    @(confirmingThird == s.Hands.Count
+                        ? L.H("Tap again: the two wins are taken back, and the hand is an abortive draw", "再按一次：取消兩人的和牌，本局作途中流局", "もう一度押すと、2人の和了を取り消して途中流局にします")
+                        : L.H($"{s.Players[third]} also won: abortive draw", $"{s.Players[third]} 也和牌：途中流局", $"{s.Players[third]}さんも和了：三家和で途中流局"))
+                </button>
             }
             <div class="action-row">
                 @if (!s.IsOver)
@@ -388,6 +400,22 @@
     private void RecordAbortiveDraw()
     {
         Sessions.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true);
+    }
+
+    /// <summary>The number of hands when the third win on a discard was tapped once.</summary>
+    private int? confirmingThird;
+
+    private async Task ThirdRon()
+    {
+        var s = Sessions.Current!;
+        if (confirmingThird != s.Hands.Count)
+        {
+            confirmingThird = s.Hands.Count;
+            return;
+        }
+        confirmingThird = null;
+        Sessions.RecordTripleRonDraw();
+        for (var hand = s.LastHandStart; hand < s.Hands.Count; hand++) await Photos.RemoveAsync(s.Id, hand);
     }
 
     private async Task Undo()
