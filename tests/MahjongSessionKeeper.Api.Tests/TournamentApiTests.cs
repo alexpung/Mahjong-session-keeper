@@ -338,9 +338,10 @@ public sealed class TournamentApiTests : IDisposable
         Assert.True(table.IsOver);
         Assert.Equal([75, -25, -25, 0], table.Scores.ToArray());
 
-        var result = (await Do(new(OrganizerAction.FinishRound))).Tournament.Current!.Tables[0].Result!;
+        var after = (await Do(new(OrganizerAction.FinishRound))).Tournament;
+        var result = after.Current!.Tables[0].Result!;
         Assert.Equal([750, -300, -250, 0], result.Points);
-        Assert.Equal([1, 3, 3, 2], result.Places);
+        Assert.Equal([1, 3, 3, 2], Enumerable.Range(0, 4).Select(seat => after.PlaceOf(result, seat)));
     }
 
     [Fact]

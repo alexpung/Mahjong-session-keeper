@@ -42,16 +42,18 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TablePenalty>? Penalties { get; init; }
 
+    /// <summary>
+    /// Under rules where the earlier seat is ahead on level scores: the points without what that seat gained by it, where
+    /// there is a difference. They decide who goes on from the table.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LevelResult? Level { get; init; }
+
     public static TableResult Of(GameSession session)
     {
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
         var places = new int[GameSession.PlayerCount];
-        for (var i = 0; i < places.Length; i++)
-        {
-            var seat = over.Placings[i];
-            // The app can't tell who comes first on level scores under rules it doesn't know: they share the place.
-            places[seat] = session.Settings is CustomSettings ? over.Scores.Count(s => s > over.Scores[seat]) + 1 : i + 1;
-        }
+        for (var i = 0; i < places.Length; i++) places[over.Placings[i]] = i + 1; // see Tournament.PlaceOf for level scores
         // Penalties come off the points only: the scores and places at the table stay.
         var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
         // A game nobody played a hand of counts for nothing else, not for the uma of the starting seats.
@@ -60,13 +62,19 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
         var points = !played ? penalties.ToArray()
             : over.FinalPoints is { } final ? final.ToArray()
             : over.Scores.Zip(penalties, (s, p) => (s - over.Settings.StartingScore) * 10 + p).ToArray();
+        var level = played && session.EndSharingTies(DateTimeOffset.UnixEpoch) is { FinalPoints: { } shared } even && !shared.SequenceEqual(points)
+            ? new LevelResult([.. even.Scores], [.. shared]) : null;
         return new TableResult([.. over.Scores], points, places, Tournaments.BigHands.Of(session), played)
         {
+            Level = level,
             FormerPenalties = session.FormerPenalties is { Count: > 0 } former ? former : null,
             Penalties = TablePenalty.Of(session) is { Count: > 0 } given ? given : null,
         };
     }
 }
+
+/// <summary>A table's scores and points (<see cref="TableResult"/>) as if level players had shared their places.</summary>
+public sealed record LevelResult(IReadOnlyList<int> Scores, IReadOnlyList<int> Points);
 
 /// <summary>One table of a round: its game is a session of its own.</summary>
 /// <param name="Code">The table's code for this round: the session's share code, for watching it.</param>
@@ -716,7 +724,7 @@ public sealed partial record Tournament
         if (Rules.Elimination == EliminationRule.LowestTotals) return ByTotal(stay);
 
         // Those who sat out go on, then first places, second places… the best of the next place fill the last table.
-        return CutByTable(TableSlots(round, ranks), stay);
+        return LevelByTable().CutByTable(left, stay);
     }
 
     private static int WholeTables(int players) => Math.Max(TableSize, players / TableSize * TableSize);

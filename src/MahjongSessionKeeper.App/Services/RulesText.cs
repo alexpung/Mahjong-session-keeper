@@ -49,6 +49,8 @@ public static class RulesText
         if (s.StartingScore != 0) points.Add(new(L.H("Starting score", "起始分數", "開始時の点数"), Number(s.StartingScore)));
         points.Add(new(L.H("Final scores", "最終分數", "最終得点"), L.H("Entered by a judge after the game", "牌局後由裁判輸入", "対局後に審判が入力")));
 
+        points.Add(new(L.H("Tied on points", "同分", "同点"), s.SplitTies ? L.H("They share the place", "名次相同", "同順位") : L.H("The seat that dealt first is ahead", "先做莊者名次較前", "起家に近い方が上位")));
+
         var parts = screen ? ScreenParts(s.Description) : s.Description.Length == 0 ? [] : [s.Description.Split('\n')];
         List<RuleGroup> groups = [];
         for (var i = 0; i < parts.Count; i++)

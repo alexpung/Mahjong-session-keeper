@@ -74,7 +74,7 @@ public class RulesTextTests
         Assert.Equal("American &lt;Mahjong&gt;", RulesText.Title(English, American).Value);
         var written = RulesText.Groups(English, American)[0];
         Assert.Equal(["Use the 2026 card.", "", "Jokers: 8."], written.Rules.Select(r => r.Value.Value));
-        CustomSettings[] changed = [American with { Description = "" }, American with { StartingScore = 100 }];
+        CustomSettings[] changed = [American with { Description = "" }, American with { StartingScore = 100 }, American with { SplitTies = false }];
         var texts = changed.Select(Text).Append(Text(American)).ToList();
         Assert.Equal(texts.Count, texts.Distinct().Count());
     }

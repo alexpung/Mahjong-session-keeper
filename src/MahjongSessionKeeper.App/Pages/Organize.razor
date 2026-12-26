@@ -384,6 +384,10 @@
                             var chosen = tie.Players.Where(through.Contains).ToList();
                             <div class="tie" role="group" aria-label="@L.T("Tie at the cut", "晉級位同分", "進出ラインで同点")">
                                 <p class="notice" role="alert">@L.H($"Tie at the cut: these {tie.Players.Count} players are level on everything. Choose {tie.Places} to advance.", $"晉級位同分：以下 {tie.Players.Count} 人各項成績完全相同。請選擇晉級的 {tie.Places} 人。", $"進出ラインで同点：次の{tie.Players.Count}人はすべての成績が並んでいます。進出する{tie.Places}人を選んでください。")</p>
+                                @if (!t.Rules.Game.TiesShared && t.Current is { Elimination: true } && t.Rules.Elimination == EliminationRule.RoundPlacing)
+                                {
+                                    <p class="hint small">@L.H("The earlier seat doesn't count here, nor any uma it gained in the tie, so the totals shown may differ.", "座位先後及因此多得的順位點在此不計，所以顯示的總分可能不同。", "席順と、それで得たウマの差はここでは数えないため、表示の合計点が違うことがあります。")</p>
+                                }
                                 <NamePicks Names="[.. tie.Players.Select(p => (p, t.NameOf(p)))]" All="false" @bind-Picked="through" />
                                 <button type="button" class="primary" disabled="@(busy || chosen.Count != tie.Places)" @onclick="() => DecideTie(chosen)">@L.H($"Confirm ({chosen.Count} of {tie.Places} chosen)", $"確定（已選 {chosen.Count}／{tie.Places} 人）", $"確定（{tie.Places}人中{chosen.Count}人を選択）")</button>
                                 <p class="hint small">@L.H("The next round can be paired after that. The players see that you are deciding.", "確定後才可編排下一輪。玩家會看到正由主辦決定。", "確定すると次の組み合わせを作れます。プレイヤーには主催者が決定中と表示されます。")</p>

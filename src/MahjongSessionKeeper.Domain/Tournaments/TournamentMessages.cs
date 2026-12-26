@@ -177,6 +177,10 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, int>? FormerPenalties { get; init; }
 
+    /// <inheritdoc cref="TableResult.Level"/>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LevelResult? Level { get; init; }
+
     /// <summary>What the judges gave at the table so far; only for the organizer and the judges.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TablePenalty>? Penalties { get; init; }
@@ -184,7 +188,7 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
     public static LiveTable Of(int number, GameSession s, JudgeWanted? wanted = null)
     {
         var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
-        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties, Penalties = result?.Penalties };
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties, Level = result?.Level, Penalties = result?.Penalties };
     }
 }
 

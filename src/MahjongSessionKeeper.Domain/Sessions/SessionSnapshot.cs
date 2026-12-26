@@ -290,6 +290,7 @@ public sealed record SettingsSnapshot
             TimeLimitMinutes = (c.Length as TimeLimit)?.Minutes,
             CustomName = c.Name,
             CustomDescription = c.Description,
+            SplitTies = c.SplitTies,
         },
         _ => throw new NotSupportedException($"Saving {settings.Kind} settings isn't supported yet."),
     };
@@ -354,6 +355,7 @@ public sealed record SettingsSnapshot
                     StartingScore = StartingScore,
                     // A game that ends below zero ends by its own rules.
                     AllowNegativeScores = true,
+                    SplitTies = SplitTies ?? true,
                     Name = CustomName?.Trim() is { Length: > 0 and <= CustomSettings.MaxNameLength } name ? name
                         : throw new FormatException($"Give the rules a name of up to {CustomSettings.MaxNameLength} characters."),
                     Description = CustomDescription?.Trim() is { Length: > CustomSettings.MaxDescriptionLength }

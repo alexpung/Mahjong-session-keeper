@@ -16,8 +16,10 @@ public sealed record CustomSettings : RulesetSettings
     /// <summary>The rules for the players to read, one a line; empty when they are given some other way.</summary>
     public string Description { get; init; } = "";
 
-    /// <summary>The app can't tell who comes first on level scores under rules it doesn't know.</summary>
-    public override bool TiesShared => true;
+    /// <summary>Players with the same score share a place; otherwise the seat that dealt first is ahead.</summary>
+    public bool SplitTies { get; init; } = true;
+
+    public override bool TiesShared => SplitTies;
 
     public override bool PaymentDependsOnDiscarder => false;
 
