@@ -91,7 +91,7 @@ public sealed partial record Tournament
     {
         var free = (TableSize - In.Count % TableSize) % TableSize;
         if (free == 0 || IsOver || !NextIsElimination || OpenCut is not null || Current is not { State: RoundState.Finished, Out.Count: > 0 } last) return ([], null);
-        var rows = StandingsForPlaces().Where(r => last.Out.Contains(r.Player) && !r.Withdrawn).ToList();
+        var rows = Standings().Where(r => last.Out.Contains(r.Player) && !r.Withdrawn).ToList();
         if (rows.Count < free) return ([], null);
         if (rows.Count == free || rows[free - 1].Rank != rows[free].Rank) return ([.. rows.Take(free).Select(r => r.Player)], null);
         var level = rows.Where(r => r.Rank == rows[free].Rank).Select(r => r.Player).ToList();
@@ -122,35 +122,6 @@ public sealed partial record Tournament
         /// <summary>How this place compares with another: above 0 when it is ahead.</summary>
         public int Against(TableSlot other) => (-Slot, Points, -Rank).CompareTo((-other.Slot, other.Points, -other.Rank));
     }
-
-    /// <summary>
-    /// The tournament with level players sharing their places in the round just finished, also where the rules put the
-    /// earlier seat ahead: where one sat never decides who goes on from a table.
-    /// </summary>
-    private Tournament LevelByTable()
-    {
-        if (Rules.Game.TiesShared) return this;
-        var round = Current!;
-        return WithCurrent(round with
-        {
-            Tables = [.. round.Tables.Select(t => t.Result is not { } r ? t : t with
-            {
-                Result = r with
-                {
-                    Scores = r.Level?.Scores ?? r.Scores,
-                    Points = r.Level?.Points ?? r.Points,
-                    Places = [.. (r.Level?.Scores ?? r.Scores).Select(score => (r.Level?.Scores ?? r.Scores).Count(s => s > score) + 1)],
-                },
-            })],
-        });
-    }
-
-    /// <summary>The standings that say who goes on: <see cref="LevelByTable"/> after a round decided by the places at the tables.</summary>
-    private IReadOnlyList<StandingRow> StandingsForPlaces() =>
-        (Current is { Elimination: true } && Rules.Elimination == EliminationRule.RoundPlacing ? LevelByTable() : this).Standings();
-
-    private (IReadOnlyList<int> Out, IReadOnlyList<CutTie> Ties) CutByTable(HashSet<int> left, int stay) =>
-        CutByTable(TableSlots(Current!, Standings().Where(r => left.Contains(r.Player)).ToDictionary(r => r.Player, r => r.Rank)), stay);
 
     /// <summary>The places of the players still in, by <paramref name="ranks"/> in the standings: 0 without a result at a table, and behind the last where someone replaced them.</summary>
     private List<TableSlot> TableSlots(TournamentRound round, IReadOnlyDictionary<int, int> ranks)

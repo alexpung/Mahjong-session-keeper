@@ -814,10 +814,6 @@ public sealed record GameSession
         return this with { Announcement = announcement };
     }
 
-    /// <summary>The game ended here, as if players with the same score shared the uma and the sticks left over.</summary>
-    internal GameSession EndSharingTies(DateTimeOffset now) =>
-        EndNow(now) is { Settings: JapaneseSettings { SplitTies: false } j } over ? (over with { Settings = j with { SplitTies = true } }).EndNow(now) : EndNow(now);
-
     /// <summary>Ends the session now, before the rules would. A session that is already over stays as it is.</summary>
     public GameSession EndNow(DateTimeOffset now) => IsOver ? this : this with { EndedEarlyAt = now, DrawCalled = false };
 

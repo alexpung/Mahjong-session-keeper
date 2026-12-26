@@ -53,7 +53,7 @@ public sealed partial record Tournament
         var now = WithCurrent(round with
         {
             State = RoundState.Finished,
-            Tables = [.. round.Tables.Select(t => t with { Result = live.FirstOrDefault(l => l.Number == t.Number) is { Points: { } points, Places: { } places } l ? new(l.Scores, points, places) { FormerPenalties = l.FormerPenalties, Level = l.Level } : null })],
+            Tables = [.. round.Tables.Select(t => t with { Result = live.FirstOrDefault(l => l.Number == t.Number) is { Points: { } points, Places: { } places } l ? new(l.Scores, points, places) { FormerPenalties = l.FormerPenalties } : null })],
         });
         var order = now.Standings().Where(r => left.Contains(r.Player)).ToList();
         var at = order.FindIndex(r => r.Player == player);
@@ -79,11 +79,8 @@ public sealed partial record Tournament
         var places = me.Stay - round.Byes.Count(left.Contains);
         me = me with { ByTable = true, PerTable = places / round.Tables.Count, BestOfNext = places % round.Tables.Count };
         if (mine is not { } table) return me with { GoingOn = true }; // sits out, and goes on
-        if (table.Result is null) return me;
-        // Where someone sat doesn't count for going on: level players have the same place here.
-        now = now.LevelByTable();
-        order = [.. now.Standings().Where(r => left.Contains(r.Player))];
-        var place = now.PlaceOf(now.Current!.TableOf(player)!.Result!, Seat(table, player));
+        if (table.Result is not { } result) return me;
+        var place = PlaceOf(result, Seat(table, player));
         // Ahead of them: the better places at every table (without players who left since the round began, so there may be
         // fewer than one a table), and at the tables with a result the same place with more points, then a better rank.
         var slots = now.TableSlots(now.Current, order.ToDictionary(r => r.Player, r => r.Rank)).Where(s => s.Slot > 0).ToList();

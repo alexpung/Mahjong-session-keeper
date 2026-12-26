@@ -502,7 +502,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void A_tie_for_the_last_place_at_a_table_goes_to_the_organizer_whatever_the_seats()
+    public void A_tie_for_the_last_place_at_a_table_goes_to_the_organizer_or_by_seat()
     {
         // Second and third are level at the first table.
         int[] tied = [50, 10, 10, -70], clear = [50, 20, -10, -60];
@@ -512,10 +512,9 @@ public sealed class TournamentTests
         Assert.Equal((1, 4), (t.OpenTie.Places, t.NextPlayers));
         Assert.Equal(seats[2], Assert.Single(t.DecideTie([seats[2]]).In, p => seats.Skip(1).Contains(p.Id)).Id);
 
-        // The earlier seat may place higher at the table, but doesn't go on for it.
         t = ByTable(share: false, 2, tied, clear);
-        Assert.Equal([2, 3], new[] { 1, 2 }.Select(seat => t.PlaceOf(t.Current!.Tables[0].Result!, seat)));
-        Assert.Equal(t.Current!.Tables[0].Seats.Skip(1).Take(2).Order(), t.OpenTie!.Players.Order());
+        Assert.Null(t.OpenTie);
+        Assert.Contains(t.In, p => p.Id == t.Current!.Tables[0].Seats[1]);
     }
 
     [Fact]
@@ -542,27 +541,18 @@ public sealed class TournamentTests
         Assert.Empty(one.Remove(one.OpenTie.Players[0]).OpenTie?.Players ?? []);
     }
 
-    [Fact]
-    public void The_uma_of_the_earlier_seat_does_not_decide_who_goes_on()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_all_end_level_under_the_seat_rule_east_and_south_go_on(bool played)
     {
-        // Tenhou: Ben wins 8,000 off Ann; Cai and Dee are level, and Cai's seat gets more uma.
         var tenhou = JapaneseSettings.For(RiichiPreset.Tenhou);
-        var game = GameSession.StartSeated(Guid.NewGuid(), tenhou, ["Ann", "Ben", "Cai", "Dee"], T0).RecordRiichiWin(1, 0, new RiichiValue(5, 30), [], T0);
-        var result = TableResult.Of(game);
-        Assert.Equal([4, 1, 2, 3], result.Places);
-        Assert.True(result.Points[2] > result.Points[3]);
-        Assert.Equal(result.Level!.Points[2], result.Level.Points[3]);
-        Assert.Equal(result.Points.Sum(), result.Level.Points.Sum());
-
+        var game = GameSession.StartSeated(Guid.NewGuid(), tenhou, ["Ann", "Ben", "Cai", "Dee"], T0);
+        if (played) game = game.RecordRiichiDraw(new bool[4], abortive: false, T0);
         var t = Make(8, Rules(TournamentFormat.Elimination) with { Game = SettingsSnapshot.From(tenhou), Elimination = EliminationRule.RoundPlacing, AdvancePerTable = 2 }).PairNextRound(new Random(1), Code).StartRound(T0);
-        List<LiveTable> live = [.. t.Current!.Tables.Select(x => LiveTable.Of(x.Number, game))];
-        var level = t.Current.Tables[0].Seats.Skip(2).ToList();
-        Assert.All(level, p => Assert.True(t.AdvancingOf(p, live)!.Level));
-        t = t.FinishRound(t.Current.Tables.ToDictionary(x => x.Number, _ => result), T0);
-        Assert.Equal(2, t.Current!.Ties.Count);
-        Assert.Contains(t.Current.Ties, x => x.Places == 1 && x.Players.Order().SequenceEqual(level.Order()));
-        // The standings keep what the rules gave.
-        Assert.True(t.Standings().Single(r => r.Player == level[0]).Total > t.Standings().Single(r => r.Player == level[1]).Total);
+        t = t.FinishRound(t.Current!.Tables.ToDictionary(x => x.Number, _ => TableResult.Of(game)), T0);
+        Assert.Null(t.OpenTie);
+        Assert.Equal(t.Current!.Tables.SelectMany(x => x.Seats.Take(2)).Order(), t.In.Select(p => p.Id).Order());
     }
 
     [Fact]
@@ -686,7 +676,7 @@ public sealed class TournamentTests
         [.. t.Current!.Tables.Select(x =>
         {
             var points = Enumerable.Range(0, 4).Select(_ => random.Next(-60, 60)).ToArray();
-            return new LiveTable(x.Number, points, 1, default!, false, false, points, [.. points.Select((p, i) => points.Where((q, j) => q > p || (q == p && j < i)).Count() + 1)]);
+            return new LiveTable(x.Number, [0, 0, 0, 0], 1, default!, false, false, points, [.. points.Select((p, i) => points.Where((q, j) => q > p || (q == p && j < i)).Count() + 1)]);
         })];
 
     [Theory]
@@ -728,7 +718,7 @@ public sealed class TournamentTests
                     if (tied.Contains(id)) continue;
                     // The condition shown holds by itself.
                     if (!a.ByTable) Assert.Equal(wentOn, a.Place <= a.Stay);
-                    else if (a.TablePlace <= a.PerTable) Assert.True(wentOn || told.Count(x => x.Key != id && x.Value.TablePlace == a.TablePlace && t.Current.TableOf(x.Key)?.Number == t.Current.TableOf(id)?.Number) > 0); // level at the table
+                    else if (a.TablePlace <= a.PerTable) Assert.True(wentOn);
                     else if (a.TablePlace > a.PerTable + (a.BestOfNext > 0 ? 1 : 0)) Assert.False(wentOn);
                 }
             }
