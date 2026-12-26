@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MahjongSessionKeeper.Domain.Tournaments;
 
-/// <summary>Players level on everything at a cut, with places for only some of them: the organizer decides who goes on.</summary>
+/// <summary>Players level at a cut, on everything or sharing a place at their table, with places for only some of them: the organizer decides who goes on.</summary>
 /// <param name="Places">How many of them go on.</param>
 /// <param name="Through">Those the organizer chose; null until then.</param>
 public sealed record CutTie(IReadOnlyList<int> Players, int Places, IReadOnlyList<int>? Through = null);
@@ -113,11 +113,10 @@ public sealed partial record Tournament
     }
 
     /// <summary>
-    /// A place at a table as it counts for going on: players who share second place take the second and the third, the
-    /// better total ahead.
+    /// A place at a table as it counts for going on: players who share second place take the second and the third.
     /// </summary>
-    /// <param name="Group">The same for players at one table who are level on their total too: which of these places is whose is open.</param>
-    private sealed record TableSlot(int Player, int Slot, int Points, int Rank, (int Table, int Place, int Rank) Group)
+    /// <param name="Group">The same for players who share a place at one table, whatever their totals: which of these places is whose is open.</param>
+    private sealed record TableSlot(int Player, int Slot, int Points, int Rank, (int Table, int Place) Group)
     {
         /// <summary>How this place compares with another: above 0 when it is ahead.</summary>
         public int Against(TableSlot other) => (-Slot, Points, -Rank).CompareTo((-other.Slot, other.Points, -other.Rank));
@@ -127,16 +126,15 @@ public sealed partial record Tournament
     private List<TableSlot> TableSlots(TournamentRound round, IReadOnlyDictionary<int, int> ranks)
     {
         var slots = new List<TableSlot>();
-        foreach (var (player, rank) in ranks)
+        foreach (var (player, rank) in ranks.OrderBy(r => r.Value))
         {
-            if (round.ReplacementOf(player) is { } absence) slots.Add(new(player, TableSize + 1, PenaltyOf(round, absence), rank, (-player, 0, 0)));
-            else if (round.TableOf(player) is not { Result: { } result } table) slots.Add(new(player, 0, 0, rank, (-player, 0, 0)));
+            if (round.ReplacementOf(player) is { } absence) slots.Add(new(player, TableSize + 1, PenaltyOf(round, absence), rank, (-player, 0)));
+            else if (round.TableOf(player) is not { Result: { } result } table) slots.Add(new(player, 0, 0, rank, (-player, 0)));
             else
             {
                 var place = PlaceOf(result, Seat(table, player));
-                var level = table.Seats.Where((p, seat) => p != player && ranks.ContainsKey(p) && PlaceOf(result, seat) == place).ToList();
-                var before = level.Count(p => ranks[p] < rank) + slots.Count(s => s.Group == (table.Number, place, rank));
-                slots.Add(new(player, place + before, result.Points[Seat(table, player)], rank, (table.Number, place, rank)));
+                var before = slots.Count(s => s.Group == (table.Number, place));
+                slots.Add(new(player, place + before, result.Points[Seat(table, player)], rank, (table.Number, place)));
             }
         }
         return slots;

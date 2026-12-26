@@ -39,10 +39,6 @@ else if (Tournament.AdvancingOf(Me, Live ?? []) is { } a)
             var total = TournamentText.Points(Tournament, a.Total);
             <p>@L.H($"Now {TournamentText.Ordinal(place)} of {a.Of}, score {total}", $"現時第 {place}／{a.Of} 名，總分 {total}", $"現在{a.Of}人中{place}位、合計{total}")</p>
         }
-        @if (a is { Cut: true, ByTable: true, GoingOn: false } && a.TablePlace <= a.PerTable)
-        {
-            <p>@L.H("You are level with others at your table. Of these, the better total advances.", "你與同桌玩家同分，其中總分較高者晉級。", "同じ卓の人と同点です。その中では合計点が上の人が進出します。")</p>
-        }
         @if (a.Cut && a.Level)
         {
             <p class="advance-now">@L.H("Level at the cut as it stands: the organizer would decide", "現時在晉級位同分，將由主辦決定", "現時点で進出ライン上の同点：主催者が決めます")</p>

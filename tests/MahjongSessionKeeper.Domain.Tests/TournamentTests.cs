@@ -518,6 +518,22 @@ public sealed class TournamentTests
     }
 
     [Fact]
+    public void Who_shares_the_last_place_at_a_table_waits_for_the_organizer_whatever_the_totals()
+    {
+        // The second round: all still in have different totals from the first, and two share second place.
+        var t = ByTable(share: true, 2, [80, 70, -70, -80], [60, 50, -50, -60], [40, 30, -30, -40], [20, 10, -10, -20]);
+        t = t.PairNextRound(new Random(1), Code);
+        int[] tied = [50, 0, 0, -50];
+        var pair = t.Current!.Tables[0].Seats.Skip(1).Take(2).ToList();
+        List<LiveTable> live = [.. t.Current.Tables.Select(x => new LiveTable(x.Number, tied, 1, default!, false, false, [.. tied.Select(s => s * 10)], [1, 2, 3, 4]))];
+        Assert.All(pair, p => Assert.True(t.AdvancingOf(p, live)!.Level));
+        t = Finish(t, tied, tied);
+        Assert.Equal(2, t.Current!.Ties.Count);
+        Assert.NotEqual(t.Standings().Single(r => r.Player == pair[0]).Total, t.Standings().Single(r => r.Player == pair[1]).Total);
+        Assert.Contains(t.Current.Ties, x => x.Places == 1 && x.Players.Order().SequenceEqual(pair.Order()));
+    }
+
+    [Fact]
     public void Ties_at_several_tables_are_decided_one_by_one()
     {
         int[] tied = [50, 10, 10, -70];

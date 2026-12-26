@@ -32,7 +32,7 @@ public sealed record Advancing(int Of, int Total)
     /// <summary>They would go on if the round ended now; null when it is too early to say, or when <see cref="Level"/>.</summary>
     public bool? GoingOn { get; init; }
 
-    /// <summary>Level on everything with others at the cut as it stands: the organizer would decide.</summary>
+    /// <summary>Level with others at the cut as it stands, on everything or by sharing a place at the table: the organizer would decide.</summary>
     public bool Level { get; init; }
 }
 
