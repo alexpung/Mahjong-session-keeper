@@ -155,7 +155,11 @@
             @if (confirmingDraw is { } draw)
             {
                 <p class="my-seat-state">
-                    @if (draw == PlayerAction.AbortiveDraw)
+                    @if (draw == PlayerAction.AbortiveDraw && ThreeRonsAbort)
+                    {
+                        @L.H("Why the abortive draw? Nobody pays and the dealer stays. When three players win, no hand is declared. Only a judge can undo it.", "途中流局的原因？無人付款，莊家連莊。三家和時無須宣告和牌。只有裁判可以撤銷。", "途中流局の理由は？支払いなし、親は連荘です。三家和では手牌を申告しません。取り消せるのは審判だけです。")
+                    }
+                    else if (draw == PlayerAction.AbortiveDraw)
                     {
                         @L.H("Record an abortive draw? Nobody pays and the dealer stays. Only a judge can undo it.", "記錄途中流局？無人付款，莊家連莊。只有裁判可以撤銷。", "途中流局を記録しますか？支払いなし、親は連荘です。取り消せるのは審判だけです。")
                     }
@@ -168,8 +172,16 @@
                         @L.H("Record a draw? Only a judge can undo it.", "記錄流局？只有裁判可以撤銷。", "流局を記録しますか？取り消せるのは審判だけです。")
                     }
                 </p>
-                <div class="my-seat-actions">
-                    <button type="button" class="button primary" disabled="@busy" @onclick="() => DeclareAsync(draw)">@L.H("Yes, a draw", "確定流局", "流局")</button>
+                <div class="my-seat-actions @(draw == PlayerAction.AbortiveDraw && ThreeRonsAbort ? "stacked" : "")">
+                    @if (draw == PlayerAction.AbortiveDraw && ThreeRonsAbort)
+                    {
+                        <button type="button" class="button" disabled="@busy" @onclick="() => DeclareAsync(draw)">@L.H("Three players win", "三家和", "三家和")</button>
+                        <button type="button" class="button" disabled="@busy" @onclick="() => DeclareAsync(draw)">@L.H("Any other reason", "其他原因", "その他の理由")</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="button primary" disabled="@busy" @onclick="() => DeclareAsync(draw)">@L.H("Yes, a draw", "確定流局", "流局")</button>
+                    }
                     <button type="button" class="button" @onclick="() => confirmingDraw = null">@L.H("Cancel")</button>
                 </div>
             }
@@ -244,6 +256,7 @@
     }
 
     private bool Riichi => Session.Settings is JapaneseSettings;
+    private bool ThreeRonsAbort => Session.Settings is JapaneseSettings { ThreeRonsAbort: true };
     private bool Dead => Seat is { } mine && !Session.IsOver && Session.HasDeadHand(mine);
     private bool Asking => Session is { PlayersDeclare: true, DrawCalled: true, IsOver: false };
 

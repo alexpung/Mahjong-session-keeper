@@ -87,7 +87,7 @@ else
                 @if (!s.IsOver && !OnlyScores)
                 {
                     <button type="button" class="button" @onclick="() => entering = new(s, false)">@L.H("Declare winner")</button>
-                    <button type="button" class="button" @onclick='() => Open("draw")'>@L.H("Draw (no winner)")</button>
+                    <button type="button" class="button" @onclick='() => { abortive = false; Open("draw"); }'>@L.H("Draw (no winner)")</button>
                 }
                 @if (s.CanAddRonWinner)
                 {
@@ -136,7 +136,17 @@ else
                         }
                     }
                     <button type="button" class="primary" disabled="@busy" @onclick="() => Send(new(JudgeAction.Draw, s.Hands.Count, Tenpai: [.. tenpai]))">@L.H("Record draw", "記錄流局", "流局を記録")</button>
-                    @if (s.Settings is JapaneseSettings { AbortiveDraws: true })
+                    @if (s.Settings is JapaneseSettings { ThreeRonsAbort: true } && !abortive)
+                    {
+                        <button type="button" @onclick="() => abortive = true">@L.H("Abortive draw", "途中流局", "途中流局")</button>
+                    }
+                    else if (s.Settings is JapaneseSettings { ThreeRonsAbort: true })
+                    {
+                        <p class="hint">@L.H("Why the abortive draw? Nobody pays and the dealer stays. When three players win, no hand is declared.", "途中流局的原因？無人付款，莊家連莊。三家和時無須宣告和牌。", "途中流局の理由は？支払いなし、親は連荘です。三家和では手牌を申告しません。")</p>
+                        <button type="button" disabled="@busy" @onclick="() => Send(new(JudgeAction.AbortiveDraw, s.Hands.Count))">@L.H("Three players win", "三家和", "三家和")</button>
+                        <button type="button" disabled="@busy" @onclick="() => Send(new(JudgeAction.AbortiveDraw, s.Hands.Count))">@L.H("Any other reason", "其他原因", "その他の理由")</button>
+                    }
+                    else if (s.Settings is JapaneseSettings { AbortiveDraws: true })
                     {
                         <button type="button" disabled="@busy" @onclick="() => Send(new(JudgeAction.AbortiveDraw, s.Hands.Count))">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
                     }
@@ -269,6 +279,8 @@ else
 
     private TableWatcher watcher = default!;
     private Entering? entering;
+    /// <summary>In the draw panel: asking which abortive draw it is.</summary>
+    private bool abortive;
     private string? panel;
     private string? asking;
     private int askedAt;

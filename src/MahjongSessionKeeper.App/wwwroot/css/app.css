@@ -3365,6 +3365,10 @@ input[type=time] {
     margin-top: 0.6rem;
 }
 
+    .my-seat-actions.stacked {
+        flex-direction: column;
+    }
+
     .my-seat-actions .button {
         flex: 1;
     }
