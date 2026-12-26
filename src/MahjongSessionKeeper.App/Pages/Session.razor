@@ -73,7 +73,11 @@
         {
             var who = s.Players[news.Seat];
             <section class="banner player-win" role="status">
-                @if (news.Error is null)
+                @if (news.Error is null && s.Hands.LastOrDefault() is DrawRecord { Abortive: true })
+                {
+                    <span>@L.H($"{who} declared a third win on the same discard, so the hand is an abortive draw.", $"{who} 宣告同一張捨牌的第三個和牌，本局作途中流局。", $"{who}さんが同じ捨て牌で3人目の和了を宣言したため、途中流局になりました。")</span>
+                }
+                else if (news.Error is null)
                 {
                     <span>@L.H($"{who} declared this win from their phone.", $"{who} 用自己的手機宣告食糊。", $"{who}さんがスマホで和了を宣言しました。")</span>
                 }
@@ -206,7 +210,17 @@
                 }
                 <p class="hint small">@L.H("Those not ready pay 3,000 between them to those ready. The dealer keeps the deal when ready.", "不聽的玩家合共付 3,000 點給聽牌的玩家。莊家聽牌則連莊。", "ノーテンの人がテンパイの人へ合計3,000点を払います。親がテンパイなら連荘です。")</p>
                 <button type="button" class="primary" @onclick="RecordExhaustiveDraw">@L.H("Record draw", "記錄流局", "流局を記録")</button>
-                @if (s.Settings is JapaneseSettings { AbortiveDraws: true })
+                @if (s.Settings is JapaneseSettings { ThreeRonsAbort: true } && !abortive)
+                {
+                    <button type="button" @onclick="() => abortive = true">@L.H("Abortive draw", "途中流局", "途中流局")</button>
+                }
+                else if (s.Settings is JapaneseSettings { ThreeRonsAbort: true })
+                {
+                    <p class="hint">@L.H("Why the abortive draw? Nobody pays and the dealer stays. When three players win, no hand is declared.", "途中流局的原因？無人付款，莊家連莊。三家和時無須宣告和牌。", "途中流局の理由は？支払いなし、親は連荘です。三家和では手牌を申告しません。")</p>
+                    <button type="button" @onclick="RecordAbortiveDraw">@L.H("Three players win", "三家和", "三家和")</button>
+                    <button type="button" @onclick="RecordAbortiveDraw">@L.H("Any other reason", "其他原因", "その他の理由")</button>
+                }
+                else if (s.Settings is JapaneseSettings { AbortiveDraws: true })
                 {
                     <button type="button" @onclick="RecordAbortiveDraw">@L.H("Abortive draw (nobody pays, the dealer stays)", "途中流局（無人付款，莊家連莊）", "途中流局（支払いなし、親は連荘）")</button>
                 }
@@ -223,6 +237,14 @@
             {
                 var ron = s.LastRonWinners;
                 <a class="button" href="win?also=1">@L.H($"Someone else also won on {s.Players[ron[0].Discarder!.Value]}'s discard", $"{s.Players[ron[0].Discarder!.Value]} 的捨牌另有人和牌", $"{s.Players[ron[0].Discarder!.Value]}の捨て牌で他にも和了（ダブロン）")</a>
+            }
+            @if (s.ThirdRonWinner is { } third)
+            {
+                <button class="button @(confirmingThird == s.Hands.Count ? "primary" : "")" @onclick="ThirdRon">
+                    @(confirmingThird == s.Hands.Count
+                        ? L.H("Tap again: the two wins are taken back, and the hand is an abortive draw", "再按一次：取消兩人的和牌，本局作途中流局", "もう一度押すと、2人の和了を取り消して途中流局にします")
+                        : L.H($"{s.Players[third]} also won: abortive draw", $"{s.Players[third]} 也和牌：途中流局", $"{s.Players[third]}さんも和了：三家和で途中流局"))
+                </button>
             }
             <div class="action-row">
                 @if (!s.IsOver)
@@ -376,6 +398,7 @@
             return;
         }
         Array.Clear(ticks);
+        abortive = false;
         Sessions.CallDraw(true); // players' phones then ask them, where they may declare
     }
 
@@ -385,9 +408,28 @@
         Sessions.RecordRiichiDraw([.. Enumerable.Range(0, GameSession.PlayerCount).Select(seat => Ready(s, seat))], abortive: false);
     }
 
+    /// <summary>In the draw panel: asking which abortive draw it is.</summary>
+    private bool abortive;
+
     private void RecordAbortiveDraw()
     {
         Sessions.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true);
+    }
+
+    /// <summary>The number of hands when the third win on a discard was tapped once.</summary>
+    private int? confirmingThird;
+
+    private async Task ThirdRon()
+    {
+        var s = Sessions.Current!;
+        if (confirmingThird != s.Hands.Count)
+        {
+            confirmingThird = s.Hands.Count;
+            return;
+        }
+        confirmingThird = null;
+        Sessions.RecordTripleRonDraw();
+        for (var hand = s.LastHandStart; hand < s.Hands.Count; hand++) await Photos.RemoveAsync(s.Id, hand);
     }
 
     private async Task Undo()

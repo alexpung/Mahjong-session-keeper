@@ -19,6 +19,13 @@
            @oninput="e => Set(() => Form.StartingScore = int.TryParse(e.Value as string, out var n) ? n : null)" />
 </label>
 <p class="hint small">@L.H("A game counts for the tournament as the final score less this. Leave it at 0 if players start from nothing.", "每局的比賽得分為最終分數減去起始分數。如從零開始計分，請保留 0。", "大会の得点は、最終得点からこの点数を引いたものです。0点から始める場合は0のままにします。")</p>
+<label class="field">
+    <span>@L.H("Players tied at a table", "同桌同分的玩家", "卓で同点の場合")</span>
+    <select value="@(Form.SplitTies ? "share" : "seat")" @onchange="@(e => Set(() => Form.SplitTies = (string)e.Value! == "share"))">
+        <option value="share">@L.T("They share the place", "名次相同", "同順位")</option>
+        <option value="seat">@L.T("The seat that dealt first places higher", "先做莊者名次較高", "起家に近い方が上位")</option>
+    </select>
+</label>
 
 @code {
     [Parameter, EditorRequired] public CustomForm Form { get; set; } = default!;

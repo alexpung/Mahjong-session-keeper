@@ -175,6 +175,38 @@
         </section>
         break;
 
+    case Step.Pao:
+        var liable = pending!;
+        <p class="hint">@L.H($"Pao: if someone let {Session.Players[winner!.Value]} call the last set of {Names(liable.Sets, n => n, "or")}, they are liable for it.",
+                             $"包牌：如有人打出最後一組牌，讓 {Session.Players[winner!.Value]} 副露而確定{Names(liable.Sets, Lang.Zh, "或")}，該人須負責。",
+                             $"包（パオ）：{Names(liable.Sets, Lang.Ja, "か")}を確定させる最後の1組を{Session.Players[winner!.Value]}さんに鳴かせた人が責任払いになります。")</p>
+        @if (PaoAmounts is { Count: > 1 } amounts)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("They are liable for", "負責的役滿", "責任払いの対象")</span>
+                <select value="@paoYakuman" @onchange="e => paoYakuman = int.Parse((string)e.Value!)">
+                    @foreach (var (count, name) in amounts)
+                    {
+                        <option value="@count">@name</option>
+                    }
+                </select>
+            </label>
+        }
+        <div class="choices">
+            <button type="button" class="choice-button" @onclick="() => WithPaoAsync(null)">
+                @(discarder is { } dealtIn
+                    ? L.H($"Nobody, or {Session.Players[dealtIn]} who dealt in", $"無人，或正是出銃的 {Session.Players[dealtIn]}", $"なし、または放銃した{Session.Players[dealtIn]}さん")
+                    : L.H("Nobody", "無人", "なし"))
+            </button>
+            @foreach (var seat in TurnOrder(Scored).Where(seat => seat != winner && seat != discarder))
+            {
+                <button type="button" class="choice-button" @onclick="() => WithPaoAsync(seat)">
+                    <span class="seat-wind">@L.WindMark(Scored.SeatWind(seat))</span> @Session.Players[seat]
+                </button>
+            }
+        </div>
+        break;
+
     case Step.Patterns:
         @if (Session.Settings is JapaneseSettings japanese)
         {
@@ -188,7 +220,7 @@
 }
 
 @code {
-    private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns, Nagashi }
+    private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns, Nagashi, Pao }
 
     private readonly bool[] nagashiTenpai = new bool[GameSession.PlayerCount];
 
@@ -273,6 +305,7 @@
         Step.Entry => ($"{Session.Players[winner!.Value]}'s hand", $"{Session.Players[winner!.Value]} 的牌", $"{Session.Players[winner!.Value]}の手牌"),
         Step.Capture => ($"Capture {Session.Players[winner!.Value]}'s hand", $"拍攝 {Session.Players[winner!.Value]} 的牌", $"{Session.Players[winner!.Value]}の手牌を撮影"),
         Step.Nagashi => ($"{Session.Players[winner!.Value]}'s nagashi mangan", $"{Session.Players[winner!.Value]} 的流局滿貫", $"{Session.Players[winner!.Value]}の流し満貫"),
+        Step.Pao => ("Is anyone liable (pao)?", "有人要包牌嗎？", "責任払い（包）はありますか？"),
         Step.Patterns when Session.Settings is JapaneseSettings => ($"{Session.Players[winner!.Value]}'s han and fu", $"{Session.Players[winner!.Value]} 的番數及符數", $"{Session.Players[winner!.Value]}の翻と符"),
         Step.Patterns => ($"{Session.Players[winner!.Value]}'s patterns", $"{Session.Players[winner!.Value]} 的番種", $"{Session.Players[winner!.Value]}の役"),
         _ => ($"{Session.Players[winner!.Value]}'s hand", $"{Session.Players[winner!.Value]} 的牌", $"{Session.Players[winner!.Value]}の手牌"),
@@ -378,19 +411,20 @@
             case Step.Confirm: step = photo is not null && photoFromCamera ? Step.Capture : Step.Entry; break;
             case Step.Patterns: step = Step.Entry; break;
             case Step.Nagashi: step = Step.Entry; break;
+            case Step.Pao: step = pending!.From; break;
         }
     }
 
     private Task Record(HandOutcome outcome) => outcome.Result switch
     {
         ScoredHand { Score.Value: { } value } scored => SendAsync(Points(value, scored.Score, WinDetails.From(scored.Hand, scored.Score)), photo),
-        ScoredRiichiHand { Score.IsValid: true } r => SendAsync(HanFu(r.Score.Value) with
+        ScoredRiichiHand { Score.IsValid: true } r => AskPaoAsync(HanFu(r.Score.Value) with
         {
             Patterns = [.. r.Score.Names],
             Hand = WinDetailsSnapshot.From(WinDetails.From(r.Hand, r.Score) with { RedFiveTiles = [.. riichi.RedTiles], RedWinningTile = riichi.RedWinning }),
             // The winner's riichi as the hand says, so the stick is paid (or not) to match.
             Riichi = r.Hand.Riichi != RiichiCall.None,
-        }, photo),
+        }, photo, RiichiPao.Of(r.Hand, (JapaneseSettings)Session.Settings)),
         _ => Task.CompletedTask,
     };
 
@@ -407,6 +441,47 @@
     {
         SelfDrawn = selfDrawn!.Value, Discarder = discarder, Han = value.Han, Fu = value.Fu, Yakuman = value.Yakuman,
     };
+
+    /// <summary>A win that waits for the answer who is liable for it.</summary>
+    /// <param name="Sets">The yakuman someone may be liable for.</param>
+    /// <param name="Known">Whether the hand is known to have them; else it was entered without its tiles.</param>
+    private sealed record PaoQuestion(WinDeclaration Win, DetectionResult? Photo, IReadOnlyList<PaoSet> Sets, bool Known, Step From);
+
+    private PaoQuestion? pending;
+    private int paoYakuman = 1;
+
+    private Task AskPaoAsync(WinDeclaration win, DetectionResult? from, IReadOnlyList<PaoSet> sets, bool known = true)
+    {
+        if (sets.Count == 0) return SendAsync(win, from);
+        pending = new(win, from, sets, known, step);
+        paoYakuman = known ? sets[0].Yakuman : 1;
+        step = Step.Pao;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>What the liable player may owe, to choose from: one of the hand's yakuman or more. None where the whole hand counts.</summary>
+    private IReadOnlyList<(int Yakuman, string Name)> PaoAmounts
+    {
+        get
+        {
+            if (pending is not { } p || Session.Settings is not JapaneseSettings { Pao: PaoRule.FedYakuman }) return [];
+            var all = p.Win.Yakuman ?? 1;
+            if (!p.Known) return [.. Enumerable.Range(1, all).Select(n => (n, L.T($"{n} yakuman", $"{n} 個役滿", $"役満{n}つ分")))];
+            var sets = p.Sets.Select(s => (Yakuman: Math.Min(s.Yakuman, all), Name: L.T(s.Name))).DistinctBy(s => s.Yakuman).ToList();
+            var both = p.Sets.Sum(s => s.Yakuman);
+            if (p.Sets.Count > 1 && both <= all) sets.Add((both, string.Join(" + ", p.Sets.Select(s => L.T(s.Name)))));
+            return sets;
+        }
+    }
+
+    private static string Names(IReadOnlyList<PaoSet> sets, Func<string, string> name, string or) =>
+        sets.Count == 1 ? name(sets[0].Name) : $"{string.Join(or == "or" ? ", " : "、", sets.SkipLast(1).Select(s => name(s.Name)))}{(or == "or" ? " or " : or)}{name(sets[^1].Name)}";
+
+    private Task WithPaoAsync(int? seat)
+    {
+        var p = pending!;
+        return SendAsync(seat is null ? p.Win : p.Win with { Pao = seat, PaoYakuman = Math.Min(paoYakuman, p.Win.Yakuman ?? 1) }, p.Photo);
+    }
 
     private async Task SendAsync(WinDeclaration win, DetectionResult? from)
     {
@@ -440,5 +515,6 @@
         score.Value is { } value ? SendAsync(Points(value, score, details: null), null) : Task.CompletedTask;
 
     /// <summary>A riichi win entered as han and fu.</summary>
-    private Task RecordHanFu(RiichiValue value) => SendAsync(HanFu(value), null);
+    private Task RecordHanFu(RiichiValue value) => AskPaoAsync(HanFu(value), null,
+        value.Yakuman > 0 ? [.. RiichiPao.Names((JapaneseSettings)Session.Settings).Select(name => new PaoSet(name, 1))] : [], known: false);
 }

@@ -219,9 +219,17 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MultipleRon? MultipleRon { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
+
+    /// <summary>See <see cref="RulesetSettings.TiesShared"/>.</summary>
+    [JsonIgnore] public bool TiesShared => Ruleset == RulesetKind.Japanese ? SplitTies == true : SplitTies != false;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? AbortiveDraws { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiMangan { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NagashiAsWin { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? TripleRonDraw { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PaoRule? Pao { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PaoFourKans { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PaoPaysHonba { get; init; }
 
     // Rules in the organizer's own words.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CustomName { get; init; }
@@ -256,6 +264,10 @@ public sealed record SettingsSnapshot
             AbortiveDraws = j.AbortiveDraws,
             NagashiMangan = j.NagashiMangan,
             NagashiAsWin = j.NagashiAsWin,
+            TripleRonDraw = j.TripleRonDraw,
+            Pao = j.Pao,
+            PaoFourKans = j.PaoFourKans,
+            PaoPaysHonba = j.PaoPaysHonba,
         },
         ZungJungSettings zj => new SettingsSnapshot
         {
@@ -267,6 +279,7 @@ public sealed record SettingsSnapshot
             DiscardPayout = zj.DiscardPayout,
             DiscardCap = zj.DiscardCap,
             ChickenHand = zj.ChickenHand,
+            SplitTies = zj.SplitTies,
         },
         CustomSettings c => new SettingsSnapshot
         {
@@ -277,6 +290,7 @@ public sealed record SettingsSnapshot
             TimeLimitMinutes = (c.Length as TimeLimit)?.Minutes,
             CustomName = c.Name,
             CustomDescription = c.Description,
+            SplitTies = c.SplitTies,
         },
         _ => throw new NotSupportedException($"Saving {settings.Kind} settings isn't supported yet."),
     };
@@ -302,6 +316,7 @@ public sealed record SettingsSnapshot
                     DiscardPayout = Defined(DiscardPayout ?? Rules.ZungJung.DiscardPayout.DiscarderPaysExcess),
                     DiscardCap = DiscardCap ?? ZungJungSettings.DefaultDiscardCap,
                     ChickenHand = Defined(ChickenHand ?? ChickenHandRule.OnePoint),
+                    SplitTies = SplitTies ?? ZungJungSettings.Default.SplitTies,
                 },
                 RulesetKind.Japanese => JapaneseSettings.Default with
                 {
@@ -328,6 +343,11 @@ public sealed record SettingsSnapshot
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
                     NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
                     NagashiAsWin = NagashiAsWin ?? JapaneseSettings.Default.NagashiAsWin,
+                    // Games saved before these rules could be chosen go on without them.
+                    TripleRonDraw = TripleRonDraw ?? false,
+                    Pao = Defined(Pao ?? PaoRule.None),
+                    PaoFourKans = PaoFourKans ?? false,
+                    PaoPaysHonba = PaoPaysHonba ?? true,
                 },
                 RulesetKind.Custom => new CustomSettings
                 {
@@ -335,6 +355,7 @@ public sealed record SettingsSnapshot
                     StartingScore = StartingScore,
                     // A game that ends below zero ends by its own rules.
                     AllowNegativeScores = true,
+                    SplitTies = SplitTies ?? true,
                     Name = CustomName?.Trim() is { Length: > 0 and <= CustomSettings.MaxNameLength } name ? name
                         : throw new FormatException($"Give the rules a name of up to {CustomSettings.MaxNameLength} characters."),
                     Description = CustomDescription?.Trim() is { Length: > CustomSettings.MaxDescriptionLength }
@@ -375,6 +396,10 @@ public sealed record HandSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Han { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Fu { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Yakuman { get; init; }
+
+    /// <summary>Riichi: who was liable for a yakuman (pao), and for how many of the hand's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Pao { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PaoYakuman { get; init; }
 
     /// <summary>Riichi: seats that declared riichi in this hand.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Riichi { get; init; }
@@ -421,6 +446,8 @@ public sealed record HandSnapshot
             Han = w.HanFu?.Han,
             Fu = w.HanFu?.Fu,
             Yakuman = w.HanFu is { Yakuman: > 0 } v ? v.Yakuman : null,
+            Pao = w.Pao?.Seat,
+            PaoYakuman = w.Pao?.Yakuman,
             Riichi = Seats(w.RiichiSeats),
             SameDiscard = w.SameDiscard,
         },
@@ -470,8 +497,15 @@ public sealed record HandSnapshot
             hanFu = new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0);
             if (hanFu.Validate().Count > 0) throw new FormatException($"{label}: the han and fu aren't valid.");
         }
+        PaoLiability? pao = null;
+        if (Pao is not null || PaoYakuman is not null)
+        {
+            pao = new PaoLiability(Pao ?? -1, PaoYakuman ?? 0);
+            if (!IsSeat(pao.Seat) || pao.Seat == Winner || pao.Seat == Discarder || pao.Yakuman < 1 || pao.Yakuman > (hanFu?.Yakuman ?? 0))
+                throw new FormatException($"{label}: the liable player doesn't fit the win.");
+        }
         return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,
-            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard);
+            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard) { Pao = pao };
     }
 }
 

@@ -32,7 +32,7 @@ public sealed record Advancing(int Of, int Total)
     /// <summary>They would go on if the round ended now; null when it is too early to say, or when <see cref="Level"/>.</summary>
     public bool? GoingOn { get; init; }
 
-    /// <summary>Level on everything with others at the cut as it stands: the organizer would decide.</summary>
+    /// <summary>Level with others at the cut as it stands, on everything or by sharing a place at the table: the organizer would decide.</summary>
     public bool Level { get; init; }
 }
 
@@ -83,12 +83,14 @@ public sealed partial record Tournament
         var place = PlaceOf(result, Seat(table, player));
         // Ahead of them: the better places at every table (without players who left since the round began, so there may be
         // fewer than one a table), and at the tables with a result the same place with more points, then a better rank.
-        var (points, rank) = (result.Points[Seat(table, player)], order[at].Rank);
-        var others = order.Where(r => r.Player != player).Select(r => (Row: r, Table: now.Current.TableOf(r.Player))).Where(o => o.Table?.Result is not null)
-            .Select(o => (-PlaceOf(o.Table!.Result!, Seat(o.Table, o.Row.Player)), o.Table.Result!.Points[Seat(o.Table, o.Row.Player)], -o.Row.Rank).CompareTo((-place, points, -rank))).ToList();
-        var ahead = now.Current.Tables.Where(t => t.Result is null).Sum(t => Math.Min(place - 1, t.Seats.Count(left.Contains))) + others.Count(o => o > 0);
-        var tied = ahead < places && ahead + others.Count(o => o == 0) >= places;
-        return me with { TablePlace = place, Level = tied, GoingOn = tied ? null : ahead < places };
+        var slots = now.TableSlots(now.Current, order.ToDictionary(r => r.Player, r => r.Rank)).Where(s => s.Slot > 0).ToList();
+        int Unplayed(TableSlot mine) => now.Current.Tables.Where(t => t.Result is null).Sum(t => Math.Min(mine.Slot - 1, t.Seats.Count(left.Contains)));
+        // Level with others at their table, they may have the first or the last of the places these share.
+        var my = slots.Single(s => s.Player == player);
+        var shared = slots.Where(s => s.Group == my.Group).OrderBy(s => s.Slot).ToList();
+        var inAnyway = Unplayed(shared[^1]) + slots.Count(s => s.Against(shared[^1]) >= 0) <= places;
+        var tied = !inAnyway && Unplayed(shared[0]) + slots.Count(s => s.Against(shared[0]) > 0) < places;
+        return me with { TablePlace = place, Level = tied, GoingOn = tied ? null : inAnyway };
     }
 
     private static int Seat(TournamentTable table, int player) => table.Seats.ToList().IndexOf(player);

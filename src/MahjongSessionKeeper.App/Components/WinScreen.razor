@@ -96,6 +96,20 @@
                     <strong>@players[discarder]</strong>
                 </p>
             }
+            @if (w.Pao is { } pao)
+            {
+                <p class="win-discarder">
+                    @if (!english)
+                    {
+                        <span class="win-discarder-mark" lang="@L.Tag">@(L.Mode == Language.Japanese ? "責任払い" : "包牌")</span>
+                    }
+                    @if (english || L.Mode == Language.Both)
+                    {
+                        @("Liable (pao): ")
+                    }
+                    <strong>@players[pao.Seat]</strong>
+                </p>
+            }
             else if (w.SelfDrawn)
             {
                 <p class="win-discarder win-everyone">@L.H("Everyone pays", "三家同付", "全員が支払う")</p>

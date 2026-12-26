@@ -467,6 +467,10 @@ label.button {
 
 /* ---- Declare winner ---- */
 
+.field + .choices {
+    margin-top: 0.9rem;
+}
+
 .choices {
     display: flex;
     flex-direction: column;
@@ -3360,6 +3364,10 @@ input[type=time] {
     gap: 0.5rem;
     margin-top: 0.6rem;
 }
+
+    .my-seat-actions.stacked {
+        flex-direction: column;
+    }
 
     .my-seat-actions .button {
         flex: 1;

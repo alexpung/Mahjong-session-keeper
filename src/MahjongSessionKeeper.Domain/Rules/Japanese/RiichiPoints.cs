@@ -33,6 +33,9 @@ public sealed record RiichiValue(int Han, int Fu, int Yakuman = 0)
     }
 }
 
+/// <summary>Who is liable for a yakuman (<see cref="PaoRule"/>), and for how many of the hand's yakuman.</summary>
+public sealed record PaoLiability(int Seat, int Yakuman);
+
 /// <summary>Turns han and fu into points and payments (the standard table).</summary>
 public static class RiichiPoints
 {
@@ -79,10 +82,21 @@ public static class RiichiPoints
     /// What each seat pays for the hand alone (no honba, no riichi sticks): positive for the winner.
     /// </summary>
     /// <param name="discarder">Seat that dealt the winning tile, or null for tsumo.</param>
-    public static int[] HandPayments(int basePoints, int winner, int? discarder, int dealer)
+    /// <param name="pao">Who is liable for yakuman in the hand: alone on tsumo, for half with a discarder.</param>
+    public static int[] HandPayments(int basePoints, int winner, int? discarder, int dealer, PaoLiability? pao = null)
     {
         var deltas = new int[PlayerCount];
         var winnerIsDealer = winner == dealer;
+        if (pao is not null && pao.Seat != discarder)
+        {
+            var owed = 8000 * pao.Yakuman;
+            if (basePoints > owed) deltas = HandPayments(basePoints - owed, winner, discarder, dealer);
+            var fed = owed * (winnerIsDealer ? 6 : 4);
+            deltas[pao.Seat] -= discarder is null ? fed : fed / 2;
+            if (discarder is { } other) deltas[other] -= fed / 2;
+            deltas[winner] += fed;
+            return deltas;
+        }
         if (discarder is { } d)
         {
             var points = Up(basePoints * (winnerIsDealer ? 6 : 4));
@@ -106,14 +120,16 @@ public static class RiichiPoints
     /// </summary>
     /// <param name="riichi">Seats that declared riichi this hand.</param>
     /// <param name="pot">Riichi sticks left on the table from earlier hands.</param>
+    /// <param name="paoPaysHonba">See <see cref="JapaneseSettings.PaoPaysHonba"/>.</param>
     public static int[] WinDeltas(int basePoints, int winner, int? discarder, int dealer, int honba,
-        IReadOnlyList<bool> riichi, int pot)
+        IReadOnlyList<bool> riichi, int pot, PaoLiability? pao = null, bool paoPaysHonba = true)
     {
-        var deltas = HandPayments(basePoints, winner, discarder, dealer);
+        var deltas = HandPayments(basePoints, winner, discarder, dealer, pao);
+        var payer = HonbaPayer(basePoints, discarder, pao, paoPaysHonba);
         for (var seat = 0; seat < PlayerCount; seat++)
         {
             if (seat == winner) continue;
-            var bonus = discarder is null ? JapaneseSettings.HonbaTsumo * honba : seat == discarder ? JapaneseSettings.HonbaRon * honba : 0;
+            var bonus = payer is null ? JapaneseSettings.HonbaTsumo * honba : seat == payer ? JapaneseSettings.HonbaRon * honba : 0;
             deltas[seat] -= bonus;
             deltas[winner] += bonus;
         }
@@ -127,6 +143,10 @@ public static class RiichiPoints
         deltas[winner] += sticks * JapaneseSettings.RiichiStick;
         return deltas;
     }
+
+    /// <summary>The one seat that pays the winner's honba, or null when the three share it.</summary>
+    public static int? HonbaPayer(int basePoints, int? discarder, PaoLiability? pao, bool paoPaysHonba) =>
+        pao is not null && (paoPaysHonba || (discarder is null && basePoints == 8000 * pao.Yakuman)) ? pao.Seat : discarder;
 
     /// <summary>
     /// The change for each seat at an exhaustive draw: 3,000 from the players not ready to those ready, and

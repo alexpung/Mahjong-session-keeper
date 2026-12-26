@@ -259,9 +259,9 @@
                                 <p>@L.H("Keep score at the table. When your game is over, agree on the final scores and call a judge, who enters them.", "請在牌桌自行記分。牌局結束後，四人核對最終分數，再叫裁判輸入。", "点数は卓でつけてください。対局が終わったら4人で最終得点を確認し、審判を呼んで入力してもらいます。")</p>
                             }
                         }
-                        else if (!s.IsOver || s.CanAddRonWinner)
+                        else if (!s.IsOver || s.CanAddRonWinner || s.ThirdRonWinner is not null)
                         {
-                            <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)"
+                            <MySeat Session="s" Seat="seat" Judged="true" TenpaiSent="v.Tenpai" OnRiichi="() => Declare(PlayerAction.Riichi)" OnWin="also => declaring = new(s, seat, also)" OnThirdRon="() => Send(new(PlayerAction.Win, s.LastHandStart, WinDeclaration.ThirdRon(s)))"
                                     OnTenpai="ready => Declare(PlayerAction.Tenpai, ready)" OnDraw="action => Declare(action)" />
                         }
                         <CallJudge Wanted="v.Live?.FirstOrDefault(l => l.Number == table.Number)?.JudgeWanted" Caller="@(i => t.NameOf(table.Seats[i]))" OnCall="action => Declare(action)" />

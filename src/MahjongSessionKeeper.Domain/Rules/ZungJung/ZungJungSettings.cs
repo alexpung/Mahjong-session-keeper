@@ -58,6 +58,11 @@ public sealed record ZungJungSettings : RulesetSettings
 
     public const int DefaultStartingScore = 1000;
 
+    /// <summary>Players with the same score share a place; otherwise the seat that dealt first is ahead.</summary>
+    public bool SplitTies { get; init; } = true;
+
+    public override bool TiesShared => SplitTies;
+
     public override bool PaymentDependsOnDiscarder => DiscardPayout == DiscardPayout.DiscarderPaysExcess;
 
     public override int[] Payout(int handValue, int winner, int? discarder) =>

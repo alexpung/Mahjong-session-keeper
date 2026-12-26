@@ -24,6 +24,7 @@ public sealed class ZungJungForm
     public bool CustomRounds { get; set; }
     public int? TimeLimitMinutes { get; set; } = DefaultTimeLimitMinutes;
     public int? StartingScore { get; set; } = ZungJungSettings.DefaultStartingScore;
+    public bool SplitTies { get; set; } = ZungJungSettings.Default.SplitTies;
     public bool AllowNegativeScores { get; set; } = ZungJungSettings.Default.AllowNegativeScores;
 
     public IReadOnlyList<string> Validate()
@@ -65,5 +66,6 @@ public sealed class ZungJungForm
             : new TimeLimit(TimeLimitMinutes!.Value),
         StartingScore = StartingScore!.Value,
         AllowNegativeScores = AllowNegativeScores,
+        SplitTies = SplitTies,
     };
 }

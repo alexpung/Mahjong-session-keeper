@@ -16,6 +16,11 @@ public sealed record CustomSettings : RulesetSettings
     /// <summary>The rules for the players to read, one a line; empty when they are given some other way.</summary>
     public string Description { get; init; } = "";
 
+    /// <summary>Players with the same score share a place; otherwise the seat that dealt first is ahead.</summary>
+    public bool SplitTies { get; init; } = true;
+
+    public override bool TiesShared => SplitTies;
+
     public override bool PaymentDependsOnDiscarder => false;
 
     public override int[] Payout(int handValue, int winner, int? discarder) => throw new NotSupportedException();

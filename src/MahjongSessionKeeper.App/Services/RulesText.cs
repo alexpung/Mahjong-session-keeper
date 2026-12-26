@@ -49,6 +49,8 @@ public static class RulesText
         if (s.StartingScore != 0) points.Add(new(L.H("Starting score", "起始分數", "開始時の点数"), Number(s.StartingScore)));
         points.Add(new(L.H("Final scores", "最終分數", "最終得点"), L.H("Entered by a judge after the game", "牌局後由裁判輸入", "対局後に審判が入力")));
 
+        points.Add(new(L.H("Tied on points", "同分", "同点"), s.SplitTies ? L.H("They share the place", "名次相同", "同順位") : L.H("The seat that dealt first is ahead", "先做莊者名次較前", "起家に近い方が上位")));
+
         var parts = screen ? ScreenParts(s.Description) : s.Description.Length == 0 ? [] : [s.Description.Split('\n')];
         List<RuleGroup> groups = [];
         for (var i = 0; i < parts.Count; i++)
@@ -113,12 +115,12 @@ public static class RulesText
         if (s.Length is RoundLimit)
         {
             game.Add(new(L.H("Extra round if nobody has enough points", "無人達標時延長", "延長（西入など）"), s.PlayOnUntilReturnScore
-                ? L.H($"Yes, until someone has {s.TargetScore:N0}", $"有，直至有人達到 {s.TargetScore:N0} 點", $"あり（{s.TargetScore:N0}点に届くまで）")
+                ? L.H($"Yes, until someone has {s.TargetScore:N0} and the dealer loses the deal", $"有，直至有人達到 {s.TargetScore:N0} 點而莊家下莊", $"あり（{s.TargetScore:N0}点に届き、親が流れるまで）")
                 : No(L)));
             game.Add(new(L.H("Last dealer in first place wins or is ready", "最後一局莊家排第一並和牌或聽牌", "オーラスの親がトップで和了・聴牌"), !s.DealerMayEndInLead
                 ? L.H("Play goes on", "繼續打", "続行")
                 : s.PlayOnUntilReturnScore
-                    ? L.H($"Game ends, with {s.TargetScore:N0} or more", $"達 {s.TargetScore:N0} 點即結束", $"{s.TargetScore:N0}点以上なら終了")
+                    ? L.H($"Game ends, with {s.TargetScore:N0} or more, in the extra round too", $"達 {s.TargetScore:N0} 點即結束，延長圈亦然", $"{s.TargetScore:N0}点以上なら終了（延長戦の親も）")
                     : L.H("Game ends", "對局結束", "終了（アガリやめ）")));
         }
         game.Add(BelowZero(L, s));
@@ -133,7 +135,7 @@ public static class RulesText
         points.Add(new(L.H("Uma, 1st to 4th", "順位點（第一至第四）", "ウマ（1位～4位）"), s.UmaLarge == 0 && s.UmaSmall == 0 ? None(L)
             : TournamentText.Plain($"+{s.UmaLarge} / +{s.UmaSmall} / −{s.UmaSmall} / −{s.UmaLarge}")));
         points.Add(new(L.H("Tied on points", "同分", "同点"), s.SplitTies
-            ? L.H("They share the uma", "平分順位點", "ウマを分け合う")
+            ? L.H("They share the place and the uma", "名次相同，平分順位點", "同順位とし、ウマを分け合う")
             : L.H("The seat that dealt first is ahead", "先做莊者名次較前", "起家に近い方が上位")));
         points.Add(new(L.H("Riichi sticks left at the end", "終局時剩餘的立直棒", "終局時の供託"), s.LeftoverSticksToFirst
             ? L.H("Go to first place", "歸頭名", "トップへ")
@@ -163,6 +165,7 @@ public static class RulesText
                 new(L.H("Several yakuman in one hand", "同一手牌有多個役滿", "役満の複合"), s.StackYakuman
                     ? L.H("Add up", "可疊加", "あり")
                     : L.H("Only the highest counts", "只計最高一個", "なし（最高の1つだけ）")),
+                new(L.H("Pao: feeding the last set of a yakuman", "包牌：打出役滿的最後一組", "包（責任払い）"), Pao(L, s)),
                 new(L.H("Renhou", "人和", "人和"), s.Renhou ? L.H("Mangan", "滿貫", "満貫") : NotPlayed(L)),
                 new(L.H("Pair of your seat and round wind", "連風牌對子", "連風牌の雀頭"), s.DoubleWindPairFourFu ? L.H("4 fu", "4 符", "4符") : L.H("2 fu", "2 符", "2符")),
             ]),
@@ -175,6 +178,10 @@ public static class RulesText
                     MultipleRon.AllWinHonbaEach => L.H("All win, with honba for each; sticks to the first in turn", "全部和牌，各收本場，立直棒歸首位", "全員和了・本場は全員、供託は上家取り"),
                     _ => L.H("All win, with honba for each and own riichi stick back", "全部和牌，各收本場，取回自己的立直棒", "全員和了・本場は全員、自分のリーチ棒は戻る"),
                 }),
+                .. s.MultipleRon == MultipleRon.HeadBump ? Array.Empty<Rule>() :
+                [
+                    new(L.H("Three win on one discard", "三家和", "三家和"), s.ThreeRonsAbort ? L.H("Abortive draw", "途中流局", "途中流局") : L.H("All win", "全部和牌", "全員和了")),
+                ],
                 new(L.H("Honba", "本場", "本場"), L.H($"{JapaneseSettings.HonbaRon} each", $"每本場 {JapaneseSettings.HonbaRon} 點", $"1本場{JapaneseSettings.HonbaRon}点")),
                 new(L.H("Not ready at a draw", "流局時沒有聽牌", "ノーテン罰符"), L.H($"{JapaneseSettings.NotenPayment:N0} in all", $"合共 {JapaneseSettings.NotenPayment:N0} 點", $"場に{JapaneseSettings.NotenPayment:N0}点")),
                 new(L.H("Nagashi mangan", "流局滿貫", "流し満貫"), !s.NagashiMangan ? NotPlayed(L) : s.NagashiAsWin
@@ -187,6 +194,17 @@ public static class RulesText
         ];
     }
 
+    /// <summary>"Daisangen, daisuushii: liable for that yakuman and all honba".</summary>
+    private static MarkupString Pao(Lang L, JapaneseSettings s)
+    {
+        if (s.Pao == PaoRule.None) return NotPlayed(L);
+        var (en, zh, ja) = s.PaoFourKans ? ("Daisangen, daisuushii, suukantsu", "大三元、大四喜、四槓子", "大三元・大四喜・四槓子") : ("Daisangen, daisuushii", "大三元、大四喜", "大三元・大四喜");
+        var whole = s.Pao == PaoRule.WholeHand;
+        return s.PaoPaysHonba
+            ? L.H($"{en}: liable for {(whole ? "the whole hand" : "that yakuman")} and the honba", $"{zh}：負責{(whole ? "整手牌" : "該役滿")}及本場", $"{ja}：{(whole ? "手牌全体" : "その役満")}と積み棒を負担")
+            : L.H($"{en}: liable for {(whole ? "the whole hand" : "that yakuman")}, honba as usual", $"{zh}：負責{(whole ? "整手牌" : "該役滿")}，本場照常付", $"{ja}：{(whole ? "手牌全体" : "その役満")}を負担、積み棒は通常どおり");
+    }
+
     private static RuleGroup[] ZungJung(Lang L, ZungJungSettings s) =>
     [
         new(L.H("The game", "對局", "対局"),
@@ -194,6 +212,7 @@ public static class RulesText
             Length(L, s),
             new(L.H("Starting chips", "起始籌碼", "持ち点"), Number(s.StartingScore)),
             BelowZero(L, s),
+            new(L.H("Tied on chips at the end", "終局時同分", "終局時に同点"), s.SplitTies ? L.H("They share the place", "名次相同", "同順位") : L.H("The seat that dealt first is ahead", "先做莊者名次較前", "起家に近い方が上位")),
         ]),
         new(L.H("Payment", "付分", "支払い"),
         [

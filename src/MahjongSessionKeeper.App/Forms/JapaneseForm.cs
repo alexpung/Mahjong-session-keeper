@@ -30,6 +30,10 @@ public sealed class JapaneseForm
     public bool Renhou { get; set; } = Defaults.Renhou;
     public bool SplitTies { get; set; } = Defaults.SplitTies;
     public bool AbortiveDraws { get; set; } = Defaults.AbortiveDraws;
+    public bool TripleRonDraw { get; set; } = Defaults.TripleRonDraw;
+    public PaoRule Pao { get; set; } = Defaults.Pao;
+    public bool PaoFourKans { get; set; } = Defaults.PaoFourKans;
+    public bool PaoPaysHonba { get; set; } = Defaults.PaoPaysHonba;
     public bool NagashiMangan { get; set; } = Defaults.NagashiMangan;
     public bool NagashiAsWin { get; set; } = Defaults.NagashiAsWin;
     public bool DoubleWindPairFourFu { get; set; } = Defaults.DoubleWindPairFourFu;
@@ -59,6 +63,10 @@ public sealed class JapaneseForm
         Renhou = p.Renhou;
         SplitTies = p.SplitTies;
         AbortiveDraws = p.AbortiveDraws;
+        TripleRonDraw = p.TripleRonDraw;
+        Pao = p.Pao;
+        PaoFourKans = p.PaoFourKans;
+        PaoPaysHonba = p.PaoPaysHonba;
         NagashiMangan = p.NagashiMangan;
         NagashiAsWin = p.NagashiAsWin;
         DoubleWindPairFourFu = p.DoubleWindPairFourFu;
@@ -140,6 +148,10 @@ public sealed class JapaneseForm
         Renhou = Renhou,
         SplitTies = SplitTies,
         AbortiveDraws = AbortiveDraws,
+        TripleRonDraw = TripleRonDraw && AbortiveDraws && MultipleRon != MultipleRon.HeadBump,
+        Pao = Pao,
+        PaoFourKans = PaoFourKans && Pao != PaoRule.None,
+        PaoPaysHonba = PaoPaysHonba || Pao == PaoRule.None,
         NagashiMangan = NagashiMangan,
         NagashiAsWin = NagashiAsWin,
         DoubleWindPairFourFu = DoubleWindPairFourFu,

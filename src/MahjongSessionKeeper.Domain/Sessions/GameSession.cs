@@ -419,7 +419,10 @@ public sealed record GameSession
             return position.Round >= r.Rounds ? $"All {r.Rounds} round{(r.Rounds == 1 ? "" : "s")} have been played." : null;
 
         var reached = scores.Any(s => s >= j.TargetScore);
-        if (position.Round >= r.Rounds && (!j.PlayOnUntilReturnScore || reached))
+        // The dealer kept the deal: the last hand was theirs too.
+        var repeat = Hands.Count > 0 && PositionOf(Hands.Count - 1) is var before && before.Dealer == position.Dealer && before.Round == position.Round;
+        var extra = position.Round >= r.Rounds && j.PlayOnUntilReturnScore;
+        if (position.Round >= r.Rounds && (!extra || (reached && !repeat)))
             return ((Wind)((position.Round - 1) % PlayerCount)) switch
             {
                 Wind.East => "The East round is over.",
@@ -430,12 +433,10 @@ public sealed record GameSession
         if (position.Round >= r.Rounds + 1)
             return "The extra round has been played.";
 
-        // Agari-yame: the dealer of the last hand kept the deal while in first place.
-        var lastHand = position.Round == r.Rounds - 1 || (position.Round >= r.Rounds && j.PlayOnUntilReturnScore);
-        if (j.DealerMayEndInLead && lastHand && position.Dealer == PlayerCount - 1 && Hands.Count > 0 &&
-            PositionOf(Hands.Count - 1) is { Dealer: PlayerCount - 1 } before && before.Round == position.Round &&
-            Hands[^1] is not DrawRecord { Abortive: true } &&
-            FinalOrder(scores)[0] == position.Dealer && scores.Count(s => s == scores[position.Dealer]) == 1 &&
+        // Agari-yame: the dealer of the last hand kept the deal while in first place. Any hand of the extra round may be the last.
+        var lastHand = extra || (position.Dealer == PlayerCount - 1 && position.Round == r.Rounds - 1);
+        if (j.DealerMayEndInLead && lastHand && repeat && Hands[^1] is not DrawRecord { Abortive: true } &&
+            FinalOrder(scores)[0] == position.Dealer && (!j.SplitTies || scores.Count(s => s == scores[position.Dealer]) == 1) &&
             (!j.PlayOnUntilReturnScore || scores[position.Dealer] >= j.TargetScore))
             return "The dealer finished the last hand in first place.";
         return null;
@@ -487,8 +488,9 @@ public sealed record GameSession
     /// hand and those left on the table, which all go to the winner.
     /// </summary>
     /// <param name="discarder">The seat that dealt in, or null for tsumo.</param>
+    /// <param name="pao">Who fed the last set of a yakuman and is liable for it, if anyone.</param>
     public GameSession RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
-        DateTimeOffset now, WinDetails? details = null, bool sameDiscard = false)
+        DateTimeOffset now, WinDetails? details = null, bool sameDiscard = false, PaoLiability? pao = null)
     {
         if (Settings is not JapaneseSettings j) throw new InvalidOperationException("Han and fu are for riichi rules.");
         ArgumentNullException.ThrowIfNull(value);
@@ -500,21 +502,34 @@ public sealed record GameSession
         }
         var errors = value.Validate();
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(value));
-        if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details);
+        pao = CheckedPao(j, winner, discarder, value, pao);
+        if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details, pao);
         EnsureInProgress();
         EnsureLiveHand(winner, Hands.Count);
 
         var position = Position;
         var basePoints = RiichiPoints.BasePoints(value, j);
-        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer)[winner];
-        var deltas = RiichiPoints.WinDeltas(basePoints, winner, discarder, position.Dealer, position.Honba, PendingRiichi, position.Pot);
+        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer, pao)[winner];
+        var deltas = RiichiPoints.WinDeltas(basePoints, winner, discarder, position.Dealer, position.Honba, PendingRiichi, position.Pot, pao, j.PaoPaysHonba);
         return this with
         {
             Hands = Hands.Add(new WinRecord(winner, discarder is null, discarder, handValue, [.. deltas], [.. patterns], now, details,
-                value, PendingRiichi.Any(r => r) ? PendingRiichi : default)),
+                value, PendingRiichi.Any(r => r) ? PendingRiichi : default) { Pao = pao }),
             PendingRiichi = HandRecords.NoSeats,
             DrawCalled = false,
         };
+    }
+
+    /// <summary>The liability as it counts under the rules; null when it changes nothing: they dealt in themselves.</summary>
+    private static PaoLiability? CheckedPao(JapaneseSettings j, int winner, int? discarder, RiichiValue value, PaoLiability? pao)
+    {
+        if (pao is null) return null;
+        if (j.Pao == PaoRule.None) throw new InvalidOperationException("These rules have no pao.");
+        CheckSeat(pao.Seat, nameof(pao));
+        if (pao.Seat == winner) throw new ArgumentException("The winner cannot be liable for their own hand.", nameof(pao));
+        if (pao.Yakuman < 1 || pao.Yakuman > value.Yakuman) throw new ArgumentException("Pao is only for a yakuman in the hand.", nameof(pao));
+        if (pao.Seat == discarder) return null;
+        return j.Pao == PaoRule.WholeHand ? pao with { Yakuman = value.Yakuman } : pao;
     }
 
     /// <summary>
@@ -561,13 +576,37 @@ public sealed record GameSession
     /// <summary>True when another player can still be added as a winner on the last hand's discard.</summary>
     public bool CanAddRonWinner =>
         Settings is JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } && EndedEarlyAt is null &&
-        LastRonWinners.Count is > 0 and < PlayerCount - 1;
+        LastRonWinners.Count > 0 && LastRonWinners.Count < (Settings is JapaneseSettings { ThreeRonsAbort: true } ? PlayerCount - 2 : PlayerCount - 1);
+
+    /// <summary>
+    /// Under rules where three wins on one discard are an abortive draw: the player who would be the third to win on the
+    /// last hand's discard, or null.
+    /// </summary>
+    public int? ThirdRonWinner
+    {
+        get
+        {
+            if (Settings is not JapaneseSettings { ThreeRonsAbort: true } || EndedEarlyAt is not null || LastRonWinners is not { Count: PlayerCount - 2 } won) return null;
+            var third = Enumerable.Range(0, PlayerCount).Single(seat => seat != won[0].Discarder && won.All(w => w.Winner != seat));
+            return HasDeadHand(third, LastHandStart) ? null : third;
+        }
+    }
+
+    /// <summary>A third player won on the last hand's discard too: the two wins are taken back and the hand is an abortive draw.</summary>
+    public GameSession RecordTripleRonDraw()
+    {
+        if (ThirdRonWinner is null) throw new InvalidOperationException("No other player can win on that discard.");
+        var (start, at) = (LastHandStart, Hands[LastHandStart].FinishedAt);
+        var session = this;
+        while (session.Hands.Count > start) session = session.UndoLastHand();
+        return session.RecordRiichiDraw(new bool[PlayerCount], abortive: true, at);
+    }
 
     /// <summary>
     /// True when <paramref name="hand"/> (the number of hands recorded before it) is the last hand, won on a
     /// discard that another player can still win on too.
     /// </summary>
-    public bool IsLastRonHand(int hand) => CanAddRonWinner && hand == GroupStart(Hands.Count - 1);
+    public bool IsLastRonHand(int hand) => (CanAddRonWinner || ThirdRonWinner is not null) && hand == GroupStart(Hands.Count - 1);
 
     /// <summary>Whether <paramref name="seat"/> has a win recorded for the hand with this number, alone or with others on the same discard.</summary>
     public bool HasWon(int seat, int hand) =>
@@ -583,7 +622,7 @@ public sealed record GameSession
     /// riichi also takes their own stick back.
     /// </summary>
     private GameSession AlsoWon(JapaneseSettings j, int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
-        DateTimeOffset now, WinDetails? details)
+        DateTimeOffset now, WinDetails? details, PaoLiability? pao)
     {
         var group = LastRonWinners;
         if (!CanAddRonWinner) throw new InvalidOperationException("No other player can win on that discard.");
@@ -595,7 +634,7 @@ public sealed record GameSession
         var position = PositionOf(start);
         var riichi = group[0].RiichiSeats;
         var basePoints = RiichiPoints.BasePoints(value, j);
-        var deltas = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer);
+        var deltas = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer, pao);
         List<int> earlier = [.. group.Select(w => w.Winner)];
         List<int> all = [.. earlier, winner];
 
@@ -603,20 +642,20 @@ public sealed record GameSession
         var honba = JapaneseSettings.HonbaRon * position.Honba;
         var honbaBefore = HonbaWinners(j, earlier, discarder!.Value);
         var honbaAfter = HonbaWinners(j, all, discarder.Value);
-        foreach (var seat in honbaBefore) deltas[seat] -= honba;
-        foreach (var seat in honbaAfter) deltas[seat] += honba;
-        deltas[discarder.Value] -= honba * (honbaAfter.Count - honbaBefore.Count);
+        int Payer(int seat) => RiichiPoints.HonbaPayer(0, discarder, seat == winner ? pao : group.Single(w => w.Winner == seat).Pao, j.PaoPaysHonba)!.Value;
+        foreach (var seat in honbaBefore) (deltas[seat], deltas[Payer(seat)]) = (deltas[seat] - honba, deltas[Payer(seat)] + honba);
+        foreach (var seat in honbaAfter) (deltas[seat], deltas[Payer(seat)]) = (deltas[seat] + honba, deltas[Payer(seat)] - honba);
 
         var sticks = position.Pot + riichi.Count(r => r);
         var before = Sticks(j, earlier, discarder.Value, riichi, sticks);
         var after = Sticks(j, all, discarder.Value, riichi, sticks);
         for (var seat = 0; seat < PlayerCount; seat++) deltas[seat] += (after[seat] - before[seat]) * JapaneseSettings.RiichiStick;
 
-        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer)[winner];
+        var handValue = RiichiPoints.HandPayments(basePoints, winner, discarder, position.Dealer, pao)[winner];
         return this with
         {
             Hands = Hands.Add(new WinRecord(winner, false, discarder, handValue, [.. deltas], [.. patterns], now, details, value,
-                default, SameDiscard: true)),
+                default, SameDiscard: true) { Pao = pao }),
         };
     }
 
@@ -639,7 +678,7 @@ public sealed record GameSession
         for (var i = 0; i < group.Count; i++)
         {
             var w = group[i];
-            again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0);
+            again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0, w.Pao);
         }
         // What has already happened in the hand after it stays.
         return again with { PendingRiichi = PendingRiichi, DrawCalled = DrawCalled };

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace MahjongSessionKeeper.Domain.Tournaments;
 
-/// <summary>Players level on everything at a cut, with places for only some of them: the organizer decides who goes on.</summary>
+/// <summary>Players level at a cut, on everything or sharing a place at their table, with places for only some of them: the organizer decides who goes on.</summary>
 /// <param name="Places">How many of them go on.</param>
 /// <param name="Through">Those the organizer chose; null until then.</param>
 public sealed record CutTie(IReadOnlyList<int> Players, int Places, IReadOnlyList<int>? Through = null);
@@ -12,6 +12,17 @@ public sealed partial record TournamentRound
     /// <summary>The tie at the cut after this round, or null when there was none. Until it is decided its players aren't in <see cref="Out"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CutTie? Tie { get; init; }
+
+    /// <summary>
+    /// Further ties, each on its own: where the first places at each table go on, players can be level at several tables.
+    /// They are decided one after another.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CutTie>? MoreTies { get; init; }
+
+    [JsonIgnore] public IReadOnlyList<CutTie> Ties => Tie is null ? [] : [Tie, .. MoreTies ?? []];
+
+    internal TournamentRound WithTies(IReadOnlyList<CutTie> ties) => this with { Tie = ties.FirstOrDefault(), MoreTies = ties.Count > 1 ? [.. ties.Skip(1)] : null };
 
     /// <summary>Of level players who went out, those the organizer chose to take the places of players who left.</summary>
     public IReadOnlyList<int> Returning { get; init; } = [];
@@ -25,18 +36,21 @@ public sealed partial record Tournament
     /// </summary>
     [JsonIgnore] public CutTie? OpenTie => OpenCut ?? (FreePlaces().Tie is { Through: null } tie ? tie : null);
 
-    private CutTie? OpenCut
+    private CutTie? OpenCut => OpenCuts.FirstOrDefault().Tie;
+
+    /// <summary>The ties at the cut still to decide, with their number in <see cref="TournamentRound.Ties"/>.</summary>
+    private IReadOnlyList<(int At, CutTie Tie)> OpenCuts
     {
         get
         {
-            if (IsOver || Current is not { State: RoundState.Finished, Tie: { Through: null } tie }) return null;
-            var left = tie.Players.Where(p => Player(p) is { Withdrawn: false }).ToList();
-            return left.Count > tie.Places ? tie with { Players = left } : null; // else there is room for all of them
+            if (IsOver || Current is not { State: RoundState.Finished } last) return [];
+            return [.. last.Ties.Select((tie, i) => (At: i, Tie: tie with { Players = [.. tie.Players.Where(p => Player(p) is { Withdrawn: false })] }))
+                .Where(x => x.Tie.Through is null && x.Tie.Players.Count > x.Tie.Places)]; // else there is room for all of them
         }
     }
 
     /// <summary>Whether the organizer decided a tie and can still change that.</summary>
-    [JsonIgnore] public bool TieDecided => !IsOver && Current is { State: RoundState.Finished } last && (last.Tie?.Through is not null || FreePlaces().Tie?.Through is not null);
+    [JsonIgnore] public bool TieDecided => !IsOver && Current is { State: RoundState.Finished } last && (last.Ties.Any(t => t.Through is not null) || FreePlaces().Tie?.Through is not null);
 
     /// <summary>The organizer chooses who of the players in <see cref="OpenTie"/> goes on.</summary>
     public Tournament DecideTie(IReadOnlyList<int> players)
@@ -46,9 +60,13 @@ public sealed partial record Tournament
         var chosen = players.Distinct().ToList();
         if (chosen.Count != tie.Places || chosen.Except(tie.Players).Any()) throw new InvalidOperationException("Choose as many of the level players as there are places.");
         var round = Current!;
-        if (OpenCut is null) return WithCurrent(round with { Returning = chosen });
+        if (OpenCuts is not [var (at, _), ..]) return WithCurrent(round with { Returning = chosen });
         // Also those who left meanwhile are out, should they come back.
-        return WithCurrent(round with { Tie = round.Tie! with { Through = chosen }, Out = [.. round.Tie.Players.Except(chosen), .. round.Out], Returning = [] });
+        return WithCurrent(round.WithTies([.. round.Ties.Select((t, i) => i == at ? t with { Through = chosen } : t)]) with
+        {
+            Out = [.. round.Ties[at].Players.Except(chosen), .. round.Out],
+            Returning = [],
+        });
     }
 
     /// <summary>Takes back the last such choice, until the next round is paired.</summary>
@@ -56,8 +74,13 @@ public sealed partial record Tournament
     {
         if (!TieDecided) throw new InvalidOperationException("There is no tie to decide.");
         var round = Current!;
-        if (FreePlaces().Tie?.Through is not null || round.Tie is not { } tie) return WithCurrent(round with { Returning = [] });
-        return WithCurrent(round with { Tie = tie with { Through = null }, Out = [.. round.Out.Except(tie.Players)], Returning = [] });
+        var at = round.Ties.ToList().FindLastIndex(t => t.Through is not null);
+        if (FreePlaces().Tie?.Through is not null || at < 0) return WithCurrent(round with { Returning = [] });
+        return WithCurrent(round.WithTies([.. round.Ties.Select((t, i) => i == at ? t with { Through = null } : t)]) with
+        {
+            Out = [.. round.Out.Except(round.Ties[at].Players)],
+            Returning = [],
+        });
     }
 
     /// <summary>
@@ -87,5 +110,51 @@ public sealed partial record Tournament
         var level = order.Where(p => result(p).Equals(last)).ToList();
         var first = order.TakeWhile(p => !result(p).Equals(last)).Count();
         return ([.. order.Skip(first + level.Count)], new(level, stay - first));
+    }
+
+    /// <summary>
+    /// A place at a table as it counts for going on: players who share second place take the second and the third.
+    /// </summary>
+    /// <param name="Group">The same for players who share a place at one table, whatever their totals: which of these places is whose is open.</param>
+    private sealed record TableSlot(int Player, int Slot, int Points, int Rank, (int Table, int Place) Group)
+    {
+        /// <summary>How this place compares with another: above 0 when it is ahead.</summary>
+        public int Against(TableSlot other) => (-Slot, Points, -Rank).CompareTo((-other.Slot, other.Points, -other.Rank));
+    }
+
+    /// <summary>The places of the players still in, by <paramref name="ranks"/> in the standings: 0 without a result at a table, and behind the last where someone replaced them.</summary>
+    private List<TableSlot> TableSlots(TournamentRound round, IReadOnlyDictionary<int, int> ranks)
+    {
+        var slots = new List<TableSlot>();
+        foreach (var (player, rank) in ranks.OrderBy(r => r.Value))
+        {
+            if (round.ReplacementOf(player) is { } absence) slots.Add(new(player, TableSize + 1, PenaltyOf(round, absence), rank, (-player, 0)));
+            else if (round.TableOf(player) is not { Result: { } result } table) slots.Add(new(player, 0, 0, rank, (-player, 0)));
+            else
+            {
+                var place = PlaceOf(result, Seat(table, player));
+                var before = slots.Count(s => s.Group == (table.Number, place));
+                slots.Add(new(player, place + before, result.Points[Seat(table, player)], rank, (table.Number, place)));
+            }
+        }
+        return slots;
+    }
+
+    /// <summary>Who goes out when this many stay by their places at the tables, and the ties: at one table for its last place, or between tables for the last of all.</summary>
+    private static (IReadOnlyList<int> Out, IReadOnlyList<CutTie> Ties) CutByTable(List<TableSlot> slots, int stay)
+    {
+        if (slots.Count <= stay) return ([], []);
+        var order = slots.OrderByDescending(s => s, Comparer<TableSlot>.Create((a, b) => a.Against(b))).ToList();
+        var ties = new List<CutTie>();
+        void Add(IEnumerable<TableSlot> level, int places) => ties.Add(new([.. level.Select(s => s.Player)], places));
+
+        // The last place of all, between players of different tables who are level: with whoever could swap places with them.
+        var last = order[stay].Against(order[stay - 1]) == 0 ? order.Where(s => s.Against(order[stay]) == 0).Select(s => s.Group).ToHashSet() : [];
+        var stays = order.Take(stay).ToHashSet();
+        if (last.Count > 0) Add(order.Where(s => last.Contains(s.Group)), order.Take(stay).Count(s => last.Contains(s.Group)));
+        foreach (var group in order.GroupBy(s => s.Group).Where(g => !last.Contains(g.Key)))
+            if (group.Count(stays.Contains) is var places && places > 0 && places < group.Count()) Add(group, places);
+        var open = ties.SelectMany(t => t.Players).ToHashSet();
+        return ([.. order.Skip(stay).Select(s => s.Player).Where(p => !open.Contains(p))], ties);
     }
 }
