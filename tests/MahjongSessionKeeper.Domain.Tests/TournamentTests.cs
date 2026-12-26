@@ -533,6 +533,35 @@ public sealed class TournamentTests
         Assert.Contains(t.Current.Ties, x => x.Places == 1 && x.Players.Order().SequenceEqual(pair.Order()));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void By_total_score_first_places_break_a_tie_and_no_other_place_does(bool share)
+    {
+        var rules = Rules(TournamentFormat.Elimination) with { Game = SettingsSnapshot.From(ZungJungSettings.Default with { SplitTies = share }), OutPerRound = 4 };
+        Tournament After(params int[][] scores) => Finish(Make(8, rules).PairNextRound(new Random(1), Code), scores);
+
+        // South and West of the first table are level for the last place: second or third by seat, but the organizer decides.
+        var t = After([50, 0, 0, -50], [40, 30, -10, -60]);
+        Assert.Equal(t.Current!.Tables[0].Seats.Skip(1).Take(2).Order(), t.OpenTie!.Players.Order());
+        Assert.Equal(1, t.OpenTie.Places);
+
+        // Level at the top: the seat rule gives East the only first place, and that counts.
+        t = After([10, 10, -10, -10], [40, 30, 20, -90]);
+        var pair = t.Current!.Tables[0].Seats.Take(2).ToList();
+        if (share) Assert.Equal(pair.Order(), t.OpenTie!.Players.Order());
+        else
+        {
+            Assert.Null(t.OpenTie);
+            Assert.Contains(t.In, p => p.Id == pair[0]);
+            Assert.DoesNotContain(t.In, p => p.Id == pair[1]);
+        }
+
+        // Also when all four end where they started.
+        t = After([0, 0, 0, 0], [40, 30, 20, -90]);
+        Assert.Equal(share ? [1, 1, 1, 1] : [1, 0, 0, 0], t.Current!.Tables[0].Seats.Select(p => t.Standings().Single(r => r.Player == p).Firsts));
+    }
+
     [Fact]
     public void Ties_at_several_tables_are_decided_one_by_one()
     {

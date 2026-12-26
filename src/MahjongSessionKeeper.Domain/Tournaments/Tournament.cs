@@ -783,7 +783,7 @@ public sealed partial record Tournament
                     carried.Add(total);
                 }
                 // Nobody came first at a table that didn't play.
-                if (table?.Result is { } result && PlaceOf(result, seat) == 1 && (result.Scores.Distinct().Count() > 1 || result.Points.Max() > 0)) firsts++;
+                if (table?.Result is { Played: true } result && PlaceOf(result, seat) == 1) firsts++;
             }
             int? gone = outAfter.TryGetValue(p.Id, out var number) ? number : null;
             var row = new StandingRow(0, p.Id, total, firsts, points, gone, p.Withdrawn, p.Disqualified, score, carried);
