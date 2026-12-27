@@ -2892,6 +2892,20 @@ input[type=time] {
         .scoreboard .actions {
             gap: 0.55rem;
         }
+
+        /* The lines that split the last changes take their room from around them. */
+        .scoreboard .seats.split {
+            gap: 0.35rem;
+            margin-bottom: 0.7rem;
+        }
+
+            .scoreboard .seats.split .seat {
+                padding-block: 0.3rem;
+            }
+
+        .scoreboard .tool-chip {
+            min-height: 2.4rem;
+        }
 }
 
 .page-header .back + h1 {
@@ -3154,6 +3168,8 @@ input[type=time] {
                 display: inline;
                 margin-left: 0.4rem;
             }
+
+        .seat.with-riichi > .delta-parts { margin-top: 0.2rem; }
 }
 
 .seat.in-riichi .seat-name::after {
@@ -3660,4 +3676,69 @@ a.guest-patterns-button {
 
 .prerendered .opening::after {
     content: " " var(--blazor-load-percentage-text, "");
+}
+
+/* ---- What a point change is made of: the hand, the honba, the riichi sticks (Components/DeltaPartsLine.razor) ---- */
+
+.delta-parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1em 0.7em;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+}
+
+.delta-part { white-space: nowrap; }
+.delta-part b { font-weight: 700; color: var(--text); }
+
+/* A riichi stick: white, with its red dot. */
+.stick-icon {
+    display: inline-block;
+    width: 2em;
+    height: 0.42em;
+    vertical-align: 0.16em;
+    border-radius: 0.12em;
+    background: radial-gradient(circle at center, #d3281c 0.13em, transparent 0.16em), #fbf6e6;
+    box-shadow: 0 0 0 0.05em rgba(0, 0, 0, 0.35);
+}
+
+/* On a phone: a line of its own across the player's row. */
+.seat > .delta-parts {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-top: -0.6rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+}
+
+/* While a win is entered: under the player's payment. */
+.payments li { flex-wrap: wrap; }
+
+.payments .delta-parts {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    font-size: 0.85rem;
+}
+
+.big-seat-change .delta-parts { font-size: 2.3vmin; }
+
+.sheet-open {
+    padding: 0;
+    min-height: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.score-sheet tr.sheet-part > * {
+    font-size: 0.8rem;
+    font-weight: 400;
+    border-bottom-style: dashed;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.score-sheet tr.sheet-part .sheet-hand {
+    padding-left: 0.9rem;
+    color: var(--muted);
 }

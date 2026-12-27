@@ -30,9 +30,19 @@
                         var index = i;
                         var hand = Session.Hands[i];
                         var win = hand as WinRecord;
+                        var parts = Session.PartsOf(index);
                         <tr class="@(win is null ? "draw" : "")">
                             <th scope="row" class="sheet-hand">
-                                <span class="sheet-round">@L.RoundMarkup(Session, index)</span>
+                                @if (parts.Mixed)
+                                {
+                                    <button type="button" class="link sheet-open" aria-expanded="@opened.Contains(index)" @onclick="() => { if (!opened.Remove(index)) opened.Add(index); }">
+                                        <span class="sheet-round">@L.RoundMarkup(Session, index)</span> <span aria-hidden="true">@(opened.Contains(index) ? "▴" : "▾")</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <span class="sheet-round">@L.RoundMarkup(Session, index)</span>
+                                }
                             </th>
                             @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                             {
@@ -52,6 +62,12 @@
                                 }
                             </td>
                         </tr>
+                        @if (parts.Mixed && opened.Contains(index))
+                        {
+                            @PartRow(win is null ? L.H("Tenpai", "聽牌", "聴牌") : L.H("Hand", "和牌", "和了"), parts.Hand)
+                            @PartRow(L.H("Honba", "本場", "本場"), parts.Honba)
+                            @PartRow(L.H("Sticks", "立直棒", "リーチ棒"), parts.Sticks)
+                        }
                         @if (Session.PositionOf(index + 1).Round / 2 > Session.PositionOf(index).Round / 2)
                         {
                             var first = BlockStart(index);
@@ -131,6 +147,19 @@
 
     /// <summary>Opens the win screen of a hand (by its index). Without it the sheet has no buttons.</summary>
     [Parameter] public EventCallback<int> OnShowHand { get; set; }
+
+    /// <summary>The hands opened to show what their points are made of.</summary>
+    private readonly HashSet<int> opened = [];
+
+    private RenderFragment PartRow(MarkupString label, IReadOnlyList<int> points) => points.All(p => p == 0) ? @<text></text> :
+        @<tr class="sheet-part">
+            <th scope="row" class="sheet-hand">@label</th>
+            @foreach (var p in points)
+            {
+                <td class="@(p > 0 ? "up" : p < 0 ? "down" : "")">@(p == 0 ? "–" : Labels.Signed(p))</td>
+            }
+            <td></td>
+        </tr>;
 
     /// <summary>What changed the scores at the table outside a hand. Penalties have a row of their own.</summary>
     private IEnumerable<PointAdjustment> Counted => Session.Adjustments.Where(a => a is { AtEnd: false, DeadHand: false, Warning: false });

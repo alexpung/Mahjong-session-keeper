@@ -268,6 +268,7 @@
                         @* Below the buttons, which must stay at hand. *@
                         <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
                         <ol class="seats" aria-label="@L.T("Players")">
+                            @{ var parts = s.LastHandParts; }
                             @foreach (var i in s.IsOver ? Enumerable.Range(0, 4).OrderBy(x => SessionText.Rank(s, x)) : Enumerable.Range(0, 4).Select(x => (s.DealerSeat + x) % 4))
                             {
                                 <li class="seat @(i == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[i] ? "in-riichi" : "") @(i == seat ? "mine" : "")">
@@ -291,6 +292,10 @@
                                             <small class="@(last > 0 ? "up" : "down")">@Labels.Signed(last)</small>
                                         }
                                     </span>
+                                    @if (!s.IsOver)
+                                    {
+                                        <DeltaPartsLine Parts="parts" Seat="i" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
+                                    }
                                 </li>
                             }
                         </ol>

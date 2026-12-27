@@ -32,6 +32,7 @@ else
             <p class="banner">@L.H("Session over.") @L.H(s.EndReason!)</p>
         }
         <ol class="seats">
+            @{ var parts = s.LastHandParts; }
             @for (var i = 0; i < GameSession.PlayerCount; i++)
             {
                 var seat = i;
@@ -52,6 +53,7 @@ else
                             @(asking == $"riichi{seat}" ? s.PendingRiichi[seat] ? L.H("Take back?", "取消？", "取消？") : L.H("Sure?", "確定？", "確定？") : L.H("Riichi", "立直", "リーチ"))
                         </button>
                     }
+                    <DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                 </li>
             }
         </ol>

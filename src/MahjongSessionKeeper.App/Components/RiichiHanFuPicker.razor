@@ -55,7 +55,8 @@
         var basePoints = RiichiPoints.BasePoints(value, Settings);
         var position = Session.Position;
         var riichi = Session.PendingRiichi.ToArray();
-        var deltas = Payments?.Invoke(value, null) ?? RiichiPoints.WinDeltas(basePoints, Winner, Discarder, position.Dealer, position.Honba, riichi, position.Pot);
+        var parts = Payments?.Invoke(value, null) ?? DeltaParts.OfWin(basePoints, Winner, Discarder, position, riichi);
+        var deltas = parts.Total;
         var points = RiichiPoints.HandPayments(basePoints, Winner, Discarder, position.Dealer)[Winner];
         <div class="score-preview">
             <h2>@L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点")</h2>
@@ -63,7 +64,7 @@
             <ul class="payments">
                 @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                 {
-                    <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span></li>
+                    <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span><DeltaPartsLine Parts="parts" Seat="seat" /></li>
                 }
             </ul>
             <button type="button" class="primary" @onclick="() => OnConfirm.InvokeAsync(value)">@L.H("Record win")</button>
@@ -78,7 +79,7 @@
     [Parameter] public int Winner { get; set; }
     [Parameter] public int? Discarder { get; set; }
     /// <summary>What each seat pays or gets, when this isn't the only win on its discard.</summary>
-    [Parameter] public Func<RiichiValue, bool?, int[]>? Payments { get; set; }
+    [Parameter] public Func<RiichiValue, bool?, DeltaParts>? Payments { get; set; }
     [Parameter] public EventCallback<RiichiValue> OnConfirm { get; set; }
 
     private static readonly int[] FuChoices = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];

@@ -221,7 +221,7 @@
                 <ul class="payments">
                     @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
                     {
-                        <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span></li>
+                        <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span><DeltaPartsLine Parts="outcome.Parts" Seat="seat" /></li>
                     }
                 </ul>
             }

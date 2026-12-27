@@ -892,3 +892,16 @@
     .win-voice-credit { font-size: 2.4vw; top: auto; bottom: 5vw; left: 0; right: 0; text-align: center; }
     .win-dora .tile { width: 6vw; }
 }
+
+/* What each payment is made of, on a second line in its plaque. */
+.win-payment { flex-wrap: wrap; row-gap: 0; }
+.win-payment-name { flex: 1 1 0; }
+
+.win-payment .delta-parts {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    font-size: 0.62em;
+    color: inherit;
+}
+
+    .win-payment .delta-part b { color: inherit; }
