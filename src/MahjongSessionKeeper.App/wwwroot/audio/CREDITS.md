@@ -5,6 +5,9 @@ The spoken calls in `ja/` (riichi, the yaku and the limit hands, in Japanese) we
 The free plan asks for the credit "elevenlabs.io" wherever the clips are published, and doesn't allow
 commercial use. Each MP3's title tag also carries "(elevenlabs.io)".
 
+The calls of the local yaku in `ja/` (daisharin, sanrenkou and the like: "Starter plan" in their comment
+tag) were made later with the same voice, on the paid Starter plan.
+
 The calls in `yue/` (the Zung Jung patterns, in Cantonese) were also generated with **elevenlabs.io**
 (model v4, voice "Cathy – Natural Hong Kong Cantonese"), on the paid Starter plan. The title tags carry
 the same credit.

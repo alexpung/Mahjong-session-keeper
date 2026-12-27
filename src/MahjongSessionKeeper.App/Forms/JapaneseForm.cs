@@ -40,6 +40,7 @@ public sealed class JapaneseForm
     public int? TargetScore { get; set; } = JapaneseSettings.DefaultReturnScore;
     public MultipleRon MultipleRon { get; set; } = Defaults.MultipleRon;
     public bool Renhou { get; set; } = Defaults.Renhou;
+    public LocalYaku LocalYaku { get; set; }
     public bool SplitTies { get; set; } = Defaults.SplitTies;
     public bool AbortiveDraws { get; set; } = Defaults.AbortiveDraws;
     public bool TripleRonDraw { get; set; } = Defaults.TripleRonDraw;
@@ -58,6 +59,9 @@ public sealed class JapaneseForm
     public bool NeedsTarget => LengthChoice == SessionLengthChoice.Rounds && (PlayOnUntilReturnScore || DealerMayEndInLead);
 
     public bool ThreePlayers => Table != RiichiTable.FourPlayers;
+
+    /// <summary>The local yaku this many players can make.</summary>
+    public LocalYaku Offered => ThreePlayers ? LocalYaku.All & ~LocalYaku.FourPlayersOnly : LocalYaku.All;
 
     /// <summary>The uma choices for this many players.</summary>
     public IReadOnlyList<(int Small, int Large)> Umas => ThreePlayers ? ThreePlayerUmaChoices : UmaChoices;
@@ -96,6 +100,7 @@ public sealed class JapaneseForm
         StackYakuman = p.StackYakuman;
         MultipleRon = p.MultipleRon;
         Renhou = p.Renhou;
+        LocalYaku = p.LocalYaku;
         SplitTies = p.SplitTies;
         AbortiveDraws = p.AbortiveDraws;
         TripleRonDraw = p.TripleRonDraw;
@@ -185,6 +190,7 @@ public sealed class JapaneseForm
         TargetScore = NeedsTarget ? TargetScore!.Value : ReturnScore!.Value,
         MultipleRon = MultipleRon,
         Renhou = Renhou,
+        LocalYaku = LocalYaku & Offered,
         SplitTies = SplitTies,
         AbortiveDraws = AbortiveDraws,
         TripleRonDraw = TripleRonDraw && !ThreePlayers && AbortiveDraws && MultipleRon != MultipleRon.HeadBump,

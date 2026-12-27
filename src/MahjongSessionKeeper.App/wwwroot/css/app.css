@@ -249,6 +249,22 @@ select, input[type=number] {
         accent-color: var(--accent);
     }
 
+.local-yaku summary {
+    padding: 0.6rem 0;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.local-yaku .choice {
+    align-items: flex-start;
+    padding: 0.4rem 0;
+}
+
+    .local-yaku .choice small {
+        display: block;
+        color: var(--muted);
+    }
+
 .errors {
     margin: 0;
     padding: 0.75rem 1rem 0.75rem 2rem;
@@ -2299,9 +2315,10 @@ button.guest-last {
 
     .guide-pattern h4 {
         display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         justify-content: space-between;
-        gap: 0.75rem;
+        gap: 0 0.75rem;
         margin: 0;
         font-size: 1rem;
     }
@@ -2322,6 +2339,7 @@ button.guest-last {
 
 .guide-points {
     flex: none;
+    margin-left: auto;
     color: var(--accent);
     font-variant-numeric: tabular-nums;
 }

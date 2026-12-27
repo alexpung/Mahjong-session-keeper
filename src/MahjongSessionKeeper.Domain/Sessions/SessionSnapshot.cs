@@ -218,6 +218,7 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? TargetScore { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MultipleRon? MultipleRon { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LocalYaku? LocalYaku { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
 
     /// <summary>See <see cref="RulesetSettings.TiesShared"/>.</summary>
@@ -266,6 +267,7 @@ public sealed record SettingsSnapshot
             TargetScore = j.TargetScore == j.ReturnScore ? null : j.TargetScore,
             MultipleRon = j.MultipleRon,
             Renhou = j.Renhou,
+            LocalYaku = j.LocalYaku == Rules.Japanese.LocalYaku.None ? null : j.LocalYaku,
             SplitTies = j.SplitTies,
             AbortiveDraws = j.AbortiveDraws,
             NagashiMangan = j.NagashiMangan,
@@ -349,6 +351,7 @@ public sealed record SettingsSnapshot
                     TargetScore = TargetScore ?? ReturnScore ?? JapaneseSettings.DefaultReturnScore,
                     MultipleRon = Defined(MultipleRon ?? JapaneseSettings.Default.MultipleRon),
                     Renhou = Renhou ?? JapaneseSettings.Default.Renhou,
+                    LocalYaku = (LocalYaku ?? 0) is var local && (local & ~Rules.Japanese.LocalYaku.All) == 0 ? local : throw new FormatException("Unknown local yaku."),
                     SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
                     NagashiMangan = NagashiMangan ?? JapaneseSettings.Default.NagashiMangan,
