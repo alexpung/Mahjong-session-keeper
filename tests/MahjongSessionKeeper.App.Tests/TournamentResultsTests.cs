@@ -32,7 +32,9 @@ public class TournamentResultsTests
     private static Tournament Finish(Tournament t) =>
         t.FinishRound(t.Current!.Tables.ToDictionary(x => x.Number, _ => new TableResult([40000, 30000, 20000, 10000], [523, 100, -200, -423], [1, 2, 3, 4])), T0.AddHours(1));
 
-    private static IReadOnlyList<IReadOnlyList<Cell>> Rows(Tournament t, int sheet) => TournamentResults.Sheets(English, t)[sheet].Rows;
+    private static IReadOnlyList<IReadOnlyList<Cell>> Rows(Tournament t, int sheet) => Rows(t, sheet, []);
+
+    private static IReadOnlyList<IReadOnlyList<Cell>> Rows(Tournament t, int sheet, IReadOnlyList<LiveTable> live) => TournamentResults.Sheets(English, t, live, T0)[sheet].Rows;
 
     private static string[] Heads(Tournament t, int sheet) => [.. Rows(t, sheet)[2].Select(c => c.Text!)];
 
@@ -129,11 +131,61 @@ public class TournamentResultsTests
     }
 
     [Fact]
+    public void A_backup_during_a_round_has_every_table_as_it_stands()
+    {
+        var t = Play(Make(Riichi, [.. Enumerable.Range(1, 17).Select(i => $"P{i}")])).AddSubstitutes(["Sub"], Code);
+        t = Play(t, finish: false);
+        var round = t.Current!;
+        var gone = round.Tables[0].Seats[1];
+        t = t.Replace(gone, t.Players.Single(p => p.Substitute).Id, 2000, disqualify: false);
+        TablePenalty warning = new(3, PenaltyKind.Warning, 0, AdjustmentReason.Conduct, null, null, T0);
+        LiveTable[] live =
+        [
+            new(1, [33000, 25000, 25000, 17000], 3, new(0, 2, 1), false, false, [230, 0, 0, -230], [1, 2, 3, 4]) { Penalties = [warning], FormerPenalties = new Dictionary<int, int> { [gone] = 1000 } },
+            new(2, [40000, 30000, 20000, 10000], 9, new(1, 3, 0), true, false, [300, 100, -100, -300], [1, 2, 3, 4]),
+            new(3, [25000, 25000, 25000, 25000], 0, new(0, 0, 0), false, false),
+            new(4, [25000, 25000, 25000, 25000], 0, new(0, 0, 0), false, false, [0, -200, 0, 0], [1, 2, 3, 4]), // only a penalty so far
+        ];
+
+        // The ranking is that of the finished round.
+        Assert.Equal(["#", "Player", "Round 1", "Total", "First places", "Note"], Heads(t, 0));
+        Assert.StartsWith("Not over yet: round 2 is being played.", Rows(t, 0, live)[1][0].Text);
+
+        var rows = Rows(t, 1, live).Skip(3).Where(r => r[0].Text == "Round 2").ToList();
+        Assert.Equal(18, rows.Count); // 16 at tables, the replaced player and the one sitting out
+        Assert.Equal([33000m, 1m, 23m], rows[0].Skip(4).Take(3).Select(c => c.Number!.Value));
+        Assert.Equal("playing: East 3, 1 honba", rows[0][7].Text);
+        Assert.Equal($"replaced {t.NameOf(gone)} · playing: East 3, 1 honba", rows[1][7].Text);
+        Assert.Equal((t.NameOf(gone), -3m, "was replaced"), (rows[4][3].Text!, rows[4][6].Number!.Value, rows[4][7].Text!));
+        Assert.All(rows.Skip(5).Take(4), r => Assert.Equal("finished", r[7].Text));
+        Assert.All(rows.Skip(9).Take(4), r => Assert.Equal((null, null, "not started"), (r[4].Number, r[6].Number, r[7].Text)));
+        Assert.All(rows.Skip(13).Take(4), r => Assert.Null(r[5].Number));
+        Assert.Equal(-20m, rows[14][6].Number);
+        Assert.Equal("sat out", rows[17][7].Text);
+
+        Assert.Contains(Rows(t, 2, live), r => r.Count > 4 && r[4].Text == "Warning");
+        Assert.NotEmpty(TournamentResults.File(English, t, live, T0));
+    }
+
+    [Fact]
+    public void A_backup_before_the_round_starts_has_the_seats()
+    {
+        var t = Make(Riichi, "Ann", "Ben", "Cai", "Dee").PairNextRound(new Random(1), Code);
+        var rows = Rows(t, 1).Skip(3).ToList();
+        Assert.Equal(t.Current!.Tables[0].Seats.Select(t.NameOf), rows.Select(r => r[3].Text));
+        Assert.All(rows, r => Assert.Equal("not started", r[7].Text));
+    }
+
+    [Fact]
+    public void A_backup_is_named_after_its_time() =>
+        Assert.Equal($"Open - backup {T0.ToLocalTime():yyyy-MM-dd HHmm}.xlsx", TournamentResults.FileName(English, new Tournament { Name = "Open" }, T0));
+
+    [Fact]
     public void The_file_holds_the_cells_whatever_the_names()
     {
         string[] names = ["=1+1", "<b>&\"", "麻雀🀄", "a\u0001b"];
         var t = Play(Make(Riichi with { Rounds = 1 }, names));
-        using var zip = new ZipArchive(new MemoryStream(TournamentResults.File(English, t)));
+        using var zip = new ZipArchive(new MemoryStream(TournamentResults.File(English, t, [], T0)));
         XDocument Part(string path)
         {
             using var stream = zip.GetEntry(path)!.Open();
@@ -155,5 +207,5 @@ public class TournamentResultsTests
     [InlineData("Winter: Open 1/2", "Winter  Open 1 2 - results.xlsx")]
     [InlineData("冬季大賽", "冬季大賽 - results.xlsx")]
     [InlineData("???", "results.xlsx")]
-    public void The_file_is_named_after_the_tournament(string name, string file) => Assert.Equal(file, TournamentResults.FileName(English, new Tournament { Name = name }));
+    public void The_file_is_named_after_the_tournament(string name, string file) => Assert.Equal(file, TournamentResults.FileName(English, new Tournament { Name = name, EndedEarly = true }, T0));
 }
