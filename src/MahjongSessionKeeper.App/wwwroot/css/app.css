@@ -3130,6 +3130,7 @@ input[type=time] {
 
 .guide-photo-mark {
     position: absolute;
+    box-sizing: border-box;
     border: 2px solid var(--accent);
     border-radius: 0.3rem;
 }
