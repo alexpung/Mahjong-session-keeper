@@ -21,6 +21,9 @@ public sealed record HandOutcome(bool Allowed, long Rank, (string En, string Zh,
     string? Note, int[]? Deltas, (string En, string Zh, string Ja) Short, object Result)
 {
     public Func<Lang, string>? Subtitle { get; init; }
+
+    /// <summary>Riichi: what <see cref="Deltas"/> are made of.</summary>
+    public DeltaParts? Parts { get; init; }
 }
 
 /// <summary>The ruleset's side of the hand editor: what makes a hand complete and what it scores.</summary>
@@ -127,7 +130,7 @@ public sealed class RiichiContext
 /// <summary>Riichi: yaku, han and fu, and the payments with honba and riichi sticks.</summary>
 /// <param name="payments">What each seat pays or gets for a value and riichi, when the hand isn't the only win on its discard.</param>
 public sealed class RiichiHandScoring(GameSession session, JapaneseSettings settings, int winner, int? discarder, RiichiContext context,
-    Func<RiichiValue, bool?, int[]>? payments = null) : HandScoring
+    Func<RiichiValue, bool?, DeltaParts>? payments = null) : HandScoring
 {
     private bool SelfDrawn => discarder is null;
 
@@ -157,8 +160,8 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
         var position = session.Position;
         var riichi = session.PendingRiichi.ToArray();
         riichi[winner] = context.Riichi != RiichiCall.None;
-        var deltas = score.IsValid
-            ? payments?.Invoke(score.Value, riichi[winner]) ?? RiichiPoints.WinDeltas(score.BasePoints, winner, discarder, position.Dealer, position.Honba, riichi, position.Pot)
+        var parts = score.IsValid
+            ? payments?.Invoke(score.Value, riichi[winner]) ?? DeltaParts.OfWin(score.BasePoints, winner, discarder, position, riichi)
             : null;
         var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer)[winner] : 0;
         var lines = score.Yaku.Select(y => y.Number switch
@@ -169,10 +172,11 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
         return new HandOutcome(
             score.IsValid, score.IsValid ? score.BasePoints * 100L + score.Value.Han : -1,
             score.IsValid ? ($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点") : ("No yaku", "無役", "役なし"),
-            lines, score.Note, deltas,
+            lines, score.Note, parts?.Total,
             score.IsValid ? ($"{points:N0}", $"{points:N0}", $"{points:N0}") : ("–", "–", "–"),
             new ScoredRiichiHand(hand, score))
         {
+            Parts = parts,
             Subtitle = score.IsValid ? L => RiichiText.HanFu(L, score.Value, settings) : null,
         };
     }

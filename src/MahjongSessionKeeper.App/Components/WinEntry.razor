@@ -327,10 +327,10 @@
     /// What another winner on the same discard changes for each seat. The honba and the sticks depend on who else
     /// won, so this is worked out by recording it on a copy.
     /// </summary>
-    private int[] AlsoPayments(RiichiValue value, bool? declared)
+    private DeltaParts AlsoPayments(RiichiValue value, bool? declared)
     {
         var after = (HanFu(value) with { Riichi = declared }).ApplyTo(Session, winner!.Value, Session.LastHandStart, DateTimeOffset.UtcNow);
-        return [.. after.LastHandDeltas.Zip(Session.LastHandDeltas, (now, before) => now - before)];
+        return after.LastHandParts.Since(Session.LastHandParts);
     }
 
     private void PickWinner(int seat)

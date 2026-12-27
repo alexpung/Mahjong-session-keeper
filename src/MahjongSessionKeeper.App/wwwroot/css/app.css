@@ -3697,6 +3697,15 @@ a.guest-patterns-button {
 
 .seat.with-riichi > .delta-parts { margin-top: 0.2rem; }
 
+/* While a win is entered: under the player's payment. */
+.payments li { flex-wrap: wrap; }
+
+.payments .delta-parts {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    font-size: 0.85rem;
+}
+
 .big-seat-change .delta-parts { font-size: 2.3vmin; }
 
 .sheet-open {

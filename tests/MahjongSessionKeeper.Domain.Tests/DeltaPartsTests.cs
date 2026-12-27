@@ -72,10 +72,16 @@ public class DeltaPartsTests
                 if (random.Next(3) == 0) { s = s.RecordRiichiDraw([.. Enumerable.Range(0, 4).Select(_ => random.Next(2) == 0)], false, T0); continue; }
                 var winner = random.Next(4);
                 int? discarder = random.Next(2) == 0 ? null : (winner + random.Next(1, 4)) % 4;
-                s = s.RecordRiichiWin(winner, discarder, new RiichiValue(random.Next(1, 9), 30), [], T0);
+                var value = new RiichiValue(random.Next(1, 9), 30);
+                var preview = DeltaParts.OfWin(RiichiPoints.BasePoints(value, JapaneseSettings.Default), winner, discarder, s.Position, s.PendingRiichi);
+                s = s.RecordRiichiWin(winner, discarder, value, [], T0);
                 var win = (WinRecord)s.Hands[^1];
                 var p = s.PartsOf(s.Hands.Count - 1);
                 Assert.Equal(win.HandValue, p.Hand[winner]);
+                Assert.Equal(win.Deltas.ToArray(), preview.Total);
+                Assert.Equal(p.Hand.ToArray(), preview.Hand.ToArray());
+                Assert.Equal(p.Honba.ToArray(), preview.Honba.ToArray());
+                Assert.Equal(p.Sticks.ToArray(), preview.Sticks.ToArray());
                 Assert.Equal(0, p.Hand.Sum());
                 Assert.Equal(0, p.Honba.Sum());
             }
