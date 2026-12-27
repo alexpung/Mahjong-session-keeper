@@ -98,7 +98,7 @@
                 <button type="button" class="tool-chip @(Context.NorthDora == count ? "on" : "")" aria-pressed="@(Context.NorthDora == count)" @onclick="() => Set(() => Context.NorthDora = count)">@count</button>
             }
         </div>
-        <p class="hint small">@L.H("Each North set aside is a dora. Leave them out of the tiles in hand.", "每張拔出的北計一隻寶牌，不要加入手牌。", "抜いた北は1枚につきドラ1つです。手牌には入れないでください。")</p>
+        <p class="hint small">@L.H("Each North set aside is a dora. Norths laid beside the hand in a photo are counted here for you. They aren't shown under “Tiles in hand”.", "每張拔出的北計一隻寶牌。相片中放在手牌旁邊的北會自動計入這裏，不會在「手牌」顯示。", "抜いた北は1枚につきドラ1つです。写真で手牌の横に置いた北は、ここに自動で数えます。「手牌」には表示されません。")</p>
     }
     @if (picking is { } p)
     {
