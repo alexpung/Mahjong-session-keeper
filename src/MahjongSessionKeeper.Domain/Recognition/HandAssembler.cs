@@ -676,18 +676,63 @@ public static class HandAssembler
         if (row.Any(i => hand.Any(h => !row.Contains(h) &&
             Math.Abs(detections[h].CenterY - detections[i].CenterY) < 0.5 * Long(detections[i])))) return false;
 
-        var rest = Arrange(detections, out _, photoHeight, row);
-        var melds = FindMelds(detections, rest);
-        var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
-        var concealed = rest.Where((_, i) => !inMelds.Contains(i)).Select(t => t.Tile).ToList();
-        var count = concealed.Count + 3 * melds.Count;
+        var (count, concealed, melds) = Without(detections, row, photoHeight);
         if (count == 14) return true;
         if (count != 13) return false;
         if (row.Count > 1 || concealed.Any(t => t is null)) return row.Count > 1;
         var last = Tile.Parse(detections[row[0]].Label);
-        return !ZungJungScorer.IsComplete(new WinningHand([.. concealed.Select(t => t!.Value), last],
-            [.. melds.Select(m => m.Meld)], last, false, Wind.East));
+        return !Completes(concealed, melds, last);
     }
+
+    /// <summary>
+    /// Three-player riichi: the Norths set aside as dora, laid in line with the hand or its melds but clear of the other
+    /// tiles. They count as set aside only when the hand is whole without them (13 tiles, or 14 with the winning one; a kong
+    /// counts as three). With 13, a North on its own that completes the hand is the winning tile instead. A North off the
+    /// hand's rows is left to <see cref="FindIndicators"/>, and a pung with a tile turned sideways is a meld.
+    /// </summary>
+    /// <returns>Detection indices, left to right.</returns>
+    public static IReadOnlyList<int> FindNorthsSetAside(IReadOnlyList<Detection> detections, double photoHeight = 0)
+    {
+        ArgumentNullException.ThrowIfNull(detections);
+        var north = Tile.Wind(4);
+        var hand = Arrange(detections, out var strays, photoHeight).Select(t => t.DetectionIndex).ToList();
+        var tiles = hand.Concat(strays).Distinct().ToList();
+        var groups = new List<List<int>>();
+        foreach (var i in tiles.Where(i => detections[i].Label == north.ToString() && detections[i].Confidence >= MinConfidence))
+        {
+            var touching = groups.Where(g => g.Any(j => Apart(detections[i], detections[j]) <= NorthApart)).ToList();
+            var merged = touching.SelectMany(g => g).Append(i).ToList();
+            groups.RemoveAll(touching.Contains);
+            groups.Add(merged);
+        }
+        groups.RemoveAll(g => (g.Count > 2 && g.Any(i => Aspect(detections[i]) > 1.0))
+            || tiles.Any(j => !g.Contains(j) && g.Any(i => Apart(detections[i], detections[j]) <= NorthApart)));
+        var others = hand.Where(i => !groups.Any(g => g.Contains(i))).ToList();
+        groups.RemoveAll(g => !g.Any(i => others.Any(h => Math.Abs(detections[h].CenterY - detections[i].CenterY) < 0.5 * Long(detections[i]))));
+        var norths = groups.SelectMany(g => g).ToList();
+        if (norths.Count is 0 or > 4) return [];
+
+        var (count, concealed, melds) = Without(detections, norths, photoHeight);
+        if (count is not (13 or 14)) return [];
+        if (count == 13 && groups.FirstOrDefault(g => g.Count == 1) is { } alone && Completes(concealed, melds, north)) norths.Remove(alone[0]);
+        return [.. norths.OrderBy(i => detections[i].CenterX)];
+    }
+
+    /// <summary>The hand when some tiles are left out of it, and its count with every meld as three.</summary>
+    private static (int Count, List<Tile?> Concealed, List<Meld> Melds) Without(IReadOnlyList<Detection> detections, List<int> leaveOut, double photoHeight)
+    {
+        var rest = Arrange(detections, out _, photoHeight, leaveOut);
+        var melds = FindMelds(detections, rest);
+        var inMelds = melds.SelectMany(m => m.Tiles).ToHashSet();
+        var concealed = rest.Where((_, i) => !inMelds.Contains(i)).Select(t => t.Tile).ToList();
+        return (concealed.Count + 3 * melds.Count, concealed, [.. melds.Select(m => m.Meld)]);
+    }
+
+    private static bool Completes(List<Tile?> concealed, List<Meld> melds, Tile last) => concealed.All(t => t is not null)
+        && ZungJungScorer.IsComplete(new WinningHand([.. concealed.Select(t => t!.Value), last], melds, last, false, Wind.East));
+
+    /// <summary>Norths set aside are more than this share of a tile length from the other tiles.</summary>
+    private const double NorthApart = 0.2;
 
     /// <summary>Two tiles lie side by side, not one above the other.</summary>
     public static bool InOneRow(Detection a, Detection b)

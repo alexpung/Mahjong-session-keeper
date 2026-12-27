@@ -25,7 +25,7 @@
             {
                 <div class="photo-box stray" style="@BoxStyle(photo.Detections[i], photo)"></div>
             }
-            @foreach (var i in indicators)
+            @foreach (var i in indicators.Concat(norths))
             {
                 <div class="photo-box indicator" style="@BoxStyle(photo.Detections[i], photo)"></div>
             }
@@ -35,11 +35,11 @@
             · <a href="@DetectionsUrl(photo)" data-share download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.json")">@L.H("Save what was found", "儲存辨識結果", "認識結果を保存")</a>
         </p>
         <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。", $"{photo.ElapsedMs}ミリ秒で{foundCount}枚の牌を見つけました。写真と見比べて確認してください。")</p>
-        @if (northsApart)
+        @if (norths.Count > 0)
         {
-            <p class="hint small">@L.H("The Norths found apart from the hand (gold on the photo) are counted as set aside. Check the number under Dora below.", "在手牌以外找到的北（相片上以金色標示）已計為拔北。請在下面「寶牌」檢查數目。", "手牌から離れた北（写真では金色）を北抜きとして数えました。下の「ドラ」で枚数を確認してください。")</p>
+            <p class="hint small">@L.H("Norths found beside the hand (gold on the photo) are counted as set aside. Check the number under Dora below.", "在手牌旁邊找到的北（相片上以金色標示）已計為拔北。請在下面「寶牌」檢查數目。", "手牌の横に離して置かれた北（写真では金色）を北抜きとして数えました。下の「ドラ」で枚数を確認してください。")</p>
         }
-        else if (indicators.Count > 0)
+        @if (indicators.Count > 0)
         {
             <p class="hint small">@L.H("Dora indicators found apart from the hand (gold on the photo). After riichi, the top row or left tile is the dora and the bottom row or right tile the ura-dora; without riichi, a single row is all dora. Check them under Dora below.", "在手牌以外找到寶牌指示牌（相片上以金色標示）。立直時，上行或左邊為寶牌，下行或右邊為裏寶牌；沒有立直時，單獨一行全是寶牌。請在下面「寶牌」檢查。", "手牌から離れたドラ表示牌を見つけました（写真では金色）。リーチ時は上の段または左がドラ、下の段または右が裏ドラです。リーチなしの一列は全てドラです。下の「ドラ」で確認してください。")</p>
         }
@@ -259,8 +259,8 @@
     /// <summary>Told the dora and ura-dora indicators found in the photo (once per photo, only when some were found).</summary>
     [Parameter] public Action<IReadOnlyList<Tile>, IReadOnlyList<Tile>, bool>? OnIndicators { get; set; }
 
-    /// <summary>The <see cref="indicators"/> are Norths set aside.</summary>
-    private bool northsApart;
+    /// <summary>Boxes of the Norths set aside, with three players.</summary>
+    private IReadOnlyList<int> norths = [];
 
     /// <summary>Boxes of the dora indicators found in the photo.</summary>
     private IReadOnlyList<int> indicators = [];
@@ -358,25 +358,30 @@
         if (Photo is null) return;
         savedAt = DateTime.Now;
 
-        var detections = Photo.ToDetections();
+        var all = Photo.ToDetections();
+        // The Norths set aside are taken out first, as if they weren't in the photo. The rest keep their place in it by boxes.
+        norths = ThreePlayers ? HandAssembler.FindNorthsSetAside(all, Photo.Height) : [];
+        var aside = norths.Count;
+        var boxes = Enumerable.Range(0, all.Count).Except(norths).ToList();
+        var detections = boxes.Select(i => all[i]).ToList();
         indicators = [];
-        var aside = 0;
-        northsApart = false;
         if (FindDora)
         {
             var (dora, ura) = HandAssembler.FindIndicators(detections, Photo.Height);
+            // A tile that three players leave out can't be an indicator: a stray, or misread.
+            if (ThreePlayers && dora.Concat(ura).Any(i => Tile.TryParse(detections[i].Label, out var t) && !RiichiHand.IsInThreePlayerSet(t)))
+                (dora, ura) = ([], []);
             indicators = [.. dora, .. ura];
-            // With three players, Norths apart from the hand are the ones set aside, not indicators.
-            if (ThreePlayers && indicators.Count > 0 && indicators.All(i => detections[i].Label == North.ToString()))
-                (aside, northsApart) = (indicators.Count, true);
-            else if (indicators.Count > 0)
+            if (indicators.Count > 0)
                 OnIndicators?.Invoke([.. dora.Select(i => Tile.Parse(detections[i].Label))], [.. ura.Select(i => Tile.Parse(detections[i].Label))],
                     dora.Count == 1 && ura.Count == 1 && HandAssembler.InOneRow(detections[dora[0]], detections[ura[0]]));
         }
         var arranged = HandAssembler.Arrange(detections, out strays, Photo.Height, indicators);
-        foundCount = arranged.Count;
+        strays = [.. strays.Select(i => boxes[i])];
+        indicators = [.. indicators.Select(i => boxes[i])];
+        foundCount = arranged.Count + norths.Count;
         var loaded = arranged
-            .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = d.DetectionIndex, NeedsReview = d.NeedsReview, Sideways = d.Sideways, FaceDown = detections[d.DetectionIndex].Label == HandAssembler.FaceDown })
+            .Select(d => new HandTile { Id = nextId++, Tile = d.Tile, Box = boxes[d.DetectionIndex], NeedsReview = d.NeedsReview, Sideways = d.Sideways, FaceDown = detections[d.DetectionIndex].Label == HandAssembler.FaceDown })
             .ToList();
         tiles.AddRange(loaded);
 
@@ -399,10 +404,10 @@
         {
             // Norths set aside next to the hand make it too long by as many.
             var extra = tiles.Count - (14 - 3 * melds.Count);
-            var norths = tiles.Where(t => t.Tile == North).ToList();
-            if (extra > 0 && norths.Count >= extra)
+            var inHand = tiles.Where(t => t.Tile == North).ToList();
+            if (extra > 0 && inHand.Count >= extra)
             {
-                foreach (var north in norths.TakeLast(extra)) tiles.Remove(north);
+                foreach (var north in inHand.TakeLast(extra)) tiles.Remove(north);
                 aside += extra;
             }
             if (aside > 0) OnNorths?.Invoke(aside, true);
@@ -428,7 +433,7 @@
         // were flower tiles, all red ink. A tile guessed into something else than a five isn't drawn red.
         if (RedFiveLimit > 0)
             foreach (var t in loaded)
-                t.Red = t.Box is { } box && detections[box] is { Label: ['0', _], Confidence: >= RedFiveSure };
+                t.Red = t.Box is { } box && all[box] is { Label: ['0', _], Confidence: >= RedFiveSure };
     }
 
     // When the photo was read: names the saved photo and its detections alike.
