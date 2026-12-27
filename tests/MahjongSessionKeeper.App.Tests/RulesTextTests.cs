@@ -3,6 +3,7 @@ using MahjongSessionKeeper.App.Services;
 using MahjongSessionKeeper.Domain.Rules;
 using MahjongSessionKeeper.Domain.Rules.Custom;
 using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Sessions;
 using MahjongSessionKeeper.Domain.Tournaments;
@@ -46,11 +47,37 @@ public class RulesTextTests
             s with { AbortiveDraws = !s.AbortiveDraws }, s with { DoubleWindPairFourFu = !s.DoubleWindPairFourFu }, s with { DealerMayEndInLead = !s.DealerMayEndInLead },
             s with { PlayOnUntilReturnScore = !s.PlayOnUntilReturnScore }, s with { LeftoverSticksToFirst = !s.LeftoverSticksToFirst }, s with { AllowNegativeScores = !s.AllowNegativeScores },
         ];
+        changed = [.. changed, .. RiichiYaku.Local.Select(l => s with { LocalYaku = l.Setting })];
         var texts = changed.Select(Text).Append(Text(s)).ToList();
         Assert.Equal(texts.Count, texts.Distinct().Count());
 
         var target = s with { PlayOnUntilReturnScore = true };
         Assert.NotEqual(Text(target), Text(target with { TargetScore = 35_000 }));
+    }
+
+    [Fact]
+    public void Local_yaku_survive_the_form_and_the_server_and_are_described()
+    {
+        var form = new JapaneseForm { LocalYaku = LocalYaku.All };
+        var settings = form.ToSettings();
+        Assert.Equal(LocalYaku.All, settings.LocalYaku);
+        var json = System.Text.Json.JsonSerializer.Serialize(SettingsSnapshot.From(settings), SessionSnapshot.JsonOptions);
+        Assert.Equal(settings, System.Text.Json.JsonSerializer.Deserialize<SettingsSnapshot>(json, SessionSnapshot.JsonOptions)!.ToSettings());
+        Assert.Throws<FormatException>(() => (SettingsSnapshot.From(settings) with { LocalYaku = (LocalYaku)(1 << 30) }).ToSettings());
+
+        Assert.Equal(LocalYaku.All, RiichiYaku.Local.Aggregate(LocalYaku.None, (sum, l) => sum | l.Setting));
+        foreach (var (_, yaku) in RiichiYaku.Local)
+        {
+            Assert.True(LocalYakuText.Descriptions.ContainsKey(yaku.Name), yaku.Name);
+            Assert.NotNull(Translations.Chinese(yaku.Name));
+            Assert.NotNull(Translations.Japanese(yaku.Name));
+        }
+
+        // Three players have no 2 to 8 Characters.
+        form.Choose(RiichiTable.ThreeTsumoLoss);
+        Assert.Equal(LocalYaku.All & ~LocalYaku.FourPlayersOnly, form.ToSettings().LocalYaku);
+        form.Apply(RiichiPreset.Tenhou);
+        Assert.Equal(LocalYaku.None, form.ToSettings().LocalYaku);
     }
 
     [Theory]

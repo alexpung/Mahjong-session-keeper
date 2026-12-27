@@ -6,7 +6,7 @@ namespace MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
 
 /// <summary>
 /// A sample winning hand for each riichi yaku, for the yaku reference. Each one scores its yaku under the default
-/// rules (with renhou and double yakuman turned on for theirs: the tests check). The winner sits South in an
+/// rules (with renhou, double yakuman and the local yaku turned on for theirs: the tests check). The winner sits South in an
 /// East round unless the yaku needs the dealer's seat. Yaku that are often made with calls show an everyday open
 /// hand rather than a rare closed one.
 /// </summary>
@@ -60,10 +60,27 @@ public static class RiichiYakuExamples
         [RiichiYaku.JunseiChuuren.Name] = Hand("11123455678999m", "5m"),
         [RiichiYaku.Tenhou.Name] = Hand("123m456p789s234s55p", "5p", selfDrawn: true, bonus: RiichiBonus.FirstDraw, seat: Wind.East),
         [RiichiYaku.Chiihou.Name] = Hand("123m456p789s234s55p", "5p", selfDrawn: true, bonus: RiichiBonus.FirstDraw),
+        [RiichiYaku.TsubameGaeshi.Name] = Hand("123m456p789s234s55p", "5p", bonus: RiichiBonus.RiichiDiscard),
+        [RiichiYaku.Kanburi.Name] = Hand("123m456p789s234s55p", "5p", bonus: RiichiBonus.KongDiscard),
+        [RiichiYaku.ShiiaruRaotai.Name] = Hand("55s", "5s", melds: [Meld.Chow(T("1m")), Meld.Chow(T("4p")), Meld.Pung(T("9m")), Meld.Chow(T("6s"))]),
+        [RiichiYaku.Uumensai.Name] = Hand("123m456p44z67s8s", "8s", melds: [Meld.Pung(T("5z"))]),
+        [RiichiYaku.Sanrenkou.Name] = Hand("444p555p123m99s", "9s", melds: [Meld.Pung(T("6p"))]),
+        [RiichiYaku.IsshokuSanjun.Name] = Hand("223344s567p11m", "1m", melds: [Meld.Chow(T("2s"))]),
+        [RiichiYaku.IipinMooyue.Name] = Hand("23p1p456m789s55s", "1p", selfDrawn: true, bonus: RiichiBonus.LastTile, melds: [Meld.Chow(T("6m"))]),
+        [RiichiYaku.ChuupinRaoyui.Name] = Hand("78p9p456m789s55s", "9p", bonus: RiichiBonus.LastTile, melds: [Meld.Chow(T("6m"))]),
+        [RiichiYaku.Daisharin.Name] = Hand("22334455667788p", "2p"),
+        [RiichiYaku.Daichikurin.Name] = Hand("22334455667788s", "8s"),
+        [RiichiYaku.Daisuurin.Name] = Hand("22334455667788m", "5m"),
+        [RiichiYaku.IshiNoUeNiMoSannen.Name] = Hand("123m456p789s234s55p", "5p", selfDrawn: true, riichi: RiichiCall.DoubleRiichi, bonus: RiichiBonus.LastTile),
+        [RiichiYaku.Daichisei.Name] = Hand("11223344556677z", "7z"),
+        [RiichiYaku.Suurenkou.Name] = Hand("333444555s66m", "5s", melds: [Meld.Pung(T("2s"))]),
+        [RiichiYaku.IsshokuSuujun.Name] = Hand("222233334444p99s", "9s"),
+        [RiichiYaku.Hyakumangoku.Name] = Hand("777m888m66m", "6m", melds: [Meld.Kong(T("9m")), Meld.Pung(T("5m"))]),
+        [RiichiYaku.BeniKujaku.Name] = Hand("111s999s55s", "5s", melds: [Meld.Pung(T("7s")), Meld.Pung(T("7z"))]),
     };
 
-    /// <summary>The settings the examples are checked under: the defaults, with renhou and double yakuman on.</summary>
-    public static JapaneseSettings Settings { get; } = JapaneseSettings.Default with { Renhou = true, DoubleYakuman = true };
+    /// <summary>The settings the examples are checked under: the defaults, with renhou, double yakuman and the local yaku on.</summary>
+    public static JapaneseSettings Settings { get; } = JapaneseSettings.Default with { Renhou = true, DoubleYakuman = true, LocalYaku = LocalYaku.All };
 
     public static IReadOnlyDictionary<string, RiichiHand> All => Hands;
 

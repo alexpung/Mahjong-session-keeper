@@ -2,7 +2,7 @@ namespace MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
 
 /// <summary>A yaku and its han.</summary>
 /// <param name="Name">English name, as recorded; the app translates it.</param>
-/// <param name="ClosedHan">Han with a closed hand; 0 when the yaku needs an open hand (none do).</param>
+/// <param name="ClosedHan">Han with a closed hand; 0 when the yaku needs an open hand.</param>
 /// <param name="OpenHan">Han with an open hand; 0 when the yaku needs a closed hand.</param>
 /// <param name="Yakuman">For a yakuman: how many yakuman it counts as (1, or 2 for a double yakuman); 0 otherwise.</param>
 public sealed record YakuInfo(string Name, int ClosedHan, int OpenHan, int Yakuman = 0)
@@ -72,6 +72,29 @@ public static class RiichiYaku
     public static readonly YakuInfo Tenhou = new("Tenhou", 13, 0, 1);
     public static readonly YakuInfo Chiihou = new("Chiihou", 13, 0, 1);
 
+    // Local yaku, 1 han
+    public static readonly YakuInfo TsubameGaeshi = new("Tsubame Gaeshi", 1, 1);
+    public static readonly YakuInfo Kanburi = new("Kanburi", 1, 1);
+    public static readonly YakuInfo ShiiaruRaotai = new("Shiiaru Raotai", 0, 1);
+
+    // Local yaku, 2 han and more
+    public static readonly YakuInfo Uumensai = new("Uumensai", 2, 2);
+    public static readonly YakuInfo Sanrenkou = new("Sanrenkou", 2, 2);
+    public static readonly YakuInfo IsshokuSanjun = new("Isshoku Sanjun", 3, 2);
+    public static readonly YakuInfo IipinMooyue = new("Iipin Mooyue", 5, 5);
+    public static readonly YakuInfo ChuupinRaoyui = new("Chuupin Raoyui", 5, 5);
+
+    // Local yakuman
+    public static readonly YakuInfo Daisharin = new("Daisharin", 13, 0, 1);
+    public static readonly YakuInfo Daichikurin = new("Daichikurin", 13, 0, 1);
+    public static readonly YakuInfo Daisuurin = new("Daisuurin", 13, 0, 1);
+    public static readonly YakuInfo IshiNoUeNiMoSannen = new("Ishi no Ue ni mo Sannen", 13, 0, 1);
+    public static readonly YakuInfo Daichisei = new("Daichisei", 13, 0, 2);
+    public static readonly YakuInfo Suurenkou = new("Suurenkou", 13, 13, 1);
+    public static readonly YakuInfo IsshokuSuujun = new("Isshoku Suujun", 13, 0, 1);
+    public static readonly YakuInfo Hyakumangoku = new("Hyakumangoku", 13, 13, 1);
+    public static readonly YakuInfo BeniKujaku = new("Beni Kujaku", 13, 13, 1);
+
     /// <summary>Dora, ura dora, red fives and Norths set aside: han, but not yaku (a hand needs a yaku besides them).</summary>
     public const string Dora = "Dora";
     public const string UraDora = "Ura Dora";
@@ -80,7 +103,22 @@ public static class RiichiYaku
     /// <summary>Three players: a North set aside (nukidora).</summary>
     public const string NorthDora = "North Dora";
 
-    /// <summary>Every yaku, in the order a score lists them.</summary>
+    /// <summary>The local yaku, each with the setting that turns it on, by what they are worth.</summary>
+    public static IReadOnlyList<(LocalYaku Setting, YakuInfo Yaku)> Local { get; } =
+    [
+        (LocalYaku.TsubameGaeshi, TsubameGaeshi), (LocalYaku.Kanburi, Kanburi), (LocalYaku.ShiiaruRaotai, ShiiaruRaotai),
+        (LocalYaku.Uumensai, Uumensai), (LocalYaku.Sanrenkou, Sanrenkou), (LocalYaku.IsshokuSanjun, IsshokuSanjun),
+        (LocalYaku.IipinMooyue, IipinMooyue), (LocalYaku.ChuupinRaoyui, ChuupinRaoyui),
+        (LocalYaku.Daisharin, Daisharin), (LocalYaku.Daichikurin, Daichikurin), (LocalYaku.Daisuurin, Daisuurin),
+        (LocalYaku.IshiNoUeNiMoSannen, IshiNoUeNiMoSannen), (LocalYaku.Suurenkou, Suurenkou), (LocalYaku.IsshokuSuujun, IsshokuSuujun),
+        (LocalYaku.Hyakumangoku, Hyakumangoku), (LocalYaku.BeniKujaku, BeniKujaku), (LocalYaku.Daichisei, Daichisei),
+    ];
+
+    /// <summary>The local yaku these rules play.</summary>
+    public static IEnumerable<YakuInfo> LocalOf(JapaneseSettings settings) =>
+        Local.Where(l => settings.LocalYaku.HasFlag(l.Setting)).Select(l => l.Yaku);
+
+    /// <summary>Every yaku but the local ones, in the order a score lists them.</summary>
     public static IReadOnlyList<YakuInfo> All { get; } =
     [
         Riichi, DoubleRiichi, Ippatsu, MenzenTsumo, Pinfu, Iipeikou, Tanyao, SeatWind, RoundWind,

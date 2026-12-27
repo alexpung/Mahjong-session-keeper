@@ -226,6 +226,7 @@ public static class RiichiScorer
 
         var yaku = new List<ScoredPattern>();
         void Add(YakuInfo y) => yaku.Add(Y(y, closed));
+        bool Plays(LocalYaku local) => settings.LocalYaku.HasFlag(local);
 
         if (hand.Riichi == RiichiCall.DoubleRiichi) Add(RiichiYaku.DoubleRiichi);
         else if (hand.Riichi == RiichiCall.Riichi) Add(RiichiYaku.Riichi);
@@ -235,9 +236,18 @@ public static class RiichiScorer
         var allSimples = tiles.All(t => !t.IsTerminalOrHonor);
         if (allSimples && (closed || settings.OpenTanyao)) Add(RiichiYaku.Tanyao);
 
-        if (hand.Bonuses.HasFlag(RiichiBonus.LastTile)) Add(hand.SelfDrawn ? RiichiYaku.Haitei : RiichiYaku.Houtei);
+        if (hand.Bonuses.HasFlag(RiichiBonus.LastTile))
+        {
+            // The local yaku for the 1 and the 9 Dots stand in for the usual one.
+            if (hand.SelfDrawn) Add(Plays(LocalYaku.IipinMooyue) && hand.WinningTile == Tile.Number(Suit.Dots, 1) ? RiichiYaku.IipinMooyue : RiichiYaku.Haitei);
+            else Add(Plays(LocalYaku.ChuupinRaoyui) && hand.WinningTile == Tile.Number(Suit.Dots, 9) ? RiichiYaku.ChuupinRaoyui : RiichiYaku.Houtei);
+        }
         if (hand.Bonuses.HasFlag(RiichiBonus.AfterKong)) Add(RiichiYaku.Rinshan);
         if (hand.Bonuses.HasFlag(RiichiBonus.RobbingKong)) Add(RiichiYaku.Chankan);
+        if (hand.Bonuses.HasFlag(RiichiBonus.RiichiDiscard) && Plays(LocalYaku.TsubameGaeshi)) Add(RiichiYaku.TsubameGaeshi);
+        if (hand.Bonuses.HasFlag(RiichiBonus.KongDiscard) && Plays(LocalYaku.Kanburi)) Add(RiichiYaku.Kanburi);
+
+        if (Plays(LocalYaku.Uumensai) && tiles.Select(t => t.Suit).Distinct().Count() == 5) Add(RiichiYaku.Uumensai);
 
         int fu;
         if (r.Kind == Shape.SevenPairs)
@@ -256,13 +266,11 @@ public static class RiichiScorer
             var pinfu = closed && chows.Count == 4 && !pairIsValue && r.Wait == Wait.Ryanmen;
             if (pinfu) Add(RiichiYaku.Pinfu);
 
-            // Identical sequences (closed hands only).
-            if (closed)
-            {
-                var dup = chows.GroupBy(c => c.First).Sum(g => g.Count() / 2);
-                if (dup >= 2) Add(RiichiYaku.Ryanpeikou);
-                else if (dup == 1) Add(RiichiYaku.Iipeikou);
-            }
+            // Identical sequences: only closed hands have the usual two. Three alike count once, as the local yaku.
+            var dup = chows.GroupBy(c => c.First).Sum(g => g.Count() / 2);
+            if (closed && dup >= 2) Add(RiichiYaku.Ryanpeikou);
+            else if (Plays(LocalYaku.IsshokuSanjun) && chows.GroupBy(c => c.First).Any(g => g.Count() >= 3)) Add(RiichiYaku.IsshokuSanjun);
+            else if (closed && dup == 1) Add(RiichiYaku.Iipeikou);
 
             foreach (var t in triplets.Select(s => s.First))
             {
@@ -286,6 +294,8 @@ public static class RiichiScorer
             if (triplets.Count(s => s.Concealed) == 3) Add(RiichiYaku.Sanankou);
             if (Enumerable.Range(1, 9).Any(n => triplets.Where(s => s.First.IsNumber && s.First.Rank == n).Select(s => s.First.Suit).Distinct().Count() == 3))
                 Add(RiichiYaku.SanshokuDoukou);
+            if (Plays(LocalYaku.Sanrenkou) && HasRunOfTriplets(triplets, 3)) Add(RiichiYaku.Sanrenkou);
+            if (Plays(LocalYaku.ShiiaruRaotai) && hand.Melds.Count == 4 && hand.Melds.All(m => !m.Concealed)) Add(RiichiYaku.ShiiaruRaotai);
             if (triplets.Count(s => s.IsKong) == 3) Add(RiichiYaku.Sankantsu);
             if (tiles.All(t => t.IsTerminalOrHonor)) Add(RiichiYaku.Honroutou);
             if (triplets.Count(s => s.First.Suit == Suit.Dragon) == 2 && r.Pair.Suit == Suit.Dragon) Add(RiichiYaku.Shousangen);
@@ -317,6 +327,11 @@ public static class RiichiScorer
         var note = limit == RiichiLimit.Yakuman ? $"{han} han: counted as a yakuman (kazoe)." : null;
         return new RiichiScore(yaku, value, RiichiPoints.BasePoints(value, settings), limit, note);
     }
+
+    /// <summary>Triplets (or kongs) of so many numbers in a row in one suit.</summary>
+    private static bool HasRunOfTriplets(IReadOnlyList<Set> triplets, int length) =>
+        triplets.Any(t => t.First.IsNumber && t.First.Rank + length <= 10
+            && Enumerable.Range(1, length - 1).All(k => triplets.Any(o => o.First == Tile.Number(t.First.Suit, t.First.Rank + k))));
 
     private static void AddFlush(List<Tile> tiles, Action<YakuInfo> add)
     {
@@ -371,7 +386,24 @@ public static class RiichiScorer
             list.Add(dbl && Orphans.All(i => before[i] == 1) ? RiichiYaku.Kokushi13 : RiichiYaku.Kokushi);
         }
 
-        if (tiles.All(t => t.IsHonor)) list.Add(RiichiYaku.Tsuuiisou);
+        bool Plays(LocalYaku local) => settings.LocalYaku.HasFlag(local);
+        // Seven pairs of honours are all honours too: the local yakuman stands in for it.
+        if (tiles.All(t => t.IsHonor)) list.Add(r.Kind == Shape.SevenPairs && Plays(LocalYaku.Daichisei) ? RiichiYaku.Daichisei : RiichiYaku.Tsuuiisou);
+        if (hand.Melds.Count == 0 && tiles.GroupBy(t => t).All(g => g.Count() == 2 && g.Key is { IsNumber: true, IsTerminalOrHonor: false })
+            && tiles.Select(t => t.Suit).Distinct().Count() == 1)
+        {
+            // The pairs 2 to 8 of one suit.
+            var (local, wheel) = tiles[0].Suit switch
+            {
+                Suit.Dots => (LocalYaku.Daisharin, RiichiYaku.Daisharin),
+                Suit.Bamboo => (LocalYaku.Daichikurin, RiichiYaku.Daichikurin),
+                _ => (LocalYaku.Daisuurin, RiichiYaku.Daisuurin),
+            };
+            if (Plays(local)) list.Add(wheel);
+        }
+        if (Plays(LocalYaku.IshiNoUeNiMoSannen) && hand.Riichi == RiichiCall.DoubleRiichi && hand.Bonuses.HasFlag(RiichiBonus.LastTile))
+            list.Add(RiichiYaku.IshiNoUeNiMoSannen);
+        if (Plays(LocalYaku.Hyakumangoku) && tiles.All(t => t.Suit == Suit.Characters) && tiles.Sum(t => t.Rank) >= 100) list.Add(RiichiYaku.Hyakumangoku);
         if (tiles.All(t => t.IsTerminal)) list.Add(RiichiYaku.Chinroutou);
         int[] green = [Tile.Parse("2s").Index, Tile.Parse("3s").Index, Tile.Parse("4s").Index, Tile.Parse("6s").Index, Tile.Parse("8s").Index, Tile.Dragon(2).Index];
         if (tiles.All(t => green.Contains(t.Index))) list.Add(RiichiYaku.Ryuuiisou);
@@ -386,6 +418,11 @@ public static class RiichiScorer
             if (winds == 4) list.Add(RiichiYaku.Daisuushii);
             else if (winds == 3 && r.Pair.Suit == Suit.Wind) list.Add(RiichiYaku.Shousuushii);
             if (triplets.Count(s => s.IsKong) == 4) list.Add(RiichiYaku.Suukantsu);
+            if (Plays(LocalYaku.Suurenkou) && HasRunOfTriplets(triplets, 4)) list.Add(RiichiYaku.Suurenkou);
+            if (Plays(LocalYaku.IsshokuSuujun) && hand.IsClosed && r.Sets.All(s => !s.IsTriplet && s.First == r.Sets[0].First)) list.Add(RiichiYaku.IsshokuSuujun);
+            // Four triplets and a pair of these five leave nothing else to be.
+            if (Plays(LocalYaku.BeniKujaku) && triplets.Count == 4 && tiles.All(t => t == Tile.Dragon(3) || (t.Suit == Suit.Bamboo && t.Rank is 1 or 5 or 7 or 9)))
+                list.Add(RiichiYaku.BeniKujaku);
 
             if (hand.Melds.Count == 0 && tiles.All(t => t.IsNumber) && tiles.Select(t => t.Suit).Distinct().Count() == 1)
             {

@@ -1443,6 +1443,15 @@ button.link.danger {
     padding: 0.8vmin 0;
 }
 
+/* Beside the entry code there is less room: the longest group, under a two-line heading, still has to fit. */
+.hall-rules:not(.full) h2 small {
+    font-size: 0.55em;
+}
+
+.hall-rules:not(.full) .rules-list dl > div {
+    padding: 0.45vmin 0;
+}
+
 .hall-rules.full {
     flex: 1;
     min-height: 0;

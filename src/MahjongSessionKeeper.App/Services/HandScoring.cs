@@ -136,9 +136,17 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
 {
     private bool SelfDrawn => discarder is null;
 
-    /// <summary>The bonuses ticked, less renhou where it can't apply (it is offered only when it can, but melds come later).</summary>
-    private RiichiBonus Bonuses(IReadOnlyList<Meld> melds) =>
-        !settings.Renhou || SelfDrawn || melds.Count > 0 || winner == session.DealerSeat ? context.Bonuses & ~RiichiBonus.Renhou : context.Bonuses;
+    /// <summary>
+    /// The bonuses ticked, less renhou where it can't apply (it is offered only when it can, but melds come later) and,
+    /// on a self-draw, those for a discard ticked before it was changed to one.
+    /// </summary>
+    private RiichiBonus Bonuses(IReadOnlyList<Meld> melds)
+    {
+        var bonuses = context.Bonuses;
+        if (!settings.Renhou || SelfDrawn || melds.Count > 0 || winner == session.DealerSeat) bonuses &= ~RiichiBonus.Renhou;
+        if (SelfDrawn) bonuses &= ~(RiichiBonus.RiichiDiscard | RiichiBonus.KongDiscard);
+        return bonuses;
+    }
 
     public RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning) =>
         new(concealed, melds, winning, SelfDrawn, session.SeatWind(winner), session.Position.RoundWind, context.Riichi, Bonuses(melds),

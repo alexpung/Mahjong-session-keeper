@@ -11,7 +11,7 @@ namespace MahjongSessionKeeper.App.Services;
 /// <summary>
 /// Spoken calls. Riichi tables, in Japanese: "リーチ！" when a player declares riichi, and on the win screen
 /// each yaku in turn, then the limit ("満貫です！"). Zung Jung tables, in Cantonese: each pattern on the win
-/// screen. The clips were generated with elevenlabs.io, the Japanese ones on its free plan, which asks for
+/// screen. The clips were generated with elevenlabs.io, most Japanese ones on its free plan, which asks for
 /// that credit wherever they are used: see <see cref="Credit"/>.
 /// </summary>
 public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
@@ -37,7 +37,8 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
 
     // Every yaku with a clip: the file is the name in lower case, words joined by "-".
     private static readonly HashSet<string> Yaku = new(
-        RiichiYaku.All.Select(y => y.Name).Append(RiichiYaku.NagashiMangan.Name), StringComparer.OrdinalIgnoreCase);
+        RiichiYaku.All.Concat(RiichiYaku.Local.Select(l => l.Yaku)).Select(y => y.Name)
+            .Append(RiichiYaku.NagashiMangan.Name), StringComparer.OrdinalIgnoreCase);
 
     // Every Zung Jung pattern has a clip, named the same way.
     private static readonly HashSet<string> ZungJungNames = new(

@@ -42,6 +42,15 @@ public static class RiichiText
         return shortest && L.Mode == Language.Both ? zh : L.T(en, zh, ja);
     }
 
+    /// <summary>What a yaku is worth, closed and open: "3 han, 2 open". 0 where that kind of hand can't have it.</summary>
+    public static string YakuHan(Lang L, int closed, int open)
+    {
+        if (open == 0) return L.T($"{closed} han, closed only", $"{closed} 番（門前限定）", $"{closed}翻（門前限定）");
+        if (closed == 0) return L.T($"{open} han, open only", $"{open} 番（副露限定）", $"{open}翻（副露限定）");
+        if (open == closed) return L.T($"{closed} han", $"{closed} 番", $"{closed}翻");
+        return L.T($"{closed} han, {open} open", $"{closed} 番（副露 {open} 番）", $"{closed}翻（鳴き{open}翻）");
+    }
+
     private static (string En, string Zh, string Ja) YakumanWords(int count) => count switch
     {
         1 => ("Yakuman", "役滿", "役満"),

@@ -177,6 +177,7 @@ public static class RulesText
                 new(L.H("Renhou", "人和", "人和"), s.Renhou ? L.H("Mangan", "滿貫", "満貫") : NotPlayed(L)),
                 new(L.H("Pair of your seat and round wind", "連風牌對子", "連風牌の雀頭"), s.DoubleWindPairFourFu ? L.H("4 fu", "4 符", "4符") : L.H("2 fu", "2 符", "2符")),
             ]),
+            .. s.LocalYaku == LocalYaku.None ? Array.Empty<RuleGroup>() : [new(L.H("Local yaku", "地方役", "ローカル役"), LocalYakuText.Rules(L, s))],
             new(L.H("Wins and draws", "和牌與流局", "和了と流局"),
             [
                 new(s.ThreePlayers ? L.H("Both others win on one discard", "一炮雙響", "ダブロン") : L.H("Two or three win on one discard", "一炮多響", "ダブロン・トリロン"), s.MultipleRon switch

@@ -30,6 +30,10 @@ public enum RiichiBonus
     FirstDraw = 16,
     /// <summary>A non-dealer won on a discard before their first draw, with no calls (renhou).</summary>
     Renhou = 32,
+    /// <summary>Won on the discard another player declared riichi with (tsubame gaeshi, a local yaku).</summary>
+    RiichiDiscard = 64,
+    /// <summary>Won on the tile another player discarded after a kong (kanburi, a local yaku).</summary>
+    KongDiscard = 128,
 }
 
 /// <summary>Everything needed to score a riichi hand.</summary>
@@ -120,6 +124,8 @@ public sealed record RiichiHand(
         if (Bonuses.HasFlag(RiichiBonus.AfterKong) && NorthDora == 0 && !Melds.Any(m => m.Kind == MeldKind.Kong))
             errors.Add(ThreePlayers ? "Rinshan needs a kong in the hand or a North set aside." : "Rinshan needs a kong in the hand.");
         if (Bonuses.HasFlag(RiichiBonus.RobbingKong) && SelfDrawn) errors.Add("Robbing a kong needs a win on a discard.");
+        if ((Bonuses & (RiichiBonus.RiichiDiscard | RiichiBonus.KongDiscard)) != 0 && (SelfDrawn || Bonuses.HasFlag(RiichiBonus.RobbingKong)))
+            errors.Add("Tsubame gaeshi and kanburi need a win on a discard.");
         if (Bonuses.HasFlag(RiichiBonus.FirstDraw) && (!SelfDrawn || Melds.Count > 0 || Riichi != RiichiCall.None))
             errors.Add("Tenhou and chiihou need a self-drawn win on the first draw, with no calls.");
         if (Bonuses.HasFlag(RiichiBonus.Renhou) && (SelfDrawn || IsDealer || Melds.Count > 0 || Riichi != RiichiCall.None))

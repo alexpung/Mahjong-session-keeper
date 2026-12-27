@@ -43,6 +43,42 @@ public enum RiichiTable
     ThreeNorthSplit,
 }
 
+/// <summary>
+/// Local yaku (古役, ローカル役): each is played only where the table agrees on it. What they are worth is in
+/// <see cref="Scoring.RiichiYaku.Local"/>.
+/// </summary>
+[Flags]
+public enum LocalYaku
+{
+    None = 0,
+    TsubameGaeshi = 1 << 0,
+    Kanburi = 1 << 1,
+    ShiiaruRaotai = 1 << 2,
+    Uumensai = 1 << 3,
+    Sanrenkou = 1 << 4,
+    IsshokuSanjun = 1 << 5,
+    IipinMooyue = 1 << 6,
+    ChuupinRaoyui = 1 << 7,
+    Daisharin = 1 << 8,
+    Daichikurin = 1 << 9,
+    Daisuurin = 1 << 10,
+    IshiNoUeNiMoSannen = 1 << 11,
+    Daichisei = 1 << 12,
+    Suurenkou = 1 << 13,
+    IsshokuSuujun = 1 << 14,
+    Hyakumangoku = 1 << 15,
+    BeniKujaku = 1 << 16,
+
+    /// <summary>The old yaku Mahjong Soul plays at its special tables (it also has <see cref="JapaneseSettings.Renhou"/>, as a yakuman).</summary>
+    MahjongSoul = TsubameGaeshi | Kanburi | ShiiaruRaotai | Uumensai | Sanrenkou | IsshokuSanjun | IipinMooyue | ChuupinRaoyui
+        | Daisharin | Daichikurin | Daisuurin | IshiNoUeNiMoSannen | Daichisei,
+
+    All = MahjongSoul | Suurenkou | IsshokuSuujun | Hyakumangoku | BeniKujaku,
+
+    /// <summary>Those that three players can't make: they need 2 to 8 Characters.</summary>
+    FourPlayersOnly = Daisuurin | Hyakumangoku,
+}
+
 /// <summary>A named set of riichi rules to start from.</summary>
 public enum RiichiPreset
 {
@@ -210,6 +246,9 @@ public sealed record JapaneseSettings : RulesetSettings
 
     /// <summary>Renhou: a non-dealer's ron before their first draw, with no calls, scores a mangan (it doesn't add to other yaku).</summary>
     public bool Renhou { get; init; }
+
+    /// <summary>The local yaku the table plays; none unless chosen.</summary>
+    public LocalYaku LocalYaku { get; init; }
 
     /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA, WRC, M-League); otherwise the seat that dealt first is ahead.</summary>
     public bool SplitTies { get; init; }

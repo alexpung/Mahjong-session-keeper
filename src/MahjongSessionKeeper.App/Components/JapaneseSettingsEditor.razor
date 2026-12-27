@@ -2,6 +2,7 @@
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
 
 @if (Part.HasFlag(SettingsPart.Game))
 {
@@ -248,6 +249,32 @@
             <span>@L.H("A pair of the seat and round wind is 4 fu", "連風牌對子計 4 符", "連風牌の雀頭は4符")</span>
         </label>
     </fieldset>
+
+    <fieldset class="settings-group">
+        <legend>@L.H("Local yaku", "地方役（古役）", "ローカル役（古役）")</legend>
+        <div class="preset-row">
+            @foreach (var (set, name) in LocalSets)
+            {
+                var on = (Form.LocalYaku & Form.Offered) == (set & Form.Offered);
+                <button type="button" class="preset @(on ? "on" : "")" aria-pressed="@on" @onclick="() => Set(() => Form.LocalYaku = set)">@name</button>
+            }
+        </div>
+        <p class="hint">@L.H("Old and house yaku such as Daisharin. Agree on them before you play. Mahjong Soul's own set also has renhou: turn it on above, where it is a mangan.", "大車輪等古役及地方役，開局前請先與同桌協定。雀魂的古役還包括人和，可在上面開啟（本程式計滿貫）。", "大車輪などの古役・ローカル役です。対局の前に確認しておきましょう。雀魂の古役にある人和は上の設定で付けられます（このアプリでは満貫）。")</p>
+        <details class="local-yaku">
+            <summary>@L.H($"Choose one by one ({LocalCount} on)", $"逐一選擇（已選 {LocalCount} 個）", $"1つずつ選ぶ（{LocalCount}個あり）")</summary>
+            @foreach (var (setting, yaku) in RiichiYaku.Local.Where(l => Form.Offered.HasFlag(l.Setting)))
+            {
+                var (en, zh, ja) = LocalYakuText.Descriptions[yaku.Name];
+                <label class="choice" @key="setting">
+                    <input type="checkbox" checked="@Form.LocalYaku.HasFlag(setting)" @onchange="() => Set(() => Form.LocalYaku ^= setting)" />
+                    <span>
+                        <strong>@L.H(yaku.Name)</strong> · @LocalYakuText.Worth(L, yaku, Form.DoubleYakuman)
+                        <small>@L.H(en, zh, ja)</small>
+                    </span>
+                </label>
+            }
+        </details>
+    </fieldset>
 }
 
 @code {
@@ -263,6 +290,15 @@
     [Parameter] public EventCallback Changed { get; set; }
 
     private RiichiPreset? matching;
+
+    private int LocalCount => RiichiYaku.Local.Count(l => (Form.LocalYaku & Form.Offered).HasFlag(l.Setting));
+
+    private IEnumerable<(LocalYaku Set, MarkupString Name)> LocalSets =>
+    [
+        (LocalYaku.None, L.H("None", "無", "なし")),
+        (LocalYaku.MahjongSoul, L.H("Mahjong Soul's", "雀魂古役", "雀魂の古役")),
+        (LocalYaku.All, L.H("All", "全部", "すべて")),
+    ];
 
     private string NagashiChoice => !Form.NagashiMangan ? "off" : Form.NagashiAsWin ? "win" : "draw";
 

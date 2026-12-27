@@ -5,7 +5,7 @@
 
 @* The riichi yaku at a glance, as the table plays them: what each one needs, its han (closed and open) and a
    sample hand. Names and han come from the scorer's catalog; the sample hands are checked against the scorer
-   (RiichiYakuExampleTests). The table's rules change what is listed: open tanyao, renhou, nagashi mangan,
+   (RiichiYakuExampleTests). The table's rules change what is listed: open tanyao, renhou, nagashi mangan, local yaku,
    double yakuman, the limits and red fives. The wording here is this app's own. *@
 <div class="info-overlay" @onclick="Close">
     <div class="info-panel pattern-guide" role="dialog" aria-modal="true" aria-label="@L.T("Yaku", "役種表", "役一覧")" @onclick:stopPropagation="true">
@@ -146,7 +146,7 @@
                         null);
                 yield break;
             case "yakuman":
-                foreach (var y in RiichiYaku.All.Where(y => y.IsYakuman)) yield return Of(y, Yakuman(y), yakuman: true);
+                foreach (var y in RiichiYaku.All.Concat(Local).Where(y => y.IsYakuman)) yield return Of(y, Yakuman(y), yakuman: true);
                 yield break;
             case "dora":
                 yield return new Entry(RiichiYaku.Dora, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H("Each tile in the hand that the dora indicator points to: the next tile of its suit (9 to 1), the next wind (East, South, West, North) or the next dragon (White, Green, Red).", "手牌中每張由寶牌指示牌指向的牌：同花色的下一張（九之後是一）、下一個風（東南西北）或下一個三元牌（白發中）。", "ドラ表示牌の次の牌（九の次は一、東南西北の順、白發中の順）が手牌に1枚あるごとに。"), null);
@@ -160,27 +160,30 @@
         var han = group switch { "1" => 1, "2" => 2, _ => 3 };
         foreach (var y in RiichiYaku.All.Where(y => !y.IsYakuman && y != RiichiYaku.Renhou && !(S.ThreePlayers && y == RiichiYaku.SanshokuDoujun) && (han == 3 ? y.ClosedHan >= 3 : y.ClosedHan == han)))
             yield return Of(y, Han(y));
+        foreach (var y in Local.Where(y => !y.IsYakuman && Math.Min(3, Math.Max(y.ClosedHan, y.OpenHan)) == han))
+            yield return Of(y, Han(y));
     }
+
+    private IEnumerable<YakuInfo> Local => RiichiYaku.LocalOf(S);
 
     private Entry Of(YakuInfo y, string value, bool yakuman = false)
     {
-        var (en, zh, ja) = Descriptions[y.Name];
-        return new Entry(y.Name, value, L.H(en, zh, ja), Situational.Contains(y.Name) ? null : RiichiYakuExamples.For(y.Name), yakuman);
+        var local = LocalYakuText.Descriptions.TryGetValue(y.Name, out var words);
+        var (en, zh, ja) = local ? words : Descriptions[y.Name];
+        var text = local ? new MarkupString($"{L.H("Local yaku.", "地方役。", "ローカル役。").Value} {L.H(en, zh, ja).Value}") : L.H(en, zh, ja);
+        return new Entry(y.Name, value, text, Situational.Contains(y.Name) ? null : RiichiYakuExamples.For(y.Name), yakuman);
     }
 
     /// <summary>Han, closed and open, as this table plays it.</summary>
     private string Han(YakuInfo y)
     {
         var open = y == RiichiYaku.Tanyao && !S.OpenTanyao ? 0 : y.OpenHan;
-        if (open == 0) return L.T($"{y.ClosedHan} han, closed only", $"{y.ClosedHan} 番（門前限定）", $"{y.ClosedHan}翻（門前限定）");
-        if (open == y.ClosedHan) return L.T($"{y.ClosedHan} han", $"{y.ClosedHan} 番", $"{y.ClosedHan}翻");
-        return L.T($"{y.ClosedHan} han, {open} open", $"{y.ClosedHan} 番（副露 {open} 番）", $"{y.ClosedHan}翻（鳴き{open}翻）");
+        return RiichiText.YakuHan(L, y.ClosedHan, open);
     }
 
     private string Yakuman(YakuInfo y)
     {
-        var doubled = y.Yakuman == 2 && S.DoubleYakuman;
-        var text = doubled ? L.T("Double yakuman", "雙倍役滿", "ダブル役満") : L.T("Yakuman", "役滿", "役満");
+        var text = RiichiText.Yakuman(L, S.DoubleYakuman ? y.Yakuman : 1);
         return y.OpenHan == 0 ? text + L.T(", closed only", "（門前限定）", "（門前限定）") : text;
     }
 
@@ -190,6 +193,7 @@
         RiichiYaku.Riichi.Name, RiichiYaku.DoubleRiichi.Name, RiichiYaku.Ippatsu.Name, RiichiYaku.MenzenTsumo.Name,
         RiichiYaku.Haitei.Name, RiichiYaku.Houtei.Name, RiichiYaku.Rinshan.Name, RiichiYaku.Chankan.Name,
         RiichiYaku.Renhou.Name, RiichiYaku.Tenhou.Name, RiichiYaku.Chiihou.Name,
+        RiichiYaku.TsubameGaeshi.Name, RiichiYaku.Kanburi.Name, RiichiYaku.IshiNoUeNiMoSannen.Name,
     ];
 
     /// <summary>The concealed tiles but the winning one, in order.</summary>

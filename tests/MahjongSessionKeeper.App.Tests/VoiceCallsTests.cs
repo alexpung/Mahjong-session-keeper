@@ -1,4 +1,6 @@
 using MahjongSessionKeeper.App.Services;
+using MahjongSessionKeeper.Domain.Rules.Japanese;
+using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
 using MahjongSessionKeeper.Domain.Rules.ZungJung;
 using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring;
 using MahjongSessionKeeper.Domain.Sessions;
@@ -21,6 +23,19 @@ public class VoiceCallsTests
         var root = Path.Combine(Root(), "src", "MahjongSessionKeeper.App", "wwwroot");
         foreach (var name in ZungJungPatterns.All.Select(p => p.Name).Append(ZungJungPatterns.ChickenHand))
             Assert.True(File.Exists(Path.Combine(root, Assert.Single(Calls(name)))), $"No clip for {name}");
+    }
+
+    [Fact]
+    public void Every_riichi_yaku_has_a_clip()
+    {
+        var root = Path.Combine(Root(), "src", "MahjongSessionKeeper.App", "wwwroot");
+        var start = GameSession.Start(JapaneseSettings.Default, ["Ann", "Ben", "Cai", "Dee"], new Random(2), DateTimeOffset.UnixEpoch);
+        foreach (var yaku in RiichiYaku.All.Concat(RiichiYaku.Local.Select(l => l.Yaku)))
+        {
+            var session = start.RecordRiichiWin(0, 1, new RiichiValue(1, 30), [yaku.Name], DateTimeOffset.UnixEpoch);
+            var clip = Assert.Single(VoiceCalls.ForWin(session, (WinRecord)session.Hands[^1])).Split('?')[0];
+            Assert.True(File.Exists(Path.Combine(root, clip)), $"No clip for {yaku.Name}");
+        }
     }
 
     [Fact]
