@@ -114,6 +114,7 @@
         }
 
         <ol class="seats" aria-label="@L.T("Players")">
+                @{ var parts = s.LastHandParts; }
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.LastHandDeltas[seat];
@@ -166,6 +167,10 @@
                                 @L.H("Riichi", "立直", "リーチ")
                             }
                         </button>
+                    }
+                    @if (!s.IsOver)
+                    {
+                        <DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                     }
                 </li>
             }

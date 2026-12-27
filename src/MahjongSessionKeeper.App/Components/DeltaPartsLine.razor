@@ -1,0 +1,29 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* What a player's point change is made of: the hand, the honba and the riichi sticks. Nothing when it is the hand alone. *@
+@if (Parts is { } p && (p.Honba[Seat] != 0 || p.Sticks[Seat] != 0))
+{
+    <span class="delta-parts">
+        @if (p.Hand[Seat] != 0)
+        {
+            <span class="delta-part">@(Draw ? L.H("Tenpai", "聽牌", "聴牌") : L.H("Hand", "和牌", "和了")) <b>@Labels.Signed(p.Hand[Seat])</b></span>
+        }
+        @if (p.Honba[Seat] != 0)
+        {
+            <span class="delta-part honba">@L.H("Honba", "本場", "本場") <b>@Labels.Signed(p.Honba[Seat])</b></span>
+        }
+        @if (p.Sticks[Seat] != 0)
+        {
+            <span class="delta-part sticks"><span class="stick-icon" role="img" aria-label="@L.T("Riichi sticks", "立直棒", "リーチ棒")"></span> <b>@Labels.Signed(p.Sticks[Seat])</b></span>
+        }
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public DeltaParts? Parts { get; set; }
+    [Parameter, EditorRequired] public int Seat { get; set; }
+    /// <summary>The hand was a draw: its payments are for being ready or not.</summary>
+    [Parameter] public bool Draw { get; set; }
+}

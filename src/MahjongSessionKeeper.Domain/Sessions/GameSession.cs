@@ -556,6 +556,72 @@ public sealed record GameSession
         }
     }
 
+    /// <summary>What <see cref="LastHandDeltas"/> are made of.</summary>
+    public DeltaParts LastHandParts =>
+        Hands.Count == 0
+            ? DeltaParts.Only([0, 0, 0, 0])
+            : Enumerable.Range(LastHandStart, Hands.Count - LastHandStart).Select(PartsOf).Aggregate((a, b) => a.Plus(b));
+
+    /// <summary>
+    /// What the point changes of record <paramref name="index"/> are made of. Worked out from the record, so it is
+    /// there for games recorded before too.
+    /// </summary>
+    public DeltaParts PartsOf(int index)
+    {
+        var record = Hands[index];
+        if (Settings is not JapaneseSettings j) return DeltaParts.Only(record.Deltas);
+        var honba = new int[PlayerCount];
+        var sticks = new int[PlayerCount];
+        if (record is DrawRecord draw)
+        {
+            for (var seat = 0; seat < PlayerCount; seat++)
+                if (draw.Riichi[seat]) sticks[seat] = -JapaneseSettings.RiichiStick;
+        }
+        else if (record is WinRecord { HanFu: { } value } win)
+        {
+            var start = GroupStart(index);
+            var position = PositionOf(start);
+            var group = Hands.Skip(start).Take(index - start + 1).Cast<WinRecord>().ToList();
+            var riichi = group[0].RiichiSeats;
+            var pot = position.Pot + riichi.Count(r => r);
+            if (win.Discarder is { } discarder)
+            {
+                // A later winner on the same discard may take over the honba and the sticks: the record holds what it changed.
+                List<int> all = [.. group.Select(w => w.Winner)];
+                AddRon(all, 1);
+                if (all.Count > 1) AddRon(all[..^1], -1);
+
+                void AddRon(List<int> winners, int sign)
+                {
+                    foreach (var seat in HonbaWinners(j, winners, discarder))
+                    {
+                        var payer = RiichiPoints.HonbaPayer(0, discarder, group.Single(w => w.Winner == seat).Pao, j.PaoPaysHonba)!.Value;
+                        honba[seat] += sign * JapaneseSettings.HonbaRon * position.Honba;
+                        honba[payer] -= sign * JapaneseSettings.HonbaRon * position.Honba;
+                    }
+                    var held = Sticks(j, winners, discarder, riichi, pot);
+                    for (var seat = 0; seat < PlayerCount; seat++) sticks[seat] += sign * held[seat] * JapaneseSettings.RiichiStick;
+                }
+            }
+            else
+            {
+                var payer = RiichiPoints.HonbaPayer(RiichiPoints.BasePoints(value, j), null, win.Pao, j.PaoPaysHonba);
+                for (var seat = 0; seat < PlayerCount; seat++)
+                {
+                    if (seat == win.Winner) continue;
+                    var paid = position.Honba * (payer is null ? JapaneseSettings.HonbaTsumo : seat == payer ? JapaneseSettings.HonbaRon : 0);
+                    honba[seat] -= paid;
+                    honba[win.Winner] += paid;
+                }
+                sticks[win.Winner] += pot * JapaneseSettings.RiichiStick;
+            }
+            if (index == start)
+                for (var seat = 0; seat < PlayerCount; seat++)
+                    if (riichi[seat]) sticks[seat] -= JapaneseSettings.RiichiStick;
+        }
+        return new DeltaParts([.. record.Deltas.Select((d, seat) => d - honba[seat] - sticks[seat])], [.. honba], [.. sticks]);
+    }
+
     /// <summary>The winners of the last hand, when it was won on a discard: one, or more after a double ron.</summary>
     public IReadOnlyList<WinRecord> LastRonWinners =>
         Hands.Count == 0 || Hands[^1] is not WinRecord { Discarder: not null }

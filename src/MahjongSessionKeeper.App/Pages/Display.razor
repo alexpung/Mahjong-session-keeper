@@ -109,6 +109,7 @@
 
             @* Riichi scores (25,000) are twice as long as Zung Jung ones: smaller, so they stay inside the seats. *@
             <div class="table-layout @(s.Scores.Any(v => v.ToString("N0").Length >= 6) ? "long-scores" : "")">
+                @{ var parts = s.LastHandParts; }
                 @for (var position = 0; position < GameSession.PlayerCount; position++)
                 {
                     var seat = (position + rotation) % GameSession.PlayerCount;
@@ -144,7 +145,7 @@
                         }
                         else
                         {
-                            <div class="big-seat-change @(last > 0 ? "up" : last < 0 ? "down" : "")">@(last != 0 ? Labels.Signed(last) : " ")</div>
+                            <div class="big-seat-change @(last > 0 ? "up" : last < 0 ? "down" : "")">@(last != 0 ? Labels.Signed(last) : " ")<DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" /></div>
                         }
                     </section>
                 }
