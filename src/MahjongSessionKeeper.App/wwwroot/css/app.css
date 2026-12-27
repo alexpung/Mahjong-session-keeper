@@ -2892,6 +2892,20 @@ input[type=time] {
         .scoreboard .actions {
             gap: 0.55rem;
         }
+
+        /* The lines that split the last changes take their room from around them. */
+        .scoreboard .seats.split {
+            gap: 0.35rem;
+            margin-bottom: 0.7rem;
+        }
+
+            .scoreboard .seats.split .seat {
+                padding-block: 0.3rem;
+            }
+
+        .scoreboard .tool-chip {
+            min-height: 2.4rem;
+        }
 }
 
 .page-header .back + h1 {
@@ -3154,6 +3168,8 @@ input[type=time] {
                 display: inline;
                 margin-left: 0.4rem;
             }
+
+        .seat.with-riichi > .delta-parts { margin-top: 0.2rem; }
 }
 
 .seat.in-riichi .seat-name::after {
@@ -3691,11 +3707,10 @@ a.guest-patterns-button {
 .seat > .delta-parts {
     grid-column: 1 / -1;
     justify-content: flex-end;
-    margin-top: -0.4rem;
+    margin-top: -0.6rem;
     font-size: 0.8rem;
+    line-height: 1.2;
 }
-
-.seat.with-riichi > .delta-parts { margin-top: 0.2rem; }
 
 /* While a win is entered: under the player's payment. */
 .payments li { flex-wrap: wrap; }

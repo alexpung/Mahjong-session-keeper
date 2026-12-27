@@ -113,8 +113,8 @@
             }
         }
 
-        <ol class="seats" aria-label="@L.T("Players")">
-                @{ var parts = s.LastHandParts; }
+        var parts = s.LastHandParts;
+        <ol class="seats @(parts.Mixed && !s.IsOver ? "split" : "")" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.LastHandDeltas[seat];
