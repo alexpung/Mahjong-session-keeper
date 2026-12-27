@@ -21,7 +21,7 @@
             <p class="hint small">@L.H("Tap your name. You can then declare your own win from this phone.", "按你的名字，之後便可用這部手機宣告自己食糊。", "自分の名前をタップすると、このスマホから自分の和了を宣言できます。")</p>
         }
         <div class="my-seat-choices">
-            @foreach (var seat in Enumerable.Range(0, GameSession.PlayerCount))
+            @foreach (var seat in Enumerable.Range(0, Session.PlayerCount))
             {
                 var taken = seat < Taken.Count && Taken[seat] && seat != Seat;
                 <button type="button" class="@(seat == Seat ? "on" : "")" disabled="@(taken || busy)" @onclick="() => ClaimAsync(seat)">

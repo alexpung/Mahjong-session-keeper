@@ -105,7 +105,7 @@
                 {
                     <p class="hint small">@L.H("Nicknames are best: anyone with the table's code can see them.", "建議使用暱稱：任何人有牌桌代碼便可看到。", "ニックネームがおすすめです。卓コードを知っている人は誰でも見られます。") <a href="@L.Link("privacy")" target="_blank">@L.H("Privacy", "私隱", "プライバシー")</a></p>
                 }
-                @for (var i = 0; i < GameSession.PlayerCount; i++)
+                @for (var i = 0; i < Players; i++)
                 {
                     var index = i;
                     <label class="field">
@@ -119,7 +119,7 @@
 
             @if (triedToStart)
             {
-                <ErrorList Errors="GameSession.ValidateNames(names)" />
+                <ErrorList Errors="NameErrors" />
             }
 
             <button type="submit" class="primary">@L.H("Start session")</button>
@@ -143,8 +143,11 @@
     private RulesetKind? ruleset;
     private ZungJungForm zungJung = new();
     private JapaneseForm japanese = new();
-    private readonly string[] names = new string[GameSession.PlayerCount];
+    private readonly string[] names = new string[GameSession.MaxPlayers];
     private bool playersDeclare;
+
+    private int Players => ruleset == RulesetKind.Japanese && japanese.ThreePlayers ? 3 : GameSession.MaxPlayers;
+    private IReadOnlyList<string> NameErrors => GameSession.ValidateNames(names[..Players], Players);
     private bool triedToStart;
     private List<GameListing.Row> saved = [];
     private List<string> resumeErrors = [];
@@ -216,7 +219,7 @@
     private void Start()
     {
         triedToStart = true;
-        if (!CanContinue || GameSession.ValidateNames(names).Count > 0) return;
+        if (!CanContinue || NameErrors.Count > 0) return;
 
         RulesetSettings settings = ruleset switch
         {
@@ -225,7 +228,7 @@
             _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
         };
 
-        Sessions.Start(settings, names, playersDeclare && Account.IsConfigured);
+        Sessions.Start(settings, names[..Players], playersDeclare && Account.IsConfigured);
         Nav.NavigateTo("session");
     }
 }

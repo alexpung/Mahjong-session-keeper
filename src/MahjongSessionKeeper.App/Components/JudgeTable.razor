@@ -33,7 +33,7 @@ else
         }
         <ol class="seats">
             @{ var parts = s.LastHandParts; }
-            @for (var i = 0; i < GameSession.PlayerCount; i++)
+            @for (var i = 0; i < GameSession.MaxPlayers; i++)
             {
                 var seat = i;
                 <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver && !OnlyScores ? "dealer" : "")">
@@ -128,7 +128,7 @@ else
                     @if (Riichi)
                     {
                         <h2>@L.H("Who was ready (tenpai)?", "邊個聽牌？", "聴牌したのは？")</h2>
-                        @for (var i = 0; i < GameSession.PlayerCount; i++)
+                        @for (var i = 0; i < GameSession.MaxPlayers; i++)
                         {
                             var seat = i;
                             <label class="choice">
@@ -159,7 +159,7 @@ else
                 <section class="draw-panel judge-form">
                     <h2>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</h2>
                     <select aria-label="@L.T("Player", "玩家", "プレイヤー")" value="@who" @onchange="e => who = int.Parse((string)e.Value!)">
-                        @for (var i = 0; i < GameSession.PlayerCount; i++)
+                        @for (var i = 0; i < GameSession.MaxPlayers; i++)
                         {
                             <option value="@i">@s.Players[i]</option>
                         }
@@ -227,7 +227,7 @@ else
                             <p class="hint small">@(riichi.Oka > 0 ? L.H("The app adds the uma and oka.", "順位馬和頭名獎勵（oka）由程式計算。", "ウマとオカはアプリが計算します。") : L.H("The app adds the uma.", "順位馬由程式計算。", "ウマはアプリが計算します。"))</p>
                         }
                     }
-                    @for (var i = 0; i < GameSession.PlayerCount; i++)
+                    @for (var i = 0; i < GameSession.MaxPlayers; i++)
                     {
                         var seat = i;
                         <label class="field judge-score">
@@ -288,8 +288,8 @@ else
     private int askedAt;
     private string? error;
     private bool busy;
-    private readonly bool[] tenpai = new bool[GameSession.PlayerCount];
-    private readonly string[] finals = new string[GameSession.PlayerCount];
+    private readonly bool[] tenpai = new bool[GameSession.MaxPlayers];
+    private readonly string[] finals = new string[GameSession.MaxPlayers];
     private int who;
     private int? chosen;
     private const string Stick = "1000";
@@ -306,7 +306,7 @@ else
     private RenderFragment WhoAndWhy(GameSession s, Func<int, bool> not) => __builder =>
     {
         <div class="choices" role="radiogroup" aria-label="@L.T("Player", "玩家", "プレイヤー")">
-            @for (var i = 0; i < GameSession.PlayerCount; i++)
+            @for (var i = 0; i < GameSession.MaxPlayers; i++)
             {
                 var seat = i;
                 var warnings = Record.Count(p => p.Kind == PenaltyKind.Warning && p.Player == Table.Seats[seat]);

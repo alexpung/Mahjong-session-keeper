@@ -41,6 +41,16 @@ public sealed class SeatTests : IDisposable
         await guest.GetFromJsonAsync<JsonElement>($"/api/watch/{code}");
 
     [Fact]
+    public async Task A_three_player_table_has_three_seats()
+    {
+        var (_, code, _) = await Shared(GameSession.Start(JapaneseSettings.DefaultFor(RiichiTable.ThreeNorthSplit), ["Ann", "Ben", "Cai"], new Random(1), DateTimeOffset.UtcNow));
+        var guest = Guest();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Claim(guest, code, 3)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Claim(guest, code, 2)).StatusCode);
+        Assert.Equal([false, false, true], (await Watch(guest, code)).GetProperty("taken").EnumerateArray().Select(e => e.GetBoolean()));
+    }
+
+    [Fact]
     public async Task A_seat_can_be_claimed_by_one_phone_only()
     {
         var (_, code, _) = await Shared(Riichi());

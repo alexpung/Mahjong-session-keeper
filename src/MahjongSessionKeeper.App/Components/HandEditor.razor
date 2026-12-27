@@ -1,5 +1,6 @@
 @using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Recognition
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
 @using MahjongSessionKeeper.Domain.Rules.ZungJung.Scoring
 @using MahjongSessionKeeper.Domain.Sessions
 @using MahjongSessionKeeper.Domain.Tiles
@@ -34,7 +35,11 @@
             · <a href="@DetectionsUrl(photo)" data-share download="@($"mahjong-{savedAt:yyyyMMdd-HHmmss}.json")">@L.H("Save what was found", "儲存辨識結果", "認識結果を保存")</a>
         </p>
         <p class="hint small">@L.H($"Found {foundCount} tile{(foundCount == 1 ? "" : "s")} in {photo.ElapsedMs} ms. Check them against the photo.", $"用了 {photo.ElapsedMs} 毫秒找到 {foundCount} 隻牌，請對照相片檢查。", $"{photo.ElapsedMs}ミリ秒で{foundCount}枚の牌を見つけました。写真と見比べて確認してください。")</p>
-        @if (indicators.Count > 0)
+        @if (northsApart)
+        {
+            <p class="hint small">@L.H("The Norths found apart from the hand (gold on the photo) are counted as set aside. Check the number under Dora below.", "在手牌以外找到的北（相片上以金色標示）已計為拔北。請在下面「寶牌」檢查數目。", "手牌から離れた北（写真では金色）を北抜きとして数えました。下の「ドラ」で枚数を確認してください。")</p>
+        }
+        else if (indicators.Count > 0)
         {
             <p class="hint small">@L.H("Dora indicators found apart from the hand (gold on the photo). After riichi, the top row or left tile is the dora and the bottom row or right tile the ura-dora; without riichi, a single row is all dora. Check them under Dora below.", "在手牌以外找到寶牌指示牌（相片上以金色標示）。立直時，上行或左邊為寶牌，下行或右邊為裏寶牌；沒有立直時，單獨一行全是寶牌。請在下面「寶牌」檢查。", "手牌から離れたドラ表示牌を見つけました（写真では金色）。リーチ時は上の段または左がドラ、下の段または右が裏ドラです。リーチなしの一列は全てドラです。下の「ドラ」で確認してください。")</p>
         }
@@ -96,7 +101,7 @@
         @if (palette is not null)
         {
             <TilePalette Title="@(palette switch { PaletteMode.Add => "Add a tile", PaletteMode.Winning => "Tile they won on", _ => "Change to" })" OnPick="t => PickTile(t, false)" OnClose="() => palette = null"
-                         RedFives="RedFiveLimit > 0" OnPickRed="t => PickTile(t, true)" />
+                         RedFives="RedFiveLimit > 0" ThreePlayers="ThreePlayers" OnPickRed="t => PickTile(t, true)" />
         }
 
         @if (selected.Count > 0)
@@ -114,6 +119,10 @@
                         </button>
                     }
                 }
+                @if (ThreePlayers && tiles.Where(t => selected.Contains(t.Id)).All(t => t.Tile == North))
+                {
+                    <button type="button" @onclick="SetNorthsAside">@L.H("Set aside as dora", "拔北（計寶牌）", "北抜き（ドラ）")</button>
+                }
                 @if (MeldFromSelection() is { } meld)
                 {
                     <button type="button" @onclick="() => AddMeld(meld)">@L.H($"Make exposed {MeldName(meld.Kind)}", $"設為{MeldChinese(meld)}", $"{MeldJapanese(meld)}にする")</button>
@@ -124,7 +133,7 @@
                 }
                 else if (selected.Count >= 2)
                 {
-                    <span class="hint small">@L.H("Select 3 tiles for a chow or pung, or 4 for a kong.")</span>
+                    <span class="hint small">@L.H(ThreePlayers ? "Select 3 tiles for a pung, or 4 for a kong." : "Select 3 tiles for a chow or pung, or 4 for a kong.")</span>
                 }
                 <button type="button" class="link" @onclick="() => selected.Clear()">@L.H("Cancel")</button>
             </div>
@@ -219,7 +228,7 @@
             @if (outcome.Deltas is { } deltas)
             {
                 <ul class="payments">
-                    @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                    @for (var seat = 0; seat < Session.PlayerCount; seat++)
                     {
                         <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span><DeltaPartsLine Parts="outcome.Parts" Seat="seat" /></li>
                     }
@@ -250,6 +259,9 @@
     /// <summary>Told the dora and ura-dora indicators found in the photo (once per photo, only when some were found).</summary>
     [Parameter] public Action<IReadOnlyList<Tile>, IReadOnlyList<Tile>, bool>? OnIndicators { get; set; }
 
+    /// <summary>The <see cref="indicators"/> are Norths set aside.</summary>
+    private bool northsApart;
+
     /// <summary>Boxes of the dora indicators found in the photo.</summary>
     private IReadOnlyList<int> indicators = [];
 
@@ -258,6 +270,20 @@
 
     /// <summary>Told the red fives in the hand whenever they change: one entry per red tile, and whether the winning tile is one.</summary>
     [Parameter] public Action<IReadOnlyList<Tile>, bool>? OnRedFives { get; set; }
+
+    /// <summary>Three-player riichi: no 2 to 8 Characters and no chows called; Norths may be set aside as dora.</summary>
+    [Parameter] public bool ThreePlayers { get; set; }
+
+    /// <summary>Told how many Norths were set aside: read from the photo (true) or just taken out of the hand (false).</summary>
+    [Parameter] public Action<int, bool>? OnNorths { get; set; }
+
+    private static readonly Tile North = Domain.Tiles.Tile.Wind(4);
+
+    private void SetNorthsAside()
+    {
+        OnNorths?.Invoke(selected.Count, false);
+        RemoveSelected();
+    }
 
     private string lastRed = "";
 
@@ -334,11 +360,16 @@
 
         var detections = Photo.ToDetections();
         indicators = [];
+        var aside = 0;
+        northsApart = false;
         if (FindDora)
         {
             var (dora, ura) = HandAssembler.FindIndicators(detections, Photo.Height);
             indicators = [.. dora, .. ura];
-            if (indicators.Count > 0)
+            // With three players, Norths apart from the hand are the ones set aside, not indicators.
+            if (ThreePlayers && indicators.Count > 0 && indicators.All(i => detections[i].Label == North.ToString()))
+                (aside, northsApart) = (indicators.Count, true);
+            else if (indicators.Count > 0)
                 OnIndicators?.Invoke([.. dora.Select(i => Tile.Parse(detections[i].Label))], [.. ura.Select(i => Tile.Parse(detections[i].Label))],
                     dora.Count == 1 && ura.Count == 1 && HandAssembler.InOneRow(detections[dora[0]], detections[ura[0]]));
         }
@@ -364,8 +395,22 @@
             melds.Add(new PlacedMeld(group.Meld, source, FromPhoto: true));
         }
 
+        if (ThreePlayers)
+        {
+            // Norths set aside next to the hand make it too long by as many.
+            var extra = tiles.Count - (14 - 3 * melds.Count);
+            var norths = tiles.Where(t => t.Tile == North).ToList();
+            if (extra > 0 && norths.Count >= extra)
+            {
+                foreach (var north in norths.TakeLast(extra)) tiles.Remove(north);
+                aside += extra;
+            }
+            if (aside > 0) OnNorths?.Invoke(aside, true);
+            foreach (var t in tiles.Where(t => t.Tile is { } tile && !RiichiHand.IsInThreePlayerSet(tile))) t.NeedsReview = true;
+        }
+
         // A hand one tile off a winning hand: that tile guessed, to review.
-        if (HandAssembler.GuessConcealed(arranged, found) is { } guess)
+        if (HandAssembler.GuessConcealed(arranged, found) is { } guess && (!ThreePlayers || RiichiHand.IsInThreePlayerSet(guess.Tile)))
         {
             loaded[guess.Index].Tile = guess.Tile;
             loaded[guess.Index].NeedsReview = true;
@@ -492,7 +537,7 @@
 
         if (sorted.All(t => t == sorted[0]))
             return sorted.Count == 3 ? Meld.Pung(sorted[0]) : Meld.Kong(sorted[0]);
-        if (sorted.Count == 3 && sorted[0].IsNumber && sorted[0].Suit == sorted[2].Suit &&
+        if (!ThreePlayers && sorted.Count == 3 && sorted[0].IsNumber && sorted[0].Suit == sorted[2].Suit &&
             sorted[1].Index == sorted[0].Index + 1 && sorted[2].Index == sorted[0].Index + 2)
             return Meld.Chow(sorted[0]);
         return null;

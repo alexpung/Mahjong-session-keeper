@@ -31,6 +31,18 @@ public enum PaoRule
     WholeHand,
 }
 
+/// <summary>How many play riichi, and with three (sanma), what becomes of the share a North seat would pay on a tsumo.</summary>
+public enum RiichiTable
+{
+    FourPlayers,
+
+    /// <summary>Three players, with tsumo loss (tsumozon): nobody pays North's share, so a tsumo brings in less than a ron.</summary>
+    ThreeTsumoLoss,
+
+    /// <summary>Three players, without tsumo loss: the two who pay split North's share evenly.</summary>
+    ThreeNorthSplit,
+}
+
 /// <summary>A named set of riichi rules to start from.</summary>
 public enum RiichiPreset
 {
@@ -52,9 +64,11 @@ public sealed record JapaneseSettings : RulesetSettings
     public const int DefaultReturnScore = 30_000;
     public const int MaxUma = 100;
     public const int RiichiStick = 1000;
-    public const int HonbaRon = 300;
-    public const int HonbaTsumo = 100;
-    public const int NotenPayment = 3000;
+    public const int DefaultHonbaRon = 300;
+    public const int DefaultHonbaTsumo = 100;
+    public const int DefaultNotenPayment = 3000;
+    public const int MaxHonba = 3000;
+    public const int MaxNotenPayment = 10_000;
 
     /// <summary>Rounds for an East-only game (tonpuusen) and an East–South game (hanchan).</summary>
     public const int EastOnly = 1;
@@ -65,10 +79,53 @@ public sealed record JapaneseSettings : RulesetSettings
     private readonly int umaLarge = 20;
     private readonly int redFives = 3;
 
+    private readonly int honbaRon = DefaultHonbaRon;
+    private readonly int honbaTsumo = DefaultHonbaTsumo;
+    private readonly int notenPayment = DefaultNotenPayment;
+
     public override RulesetKind Kind => RulesetKind.Japanese;
 
+    public RiichiTable Table { get; init; }
+
+    public bool ThreePlayers => Table != RiichiTable.FourPlayers;
+
+    public override int Players => ThreePlayers ? 3 : 4;
+
+    /// <summary>What the discarder pays the winner for each honba.</summary>
+    public int HonbaRon
+    {
+        get => honbaRon;
+        init => honbaRon = Hundreds(value, MaxHonba);
+    }
+
+    /// <summary>What each player pays for each honba on a tsumo.</summary>
+    public int HonbaTsumo
+    {
+        get => honbaTsumo;
+        init => honbaTsumo = Hundreds(value, MaxHonba);
+    }
+
+    /// <summary>What the players not ready at an exhaustive draw pay in all; it divides evenly however many they are.</summary>
+    public int NotenPayment
+    {
+        get => notenPayment;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNotEqual(value % 200 == 0 || value % 300 == 0, true, nameof(value));
+            notenPayment = Hundreds(value, MaxNotenPayment);
+        }
+    }
+
+    private static int Hundreds(int value, int most)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, most);
+        ArgumentOutOfRangeException.ThrowIfNotEqual(value % 100, 0, nameof(value));
+        return value;
+    }
+
     /// <summary>The score each player is measured against at the end (kaeshi). The difference from the starting
-    /// score, from all four players, is the oka that goes to first place.</summary>
+    /// score, from every player, is the oka that goes to first place.</summary>
     public int ReturnScore
     {
         get => returnScore;
@@ -80,7 +137,7 @@ public sealed record JapaneseSettings : RulesetSettings
         }
     }
 
-    /// <summary>Uma for 2nd place over 3rd (in thousands): 3rd pays it to 2nd.</summary>
+    /// <summary>Uma for 2nd place over 3rd (in thousands): 3rd pays it to 2nd. Not used with three players.</summary>
     public int UmaSmall
     {
         get => umaSmall;
@@ -92,7 +149,7 @@ public sealed record JapaneseSettings : RulesetSettings
         }
     }
 
-    /// <summary>Uma for 1st place over 4th (in thousands): 4th pays it to 1st.</summary>
+    /// <summary>Uma for 1st place over last (in thousands): last pays it to 1st.</summary>
     public int UmaLarge
     {
         get => umaLarge;
@@ -104,7 +161,7 @@ public sealed record JapaneseSettings : RulesetSettings
         }
     }
 
-    /// <summary>Red fives in the set (0, 3 or 4); each is a dora.</summary>
+    /// <summary>Red fives in the set (0, 3 or 4; with three players 0, 2 or 4); each is a dora.</summary>
     public int RedFives
     {
         get => redFives;
@@ -176,7 +233,7 @@ public sealed record JapaneseSettings : RulesetSettings
     public bool TripleRonDraw { get; init; }
 
     /// <summary>Three wins on one discard are an abortive draw under these rules, all taken together.</summary>
-    public bool ThreeRonsAbort => AbortiveDraws && TripleRonDraw && MultipleRon != MultipleRon.HeadBump;
+    public bool ThreeRonsAbort => !ThreePlayers && AbortiveDraws && TripleRonDraw && MultipleRon != MultipleRon.HeadBump;
 
     public PaoRule Pao { get; init; } = PaoRule.FedYakuman;
 
@@ -212,11 +269,11 @@ public sealed record JapaneseSettings : RulesetSettings
     public override int[] Payout(int handValue, int winner, int? discarder) =>
         throw new NotSupportedException("Riichi payments depend on the han and fu.");
 
-    /// <summary>Uma by final place, in thousands: +large, +small, −small, −large.</summary>
-    public IReadOnlyList<int> Uma => [UmaLarge, UmaSmall, -UmaSmall, -UmaLarge];
+    /// <summary>Uma by final place, in thousands: +large, +small, −small, −large; with three players +large, 0, −large.</summary>
+    public IReadOnlyList<int> Uma => ThreePlayers ? [UmaLarge, 0, -UmaLarge] : [UmaLarge, UmaSmall, -UmaSmall, -UmaLarge];
 
-    /// <summary>The oka in points: what all four put in above the starting score, paid to first place.</summary>
-    public int Oka => (ReturnScore - StartingScore) * 4;
+    /// <summary>The oka in points: what everyone put in above the starting score, paid to first place.</summary>
+    public int Oka => (ReturnScore - StartingScore) * Players;
 
     /// <summary>A hanchan (East and South rounds), 25,000 start, 30,000 return, uma 10–20.</summary>
     public static JapaneseSettings Default { get; } = new()
@@ -224,6 +281,33 @@ public sealed record JapaneseSettings : RulesetSettings
         Length = new RoundLimit(EastSouth),
         StartingScore = DefaultStartingScore,
         AllowNegativeScores = false,
+    };
+
+    /// <summary>
+    /// What usually changes with three players: 35,000 start, 40,000 return, uma 20, a red 5 Dots and a red 5 Bamboo
+    /// (there is no 5 Characters), and 2,000 in all from those not ready at a draw.
+    /// </summary>
+    public static JapaneseSettings DefaultFor(RiichiTable table) => table == RiichiTable.FourPlayers ? Default : ForThree(Default) with { Table = table };
+
+    private static JapaneseSettings ForThree(JapaneseSettings four) => four with
+    {
+        Table = RiichiTable.ThreeTsumoLoss, StartingScore = 35_000, ReturnScore = 40_000, TargetScore = 40_000, UmaSmall = 0, UmaLarge = 20,
+        RedFives = 2, NotenPayment = 2000, TripleRonDraw = false,
+    };
+
+    /// <summary>The rulesets with a three-player game of their own.</summary>
+    public static IReadOnlyList<RiichiPreset> PresetsFor(RiichiTable table) =>
+        table == RiichiTable.FourPlayers ? Enum.GetValues<RiichiPreset>() : [RiichiPreset.Tenhou, RiichiPreset.MahjongSoul];
+
+    /// <summary>
+    /// A ruleset's three-player game; both have tsumo loss. Tenhou: tenhou.net/man, and 200 a honba on a ron. Mahjong Soul:
+    /// mahjong-portal.com's summary of its tables.
+    /// </summary>
+    public static JapaneseSettings ForThreePlayers(RiichiPreset preset) => preset switch
+    {
+        RiichiPreset.Tenhou => ForThree(For(preset)) with { HonbaRon = 200 },
+        RiichiPreset.MahjongSoul => ForThree(For(preset)) with { ReturnScore = 35_000, UmaLarge = 15 },
+        _ => throw new ArgumentOutOfRangeException(nameof(preset)),
     };
 
     /// <summary>

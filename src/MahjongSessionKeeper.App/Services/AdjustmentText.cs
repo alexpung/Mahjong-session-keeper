@@ -78,7 +78,7 @@ public static class AdjustmentText
         var who = a.Former?.Name ?? s.Players[a.Seat];
         var own = a.Deltas[a.Seat];
         var amount = Math.Abs(own).ToString("N0");
-        var receivers = Enumerable.Range(0, GameSession.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();
+        var receivers = Enumerable.Range(0, s.PlayerCount).Where(seat => seat != a.Seat && a.Deltas[seat] > 0).ToList();
         string what;
         if (a.DeadHand)
         {
@@ -92,7 +92,7 @@ public static class AdjustmentText
             what = L.T($"{who}: −{amount} off the result", $"{who}：從結果扣 {amount} 分", $"{who}：結果から −{amount}点");
         else if (a.ToPool)
             what = L.T($"{who}: {amount} into the pool", $"{who}：放 {amount} 分到供託", $"{who}：{amount}点を供託");
-        else if (receivers.Count == GameSession.PlayerCount - 1)
+        else if (receivers.Count == s.PlayerCount - 1)
         {
             var paid = receivers.Select(r => a.Deltas[r]).Distinct().ToList();
             if (paid.Count == 1)

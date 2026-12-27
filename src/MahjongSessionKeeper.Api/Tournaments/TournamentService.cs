@@ -442,7 +442,7 @@ public sealed class TournamentService : IDisposable
     private static int ItemsSaved(Tournament t, OrganizerAction action)
     {
         var tables = t.Current?.Tables.Count ?? 0;
-        var next = (t.Entrants.Count + t.Substitutes.Count) / GameSession.PlayerCount;
+        var next = (t.Entrants.Count + t.Substitutes.Count) / GameSession.MaxPlayers;
         return 1 + action switch
         {
             OrganizerAction.Pair => next,

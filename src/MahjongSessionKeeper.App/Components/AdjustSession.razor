@@ -97,7 +97,7 @@
                     <span>@L.H("Player", "玩家", "プレイヤー")</span>
                     <select value="@(penaltySeat?.ToString() ?? "")" @onchange="e => penaltySeat = Seat(e.Value)">
                         <option value="" disabled>@L.T("Choose a player…", "選擇玩家…", "プレイヤーを選択…")</option>
-                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < Session.PlayerCount; seat++)
                         {
                             <option value="@seat">@Session.Players[seat]</option>
                         }
@@ -135,7 +135,7 @@
                         <span>@L.H("To", "給", "支払先")</span>
                         <select value="@(receiver?.ToString() ?? "")" @onchange="e => receiver = Seat(e.Value)">
                             <option value="" disabled>@L.T("Choose a player…", "選擇玩家…", "プレイヤーを選択…")</option>
-                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            @for (var seat = 0; seat < Session.PlayerCount; seat++)
                             {
                                 if (seat == penaltySeat) continue;
                                 <option value="@seat">@Session.Players[seat]</option>
@@ -154,7 +154,7 @@
                 @if (Preview is { } preview)
                 {
                     <p class="penalty-preview" aria-live="polite">
-                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < Session.PlayerCount; seat++)
                         {
                             var d = preview.Deltas[seat];
                             if (d == 0) continue;

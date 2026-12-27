@@ -5,7 +5,7 @@ namespace MahjongSessionKeeper.Domain.Tournaments;
 /// <summary>Puts players at tables: who plays whom, and who sits where.</summary>
 public static class Pairing
 {
-    private const int Seats = GameSession.PlayerCount;
+    private const int Seats = GameSession.MaxPlayers;
 
     /// <summary>
     /// Tables for a round robin: players who have met before are kept apart as far as possible. With 16 players, or

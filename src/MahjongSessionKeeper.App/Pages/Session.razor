@@ -100,7 +100,7 @@
             @if (pickingSeat)
             {
                 <div class="seat-picker" role="group" aria-label="@L.T("Your seat", "你的座位", "あなたの席")">
-                    @foreach (var seat in Enumerable.Range(0, GameSession.PlayerCount))
+                    @foreach (var seat in Enumerable.Range(0, s.PlayerCount))
                     {
                         <button type="button" class="tool-chip @(seat == Mine.Seat ? "on" : "")" @onclick="() => PickSeat(seat)">@s.Players[seat]</button>
                     }
@@ -190,9 +190,9 @@
         {
             <section class="draw-panel" aria-label="@L.T("Draw", "流局", "流局")">
                 <h2>@L.H("Who was ready (tenpai)?", "邊個聽牌？", "聴牌したのは？")</h2>
-                @for (var i = 0; i < GameSession.PlayerCount; i++)
+                @for (var i = 0; i < s.PlayerCount; i++)
                 {
-                    var seat = (s.DealerSeat + i) % GameSession.PlayerCount;
+                    var seat = (s.DealerSeat + i) % s.PlayerCount;
                     var answer = s.PlayersDeclare ? Calls.Answer(seat) : null;
                     <label class="choice">
                         <input type="checkbox" checked="@Ready(s, seat)" disabled="@s.PendingRiichi[seat]"
@@ -213,7 +213,7 @@
                         }
                     </label>
                 }
-                <p class="hint small">@L.H("Those not ready pay 3,000 between them to those ready. The dealer keeps the deal when ready.", "不聽的玩家合共付 3,000 點給聽牌的玩家。莊家聽牌則連莊。", "ノーテンの人がテンパイの人へ合計3,000点を払います。親がテンパイなら連荘です。")</p>
+                <p class="hint small">@L.H($"Those not ready pay {NotenPayment(s):N0} between them to those ready. The dealer keeps the deal when ready.", $"不聽的玩家合共付 {NotenPayment(s):N0} 點給聽牌的玩家。莊家聽牌則連莊。", $"ノーテンの人がテンパイの人へ合計{NotenPayment(s):N0}点を払います。親がテンパイなら連荘です。")</p>
                 <button type="button" class="primary" @onclick="RecordExhaustiveDraw">@L.H("Record draw", "記錄流局", "流局を記録")</button>
                 @if (s.Settings is JapaneseSettings { ThreeRonsAbort: true } && !abortive)
                 {
@@ -345,8 +345,8 @@
     /// <summary>Seats in turn order starting from the dealer, so East is always on top.</summary>
     private static IEnumerable<int> SeatOrder(GameSession s) =>
         s.IsOver
-            ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
-            : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+            ? Enumerable.Range(0, s.PlayerCount).OrderByDescending(i => s.Scores[i])
+            : Enumerable.Range(0, s.PlayerCount).Select(i => (s.DealerSeat + i) % s.PlayerCount);
 
     private bool Riichi => Sessions.Current?.Settings is JapaneseSettings;
 
@@ -388,7 +388,9 @@
     };
 
     /// <summary>Who was ready, as the keeper ticked it; null where they left it to the player's phone.</summary>
-    private readonly bool?[] ticks = new bool?[GameSession.PlayerCount];
+    private static int NotenPayment(GameSession s) => ((JapaneseSettings)s.Settings).NotenPayment;
+
+    private readonly bool?[] ticks = new bool?[GameSession.MaxPlayers];
 
     /// <summary>The keeper's tick has the last word, then what the player answered from their phone.</summary>
     private bool Ready(GameSession s, int seat) =>
@@ -410,7 +412,7 @@
     private void RecordExhaustiveDraw()
     {
         var s = Sessions.Current!;
-        Sessions.RecordRiichiDraw([.. Enumerable.Range(0, GameSession.PlayerCount).Select(seat => Ready(s, seat))], abortive: false);
+        Sessions.RecordRiichiDraw([.. Enumerable.Range(0, s.PlayerCount).Select(seat => Ready(s, seat))], abortive: false);
     }
 
     /// <summary>In the draw panel: asking which abortive draw it is.</summary>
@@ -418,7 +420,7 @@
 
     private void RecordAbortiveDraw()
     {
-        Sessions.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true);
+        Sessions.RecordRiichiDraw(new bool[Sessions.Current!.PlayerCount], abortive: true);
     }
 
     /// <summary>The number of hands when the third win on a discard was tapped once.</summary>

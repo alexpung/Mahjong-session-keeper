@@ -45,7 +45,7 @@ public sealed record TableResult(IReadOnlyList<int> Scores, IReadOnlyList<int> P
     public static TableResult Of(GameSession session)
     {
         var over = session.EndNow(DateTimeOffset.UnixEpoch);
-        var places = new int[GameSession.PlayerCount];
+        var places = new int[GameSession.MaxPlayers];
         for (var i = 0; i < places.Length; i++) places[over.Placings[i]] = i + 1; // see Tournament.PlaceOf for level scores
         // Penalties come off the points only: the scores and places at the table stay.
         var penalties = session.Settings is JapaneseSettings ? session.Penalties.Select(p => p / 100) : session.Penalties.Select(p => p * 10);
@@ -193,7 +193,7 @@ public sealed partial record Tournament
     /// <summary>Fixes the order the round-robin schedule is built on.</summary>
     public int Seed { get; init; }
 
-    private const int TableSize = GameSession.PlayerCount;
+    private const int TableSize = GameSession.MaxPlayers;
 
     // ---- Where it stands ----
 

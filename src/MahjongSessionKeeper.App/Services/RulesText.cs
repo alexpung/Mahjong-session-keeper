@@ -25,7 +25,8 @@ public static class RulesText
         var name = L.H(Rulesets.Get(settings.Kind).Name);
         if (settings is not JapaneseSettings j) return name;
         var preset = JapaneseForm.PresetOf(j) is { } p ? TournamentText.Plain(RiichiText.PresetName(L, p)) : L.H("custom rules", "自訂規則", "カスタムルール");
-        return new($"{name.Value} · {preset.Value}");
+        var three = j.ThreePlayers ? L.H("three players", "三人", "3麻").Value + " · " : "";
+        return new($"{name.Value} · {three}{preset.Value}");
     }
 
     /// <summary>The rules in groups; a tournament's own rules come first.</summary>
@@ -111,7 +112,7 @@ public static class RulesText
 
     private static RuleGroup[] Riichi(Lang L, JapaneseSettings s)
     {
-        List<Rule> game = [Length(L, s)];
+        List<Rule> game = [new(L.H("Players", "人數", "人数"), s.ThreePlayers ? L.H("Three", "三人", "3人") : L.H("Four", "四人", "4人")), Length(L, s)];
         if (s.Length is RoundLimit)
         {
             game.Add(new(L.H("Extra round if nobody has enough points", "無人達標時延長", "延長（西入など）"), s.PlayOnUntilReturnScore
@@ -132,8 +133,8 @@ public static class RulesText
             new(L.H("Return score", "返點", "返し点"), Number(s.ReturnScore)),
         ];
         if (s.Oka != 0) points.Add(new(L.H("Oka, to first place", "頭名獎勵", "オカ（トップへ）"), TournamentText.Plain(RiichiText.Points(s.Oka / 100))));
-        points.Add(new(L.H("Uma, 1st to 4th", "順位點（第一至第四）", "ウマ（1位～4位）"), s.UmaLarge == 0 && s.UmaSmall == 0 ? None(L)
-            : TournamentText.Plain($"+{s.UmaLarge} / +{s.UmaSmall} / −{s.UmaSmall} / −{s.UmaLarge}")));
+        points.Add(new(s.ThreePlayers ? L.H("Uma, 1st to 3rd", "順位點（第一至第三）", "ウマ（1位～3位）") : L.H("Uma, 1st to 4th", "順位點（第一至第四）", "ウマ（1位～4位）"), s.UmaLarge == 0 && s.UmaSmall == 0 ? None(L)
+            : TournamentText.Plain(s.ThreePlayers ? $"+{s.UmaLarge} / 0 / −{s.UmaLarge}" : $"+{s.UmaLarge} / +{s.UmaSmall} / −{s.UmaSmall} / −{s.UmaLarge}")));
         points.Add(new(L.H("Tied on points", "同分", "同点"), s.SplitTies
             ? L.H("They share the place and the uma", "名次相同，平分順位點", "同順位とし、ウマを分け合う")
             : L.H("The seat that dealt first is ahead", "先做莊者名次較前", "起家に近い方が上位")));
@@ -150,10 +151,17 @@ public static class RulesText
                 new(L.H("Red fives", "赤五", "赤ドラ"), s.RedFives switch
                 {
                     0 => None(L),
+                    2 when s.ThreePlayers => L.H("2: a 5 Dots and a 5 Bamboo", "2 隻：五筒及五索各一", "2枚（五筒・五索 各1枚）"),
+                    4 when s.ThreePlayers => L.H("4: two 5 Dots and two 5 Bamboo", "4 隻：五筒及五索各二", "4枚（五筒・五索 各2枚）"),
                     3 => L.H("3, one in each suit", "3 隻，每門一隻", "3枚（各色1枚）"),
                     4 => L.H("4, two of them 5 Dots", "4 隻，其中兩隻五筒", "4枚（赤五筒2枚）"),
                     var n => L.H($"{n}", $"{n} 隻", $"{n}枚"),
                 }),
+                .. !s.ThreePlayers ? Array.Empty<Rule>() :
+                [
+                    new(L.H("North", "北", "北"), L.H("Set aside: a dora each. A set of them in the hand has no value", "可拔出，每張計一隻寶牌；留在手中作刻子則無役", "抜きドラ（1枚につきドラ1）。手牌の刻子はオタ風")),
+                    new(L.H("Tiles left out, and calls", "不用的牌及鳴牌", "使わない牌・鳴き"), L.H("No 2 to 8 Characters, no chi", "不用二至八萬，不可吃牌", "二萬～八萬なし、チーなし")),
+                ],
                 new(L.H("Tanyao with an open hand (kuitan)", "副露斷么九（食斷）", "喰いタン"), YesNo(L, s.OpenTanyao)),
                 new(L.H("4 han 30 fu and 3 han 60 fu", "4 番 30 符及 3 番 60 符", "4翻30符・3翻60符"), s.KiriageMangan
                     ? L.H("Mangan (kiriage)", "滿貫（切上滿貫）", "満貫（切り上げ）")
@@ -171,28 +179,38 @@ public static class RulesText
             ]),
             new(L.H("Wins and draws", "和牌與流局", "和了と流局"),
             [
-                new(L.H("Two or three win on one discard", "一炮多響", "ダブロン・トリロン"), s.MultipleRon switch
+                new(s.ThreePlayers ? L.H("Both others win on one discard", "一炮雙響", "ダブロン") : L.H("Two or three win on one discard", "一炮多響", "ダブロン・トリロン"), s.MultipleRon switch
                 {
                     MultipleRon.HeadBump => L.H("Only the first in turn (head bump)", "截和：只有首位和牌", "頭ハネ（1人のみ）"),
                     MultipleRon.AllWin => L.H("All win; honba and sticks to the first in turn", "全部和牌，本場及立直棒歸首位", "全員和了・積み棒と供託は上家取り"),
                     MultipleRon.AllWinHonbaEach => L.H("All win, with honba for each; sticks to the first in turn", "全部和牌，各收本場，立直棒歸首位", "全員和了・本場は全員、供託は上家取り"),
                     _ => L.H("All win, with honba for each and own riichi stick back", "全部和牌，各收本場，取回自己的立直棒", "全員和了・本場は全員、自分のリーチ棒は戻る"),
                 }),
-                .. s.MultipleRon == MultipleRon.HeadBump ? Array.Empty<Rule>() :
+                .. s.ThreePlayers || s.MultipleRon == MultipleRon.HeadBump ? Array.Empty<Rule>() :
                 [
                     new(L.H("Three win on one discard", "三家和", "三家和"), s.ThreeRonsAbort ? L.H("Abortive draw", "途中流局", "途中流局") : L.H("All win", "全部和牌", "全員和了")),
                 ],
-                new(L.H("Honba", "本場", "本場"), L.H($"{JapaneseSettings.HonbaRon} each", $"每本場 {JapaneseSettings.HonbaRon} 點", $"1本場{JapaneseSettings.HonbaRon}点")),
-                new(L.H("Not ready at a draw", "流局時沒有聽牌", "ノーテン罰符"), L.H($"{JapaneseSettings.NotenPayment:N0} in all", $"合共 {JapaneseSettings.NotenPayment:N0} 點", $"場に{JapaneseSettings.NotenPayment:N0}点")),
+                .. !s.ThreePlayers ? Array.Empty<Rule>() :
+                [
+                    new(L.H("Tsumo", "自摸", "ツモ"), s.Table == RiichiTable.ThreeTsumoLoss
+                        ? L.H("Tsumo loss: nobody pays the missing North player's share", "有自摸損：無人代付北家的份", "ツモ損有：北家の分は誰も払わない")
+                        : L.H("No tsumo loss: the two who pay split the missing North player's share", "無自摸損：北家的份由付點的兩家平分", "ツモ損無：北家の分は2人で折半")),
+                ],
+                new(L.H("Honba", "本場", "本場"), s.ThreePlayers ? HonbaText(L, s.HonbaRon, s.HonbaTsumo) : L.H($"{s.HonbaRon} each", $"每本場 {s.HonbaRon} 點", $"1本場{s.HonbaRon}点")),
+                new(L.H("Not ready at a draw", "流局時沒有聽牌", "ノーテン罰符"), L.H($"{s.NotenPayment:N0} in all", $"合共 {s.NotenPayment:N0} 點", $"場に{s.NotenPayment:N0}点")),
                 new(L.H("Nagashi mangan", "流局滿貫", "流し満貫"), !s.NagashiMangan ? NotPlayed(L) : s.NagashiAsWin
                     ? L.H("Counts as a mangan tsumo", "當滿貫自摸和牌", "満貫ツモ和了扱い")
                     : L.H("Paid a mangan, still a draw", "收滿貫，仍當流局", "流局扱い・満貫払い")),
                 new(L.H("Abortive draws", "途中流局", "途中流局"), s.AbortiveDraws
-                    ? L.H("Nine terminals, four winds, four riichi, four kans", "九種九牌、四風連打、四家立直、四槓散了", "九種九牌・四風連打・四家立直・四槓散了")
+                    ? s.ThreePlayers ? L.H("Nine terminals, four kans", "九種九牌、四槓散了", "九種九牌・四槓散了") : L.H("Nine terminals, four winds, four riichi, four kans", "九種九牌、四風連打、四家立直、四槓散了", "九種九牌・四風連打・四家立直・四槓散了")
                     : NotPlayed(L)),
             ]),
         ];
     }
+
+    /// <summary>"300 on a ron, 100 from each on a tsumo", for each honba.</summary>
+    public static MarkupString HonbaText(Lang L, int ron, int tsumo) =>
+        L.H($"{ron:N0} on a ron, {tsumo:N0} from each on a tsumo", $"榮和 {ron:N0} 點，自摸每人 {tsumo:N0} 點", $"ロン{ron:N0}点・ツモ{tsumo:N0}点ずつ");
 
     /// <summary>"Daisangen, daisuushii: liable for that yakuman and all honba".</summary>
     private static MarkupString Pao(Lang L, JapaneseSettings s)

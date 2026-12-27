@@ -18,12 +18,13 @@ public sealed record DeltaParts(ImmutableArray<int> Hand, ImmutableArray<int> Ho
     public int[] Total => [.. Plus(Hand, Plus(Honba, Sticks))];
 
     /// <summary>The parts of a win still being entered: see <see cref="RiichiPoints.WinDeltas"/>.</summary>
-    public static DeltaParts OfWin(int basePoints, int winner, int? discarder, HandPosition position, IReadOnlyList<bool> riichi)
+    public static DeltaParts OfWin(int basePoints, int winner, int? discarder, HandPosition position, IReadOnlyList<bool> riichi, JapaneseSettings rules)
     {
         ImmutableArray<int> At(int honba, IReadOnlyList<bool> declared, int pot) =>
-            [.. RiichiPoints.WinDeltas(basePoints, winner, discarder, position.Dealer, honba, declared, pot)];
-        var hand = At(0, HandRecords.NoSeats, 0);
-        return new(hand, Plus(At(position.Honba, HandRecords.NoSeats, 0), hand, -1), Plus(At(0, riichi, position.Pot), hand, -1));
+            [.. RiichiPoints.WinDeltas(basePoints, winner, discarder, position.Dealer, honba, declared, pot, rules)];
+        var none = HandRecords.None(rules.Players);
+        var hand = At(0, none, 0);
+        return new(hand, Plus(At(position.Honba, none, 0), hand, -1), Plus(At(0, riichi, position.Pot), hand, -1));
     }
 
     /// <summary>What changed from <paramref name="before"/> to this.</summary>
@@ -33,7 +34,7 @@ public sealed record DeltaParts(ImmutableArray<int> Hand, ImmutableArray<int> Ho
         return new(Plus(Hand, before.Hand, -1), Plus(Honba, before.Honba, -1), Plus(Sticks, before.Sticks, -1));
     }
 
-    internal static DeltaParts Only(ImmutableArray<int> hand) => new(hand, [0, 0, 0, 0], [0, 0, 0, 0]);
+    internal static DeltaParts Only(ImmutableArray<int> hand) => new(hand, [.. new int[hand.Length]], [.. new int[hand.Length]]);
 
     internal DeltaParts Plus(DeltaParts other) => new(Plus(Hand, other.Hand), Plus(Honba, other.Honba), Plus(Sticks, other.Sticks));
 

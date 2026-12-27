@@ -38,7 +38,7 @@ public class RiichiScorerTests
         var s = Score("123m456p789s23455s", "2s");
         Assert.Contains("Pinfu", Names(s));
         Assert.Equal(new RiichiValue(1, 30), s.Value);
-        Assert.Equal(1000, RiichiPoints.HandPayments(s.BasePoints, 1, 2, 0)[1]);
+        Assert.Equal(1000, RiichiPoints.HandPayments(s.BasePoints, 1, 2, 0, Rules)[1]);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class RiichiScorerTests
         // Seat-wind (East) pung, open: 1 han; 20 + pung 4 + kanchan 2 = 26 → 30 fu.
         var s = Score("234m55p13s2s", "2s", melds: [Meld.Pung(Tile.Wind(1)), Meld.Chow(Tile.Parse("6p"))], seat: Wind.East);
         Assert.Equal(new RiichiValue(2, 30), s.Value); // seat and round wind
-        Assert.Equal(2900, RiichiPoints.HandPayments(s.BasePoints, 0, 1, 0)[0]);
+        Assert.Equal(2900, RiichiPoints.HandPayments(s.BasePoints, 0, 1, 0, Rules)[0]);
     }
 
     [Fact]
@@ -131,12 +131,12 @@ public class RiichiScorerTests
     {
         _ = unused;
         var b = RiichiPoints.BasePoints(new RiichiValue(han, fu), Rules);
-        Assert.Equal(ron, RiichiPoints.HandPayments(b, 1, 2, 0)[1]);
-        Assert.Equal(dealerRon, RiichiPoints.HandPayments(b, 0, 2, 0)[0]);
-        var tsumo = RiichiPoints.HandPayments(b, 1, null, 0);
+        Assert.Equal(ron, RiichiPoints.HandPayments(b, 1, 2, 0, Rules)[1]);
+        Assert.Equal(dealerRon, RiichiPoints.HandPayments(b, 0, 2, 0, Rules)[0]);
+        var tsumo = RiichiPoints.HandPayments(b, 1, null, 0, Rules);
         Assert.Equal(-tsumoChild, tsumo[2]);
         Assert.Equal(-tsumoDealer, tsumo[0]);
-        Assert.Equal(-dealerTsumoEach, RiichiPoints.HandPayments(b, 0, null, 0)[1]);
+        Assert.Equal(-dealerTsumoEach, RiichiPoints.HandPayments(b, 0, null, 0, Rules)[1]);
     }
 
     [Fact]

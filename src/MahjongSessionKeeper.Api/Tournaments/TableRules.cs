@@ -59,7 +59,7 @@ public static class TableRules
                 return s.DrawCalled ? table : WhenAllAnswered(table, s.CallDraw(true), [], now);
 
             case PlayerAction.AbortiveDraw:
-                return Saved(table, s.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true, now), null);
+                return Saved(table, s.RecordRiichiDraw(new bool[GameSession.MaxPlayers], abortive: true, now), null);
 
             case PlayerAction.Tenpai:
                 if (!s.DrawCalled) throw new InvalidOperationException("Nobody is asking who was ready.");
@@ -75,7 +75,7 @@ public static class TableRules
     /// <summary>Records the draw once everyone has said whether they were ready; players in riichi were, and a dead hand wasn't.</summary>
     private static SessionDocument WhenAllAnswered(SessionDocument table, GameSession s, IReadOnlyList<TableCall> answers, DateTimeOffset now)
     {
-        var ready = new bool[GameSession.PlayerCount];
+        var ready = new bool[GameSession.MaxPlayers];
         for (var seat = 0; seat < ready.Length; seat++)
         {
             if (s.HasDeadHand(seat)) continue; // not ready, whatever they say
@@ -121,12 +121,12 @@ public static class TableRules
                 JudgeAction.Undo => s.UndoLastHand().CallDraw(false),
                 JudgeAction.Riichi => Riichi(s, Seat(call)),
                 JudgeAction.Win => (call.Win ?? throw new FormatException("The declared win is empty.")).ApplyTo(s, Seat(call), call.Hand, now),
-                JudgeAction.Draw when s.Settings is JapaneseSettings => s.RecordRiichiDraw(call.Tenpai ?? new bool[GameSession.PlayerCount], abortive: false, now),
+                JudgeAction.Draw when s.Settings is JapaneseSettings => s.RecordRiichiDraw(call.Tenpai ?? new bool[GameSession.MaxPlayers], abortive: false, now),
                 JudgeAction.Draw => s.RecordDraw(now),
-                JudgeAction.AbortiveDraw => s.RecordRiichiDraw(new bool[GameSession.PlayerCount], abortive: true, now),
+                JudgeAction.AbortiveDraw => s.RecordRiichiDraw(new bool[GameSession.MaxPlayers], abortive: true, now),
                 JudgeAction.Nagashi when s.Settings is JapaneseSettings { NagashiAsWin: true } => s.RecordNagashiWin(Seat(call), now),
-                JudgeAction.Nagashi => s.RecordRiichiDraw(call.Tenpai ?? new bool[GameSession.PlayerCount], abortive: false, now,
-                    [.. Enumerable.Range(0, GameSession.PlayerCount).Select(i => i == Seat(call))]),
+                JudgeAction.Nagashi => s.RecordRiichiDraw(call.Tenpai ?? new bool[GameSession.MaxPlayers], abortive: false, now,
+                    [.. Enumerable.Range(0, GameSession.MaxPlayers).Select(i => i == Seat(call))]),
                 JudgeAction.CancelDraw => s.CallDraw(false),
                 JudgeAction.Adjust => Adjust(s, Seat(call), call.Amount, call.Note, now),
                 JudgeAction.Penalty => Penalize(s, Seat(call), call.Amount, call.Note, now),
@@ -155,7 +155,7 @@ public static class TableRules
         s.Settings is not JapaneseSettings || s.CanAffordRiichi(seat) ? s.ToggleRiichi(seat) : throw new InvalidOperationException(TooFewForRiichi);
 
     private static int Seat(JudgeCall call) =>
-        call.Seat is >= 0 and < GameSession.PlayerCount ? call.Seat.Value : throw new FormatException("There is no such seat.");
+        call.Seat is >= 0 and < GameSession.MaxPlayers ? call.Seat.Value : throw new FormatException("There is no such seat.");
 
     private static GameSession Adjust(GameSession s, int seat, int amount, string? note, DateTimeOffset now)
     {
@@ -186,12 +186,12 @@ public static class TableRules
 
     private static GameSession SetScores(GameSession s, IReadOnlyList<int>? scores, DateTimeOffset now)
     {
-        if (scores is not { Count: GameSession.PlayerCount } || scores.Any(x => Math.Abs((long)x) > PointAdjustment.MaxAmount / 2))
+        if (scores is not { Count: GameSession.MaxPlayers } || scores.Any(x => Math.Abs((long)x) > PointAdjustment.MaxAmount / 2))
             throw new FormatException("Enter a score for every player.");
         if (s.Settings is CustomSettings) s = WithoutScores(s);
         if (!s.IsOver)
         {
-            for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+            for (var seat = 0; seat < GameSession.MaxPlayers; seat++)
                 if (s.PendingRiichi[seat]) s = s.ToggleRiichi(seat);
             s = s.EndNow(now);
         }
@@ -211,7 +211,7 @@ public static class TableRules
             for (var look = 0; look < 3 && !game.Scores.SequenceEqual(scores); look++)
             {
                 var before = game.Scores;
-                for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                for (var seat = 0; seat < GameSession.MaxPlayers; seat++)
                     if (scores[seat] != before[seat]) game = Adjust(game, seat, scores[seat] - before[seat], null, now);
                 // Points moved can open the game again under the rules (a dealer no longer first, a score back above zero).
                 game = game.EndNow(now);

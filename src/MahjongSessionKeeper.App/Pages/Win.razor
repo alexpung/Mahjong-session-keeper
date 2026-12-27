@@ -86,7 +86,7 @@
         }
         else
         {
-            var nagashi = new bool[GameSession.PlayerCount];
+            var nagashi = new bool[tenpai.Length];
             nagashi[seat] = true;
             Sessions.RecordRiichiDraw(tenpai, abortive: false, nagashi);
         }

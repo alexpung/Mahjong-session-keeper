@@ -10,6 +10,9 @@ public abstract record RulesetSettings
 
     public abstract RulesetKind Kind { get; }
 
+    /// <summary>How many play at the table.</summary>
+    public virtual int Players => 4;
+
     /// <summary>When the session ends.</summary>
     public required SessionLength Length { get; init; }
 

@@ -91,7 +91,7 @@
         @if (Form.UsePlacePoints)
         {
             <div class="place-points">
-                @for (var i = 0; i < GameSession.PlayerCount; i++)
+                @for (var i = 0; i < GameSession.MaxPlayers; i++)
                 {
                     var place = i;
                     <label class="field">

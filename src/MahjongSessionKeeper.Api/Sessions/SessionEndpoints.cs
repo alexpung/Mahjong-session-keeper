@@ -145,13 +145,13 @@ public static class SessionEndpoints
             GuestGuard guests, LiveSignals live, KeeperGuard limits, SessionLocks locks, TimeProvider clock, CancellationToken ct) =>
         {
             if (KeeperKeys.OwnerOf(http) is not { } owner) return NoKey();
-            if (seat is < 0 or >= GameSession.PlayerCount) return Results.Problem("There is no such seat.", statusCode: 400);
+            if (seat is < 0 or >= GameSession.MaxPlayers) return Results.Problem("There is no such seat.", statusCode: 400);
             if (!limits.TryRead()) return Busy(http);
             using var turn = await locks.EnterAsync(id, ct);
             if (await FindAsync(store, id, owner, clock, ct) is not { } existing) return Results.NotFound();
             if (existing.SeatHolder(seat) is null) return Results.NoContent();
 
-            var seats = Enumerable.Range(0, GameSession.PlayerCount).Select(i => i == seat ? null : existing.SeatHolder(i)).ToArray();
+            var seats = Enumerable.Range(0, GameSession.MaxPlayers).Select(i => i == seat ? null : existing.SeatHolder(i)).ToArray();
             var document = existing with
             {
                 Seats = seats,
