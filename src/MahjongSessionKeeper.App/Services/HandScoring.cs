@@ -122,6 +122,8 @@ public sealed class RiichiContext
         }
     }
     public int RedFives { get; set; }
+    /// <summary>Three players: the Norths set aside.</summary>
+    public int NorthDora { get; set; }
     /// <summary>The red fives marked in the hand editor, one per red tile, and whether the winning tile is one.</summary>
     public List<Tile> RedTiles { get; } = [];
     public bool RedWinning { get; set; }
@@ -140,14 +142,15 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
 
     public RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning) =>
         new(concealed, melds, winning, SelfDrawn, session.SeatWind(winner), session.Position.RoundWind, context.Riichi, Bonuses(melds),
-            [.. context.Dora], context.Riichi == RiichiCall.None ? [] : [.. context.Ura], context.RedFives);
+            [.. context.Dora], context.Riichi == RiichiCall.None ? [] : [.. context.Ura], context.RedFives,
+            settings.ThreePlayers, settings.ThreePlayers ? context.NorthDora : 0);
 
     public override IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
         WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault()).Validate()
             .Where(e => !e.StartsWith("The hand doesn't hold", StringComparison.Ordinal)).ToList());
 
     public override IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
-        RiichiScorer.WinningTiles(concealed, melds);
+        RiichiScorer.WinningTiles(concealed, melds, settings.ThreePlayers);
 
     public override HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning)
     {
@@ -161,9 +164,9 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
         var riichi = session.PendingRiichi.ToArray();
         riichi[winner] = context.Riichi != RiichiCall.None;
         var parts = score.IsValid
-            ? payments?.Invoke(score.Value, riichi[winner]) ?? DeltaParts.OfWin(score.BasePoints, winner, discarder, position, riichi)
+            ? payments?.Invoke(score.Value, riichi[winner]) ?? DeltaParts.OfWin(score.BasePoints, winner, discarder, position, riichi, settings)
             : null;
-        var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer)[winner] : 0;
+        var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer, settings)[winner] : 0;
         var lines = score.Yaku.Select(y => y.Number switch
         {
             RiichiScore.YakumanKind => new OutcomeLine(y.Name, 1, y.Value == 1 ? "Yakuman" : "Double yakuman", y.Value == 1 ? "役滿" : "雙倍役滿", y.Value == 1 ? "役満" : "ダブル役満"),

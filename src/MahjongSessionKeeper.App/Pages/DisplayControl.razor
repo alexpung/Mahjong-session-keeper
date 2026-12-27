@@ -46,7 +46,7 @@
                     @if (game.PlayersDeclare || game.Settings is JapaneseSettings)
                     {
                     <ul>
-                        @for (var seat = 0; seat < Domain.Sessions.GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < game.PlayerCount; seat++)
                         {
                             var s = seat;
                             var claimed = Calls.Taken.ElementAtOrDefault(s);

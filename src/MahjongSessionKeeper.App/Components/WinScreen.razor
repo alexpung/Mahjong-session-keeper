@@ -43,7 +43,7 @@
     var tileCount = d is null ? 0 : d.ConcealedTiles.Count() + d.Melds.Sum(m => MeldFaces.Of(m).Count());
     var groupCount = d is null ? 0 : reading?.Groups.Count ?? d.Melds.Count() + 2;
     var handLength = tileCount * 1.04 + groupCount * 0.3 + 0.4;
-    var hasDora = d is not null && d.Dora.Length > 0;
+    var hasDora = d is not null && (d.Dora.Length > 0 || d.NorthDora > 0);
     var twoColumns = patterns.Count > 3;
     var threeColumns = patterns.Count > 6;
     var columns = threeColumns ? 3 : twoColumns ? 2 : 1;
@@ -113,7 +113,7 @@
             }
             else if (w.SelfDrawn)
             {
-                <p class="win-discarder win-everyone">@L.H("Everyone pays", "三家同付", "全員が支払う")</p>
+                <p class="win-discarder win-everyone">@L.H("Everyone pays", Session.PlayerCount == 3 ? "兩家同付" : "三家同付", "全員が支払う")</p>
             }
         </div>
     </header>
@@ -191,7 +191,18 @@
             @if (d is not null && hasDora)
             {
                 <p class="win-dora" style="--p:@(patterns.Count + 1)">
-                    <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
+                    @if (d.NorthDora > 0)
+                    {
+                        <span>@L.H("Set aside", "拔北", "北抜き")</span>
+                        @for (var n = 0; n < d.NorthDora; n++)
+                        {
+                            <TileFace Tile="@(Domain.Tiles.Tile.Wind(4))" Small="true" />
+                        }
+                    }
+                    @if (d.Dora.Length > 0)
+                    {
+                        <span>@L.H("Dora indicators", "寶牌指示牌", "ドラ表示牌")</span>
+                    }
                     @foreach (var t in d.Dora)
                     {
                         <TileFace Tile="t" Small="true" />
@@ -241,7 +252,7 @@
 
     @* One plaque a player, the winner's in gold. *@
     <section class="win-payments" style="--start:@(Inv(scoreStart + 1.4))s" aria-label="@L.T("Payments")">
-        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+        @for (var seat = 0; seat < Session.PlayerCount; seat++)
         {
             var delta = w.Deltas[seat];
             <span class="win-payment @(seat == w.Winner ? "winner" : "") @(delta > 0 ? "up" : delta < 0 ? "down" : "")" style="--q:@seat">
@@ -288,7 +299,7 @@
     private ElementReference root;
 
     /// <summary>The winner's seat wind in the hand they won.</summary>
-    private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - Session.PositionOf(HandIndex).Dealer + GameSession.PlayerCount) % GameSession.PlayerCount);
+    private Wind WinnerWind => (Wind)((((WinRecord)Session.Hands[HandIndex]).Winner - Session.PositionOf(HandIndex).Dealer + Session.PlayerCount) % Session.PlayerCount);
 
     /// <summary>A riichi yaku's worth: "2 han", "役満". With both languages, just the short Chinese, to leave room for the names.</summary>
     private string HanLabel(ScoredPattern p) => p.Number == RiichiScore.YakumanKind

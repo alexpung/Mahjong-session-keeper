@@ -94,6 +94,14 @@ public static class RiichiText
     public static string Sticks(Lang L, int pot) =>
         L.T(pot == 1 ? "1 riichi stick" : $"{pot} riichi sticks", $"立直棒 {pot} 支", $"供託{pot}本");
 
+    /// <summary>"3麻（ツモ損有）": how many play, and what a tsumo costs with three.</summary>
+    public static string TableName(Lang L, RiichiTable table) => table switch
+    {
+        RiichiTable.ThreeTsumoLoss => L.T("Three players, with tsumo loss", "3麻（ツモ損有）", "3麻（ツモ損有）"),
+        RiichiTable.ThreeNorthSplit => L.T("Three players, no tsumo loss", "3麻（ツモ損無）", "3麻（ツモ損無）"),
+        _ => L.T("Four players", "4麻", "4麻"),
+    };
+
     public static string PresetName(Lang L, RiichiPreset p) => p switch
     {
         RiichiPreset.Tenhou => L.T("Tenhou", "天鳳", "天鳳"),

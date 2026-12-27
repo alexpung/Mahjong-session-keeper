@@ -35,6 +35,10 @@
             <li>@(S.StackYakuman
                 ? L.H("Yakuman add up: two of them make a double yakuman.", "役滿可以相加：兩個役滿當雙倍役滿。", "役満は複合します：2つで二倍役満です。")
                 : L.H("Yakuman don't add up at this table: only the highest counts.", "此牌桌役滿不相加，只計最高的一個。", "この卓では役満は複合せず、一番高いものだけを数えます。"))</li>
+            @if (S.ThreePlayers)
+            {
+                <li>@L.H("Three players leave out the 2 to 8 Characters and can't call chi. Some sample hands below show those tiles all the same.", "三人麻雀不用二至八萬，亦不可吃牌。以下部分例子仍有這些牌。", "3麻では二萬～八萬を使わず、チーもできません。下の手牌例にはこれらの牌が出てくるものもあります。")</li>
+            }
             <li>@L.H("★ marks a yakuman.", "★ 為役滿。", "★は役満です。")</li>
         </ul>
 
@@ -149,10 +153,12 @@
                 yield return new Entry(RiichiYaku.UraDora, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H("After riichi only: the tile under the dora indicator is turned over and counted the same way.", "只限立直後：翻開寶牌指示牌下面的牌，用同樣方法計算。", "リーチした場合のみ：ドラ表示牌の下の牌をめくり、同じように数えます。"), null);
                 if (S.RedFives > 0)
                     yield return new Entry(RiichiYaku.RedFive, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H($"This table plays with {S.RedFives} red five{(S.RedFives == 1 ? "" : "s")}: each one in the hand is a dora.", $"此牌桌有 {S.RedFives} 張赤五：手中每張當一隻寶牌。", $"この卓の赤ドラは{S.RedFives}枚：手牌の1枚ごとにドラ1つです。"), null);
+                if (S.ThreePlayers)
+                    yield return new Entry(RiichiYaku.NorthDora, L.T("1 han each", "每張 1 番", "1枚1翻"), L.H("A North set aside from the hand; its player draws a replacement tile. The 1 Characters as indicator points to the 9.", "從手牌拔出的北，並補摸一張牌。一萬作指示牌時，寶牌為九萬。", "手牌から抜いた北（代わりに1枚ツモります）。表示牌が一萬のとき、ドラは九萬です。"), null);
                 yield break;
         }
         var han = group switch { "1" => 1, "2" => 2, _ => 3 };
-        foreach (var y in RiichiYaku.All.Where(y => !y.IsYakuman && y != RiichiYaku.Renhou && (han == 3 ? y.ClosedHan >= 3 : y.ClosedHan == han)))
+        foreach (var y in RiichiYaku.All.Where(y => !y.IsYakuman && y != RiichiYaku.Renhou && !(S.ThreePlayers && y == RiichiYaku.SanshokuDoujun) && (han == 3 ? y.ClosedHan >= 3 : y.ClosedHan == han)))
             yield return Of(y, Han(y));
     }
 

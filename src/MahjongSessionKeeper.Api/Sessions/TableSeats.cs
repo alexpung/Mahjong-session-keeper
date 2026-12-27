@@ -56,21 +56,22 @@ public static class TableSeats
     }
 
     public static IReadOnlyList<bool> Taken(SessionDocument d) =>
-        [.. Enumerable.Range(0, GameSession.PlayerCount).Select(i => d.SeatHolder(i) is not null)];
+        [.. Enumerable.Range(0, d.Snapshot.Players.Count).Select(i => d.SeatHolder(i) is not null)];
 
     public static void MapTableSeats(this IEndpointRouteBuilder app)
     {
         // Claim a seat, move to another, or leave (seat null).
         app.MapPut("/api/watch/{code}/seat", (string code, SeatClaim claim, Guest guest, CancellationToken ct) =>
         {
-            if (claim.Seat is < 0 or >= GameSession.PlayerCount) return Task.FromResult(Results.Problem("There is no such seat.", statusCode: 400));
+            if (claim.Seat is < 0 or >= GameSession.MaxPlayers) return Task.FromResult(Results.Problem("There is no such seat.", statusCode: 400));
             return guest.ChangeAsync(code, (document, key) =>
             {
+                if (claim.Seat >= document.Snapshot.Players.Count) return (null, Results.Problem("There is no such seat.", statusCode: 400));
                 if (claim.Seat is { } wanted && document.SeatHolder(wanted) is { } holder && holder != key)
                     return (null, Results.Problem("Someone else has already claimed that seat.", statusCode: StatusCodes.Status409Conflict));
 
                 var left = document.SeatOf(key);
-                var seats = Enumerable.Range(0, GameSession.PlayerCount).Select(i => document.SeatHolder(i) == key ? null : document.SeatHolder(i)).ToArray();
+                var seats = Enumerable.Range(0, GameSession.MaxPlayers).Select(i => document.SeatHolder(i) == key ? null : document.SeatHolder(i)).ToArray();
                 if (claim.Seat is { } seat) seats[seat] = key;
                 // What this phone declared for the seat it leaves goes with it.
                 var calls = left == claim.Seat ? document.Calls : document.Calls?.Where(c => c.Seat != left).ToList();

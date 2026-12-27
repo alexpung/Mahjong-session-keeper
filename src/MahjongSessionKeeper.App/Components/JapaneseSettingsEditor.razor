@@ -1,13 +1,35 @@
 @using MahjongSessionKeeper.App.Forms
+@using MahjongSessionKeeper.App.Services
 @using MahjongSessionKeeper.Domain.Rules
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 
 @if (Part.HasFlag(SettingsPart.Game))
 {
+    @if (!RoundsOnly)
+    {
+        <fieldset class="settings-group">
+            <legend>@L.H("Players", "人數", "人数")</legend>
+            @foreach (var table in Enum.GetValues<RiichiTable>())
+            {
+                <label class="choice">
+                    <input type="radio" name="jp-table" checked="@(Form.Table == table)" @onchange="() => Set(() => Form.Choose(table))" />
+                    <span>@RiichiText.TableName(L, table)</span>
+                </label>
+            }
+            @if (Form.Table == RiichiTable.ThreeTsumoLoss)
+            {
+                <p class="hint small">@L.H("Nobody pays the missing North player's share of a tsumo: a non-dealer's mangan brings in 4,000 + 2,000 = 6,000.", "自摸時無人代付北家的份：閒家滿貫收 4,000 + 2,000 = 6,000 點。", "ツモのとき北家の分は誰も払いません：子の満貫は4,000＋2,000＝6,000点。")</p>
+            }
+            else if (Form.Table == RiichiTable.ThreeNorthSplit)
+            {
+                <p class="hint small">@L.H("On a tsumo the two who pay split the missing North player's share: a non-dealer's mangan brings in 5,000 + 3,000 = 8,000.", "自摸時由付點的兩家平分北家的份：閒家滿貫收 5,000 + 3,000 = 8,000 點。", "ツモのとき北家の分を2人で折半します：子の満貫は5,000＋3,000＝8,000点。")</p>
+            }
+        </fieldset>
+    }
     <fieldset class="settings-group">
         <legend>@L.H("Rule preset", "規則預設", "ルールプリセット")</legend>
         <div class="preset-row">
-            @foreach (var preset in Enum.GetValues<RiichiPreset>())
+            @foreach (var preset in JapaneseSettings.PresetsFor(Form.Table))
             {
                 <button type="button" class="preset @(matching == preset ? "on" : "")" aria-pressed="@(matching == preset)"
                         @onclick="() => Set(() => Form.Apply(preset))">@RiichiText.PresetName(L, preset)</button>
@@ -82,11 +104,11 @@
         </label>
         <label class="field">
             <span class="sub-label">@L.H("Uma", "順位點", "ウマ")</span>
-            <select value="@Form.Uma" @onchange="e => Set(() => Form.Uma = int.Parse((string)e.Value!))">
-                @for (var i = 0; i < JapaneseForm.UmaChoices.Count; i++)
+            <select @key="@($"uma-{Form.ThreePlayers}")" value="@Form.Uma" @onchange="e => Set(() => Form.Uma = int.Parse((string)e.Value!))">
+                @for (var i = 0; i < Form.Umas.Count; i++)
                 {
-                    var (small, large) = JapaneseForm.UmaChoices[i];
-                    <option value="@i">@(large == 0 ? L.T("None", "無", "なし") : UmaText(small, large))</option>
+                    var (small, large) = Form.Umas[i];
+                    <option value="@i">@(large == 0 ? L.T("None", "無", "なし") : Form.ThreePlayers ? $"+{large} / 0 / −{large}" : UmaText(small, large))</option>
                 }
             </select>
         </label>
@@ -112,12 +134,42 @@
 {
     <fieldset class="settings-group">
         <legend>@L.H("Scoring rules", "計分規則", "採点ルール")</legend>
+        @if (Form.ThreePlayers)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Each honba", "每本場", "1本場につき")</span>
+                <select value="@Form.Honba" @onchange="e => Set(() => Form.Honba = int.Parse((string)e.Value!))">
+                    @for (var i = 0; i < JapaneseForm.HonbaChoices.Count; i++)
+                    {
+                        var (ron, tsumo) = JapaneseForm.HonbaChoices[i];
+                        <option value="@i">@L.T($"{ron:N0} on a ron, {tsumo:N0} from each on a tsumo", $"榮和 {ron:N0} 點，自摸每人 {tsumo:N0} 點", $"ロン{ron:N0}点・ツモ{tsumo:N0}点ずつ")</option>
+                    }
+                </select>
+            </label>
+            <label class="field">
+                <span class="sub-label">@L.H("Players not ready at a draw pay, in all", "流局時不聽者合共付", "ノーテン罰符の合計")</span>
+                <select value="@Form.NotenPayment" @onchange="e => Set(() => Form.NotenPayment = int.Parse((string)e.Value!))">
+                    @foreach (var points in JapaneseForm.NotenChoices)
+                    {
+                        <option value="@points">@points.ToString("N0")</option>
+                    }
+                </select>
+            </label>
+        }
         <label class="field">
             <span class="sub-label">@L.H("Red fives", "赤五", "赤ドラ")</span>
-            <select value="@Form.RedFives" @onchange="e => Set(() => Form.RedFives = int.Parse((string)e.Value!))">
+            <select @key="@($"red-{Form.ThreePlayers}")" value="@Form.RedFives" @onchange="e => Set(() => Form.RedFives = int.Parse((string)e.Value!))">
                 <option value="0">@L.T("None", "無", "なし")</option>
-                <option value="3">@L.T("3 (one in each suit)", "3 隻（每門一隻）", "3枚（各色1枚）")</option>
-                <option value="4">@L.T("4 (two red 5 Dots)", "4 隻（兩隻紅五筒）", "4枚（赤五筒2枚）")</option>
+                @if (Form.ThreePlayers)
+                {
+                    <option value="2">@L.T("2 (a 5 Dots and a 5 Bamboo)", "2 隻（五筒及五索各一）", "2枚（五筒・五索 各1枚）")</option>
+                    <option value="4">@L.T("4 (two of each)", "4 隻（五筒及五索各二）", "4枚（五筒・五索 各2枚）")</option>
+                }
+                else
+                {
+                    <option value="3">@L.T("3 (one in each suit)", "3 隻（每門一隻）", "3枚（各色1枚）")</option>
+                    <option value="4">@L.T("4 (two red 5 Dots)", "4 隻（兩隻紅五筒）", "4枚（赤五筒2枚）")</option>
+                }
             </select>
         </label>
         <label class="choice">
@@ -173,9 +225,9 @@
         </label>
         <label class="choice">
             <input type="checkbox" checked="@Form.AbortiveDraws" @onchange="() => Set(() => Form.AbortiveDraws ^= true)" />
-            <span>@L.H("Abortive draws (nine terminals, four winds, four riichi, four kans)", "途中流局（九種九牌、四風連打、四家立直、四槓散了）", "途中流局あり（九種九牌・四風連打・四家立直・四槓散了）")</span>
+            <span>@(Form.ThreePlayers ? L.H("Abortive draws (nine terminals, four kans)", "途中流局（九種九牌、四槓散了）", "途中流局あり（九種九牌・四槓散了）") : L.H("Abortive draws (nine terminals, four winds, four riichi, four kans)", "途中流局（九種九牌、四風連打、四家立直、四槓散了）", "途中流局あり（九種九牌・四風連打・四家立直・四槓散了）"))</span>
         </label>
-        @if (Form.AbortiveDraws && Form.MultipleRon != MultipleRon.HeadBump)
+        @if (!Form.ThreePlayers && Form.AbortiveDraws && Form.MultipleRon != MultipleRon.HeadBump)
         {
             <label class="choice nested">
                 <input type="checkbox" checked="@Form.TripleRonDraw" @onchange="() => Set(() => Form.TripleRonDraw ^= true)" />
@@ -183,7 +235,7 @@
             </label>
         }
         <label class="field">
-            <span class="sub-label">@L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン")</span>
+            <span class="sub-label">@(Form.ThreePlayers ? L.H("Both other players win on one discard", "一炮雙響", "ダブロン") : L.H("Two or three players win on one discard", "一炮多響", "ダブロン・トリロン"))</span>
             <select value="@Form.MultipleRon" @onchange="e => Set(() => Form.MultipleRon = Enum.Parse<MultipleRon>((string)e.Value!))">
                 <option value="@MultipleRon.AllWin">@L.T("All win, honba and sticks to the first in turn", "全部和牌，本場及立直棒歸首位", "全員和了・積み棒と供託は上家取り")</option>
                 <option value="@MultipleRon.AllWinHonbaEach">@L.T("All win, honba to each, sticks to the first in turn", "全部和牌，各收本場，立直棒歸首位", "全員和了・本場は全員、供託は上家取り")</option>
@@ -231,6 +283,8 @@
 
     private string PresetNote(RiichiPreset p) => p switch
     {
+        RiichiPreset.Tenhou when Form.ThreePlayers => L.T("Tenhou, three players: tsumo loss, 35,000 start, 40,000 return, uma 20, two red fives, 200 a honba on a ron.", "天鳳三人麻雀：有自摸損、35,000 起始、40,000 返點、順位點 20、兩隻赤五、榮和每本場 200 點。", "天鳳の3麻：ツモ損有、35,000点持ち40,000点返し、ウマ20、赤2枚、ロンは1本場200点。"),
+        RiichiPreset.MahjongSoul when Form.ThreePlayers => L.T("Mahjong Soul, three players: tsumo loss, 35,000 start, 40,000 needed to finish, uma 15, no oka, two red fives, double yakuman.", "雀魂三人麻雀：有自摸損、35,000 起始、達 40,000 才結束、順位點 15、無頭名獎勵、兩隻赤五、雙倍役滿。", "雀魂の3麻：ツモ損有、35,000点持ち、終了には40,000点が必要、ウマ15、オカなし、赤2枚、ダブル役満あり。"),
         RiichiPreset.Tenhou => L.T("Tenhou: 25,000 start, 30,000 return, uma 10–20, three red fives. Nagashi mangan counts. Three wins on one discard are a draw.", "天鳳：25,000 起始、30,000 返點、順位點 10–20、三隻赤五。計流局滿貫。三家和作流局。", "天鳳：25,000点持ち30,000点返し、ウマ10–20、赤3枚。流し満貫あり。三家和は流局。"),
         RiichiPreset.MahjongSoul => L.T("Mahjong Soul: 25,000 start, uma 5–15, no oka, three red fives, double yakuman. Nagashi mangan counts.", "雀魂：25,000 起始、順位點 5–15、無頭名獎勵、三隻赤五、雙倍役滿。計流局滿貫。", "雀魂：25,000点持ち、ウマ5–15、オカなし、赤3枚、ダブル役満あり。流し満貫あり。"),
         RiichiPreset.MLeague => L.T("M-League: 25,000 start, 30,000 return, uma 10–30, head bump, ties share uma, yakuman add up, no abortive draws or nagashi mangan.", "M聯賽：25,000 起始、30,000 返點、順位點 10–30、截和、同分平分順位點、役滿可疊加、無途中流局及流局滿貫。", "Mリーグ：25,000点持ち30,000点返し、ウマ10–30、頭ハネ、同点はウマを分ける、役満は複合あり、途中流局と流し満貫はなし。"),

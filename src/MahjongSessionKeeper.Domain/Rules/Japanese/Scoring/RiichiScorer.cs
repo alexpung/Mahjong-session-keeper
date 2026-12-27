@@ -82,7 +82,7 @@ public static class RiichiScorer
     /// The tiles that complete a hand one tile short: the tiles it waits on. A tile already held four times
     /// can't be the one.
     /// </summary>
-    public static IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds)
+    public static IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, bool threePlayers = false)
     {
         ArgumentNullException.ThrowIfNull(concealed);
         ArgumentNullException.ThrowIfNull(melds);
@@ -90,7 +90,7 @@ public static class RiichiScorer
         var held = concealed.Concat(melds.SelectMany(m => m.Tiles)).ToList();
         return Tile.All
             .Where(t => held.Count(h => h == t) < 4)
-            .Where(t => IsComplete(new RiichiHand([.. concealed, t], melds, t, true, Wind.East, Wind.East)))
+            .Where(t => IsComplete(new RiichiHand([.. concealed, t], melds, t, true, Wind.East, Wind.East, ThreePlayers: threePlayers)))
             .ToList();
     }
 
@@ -298,11 +298,18 @@ public static class RiichiScorer
             return new RiichiScore([], new RiichiValue(0, fu), 0, RiichiLimit.None, "No yaku: the hand can't win (dora alone don't count).");
 
         // Dora: han, but not yaku.
-        var dora = hand.Dora.Sum(ind => tiles.Count(t => t == RiichiHand.DoraFrom(ind)));
-        var ura = hand.Riichi == RiichiCall.None ? 0 : hand.Ura.Sum(ind => tiles.Count(t => t == RiichiHand.DoraFrom(ind)));
+        // A North set aside is one by itself, and once more for each indicator that points to it.
+        int Count(Tile indicator)
+        {
+            var pointed = RiichiHand.DoraFrom(indicator, hand.ThreePlayers);
+            return tiles.Count(t => t == pointed) + (pointed == Tile.Wind(4) ? hand.NorthDora : 0);
+        }
+        var dora = hand.Dora.Sum(Count);
+        var ura = hand.Riichi == RiichiCall.None ? 0 : hand.Ura.Sum(Count);
         if (dora > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.Dora, dora, dora));
         if (ura > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.UraDora, ura, ura));
         if (hand.RedFives > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.RedFive, hand.RedFives, hand.RedFives));
+        if (hand.NorthDora > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.NorthDora, hand.NorthDora, hand.NorthDora));
 
         var han = yaku.Sum(y => y.Value);
         var value = new RiichiValue(han, fu);

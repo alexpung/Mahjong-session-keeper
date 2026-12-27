@@ -53,6 +53,40 @@ public class RulesTextTests
         Assert.NotEqual(Text(target), Text(target with { TargetScore = 35_000 }));
     }
 
+    [Theory]
+    [InlineData(RiichiTable.ThreeTsumoLoss)]
+    [InlineData(RiichiTable.ThreeNorthSplit)]
+    public void Every_three_player_setting_changes_the_text(RiichiTable table)
+    {
+        var s = JapaneseSettings.DefaultFor(table);
+        JapaneseSettings[] changed =
+        [
+            JapaneseSettings.Default, s with { Table = table == RiichiTable.ThreeTsumoLoss ? RiichiTable.ThreeNorthSplit : RiichiTable.ThreeTsumoLoss },
+            s with { HonbaRon = 200 }, s with { HonbaTsumo = 300 }, s with { NotenPayment = 3000 }, s with { UmaLarge = 15 }, s with { RedFives = 0 }, s with { RedFives = 4 },
+            s with { StartingScore = 30_000 }, s with { ReturnScore = 35_000 }, s with { AbortiveDraws = !s.AbortiveDraws }, s with { MultipleRon = MultipleRon.HeadBump },
+        ];
+        var texts = changed.Select(Text).Append(Text(s)).ToList();
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(RiichiPreset.Tenhou)]
+    [InlineData(RiichiPreset.MahjongSoul)]
+    public void A_three_player_preset_survives_the_form_and_the_server(RiichiPreset preset)
+    {
+        var form = new JapaneseForm();
+        form.Choose(RiichiTable.ThreeTsumoLoss);
+        Assert.Equal(JapaneseSettings.DefaultFor(RiichiTable.ThreeTsumoLoss), form.ToSettings());
+        form.Apply(preset);
+        var settings = form.ToSettings();
+        Assert.Equal(JapaneseSettings.ForThreePlayers(preset), settings);
+        Assert.Equal(preset, JapaneseForm.PresetOf((JapaneseSettings)SettingsSnapshot.From(settings).ToSettings()));
+        form.Choose(RiichiTable.ThreeNorthSplit);
+        Assert.Equal(settings with { Table = RiichiTable.ThreeNorthSplit }, form.ToSettings());
+        form.Choose(RiichiTable.FourPlayers);
+        Assert.Equal((25_000, 30_000, 300, 3000), (form.ToSettings().StartingScore, form.ToSettings().ReturnScore, form.ToSettings().HonbaRon, form.ToSettings().NotenPayment));
+    }
+
     [Fact]
     public void Every_Zung_Jung_setting_changes_the_text()
     {

@@ -55,14 +55,14 @@
         var basePoints = RiichiPoints.BasePoints(value, Settings);
         var position = Session.Position;
         var riichi = Session.PendingRiichi.ToArray();
-        var parts = Payments?.Invoke(value, null) ?? DeltaParts.OfWin(basePoints, Winner, Discarder, position, riichi);
+        var parts = Payments?.Invoke(value, null) ?? DeltaParts.OfWin(basePoints, Winner, Discarder, position, riichi, Settings);
         var deltas = parts.Total;
-        var points = RiichiPoints.HandPayments(basePoints, Winner, Discarder, position.Dealer)[Winner];
+        var points = RiichiPoints.HandPayments(basePoints, Winner, Discarder, position.Dealer, Settings)[Winner];
         <div class="score-preview">
             <h2>@L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点")</h2>
             <p class="score-subtitle">@RiichiText.HanFu(L, value, Settings)</p>
             <ul class="payments">
-                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                @for (var seat = 0; seat < Session.PlayerCount; seat++)
                 {
                     <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span><DeltaPartsLine Parts="parts" Seat="seat" /></li>
                 }

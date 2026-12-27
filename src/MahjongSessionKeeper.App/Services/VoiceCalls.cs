@@ -50,8 +50,8 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
 
     /// <summary>
     /// The clips for a Zung Jung win: its patterns in the order they are listed, Value Honor with its number of sets
-    /// when there is more than one ("番牌兩組"). For a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura
-    /// and red fives: "ドラ3"), then the limit. Empty otherwise.
+    /// when there is more than one ("番牌兩組"). For a riichi win: its yaku in the order they are listed, then all the dora added up (dora, ura,
+    /// red fives and Norths: "ドラ3"), then the limit. Empty otherwise.
     /// </summary>
     public static IReadOnlyList<string> ForWin(GameSession session, WinRecord win)
     {
@@ -75,7 +75,7 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
         return [.. clips.Select(c => c + Version)];
     }
 
-    private static readonly HashSet<string> DoraNames = [RiichiYaku.Dora, RiichiYaku.UraDora, RiichiYaku.RedFive];
+    private static readonly HashSet<string> DoraNames = [RiichiYaku.Dora, RiichiYaku.UraDora, RiichiYaku.RedFive, RiichiYaku.NorthDora];
 
     /// <summary>A recorded name, "Dora ×2", as the name and how many.</summary>
     private static (string Name, int Count) Parse(string recorded)

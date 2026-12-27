@@ -110,9 +110,10 @@
             @* Riichi scores (25,000) are twice as long as Zung Jung ones: smaller, so they stay inside the seats. *@
             <div class="table-layout @(s.Scores.Any(v => v.ToString("N0").Length >= 6) ? "long-scores" : "")">
                 @{ var parts = s.LastHandParts; }
-                @for (var position = 0; position < GameSession.PlayerCount; position++)
+                @for (var position = 0; position < GameSession.MaxPlayers; position++)
                 {
-                    var seat = (position + rotation) % GameSession.PlayerCount;
+                    var seat = (position + rotation) % GameSession.MaxPlayers;
+                    if (seat >= s.PlayerCount) continue; // with three players one side is empty
                     var last = s.LastHandDeltas[seat];
                     var dealer = seat == s.DealerSeat && !s.IsOver;
                     <section class="big-seat pos-@position @(dealer ? "dealer" : "") @(LastWinner(s) == seat ? "winner" : "")">
@@ -345,7 +346,7 @@
 
     private async Task SoundOn() => muted = !await Voice.TurnOnAsync();
 
-    private void Rotate() => rotation = (rotation + 1) % GameSession.PlayerCount;
+    private void Rotate() => rotation = (rotation + 1) % GameSession.MaxPlayers;
 
     private async Task ToggleFullscreen()
     {

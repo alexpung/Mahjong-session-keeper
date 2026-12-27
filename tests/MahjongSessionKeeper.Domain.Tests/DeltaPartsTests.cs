@@ -73,7 +73,7 @@ public class DeltaPartsTests
                 var winner = random.Next(4);
                 int? discarder = random.Next(2) == 0 ? null : (winner + random.Next(1, 4)) % 4;
                 var value = new RiichiValue(random.Next(1, 9), 30);
-                var preview = DeltaParts.OfWin(RiichiPoints.BasePoints(value, JapaneseSettings.Default), winner, discarder, s.Position, s.PendingRiichi);
+                var preview = DeltaParts.OfWin(RiichiPoints.BasePoints(value, JapaneseSettings.Default), winner, discarder, s.Position, s.PendingRiichi, (JapaneseSettings)s.Settings);
                 s = s.RecordRiichiWin(winner, discarder, value, [], T0);
                 var win = (WinRecord)s.Hands[^1];
                 var p = s.PartsOf(s.Hands.Count - 1);

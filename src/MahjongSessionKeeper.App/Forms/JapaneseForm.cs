@@ -11,6 +11,15 @@ public sealed class JapaneseForm
     /// <summary>The uma choices offered, as (2nd over 3rd, 1st over 4th) in thousands.</summary>
     public static IReadOnlyList<(int Small, int Large)> UmaChoices { get; } = [(10, 20), (10, 30), (5, 15), (20, 30), (5, 10), (15, 45), (0, 0)];
 
+    /// <summary>The uma choices with three players: last pays first, second gets nothing.</summary>
+    public static IReadOnlyList<(int Small, int Large)> ThreePlayerUmaChoices { get; } = [(0, 20), (0, 15), (0, 10), (0, 30), (0, 0)];
+
+    /// <summary>What a honba is worth with three players: on a ron, and from each on a tsumo.</summary>
+    public static IReadOnlyList<(int Ron, int Tsumo)> HonbaChoices { get; } = [(300, 100), (200, 100), (600, 300), (1000, 500)];
+
+    /// <summary>What those not ready at a draw pay in all, with three players.</summary>
+    public static IReadOnlyList<int> NotenChoices { get; } = [2000, 3000];
+
     private static readonly JapaneseSettings Defaults = JapaneseSettings.Default;
 
     public SessionLengthChoice LengthChoice { get; set; } = SessionLengthChoice.Rounds;
@@ -18,7 +27,10 @@ public sealed class JapaneseForm
     public int? TimeLimitMinutes { get; set; } = DefaultTimeLimitMinutes;
     public int? StartingScore { get; set; } = JapaneseSettings.DefaultStartingScore;
     public int? ReturnScore { get; set; } = JapaneseSettings.DefaultReturnScore;
-    public int Uma { get; set; } // index into UmaChoices
+    public RiichiTable Table { get; private set; }
+    public int Uma { get; set; } // index into Umas
+    public int Honba { get; set; } // index into HonbaChoices
+    public int NotenPayment { get; set; } = NotenChoices[0];
     public int RedFives { get; set; } = Defaults.RedFives;
     public bool OpenTanyao { get; set; } = Defaults.OpenTanyao;
     public bool KiriageMangan { get; set; } = Defaults.KiriageMangan;
@@ -45,15 +57,38 @@ public sealed class JapaneseForm
     /// <summary>A target score is asked for only when a rule uses it: the extra round or agari-yame, in a game of rounds.</summary>
     public bool NeedsTarget => LengthChoice == SessionLengthChoice.Rounds && (PlayOnUntilReturnScore || DealerMayEndInLead);
 
-    /// <summary>Sets every rule to a well-known ruleset's, keeping the game length.</summary>
-    public void Apply(RiichiPreset preset)
+    public bool ThreePlayers => Table != RiichiTable.FourPlayers;
+
+    /// <summary>The uma choices for this many players.</summary>
+    public IReadOnlyList<(int Small, int Large)> Umas => ThreePlayers ? ThreePlayerUmaChoices : UmaChoices;
+
+    /// <summary>Three or four players. Points, uma, red fives and the like start from the usual ones for that many; the scoring rules stay.</summary>
+    public void Choose(RiichiTable table)
     {
-        var p = JapaneseSettings.For(preset);
+        var other = ThreePlayers != (table != RiichiTable.FourPlayers);
+        Table = table;
+        if (other) ApplyTable(JapaneseSettings.DefaultFor(table));
+    }
+
+    /// <summary>The rules that depend on how many play.</summary>
+    private void ApplyTable(JapaneseSettings p)
+    {
+        Table = p.Table;
         StartingScore = p.StartingScore;
         ReturnScore = p.ReturnScore;
         TargetScore = p.TargetScore;
-        Uma = UmaIndex(p.UmaSmall, p.UmaLarge);
+        Uma = IndexOf((p.UmaSmall, p.UmaLarge), Umas);
         RedFives = p.RedFives;
+        if (!ThreePlayers) return;
+        Honba = IndexOf((p.HonbaRon, p.HonbaTsumo), HonbaChoices);
+        NotenPayment = p.NotenPayment;
+    }
+
+    /// <summary>Sets every rule to a well-known ruleset's, keeping the game length. With three players that includes the tsumo loss.</summary>
+    public void Apply(RiichiPreset preset)
+    {
+        var p = ThreePlayers ? JapaneseSettings.ForThreePlayers(preset) : JapaneseSettings.For(preset);
+        ApplyTable(p);
         OpenTanyao = p.OpenTanyao;
         KiriageMangan = p.KiriageMangan;
         KazoeYakuman = p.KazoeYakuman;
@@ -90,16 +125,16 @@ public sealed class JapaneseForm
         var needsTarget = settings.Length is RoundLimit && (settings.PlayOnUntilReturnScore || settings.DealerMayEndInLead);
         JapaneseSettings Plain(JapaneseSettings s) => needsTarget ? s : s with { TargetScore = s.ReturnScore };
         var mine = Plain(settings).ToString();
-        foreach (var preset in Enum.GetValues<RiichiPreset>())
-            if (Plain(JapaneseSettings.For(preset) with { Length = settings.Length }).ToString() == mine) return preset;
+        foreach (var preset in JapaneseSettings.PresetsFor(settings.Table))
+            if (Plain((settings.ThreePlayers ? JapaneseSettings.ForThreePlayers(preset) : JapaneseSettings.For(preset)) with { Length = settings.Length }).ToString() == mine) return preset;
         return null;
     }
 
-    private static int UmaIndex(int small, int large)
+    private static int IndexOf((int, int) choice, IReadOnlyList<(int, int)> choices)
     {
-        for (var i = 0; i < UmaChoices.Count; i++)
-            if (UmaChoices[i] == (small, large)) return i;
-        throw new ArgumentOutOfRangeException(nameof(small));
+        for (var i = 0; i < choices.Count; i++)
+            if (choices[i] == choice) return i;
+        throw new ArgumentOutOfRangeException(nameof(choice));
     }
 
     public IReadOnlyList<string> Validate()
@@ -135,8 +170,12 @@ public sealed class JapaneseForm
         Length = LengthChoice == SessionLengthChoice.Rounds ? new RoundLimit(Rounds) : new TimeLimit(TimeLimitMinutes!.Value),
         StartingScore = StartingScore!.Value,
         ReturnScore = ReturnScore!.Value,
-        UmaSmall = UmaChoices[Uma].Small,
-        UmaLarge = UmaChoices[Uma].Large,
+        Table = Table,
+        HonbaRon = ThreePlayers ? HonbaChoices[Honba].Ron : JapaneseSettings.DefaultHonbaRon,
+        HonbaTsumo = ThreePlayers ? HonbaChoices[Honba].Tsumo : JapaneseSettings.DefaultHonbaTsumo,
+        NotenPayment = ThreePlayers ? NotenPayment : JapaneseSettings.DefaultNotenPayment,
+        UmaSmall = Umas[Uma].Small,
+        UmaLarge = Umas[Uma].Large,
         RedFives = RedFives,
         OpenTanyao = OpenTanyao,
         KiriageMangan = KiriageMangan,
@@ -148,7 +187,7 @@ public sealed class JapaneseForm
         Renhou = Renhou,
         SplitTies = SplitTies,
         AbortiveDraws = AbortiveDraws,
-        TripleRonDraw = TripleRonDraw && AbortiveDraws && MultipleRon != MultipleRon.HeadBump,
+        TripleRonDraw = TripleRonDraw && !ThreePlayers && AbortiveDraws && MultipleRon != MultipleRon.HeadBump,
         Pao = Pao,
         PaoFourKans = PaoFourKans && Pao != PaoRule.None,
         PaoPaysHonba = PaoPaysHonba || Pao == PaoRule.None,

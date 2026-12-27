@@ -72,10 +72,13 @@ public static class RiichiYaku
     public static readonly YakuInfo Tenhou = new("Tenhou", 13, 0, 1);
     public static readonly YakuInfo Chiihou = new("Chiihou", 13, 0, 1);
 
-    /// <summary>Dora, ura dora and red fives: han, but not yaku (a hand needs a yaku besides them).</summary>
+    /// <summary>Dora, ura dora, red fives and Norths set aside: han, but not yaku (a hand needs a yaku besides them).</summary>
     public const string Dora = "Dora";
     public const string UraDora = "Ura Dora";
     public const string RedFive = "Red Five";
+
+    /// <summary>Three players: a North set aside (nukidora).</summary>
+    public const string NorthDora = "North Dora";
 
     /// <summary>Every yaku, in the order a score lists them.</summary>
     public static IReadOnlyList<YakuInfo> All { get; } =

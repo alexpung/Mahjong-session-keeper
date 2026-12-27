@@ -113,7 +113,9 @@ public sealed record TournamentRules
         var errors = new List<string>();
         try
         {
-            if (Game?.ToSettings().Length is not RoundLimit) errors.Add("Set the length of a tournament game in rounds; the clock is set for the tournament.");
+            var game = Game?.ToSettings();
+            if (game is not null && game.Players != GameSession.MaxPlayers) errors.Add("Tournament games are for four players.");
+            if (game?.Length is not RoundLimit) errors.Add("Set the length of a tournament game in rounds; the clock is set for the tournament.");
         }
         catch (Exception e) when (e is FormatException or OverflowException)
         {
@@ -131,7 +133,7 @@ public sealed record TournamentRules
             errors.Add("A round robin is ranked by total score.");
         if (PlacePoints is { } places)
         {
-            if (places.Count != GameSession.PlayerCount || places.Any(p => p is < -10 * MaxPlacePoints or > 10 * MaxPlacePoints))
+            if (places.Count != GameSession.MaxPlayers || places.Any(p => p is < -10 * MaxPlacePoints or > 10 * MaxPlacePoints))
                 errors.Add($"Enter place points from -{MaxPlacePoints} to {MaxPlacePoints} for all four places.");
             else if (places.Zip(places.Skip(1)).Any(p => p.First < p.Second)) errors.Add("A better place can't get fewer place points.");
         }

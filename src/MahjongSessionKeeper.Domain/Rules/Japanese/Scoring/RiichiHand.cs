@@ -40,6 +40,8 @@ public enum RiichiBonus
 /// <param name="DoraIndicators">The dora indicators shown (kong dora included).</param>
 /// <param name="UraIndicators">The ura-dora indicators; they count only after riichi.</param>
 /// <param name="RedFives">How many red fives the hand holds.</param>
+/// <param name="ThreePlayers">Three-player riichi: no 2–8 Characters, no chi.</param>
+/// <param name="NorthDora">Three players: the Norths set aside, each a dora. They aren't part of the hand.</param>
 public sealed record RiichiHand(
     IReadOnlyList<Tile> ConcealedTiles,
     IReadOnlyList<Meld> Melds,
@@ -51,7 +53,9 @@ public sealed record RiichiHand(
     RiichiBonus Bonuses = RiichiBonus.None,
     IReadOnlyList<Tile>? DoraIndicators = null,
     IReadOnlyList<Tile>? UraIndicators = null,
-    int RedFives = 0)
+    int RedFives = 0,
+    bool ThreePlayers = false,
+    int NorthDora = 0)
 {
     public const int MaxIndicators = 5;
 
@@ -65,9 +69,14 @@ public sealed record RiichiHand(
 
     public bool IsDealer => SeatWind == Wind.East;
 
+    /// <summary>2–8 Characters are left out of the set when three play.</summary>
+    public static bool IsInThreePlayerSet(Tile tile) => tile.Suit != Suit.Characters || tile.IsTerminal;
+
     /// <summary>The tile an indicator points to: the next in its suit, winds and dragons in their own cycles.</summary>
-    public static Tile DoraFrom(Tile indicator) => indicator.Suit switch
+    /// <param name="threePlayers">With three players the 1 Characters points to the 9.</param>
+    public static Tile DoraFrom(Tile indicator, bool threePlayers = false) => indicator.Suit switch
     {
+        Suit.Characters when threePlayers && indicator.Rank == 1 => Tile.Number(Suit.Characters, 9),
         Suit.Wind => Tile.Wind(indicator.Rank % 4 + 1),
         Suit.Dragon => Tile.Dragon(indicator.Rank % 3 + 1),
         _ => Tile.Number(indicator.Suit, indicator.Rank % 9 + 1),
@@ -91,6 +100,14 @@ public sealed record RiichiHand(
                 errors.Add("Only a kong can be declared concealed.");
         }
 
+        if (ThreePlayers)
+        {
+            if (AllTiles.Concat(Dora).Concat(Ura).Any(t => !IsInThreePlayerSet(t))) errors.Add("Three-player riichi has no 2 to 8 Characters.");
+            if (Melds.Any(m => m.Kind == MeldKind.Chow)) errors.Add("A chow can't be called with three players.");
+        }
+        if (NorthDora < 0 || (NorthDora > 0 && (!ThreePlayers || NorthDora + AllTiles.Count(t => t == Tile.Wind(4)) > 4)))
+            errors.Add("There are only 4 Norths, counting those set aside.");
+
         var over = AllTiles.GroupBy(t => t).Where(g => g.Count() > 4).Select(g => g.Key.ToString()).ToList();
         if (over.Count > 0) errors.Add($"There are only 4 of each tile; too many {string.Join(", ", over)}.");
 
@@ -100,13 +117,15 @@ public sealed record RiichiHand(
         if (Riichi != RiichiCall.None && !IsClosed) errors.Add("Riichi needs a closed hand.");
         if (Bonuses.HasFlag(RiichiBonus.Ippatsu) && Riichi == RiichiCall.None) errors.Add("Ippatsu needs riichi.");
         if (Bonuses.HasFlag(RiichiBonus.AfterKong) && !SelfDrawn) errors.Add("Rinshan needs a self-drawn win.");
-        if (Bonuses.HasFlag(RiichiBonus.AfterKong) && !Melds.Any(m => m.Kind == MeldKind.Kong))
-            errors.Add("Rinshan needs a kong in the hand.");
+        if (Bonuses.HasFlag(RiichiBonus.AfterKong) && NorthDora == 0 && !Melds.Any(m => m.Kind == MeldKind.Kong))
+            errors.Add(ThreePlayers ? "Rinshan needs a kong in the hand or a North set aside." : "Rinshan needs a kong in the hand.");
         if (Bonuses.HasFlag(RiichiBonus.RobbingKong) && SelfDrawn) errors.Add("Robbing a kong needs a win on a discard.");
         if (Bonuses.HasFlag(RiichiBonus.FirstDraw) && (!SelfDrawn || Melds.Count > 0 || Riichi != RiichiCall.None))
             errors.Add("Tenhou and chiihou need a self-drawn win on the first draw, with no calls.");
         if (Bonuses.HasFlag(RiichiBonus.Renhou) && (SelfDrawn || IsDealer || Melds.Count > 0 || Riichi != RiichiCall.None))
             errors.Add("Renhou needs a non-dealer's win on a discard before their first draw, with no calls.");
+        if ((Bonuses & (RiichiBonus.FirstDraw | RiichiBonus.Renhou)) != 0 && NorthDora > 0)
+            errors.Add("Setting a North aside counts as a call: no tenhou, chiihou or renhou.");
         if (Dora.Count > MaxIndicators || Ura.Count > MaxIndicators) errors.Add($"There are at most {MaxIndicators} dora indicators.");
         if (Ura.Count > 0 && Riichi == RiichiCall.None) errors.Add("Ura dora count only after riichi.");
         if (RedFives < 0 || RedFives > AllTiles.Count(t => t.IsNumber && t.Rank == 5))

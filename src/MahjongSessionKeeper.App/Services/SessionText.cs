@@ -106,7 +106,7 @@ public static class SessionText
     };
 
     private static string Names(IReadOnlyList<string> players, IReadOnlyList<bool> seats) =>
-        string.Join(", ", Enumerable.Range(0, GameSession.PlayerCount).Where(i => seats[i]).Select(i => players[i]));
+        string.Join(", ", Enumerable.Range(0, players.Count).Where(i => seats[i]).Select(i => players[i]));
 
     /// <summary>The patterns of a won hand in the current language.</summary>
     public static string Patterns(Lang L, WinRecord w, string separator) =>

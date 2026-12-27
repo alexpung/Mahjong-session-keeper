@@ -432,8 +432,8 @@
 
     private static IEnumerable<int> SeatOrder(GameSession s) =>
         s.IsOver
-            ? Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(i => s.Scores[i])
-            : Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+            ? Enumerable.Range(0, s.PlayerCount).OrderByDescending(i => s.Scores[i])
+            : Enumerable.Range(0, s.PlayerCount).Select(i => (s.DealerSeat + i) % s.PlayerCount);
 
     public ValueTask DisposeAsync()
     {

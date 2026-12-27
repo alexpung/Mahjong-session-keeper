@@ -17,7 +17,7 @@
                 <thead>
                     <tr>
                         <th scope="col" class="sheet-hand">@L.H("Hand", "局", "局")</th>
-                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < Session.PlayerCount; seat++)
                         {
                             <th scope="col" class="sheet-player">@Session.Players[seat]</th>
                         }
@@ -44,7 +44,7 @@
                                     <span class="sheet-round">@L.RoundMarkup(Session, index)</span>
                                 }
                             </th>
-                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            @for (var seat = 0; seat < Session.PlayerCount; seat++)
                             {
                                 var delta = hand.Deltas[seat];
                                 var role = win is null ? "" : win.Winner == seat ? "winner" : win.Discarder == seat ? "discarder" : "";
@@ -73,7 +73,7 @@
                             var first = BlockStart(index);
                             <tr class="sheet-subtotal">
                                 <th scope="row" class="sheet-hand">@SubtotalLabel(first, index)<small>@L.H("Subtotal", "小計", "小計")</small></th>
-                                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                                @for (var seat = 0; seat < Session.PlayerCount; seat++)
                                 {
                                     var sum = BlockSum(first, index, seat);
                                     <td class="@(sum > 0 ? "up" : sum < 0 ? "down" : "")">@(sum == 0 ? "0" : Labels.Signed(sum))</td>
@@ -86,7 +86,7 @@
                     {
                         <tr class="sheet-adjustments">
                             <th scope="row" class="sheet-hand">@L.H("Adjusted", "調整", "調整")</th>
-                            @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                            @for (var seat = 0; seat < Session.PlayerCount; seat++)
                             {
                                 var sum = Counted.Sum(a => a.Deltas[seat]);
                                 <td class="@(sum > 0 ? "up" : sum < 0 ? "down" : "")">@(sum == 0 ? "–" : Labels.Signed(sum))</td>
@@ -98,7 +98,7 @@
                 <tfoot>
                     <tr>
                         <th scope="row" class="sheet-hand">@L.H("Total", "合計", "合計")</th>
-                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < Session.PlayerCount; seat++)
                         {
                             var total = Session.Scores[seat] - Session.Settings.StartingScore;
                             <td class="@(total > 0 ? "up" : total < 0 ? "down" : "")">@(total == 0 ? "0" : Labels.Signed(total))</td>
@@ -107,7 +107,7 @@
                     </tr>
                     <tr class="sheet-scores">
                         <th scope="row" class="sheet-hand">@L.H("Score", "分數", "点数")</th>
-                        @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                        @for (var seat = 0; seat < Session.PlayerCount; seat++)
                         {
                             <td class="@(Session.Scores[seat] < 0 ? "down" : "")">@Session.Scores[seat].ToString("N0")</td>
                         }
@@ -127,7 +127,7 @@
                         {
                             <tr class="sheet-scores">
                                 <th scope="row" class="sheet-hand">@L.H("Result", "結果", "結果")</th>
-                                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                                @for (var seat = 0; seat < Session.PlayerCount; seat++)
                                 {
                                     <td>@(Session.FinalPoints is { } final ? RiichiText.Points(final[seat]) : (Session.Scores[seat] + Session.Penalties[seat]).ToString("N0"))</td>
                                 }

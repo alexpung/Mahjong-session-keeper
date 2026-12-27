@@ -82,7 +82,7 @@
                 </tr>
             </thead>
             <tbody>
-                @for (var seat = 0; seat < GameSession.PlayerCount; seat++)
+                @for (var seat = 0; seat < Session.PlayerCount; seat++)
                 {
                     var s = seat;
                     <tr>
@@ -119,7 +119,7 @@
     private List<WinRecord> Wins => [.. Session.Hands.OfType<WinRecord>()];
 
     /// <summary>Seats from first place to last; ties keep seat order.</summary>
-    private List<int> Standings => [.. Enumerable.Range(0, GameSession.PlayerCount).OrderByDescending(seat => Session.Scores[seat])];
+    private List<int> Standings => [.. Enumerable.Range(0, Session.PlayerCount).OrderByDescending(seat => Session.Scores[seat])];
 
     private (WinRecord Hand, int Index)? Biggest =>
         Session.Hands.Select((h, i) => (Hand: h as WinRecord, Index: i))

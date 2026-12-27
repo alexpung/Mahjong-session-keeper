@@ -106,29 +106,29 @@ public sealed record SessionSnapshot
     {
         if (Version != CurrentVersion) throw new FormatException($"Unsupported session version {Version}.");
         if (Id == Guid.Empty) throw new FormatException("The session has no id.");
-        var nameErrors = GameSession.ValidateNames(Players);
+        var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
+        var nameErrors = GameSession.ValidateNames(Players, settings.Players);
         if (nameErrors.Count > 0) throw new FormatException(string.Join(" ", nameErrors));
         if (Hands is null) throw new FormatException("The session has no hand list.");
-        if (ScreenTurn is < 0 or >= GameSession.PlayerCount) throw new FormatException("The screen turn must be 0 to 3.");
+        if (ScreenTurn is < 0 or >= GameSession.MaxPlayers) throw new FormatException("The screen turn must be 0 to 3.");
         if (ExtraHands is < 0 or > GameSession.MaxExtraHands) throw new FormatException("The extra hands are out of range.");
         if (Announcement is { IsValid: false }) throw new FormatException("The win screen time must be 5 to 120 seconds.");
 
-        var settings = (Settings ?? throw new FormatException("The session has no settings.")).ToSettings();
         if (EndsAt is { } end && (settings.Length is not TimeLimit || end < StartedAt || end > StartedAt.AddMinutes(TimeLimit.MaxMinutes)))
             throw new FormatException("The session's end time doesn't fit its time limit.");
-        var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i)).ToList();
+        var hands = Hands.Select((h, i) => (h ?? throw new FormatException($"Hand {i + 1} is empty.")).ToRecord(i, settings)).ToList();
         if (Adjustments?.Count > MaxAdjustments) throw new FormatException($"A session can have at most {MaxAdjustments} adjustments.");
-        var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i)).ToList();
+        var adjustments = (Adjustments ?? []).Select((a, i) => (a ?? throw new FormatException($"Adjustment {i + 1} is empty.")).ToAdjustment(i, settings.Players)).ToList();
         if (settings is not JapaneseSettings && (Riichi is { Count: > 0 } || DrawCalled || hands.Any(h => h is WinRecord { HanFu: not null } or DrawRecord { Abortive: true })))
             throw new FormatException("Riichi details are only for riichi rules.");
         if (settings is CustomSettings && hands.Count > 0) throw new FormatException("Hands can't be recorded under these rules.");
         if (adjustments.Any(a => a.ToPool && (settings is not JapaneseSettings || a.AfterHand > hands.Count)))
             throw new FormatException("The penalty sticks don't fit the session.");
         if (settings is CustomSettings && adjustments.Any(a => a.DeadHand)) throw new FormatException("Hands can't be recorded under these rules.");
-        if (SeatChanges is { } changes && (changes.Count > MaxAdjustments || changes.Any(c => c is not { Seat: >= 0 and < GameSession.PlayerCount, Hands: >= 0, Leaving.IsValid: true })))
+        if (SeatChanges is { } changes && (changes.Count > MaxAdjustments || changes.Any(c => c is not { Seat: >= 0, Hands: >= 0, Leaving.IsValid: true } || c.Seat >= settings.Players)))
             throw new FormatException("The seat changes don't fit the session.");
         var session = GameSession.Restore(Id, settings, StartedAt, Players.Select(p => p.Trim()), hands, EndedEarlyAt, ScreenTurn ?? 0, EndsAt, adjustments,
-            HandSnapshot.Flags(Riichi, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled,
+            HandSnapshot.Flags(Riichi, settings.Players, "The riichi seats"), Announcement, PlayersDeclare, DrawCalled,
             RoundEndsAt, ExtraHands, SeatChanges);
         CheckSticks(session);
         return session;
@@ -146,15 +146,15 @@ public sealed record SessionSnapshot
             if (hand is WinRecord { SameDiscard: true } also &&
                 (session.Settings is not JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } || i == 0 ||
                  session.Hands[i - 1] is not WinRecord { Discarder: not null } before || before.Discarder != also.Discarder ||
-                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord { SameDiscard: true }).Count() > GameSession.PlayerCount - 2))
+                 also.RiichiSeats.Any(r => r) || session.Hands.Take(i + 1).Reverse().TakeWhile(h => h is WinRecord { SameDiscard: true }).Count() > session.PlayerCount - 2))
                 throw new FormatException($"Hand {i + 1}: the second winner doesn't fit the hand before.");
             if (hand is DrawRecord { Nagashi: var n } nd && n.Any(x => x) &&
-                (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } ||
-                 !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, n, session.PositionOf(i).Dealer))))
+                (session.Settings is not JapaneseSettings { NagashiMangan: true, NagashiAsWin: false } rules ||
+                 !nd.Deltas.SequenceEqual(RiichiPoints.DrawDeltas(nd.Tenpai, nd.Riichi, true, rules, n, session.PositionOf(i).Dealer))))
                 throw new FormatException($"Hand {i + 1}: the nagashi mangan payments don't fit.");
             // A player in riichi was ready, unless a judge had ruled their hand dead.
             if (hand is DrawRecord { Abortive: false } draw &&
-                Enumerable.Range(0, GameSession.PlayerCount).Any(seat => draw.Riichi[seat] && !draw.Tenpai[seat] && !session.HasDeadHand(seat, i)))
+                Enumerable.Range(0, session.PlayerCount).Any(seat => draw.Riichi[seat] && !draw.Tenpai[seat] && !session.HasDeadHand(seat, i)))
                 throw new FormatException($"Hand {i + 1}: the draw's payments don't fit who was ready.");
             var expected = hand switch
             {
@@ -163,7 +163,7 @@ public sealed record SessionSnapshot
                 _ => 0,
             };
             if (hand.Deltas.Sum() != expected)
-                throw new FormatException($"Hand {i + 1}: the payments must be four numbers that add up to zero.");
+                throw new FormatException($"Hand {i + 1}: the payments must be a number for each player, adding up to zero.");
         }
     }
 
@@ -231,6 +231,12 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PaoFourKans { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? PaoPaysHonba { get; init; }
 
+    // Three players: left out for four.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RiichiTable? Table { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? HonbaRon { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? HonbaTsumo { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? NotenPayment { get; init; }
+
     // Rules in the organizer's own words.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CustomName { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CustomDescription { get; init; }
@@ -268,6 +274,10 @@ public sealed record SettingsSnapshot
             Pao = j.Pao,
             PaoFourKans = j.PaoFourKans,
             PaoPaysHonba = j.PaoPaysHonba,
+            Table = j.ThreePlayers ? j.Table : null,
+            HonbaRon = j.ThreePlayers ? j.HonbaRon : null,
+            HonbaTsumo = j.ThreePlayers ? j.HonbaTsumo : null,
+            NotenPayment = j.ThreePlayers ? j.NotenPayment : null,
         },
         ZungJungSettings zj => new SettingsSnapshot
         {
@@ -348,6 +358,11 @@ public sealed record SettingsSnapshot
                     Pao = Defined(Pao ?? PaoRule.None),
                     PaoFourKans = PaoFourKans ?? false,
                     PaoPaysHonba = PaoPaysHonba ?? true,
+                    Table = Defined(Table ?? RiichiTable.FourPlayers),
+                    // Four players always play the usual payments.
+                    HonbaRon = Three(HonbaRon) ?? JapaneseSettings.DefaultHonbaRon,
+                    HonbaTsumo = Three(HonbaTsumo) ?? JapaneseSettings.DefaultHonbaTsumo,
+                    NotenPayment = Three(NotenPayment) ?? JapaneseSettings.DefaultNotenPayment,
                 },
                 RulesetKind.Custom => new CustomSettings
                 {
@@ -370,6 +385,8 @@ public sealed record SettingsSnapshot
             throw new FormatException("A session setting is out of range.", e);
         }
     }
+
+    private int? Three(int? value) => Table is null or RiichiTable.FourPlayers ? null : value;
 
     private static T Defined<T>(T value) where T : struct, Enum =>
         Enum.IsDefined(value) ? value : throw new FormatException($"Unknown {typeof(T).Name} {value}.");
@@ -416,16 +433,16 @@ public sealed record HandSnapshot
     /// <summary>Riichi: an abortive draw.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Abortive { get; init; }
 
-    /// <summary>Seats set in four flags, or null when none are.</summary>
+    /// <summary>The seats whose flags are set, or null when none are.</summary>
     internal static IReadOnlyList<int>? Seats(System.Collections.Immutable.ImmutableArray<bool> flags) =>
         flags.IsDefaultOrEmpty || !flags.Any(f => f) ? null : [.. Enumerable.Range(0, flags.Length).Where(i => flags[i])];
 
-    internal static bool[] Flags(IReadOnlyList<int>? seats, string label)
+    internal static bool[] Flags(IReadOnlyList<int>? seats, int players, string label)
     {
-        var flags = new bool[GameSession.PlayerCount];
+        var flags = new bool[players];
         foreach (var seat in seats ?? [])
         {
-            if (seat is < 0 or >= GameSession.PlayerCount || flags[seat]) throw new FormatException($"{label} must be different seats.");
+            if (seat < 0 || seat >= players || flags[seat]) throw new FormatException($"{label} must be different seats.");
             flags[seat] = true;
         }
         return flags;
@@ -463,21 +480,22 @@ public sealed record HandSnapshot
         _ => throw new NotSupportedException($"Unknown hand type {hand.GetType().Name}."),
     };
 
-    internal HandRecord ToRecord(int index)
+    internal HandRecord ToRecord(int index, RulesetSettings settings)
     {
-        static bool IsSeat(int? s) => s is >= 0 and < GameSession.PlayerCount;
+        var players = settings.Players;
+        bool IsSeat(int? s) => s >= 0 && s < players;
         var label = $"Hand {index + 1}";
-        var riichi = Flags(Riichi, label + ": the riichi seats");
+        var riichi = Flags(Riichi, players, label + ": the riichi seats");
 
         if (Winner is null)
         {
-            var tenpai = Flags(Tenpai, label + ": the ready seats");
-            var nagashi = Flags(Nagashi, label + ": the nagashi seats");
-            var deltas = Deltas is null ? new int[GameSession.PlayerCount] : Deltas.ToArray();
+            var tenpai = Flags(Tenpai, players, label + ": the ready seats");
+            var nagashi = Flags(Nagashi, players, label + ": the nagashi seats");
+            var deltas = Deltas is null ? new int[players] : Deltas.ToArray();
             // Nagashi payments depend on the dealer: checked with the whole session (CheckSticks).
             var fits = nagashi.Any(n => n)
                 ? !Abortive
-                : deltas.SequenceEqual(RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive));
+                : deltas.SequenceEqual(RiichiPoints.DrawDeltas(tenpai, riichi, !Abortive, settings as JapaneseSettings ?? JapaneseSettings.Default));
             if (!fits || (Abortive && tenpai.Any(t => t)))
                 throw new FormatException($"{label}: the draw's payments don't fit who was ready.");
             return new DrawRecord(At) { Tenpai = [.. tenpai], Riichi = [.. riichi], Abortive = Abortive, Nagashi = [.. nagashi], DrawDeltas = [.. deltas] };
@@ -488,8 +506,8 @@ public sealed record HandSnapshot
             throw new FormatException($"{label}: the discarder doesn't fit the win.");
         if (HandValue < 0) throw new FormatException($"{label}: the hand value is negative.");
         if (HandValue > MaxHandValue) throw new FormatException($"{label}: the hand value is too large.");
-        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs((long)d) > 4L * MaxHandValue))
-            throw new FormatException($"{label}: the payments must be four numbers that add up to zero.");
+        if (Deltas?.Count != players || Deltas.Any(d => Math.Abs((long)d) > 4L * MaxHandValue))
+            throw new FormatException($"{label}: the payments must be a number for each player, adding up to zero.");
 
         RiichiValue? hanFu = null;
         if (Han is not null || Fu is not null || Yakuman is not null)
@@ -530,8 +548,12 @@ public sealed record WinDetailsSnapshot
     /// <summary>The tile they won on is one of the red fives.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool RedWinning { get; init; }
 
+    /// <summary>Riichi with three players: how many Norths were set aside as dora; left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int North { get; init; }
+
     public static WinDetailsSnapshot From(WinDetails d) => new()
     {
+        North = d.NorthDora,
         Dora = d.Dora.Length == 0 ? null : [.. d.Dora.Select(t => t.ToString())],
         Ura = d.Ura.Length == 0 ? null : [.. d.Ura.Select(t => t.ToString())],
         Red = d.RedFives.Length == 0 ? null : [.. d.RedFives.Select(t => t.ToString())],
@@ -575,10 +597,11 @@ public sealed record WinDetailsSnapshot
         if (red.Any(t => !t.IsNumber || t.Rank != 5 || red.Count(r => r == t) > held.Count(h => h == t)) ||
             (RedWinning && !red.Contains(winning)))
             throw new FormatException($"{label}: the red fives don't match the hand.");
+        if (North < 0 || North + held.Count(t => t == Tile.Wind(4)) > 4) throw new FormatException($"{label}: there are only 4 Norths.");
         return new WinDetails([.. concealed], [.. melds], winning,
             [.. Patterns.Select(p => new ScoredPattern(p.Number ?? "", p.Name!, p.Value, p.Count))], Note,
             Dora is null ? default : [.. Dora.Select(Parse)], Ura is null ? default : [.. Ura.Select(Parse)],
-            red.Count == 0 ? default : [.. red], RedWinning);
+            red.Count == 0 ? default : [.. red], RedWinning) { NorthDora = North };
     }
 }
 
@@ -625,13 +648,13 @@ public sealed record AdjustmentSnapshot
         Former = a.Former, DeadHand = a.DeadHand, Warning = a.Warning,
     };
 
-    internal PointAdjustment ToAdjustment(int index)
+    internal PointAdjustment ToAdjustment(int index, int players)
     {
         var label = $"Adjustment {index + 1}";
-        if (Seat is < 0 or >= GameSession.PlayerCount) throw new FormatException($"{label}: the player isn't a seat.");
+        if (Seat < 0 || Seat >= players) throw new FormatException($"{label}: the player isn't a seat.");
         if (AfterHand < 0) throw new FormatException($"{label}: the hand count is negative.");
-        if (Deltas is not { Count: GameSession.PlayerCount } || Deltas.Any(d => Math.Abs(d) > PointAdjustment.MaxAmount * GameSession.PlayerCount))
-            throw new FormatException($"{label}: the points must be four numbers.");
+        if (Deltas?.Count != players || Deltas.Any(d => Math.Abs(d) > PointAdjustment.MaxAmount * players))
+            throw new FormatException($"{label}: the points must be a number for each player.");
         if (ToPool && (AtEnd || Deltas[Seat] >= 0 || Deltas[Seat] % JapaneseSettings.RiichiStick != 0 || Deltas.Where((d, i) => i != Seat).Any(d => d != 0)))
             throw new FormatException($"{label}: the sticks are 1,000 points each, from one player.");
         if (DeadHand && (AtEnd || ToPool || Deltas.Any(d => d != 0)))

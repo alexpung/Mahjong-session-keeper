@@ -39,8 +39,6 @@ public sealed record PaoLiability(int Seat, int Yakuman);
 /// <summary>Turns han and fu into points and payments (the standard table).</summary>
 public static class RiichiPoints
 {
-    public const int PlayerCount = 4;
-
     /// <summary>Basic points: fu × 2^(han + 2), with the limits from mangan (2,000) up.</summary>
     public static int BasePoints(RiichiValue value, JapaneseSettings settings)
     {
@@ -83,15 +81,17 @@ public static class RiichiPoints
     /// </summary>
     /// <param name="discarder">Seat that dealt the winning tile, or null for tsumo.</param>
     /// <param name="pao">Who is liable for yakuman in the hand: alone on tsumo, for half with a discarder.</param>
-    public static int[] HandPayments(int basePoints, int winner, int? discarder, int dealer, PaoLiability? pao = null)
+    public static int[] HandPayments(int basePoints, int winner, int? discarder, int dealer, JapaneseSettings rules, PaoLiability? pao = null)
     {
-        var deltas = new int[PlayerCount];
+        ArgumentNullException.ThrowIfNull(rules);
+        var deltas = new int[rules.Players];
         var winnerIsDealer = winner == dealer;
         if (pao is not null && pao.Seat != discarder)
         {
             var owed = 8000 * pao.Yakuman;
-            if (basePoints > owed) deltas = HandPayments(basePoints - owed, winner, discarder, dealer);
-            var fed = owed * (winnerIsDealer ? 6 : 4);
+            if (basePoints > owed) deltas = HandPayments(basePoints - owed, winner, discarder, dealer, rules);
+            // As much as the win would bring in: less on a tsumo where nobody pays North's share.
+            var fed = HandPayments(owed, winner, discarder, dealer, rules)[winner];
             deltas[pao.Seat] -= discarder is null ? fed : fed / 2;
             if (discarder is { } other) deltas[other] -= fed / 2;
             deltas[winner] += fed;
@@ -104,10 +104,12 @@ public static class RiichiPoints
             deltas[winner] += points;
             return deltas;
         }
-        for (var seat = 0; seat < PlayerCount; seat++)
+        // Without tsumo loss, each of the two pays half of what a North seat would have, rounded up to 100.
+        var north = rules.Table == RiichiTable.ThreeNorthSplit ? Up(Up(basePoints * (winnerIsDealer ? 2 : 1)) / 2) : 0;
+        for (var seat = 0; seat < rules.Players; seat++)
         {
             if (seat == winner) continue;
-            var pays = Up(basePoints * (winnerIsDealer || seat == dealer ? 2 : 1));
+            var pays = Up(basePoints * (winnerIsDealer || seat == dealer ? 2 : 1)) + north;
             deltas[seat] -= pays;
             deltas[winner] += pays;
         }
@@ -115,26 +117,19 @@ public static class RiichiPoints
     }
 
     /// <summary>
-    /// The full change for each seat when a hand is won: the hand, the honba (300 a stack, from the discarder or
-    /// 100 from each on tsumo), the riichi sticks declared this hand (−1,000 each) and the pot to the winner.
+    /// The full change for each seat when a hand is won: the hand, the honba (from the discarder, or from each on
+    /// tsumo), the riichi sticks declared this hand (−1,000 each) and the pot to the winner.
     /// </summary>
     /// <param name="riichi">Seats that declared riichi this hand.</param>
     /// <param name="pot">Riichi sticks left on the table from earlier hands.</param>
-    /// <param name="paoPaysHonba">See <see cref="JapaneseSettings.PaoPaysHonba"/>.</param>
     public static int[] WinDeltas(int basePoints, int winner, int? discarder, int dealer, int honba,
-        IReadOnlyList<bool> riichi, int pot, PaoLiability? pao = null, bool paoPaysHonba = true)
+        IReadOnlyList<bool> riichi, int pot, JapaneseSettings rules, PaoLiability? pao = null)
     {
-        var deltas = HandPayments(basePoints, winner, discarder, dealer, pao);
-        var payer = HonbaPayer(basePoints, discarder, pao, paoPaysHonba);
-        for (var seat = 0; seat < PlayerCount; seat++)
-        {
-            if (seat == winner) continue;
-            var bonus = payer is null ? JapaneseSettings.HonbaTsumo * honba : seat == payer ? JapaneseSettings.HonbaRon * honba : 0;
-            deltas[seat] -= bonus;
-            deltas[winner] += bonus;
-        }
+        var deltas = HandPayments(basePoints, winner, discarder, dealer, rules, pao);
+        var paid = HonbaPayments(basePoints, winner, discarder, honba, rules, pao);
+        for (var seat = 0; seat < deltas.Length; seat++) deltas[seat] += paid[seat];
         var sticks = pot;
-        for (var seat = 0; seat < PlayerCount; seat++)
+        for (var seat = 0; seat < deltas.Length; seat++)
         {
             if (!riichi[seat]) continue;
             deltas[seat] -= JapaneseSettings.RiichiStick;
@@ -144,36 +139,54 @@ public static class RiichiPoints
         return deltas;
     }
 
-    /// <summary>The one seat that pays the winner's honba, or null when the three share it.</summary>
+    /// <summary>What each seat pays for the honba of a win: positive for the winner.</summary>
+    public static int[] HonbaPayments(int basePoints, int winner, int? discarder, int honba, JapaneseSettings rules, PaoLiability? pao = null)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+        var deltas = new int[rules.Players];
+        var payer = HonbaPayer(basePoints, discarder, pao, rules.PaoPaysHonba);
+        for (var seat = 0; seat < deltas.Length; seat++)
+        {
+            if (seat == winner || (payer is not null && seat != payer)) continue;
+            // Someone liable for a tsumo pays what everyone would have paid between them.
+            var each = discarder is not null ? rules.HonbaRon : payer is null ? rules.HonbaTsumo : rules.HonbaTsumo * (rules.Players - 1);
+            deltas[seat] -= each * honba;
+            deltas[winner] += each * honba;
+        }
+        return deltas;
+    }
+
+    /// <summary>The one seat that pays the winner's honba, or null when the others share it.</summary>
     public static int? HonbaPayer(int basePoints, int? discarder, PaoLiability? pao, bool paoPaysHonba) =>
         pao is not null && (paoPaysHonba || (discarder is null && basePoints == 8000 * pao.Yakuman)) ? pao.Seat : discarder;
 
     /// <summary>
-    /// The change for each seat at an exhaustive draw: 3,000 from the players not ready to those ready, and
-    /// −1,000 for each riichi declared this hand (the sticks stay on the table).
+    /// The change for each seat at an exhaustive draw: <see cref="JapaneseSettings.NotenPayment"/> from the players not
+    /// ready to those ready, and −1,000 for each riichi declared this hand (the sticks stay on the table).
     /// </summary>
     /// <param name="nagashi">Seats paid a nagashi mangan (as a mangan tsumo); then nobody pays for being not ready.</param>
     /// <param name="dealer">The dealer, for the nagashi payments.</param>
-    public static int[] DrawDeltas(IReadOnlyList<bool> tenpai, IReadOnlyList<bool> riichi, bool exhaustive,
+    public static int[] DrawDeltas(IReadOnlyList<bool> tenpai, IReadOnlyList<bool> riichi, bool exhaustive, JapaneseSettings rules,
         IReadOnlyList<bool>? nagashi = null, int dealer = 0)
     {
-        var deltas = new int[PlayerCount];
+        ArgumentNullException.ThrowIfNull(rules);
+        var deltas = new int[rules.Players];
         var ready = tenpai.Count(t => t);
         if (exhaustive && nagashi is not null && nagashi.Any(n => n))
         {
-            for (var seat = 0; seat < PlayerCount; seat++)
+            for (var seat = 0; seat < deltas.Length; seat++)
             {
                 if (!nagashi[seat]) continue;
-                var paid = HandPayments(2000, seat, null, dealer);
-                for (var i = 0; i < PlayerCount; i++) deltas[i] += paid[i];
+                var paid = HandPayments(2000, seat, null, dealer, rules);
+                for (var i = 0; i < deltas.Length; i++) deltas[i] += paid[i];
             }
         }
-        else if (exhaustive && ready is > 0 and < PlayerCount)
+        else if (exhaustive && ready > 0 && ready < deltas.Length)
         {
-            for (var seat = 0; seat < PlayerCount; seat++)
-                deltas[seat] += tenpai[seat] ? JapaneseSettings.NotenPayment / ready : -JapaneseSettings.NotenPayment / (PlayerCount - ready);
+            for (var seat = 0; seat < deltas.Length; seat++)
+                deltas[seat] += tenpai[seat] ? rules.NotenPayment / ready : -rules.NotenPayment / (deltas.Length - ready);
         }
-        for (var seat = 0; seat < PlayerCount; seat++)
+        for (var seat = 0; seat < deltas.Length; seat++)
             if (riichi[seat]) deltas[seat] -= JapaneseSettings.RiichiStick;
         return deltas;
     }

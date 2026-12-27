@@ -31,7 +31,7 @@
     {
         <label class="choice">
             <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.AfterKong)" @onchange="() => Toggle(RiichiBonus.AfterKong)" />
-            <span>@L.H("Rinshan: won on a kong replacement tile", "嶺上開花：槓後補牌和牌", "嶺上開花")</span>
+            <span>@(Settings.ThreePlayers ? L.H("Rinshan: won on the replacement tile after a kong or a North", "嶺上開花：槓或拔北後補牌和牌", "嶺上開花：カンか北抜きの後の嶺上牌で和了") : L.H("Rinshan: won on a kong replacement tile", "嶺上開花：槓後補牌和牌", "嶺上開花"))</span>
         </label>
         @if (Context.Riichi == RiichiCall.None)
         {
@@ -88,9 +88,21 @@
             }
         </div>
     }
+    @if (Settings.ThreePlayers)
+    {
+        <div class="dora-row" role="group" aria-label="@L.T("Norths set aside", "拔北", "北抜き")">
+            <span class="sub-label">@L.H("Norths set aside", "拔北", "北抜き")</span>
+            @for (var n = 0; n <= 4; n++)
+            {
+                var count = n;
+                <button type="button" class="tool-chip @(Context.NorthDora == count ? "on" : "")" aria-pressed="@(Context.NorthDora == count)" @onclick="() => Set(() => Context.NorthDora = count)">@count</button>
+            }
+        </div>
+        <p class="hint small">@L.H("Each North set aside is a dora. Norths laid beside the hand in a photo are counted here for you. They aren't shown under “Tiles in hand”.", "每張拔出的北計一隻寶牌。相片中放在手牌旁邊的北會自動計入這裏，不會在「手牌」顯示。", "抜いた北は1枚につきドラ1つです。写真で手牌の横に置いた北は、ここに自動で数えます。「手牌」には表示されません。")</p>
+    }
     @if (picking is { } p)
     {
-        <TilePalette Title="@(p == Picking.Dora ? "Dora indicator" : "Ura-dora indicator")" OnPick="Pick" OnClose="() => picking = null" />
+        <TilePalette Title="@(p == Picking.Dora ? "Dora indicator" : "Ura-dora indicator")" ThreePlayers="Settings.ThreePlayers" OnPick="Pick" OnClose="() => picking = null" />
     }
     <p class="hint small">@L.H("Add the indicator tiles as they lie on the wall: the app counts the dora they point to.", "請照牌牆上的樣子加入指示牌，程式會計算所指的寶牌。", "王牌に表示されている牌を追加してください。ドラはアプリが数えます。")</p>
     @if (Settings.RedFives > 0)

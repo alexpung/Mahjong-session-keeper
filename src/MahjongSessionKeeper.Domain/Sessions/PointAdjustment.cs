@@ -111,30 +111,31 @@ public sealed record PointAdjustment(
     /// <summary>Builds an adjustment, checking the amount, the seats and the note.</summary>
     /// <param name="to">The receiving seat, for <see cref="AdjustmentPayment.PaysOnePlayer"/> only.</param>
     /// <param name="dealer">The dealer's seat, for <see cref="AdjustmentPayment.PaysEachDealerDouble"/>.</param>
+    /// <param name="players">How many play at the table.</param>
     public static PointAdjustment Create(int seat, AdjustmentPayment payment, int amount, int? to,
-        AdjustmentReason reason, string? note, int afterHand, DateTimeOffset at, int dealer = 0)
+        AdjustmentReason reason, string? note, int afterHand, DateTimeOffset at, int dealer = 0, int players = GameSession.MaxPlayers)
     {
-        CheckSeat(seat, nameof(seat));
+        CheckSeat(seat, players, nameof(seat));
         ArgumentOutOfRangeException.ThrowIfLessThan(amount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(amount, MaxAmount);
         if (!Enum.IsDefined(payment)) throw new ArgumentOutOfRangeException(nameof(payment));
         note = CheckNote(reason, note);
 
-        var deltas = new int[GameSession.PlayerCount];
+        var deltas = new int[players];
         switch (payment)
         {
             case AdjustmentPayment.PaysEachPlayer:
-                for (var s = 0; s < deltas.Length; s++) deltas[s] = s == seat ? -amount * (GameSession.PlayerCount - 1) : amount;
+                for (var s = 0; s < deltas.Length; s++) deltas[s] = s == seat ? -amount * (players - 1) : amount;
                 break;
             case AdjustmentPayment.PaysEachDealerDouble:
-                CheckSeat(dealer, nameof(dealer));
+                CheckSeat(dealer, players, nameof(dealer));
                 for (var s = 0; s < deltas.Length; s++)
                     if (s != seat) deltas[s] = seat == dealer || s == dealer ? 2 * amount : amount;
                 deltas[seat] = -deltas.Sum();
                 break;
             case AdjustmentPayment.PaysOnePlayer:
                 if (to is not { } receiver || receiver == seat) throw new ArgumentException("Choose who receives the points.", nameof(to));
-                CheckSeat(receiver, nameof(to));
+                CheckSeat(receiver, players, nameof(to));
                 deltas[seat] = -amount;
                 deltas[receiver] = amount;
                 break;
@@ -157,18 +158,18 @@ public sealed record PointAdjustment(
     }
 
     /// <summary>A ruling that a player's hand is dead: see <see cref="GameSession.RuleHandDead"/>.</summary>
-    internal static PointAdjustment Dead(int seat, string? note, int afterHand, DateTimeOffset at) =>
-        WithoutPoints(seat, note, afterHand, at) with { DeadHand = true };
+    internal static PointAdjustment Dead(int seat, string? note, int afterHand, DateTimeOffset at, int players) =>
+        WithoutPoints(seat, note, afterHand, at, players) with { DeadHand = true };
 
     /// <summary>A judge's warning, for a minor offence.</summary>
-    internal static PointAdjustment Caution(int seat, string? note, int afterHand, DateTimeOffset at) =>
-        WithoutPoints(seat, note, afterHand, at) with { Warning = true };
+    internal static PointAdjustment Caution(int seat, string? note, int afterHand, DateTimeOffset at, int players) =>
+        WithoutPoints(seat, note, afterHand, at, players) with { Warning = true };
 
-    private static PointAdjustment WithoutPoints(int seat, string? note, int afterHand, DateTimeOffset at)
+    private static PointAdjustment WithoutPoints(int seat, string? note, int afterHand, DateTimeOffset at, int players)
     {
-        CheckSeat(seat, nameof(seat));
+        CheckSeat(seat, players, nameof(seat));
         var reason = string.IsNullOrWhiteSpace(note) ? AdjustmentReason.Conduct : AdjustmentReason.Other;
-        return new PointAdjustment(seat, reason, CheckNote(reason, note), [0, 0, 0, 0], afterHand, at);
+        return new PointAdjustment(seat, reason, CheckNote(reason, note), [.. new int[players]], afterHand, at);
     }
 
     /// <summary>What a judge gave a player, not a correction of the score.</summary>
@@ -187,8 +188,8 @@ public sealed record PointAdjustment(
         return note;
     }
 
-    private static void CheckSeat(int seat, string name)
+    private static void CheckSeat(int seat, int players, string name)
     {
-        if (seat is < 0 or >= GameSession.PlayerCount) throw new ArgumentOutOfRangeException(name);
+        if (seat < 0 || seat >= players) throw new ArgumentOutOfRangeException(name);
     }
 }

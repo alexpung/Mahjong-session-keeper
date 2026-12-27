@@ -44,8 +44,8 @@ public sealed record WinRecord(
     /// <summary>Riichi: who was liable for a yakuman in the hand, besides whoever dealt in.</summary>
     public PaoLiability? Pao { get; init; }
 
-    /// <summary>The seats that declared riichi this hand, as four flags.</summary>
-    public ImmutableArray<bool> RiichiSeats => Riichi.IsDefaultOrEmpty ? HandRecords.NoSeats : Riichi;
+    /// <summary>The seats that declared riichi this hand, a flag each.</summary>
+    public ImmutableArray<bool> RiichiSeats => Riichi.IsDefaultOrEmpty ? HandRecords.None(PaymentDeltas.Length) : Riichi;
 }
 
 /// <summary>
@@ -74,7 +74,9 @@ public sealed record DrawRecord(DateTimeOffset At) : HandRecord(At)
 
 internal static class HandRecords
 {
-    public static readonly ImmutableArray<bool> NoSeats = [false, false, false, false];
+    public static readonly ImmutableArray<bool> NoSeats = None(GameSession.MaxPlayers);
+
+    public static ImmutableArray<bool> None(int players) => [.. new bool[players]];
 }
 
 /// <summary>The tiles of a winning hand and the patterns it scored.</summary>
@@ -97,11 +99,14 @@ public sealed record WinDetails(
     ImmutableArray<Tile> RedFiveTiles = default,
     bool RedWinningTile = false)
 {
+    /// <summary>Riichi with three players: the Norths set aside as dora.</summary>
+    public int NorthDora { get; init; }
+
     public static WinDetails From(WinningHand hand, HandScore score) =>
         new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Patterns], score.Note);
 
     public static WinDetails From(Rules.Japanese.Scoring.RiichiHand hand, Rules.Japanese.Scoring.RiichiScore score) =>
-        new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Yaku], score.Note, [.. hand.Dora], [.. hand.Ura]);
+        new([.. hand.ConcealedTiles], [.. hand.Melds], hand.WinningTile, [.. score.Yaku], score.Note, [.. hand.Dora], [.. hand.Ura]) { NorthDora = hand.NorthDora };
 
     public ImmutableArray<Tile> Dora => DoraIndicators.IsDefault ? [] : DoraIndicators;
     public ImmutableArray<Tile> Ura => UraIndicators.IsDefault ? [] : UraIndicators;

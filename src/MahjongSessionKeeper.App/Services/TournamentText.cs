@@ -189,7 +189,7 @@ public static class TournamentText
                 : L.H("If players tie at a table, the seat that dealt first places higher.", "同桌同分時，先做莊者名次較高。", "卓で同点の場合は、起家に近い方が上位です。");
         if (r.HasElimination)
             yield return L.H("If players are level on everything at the cut, the organizer decides who advances.", "如晉級位的玩家各項成績完全相同，由主辦決定誰晉級。", "進出ラインですべての成績が並んだ場合は、だれが進出するかを主催者が決めます。");
-        if (r.PlacePoints is { Count: GameSession.PlayerCount } places)
+        if (r.PlacePoints is { Count: GameSession.MaxPlayers } places)
         {
             string[] p = [.. places.Select(PlacePoints)];
             yield return L.H($"Place points at each table, 1st to 4th: {p[0]}, {p[1]}, {p[2]}, {p[3]}. Players level on score share them.", $"每桌第一至第四名的名次分：{p[0]}、{p[1]}、{p[2]}、{p[3]}。同分者平分。", $"各卓1位から4位の順位点：{p[0]}・{p[1]}・{p[2]}・{p[3]}。同点なら分け合います。");

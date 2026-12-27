@@ -135,7 +135,8 @@
     case Step.Confirm:
         <HandEditor Session="Scored" Scoring="Scoring" SelfDrawn="selfDrawn!.Value" Photo="photo" OnConfirm="Record"
                     RedFiveLimit="@(Session.Settings is JapaneseSettings red ? red.RedFives : 0)" OnRedFives="RedFives"
-                    FindDora="Session.Settings is JapaneseSettings" OnIndicators="Indicators">
+                    FindDora="Session.Settings is JapaneseSettings" OnIndicators="Indicators"
+                    ThreePlayers="@(Session.Settings is JapaneseSettings { ThreePlayers: true })" OnNorths="Norths">
             <Options>
                 @if (Session.Settings is JapaneseSettings jp)
                 {
@@ -222,7 +223,7 @@
 @code {
     private enum Step { Winner, Method, Discarder, Entry, Capture, Confirm, Patterns, Nagashi, Pao }
 
-    private readonly bool[] nagashiTenpai = new bool[GameSession.PlayerCount];
+    private readonly bool[] nagashiTenpai = new bool[GameSession.MaxPlayers];
 
     /// <summary>The game as it stands. A player's phone passes the one it had when they started.</summary>
     [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
@@ -269,7 +270,7 @@
     }
 
     /// <summary>Nagashi mangan: an exhaustive draw where the winner is paid a mangan tsumo.</summary>
-    private void RecordNagashi() => OnNagashi!(winner!.Value, [.. nagashiTenpai]);
+    private void RecordNagashi() => OnNagashi!(winner!.Value, nagashiTenpai[..Session.PlayerCount]);
 
     /// <summary>The session the hand is scored in: for another winner on the same discard, as the hand began.</summary>
     private GameSession Scored => Also ? Session.BeforeLastRon() : Session;
@@ -295,7 +296,7 @@
     private string? readError;
 
     private static IEnumerable<int> TurnOrder(GameSession s) =>
-        Enumerable.Range(0, GameSession.PlayerCount).Select(i => (s.DealerSeat + i) % GameSession.PlayerCount);
+        Enumerable.Range(0, s.PlayerCount).Select(i => (s.DealerSeat + i) % s.PlayerCount);
 
     private (string En, string Zh, string Ja) Title => step switch
     {
@@ -499,6 +500,9 @@
 
     /// <summary>Dora and ura-dora indicators read from the photo replace any entered before.</summary>
     private void Indicators(IReadOnlyList<Tile> dora, IReadOnlyList<Tile> ura, bool sideBySide) => riichi.SetFromPhoto(dora, ura, sideBySide);
+
+    /// <summary>Three players: Norths set aside, read from the photo (in place of any entered before) or taken out of the hand.</summary>
+    private void Norths(int count, bool fromPhoto) => riichi.NorthDora = Math.Min(4, fromPhoto ? count : riichi.NorthDora + count);
 
     /// <summary>The red fives marked in the hand: they count as dora (up to the rules' number).</summary>
     private void RedFives(IReadOnlyList<Tile> red, bool winning)

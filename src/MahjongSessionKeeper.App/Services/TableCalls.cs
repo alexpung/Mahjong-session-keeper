@@ -146,7 +146,7 @@ public sealed class TableCalls
         {
             if (call.Kind == TableCallKind.Tenpai || !handled.Add(call.Id)) continue;
             // The game may have moved on while the call was on its way.
-            if (sessions.Current is not { } now || now.Id != current.Id || call.Seat is < 0 or >= GameSession.PlayerCount) continue;
+            if (sessions.Current is not { } now || now.Id != current.Id || call.Seat < 0 || call.Seat >= now.PlayerCount) continue;
             if (call.Kind == TableCallKind.Win) RecordWin(now, call);
             else if (!now.IsOver && now.Hands.Count == call.Hand && !now.PendingRiichi[call.Seat]) RecordRiichi(call.Seat);
         }
