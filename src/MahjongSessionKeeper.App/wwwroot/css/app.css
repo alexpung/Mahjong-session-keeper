@@ -3106,20 +3106,34 @@ input[type=time] {
     background: var(--surface);
 }
 
-    /* The whole sample hand on one line, on a phone too. */
-    .user-guide-figure .guide-set .tile {
-        width: min(1.5rem, 4.7vw);
-    }
-
-    .user-guide-figure .guide-turned {
-        --w: min(1.5rem, 4.7vw);
-    }
-
     .user-guide-figure figcaption {
         margin-top: 0.6rem;
         color: var(--muted);
         font-size: 0.9rem;
     }
+
+    .user-guide li .user-guide-figure {
+        margin: 0.6rem 0 0;
+    }
+
+/* A real photo of a hand, with an outline over the tiles its caption is about. */
+.guide-photo {
+    position: relative;
+}
+
+    .guide-photo img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 0.4rem;
+    }
+
+.guide-photo-mark {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid var(--accent);
+    border-radius: 0.3rem;
+}
 
 .user-guide dt {
     font-weight: 600;

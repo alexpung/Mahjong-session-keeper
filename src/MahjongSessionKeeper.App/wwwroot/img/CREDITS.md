@@ -15,3 +15,5 @@ rebuild the frame for an upright phone, and `pedestal.webp` is its pedestal on i
 `Components/GoldNumber.razor`: the outlines of the digits and of P, T and S are from the font Chonburi (copyright 2015
 Cadson Demak), those of 点 and 分 from Noto Serif JP Black (copyright 2012 Google Inc.), both under the SIL Open
 Font License 1.1 (https://openfontlicense.org). The gold and rainbow finish is this app's own.
+
+`guide/`: photos of hands taken by the project's owner, cropped for the user guide.
