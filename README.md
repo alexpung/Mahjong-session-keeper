@@ -51,7 +51,7 @@ The bottom of the app's pages and menus shows the version and the date it was bu
 
 ## Credits
 
-- Japanese voice calls (riichi, the yaku, the dora count, mangan and up), in `wwwroot/audio/ja`: generated with **elevenlabs.io** (ElevenLabs text to speech, voice "Sumomo", free plan: credit to elevenlabs.io, no commercial use; the local yaku on the Starter plan). See `wwwroot/audio/CREDITS.md`.
+- Japanese voice calls (riichi, the yaku, the dora count, mangan and up), in `wwwroot/audio/ja`: generated with **elevenlabs.io** (ElevenLabs text to speech, voice "Sumomo", free plan: credit to elevenlabs.io, no commercial use; the local yaku and the limits on the Starter plan). See `wwwroot/audio/CREDITS.md`.
 - Cantonese voice calls (the Zung Jung patterns), in `wwwroot/audio/yue`: generated with **elevenlabs.io** (voice "Cathy – Natural Hong Kong Cantonese", Starter plan). See `wwwroot/audio/CREDITS.md`.
 - Tile detection model: a YOLOv11 Small trained on Roboflow on CC BY 4.0 Roboflow Universe datasets and the owner's photos; Ultralytics YOLO, AGPL-3.0 (see `wwwroot/models/LICENSE-alex-riichi-yolo11s.txt`). Earlier versions used [Mahjong-YOLO](https://github.com/nikmomo/Mahjong-YOLO) by Shin Zhang (MIT).
 - Tile artwork: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) by FluffyStuff, public domain (CC0); the White Dragon frame is drawn for this app (see `wwwroot/tiles/LICENSE.txt`).

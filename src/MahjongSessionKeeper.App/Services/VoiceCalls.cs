@@ -32,7 +32,7 @@ public sealed class VoiceCalls(IJSRuntime js) : IAsyncDisposable
     private const string ZungJungFolder = "audio/yue/";
 
     /// <summary>Bumped when the clips change, so phones don't keep playing cached old ones.</summary>
-    private const string Version = "?v=3";
+    private const string Version = "?v=4";
     private const string Riichi = "riichi";
 
     // Every yaku with a clip: the file is the name in lower case, words joined by "-".
