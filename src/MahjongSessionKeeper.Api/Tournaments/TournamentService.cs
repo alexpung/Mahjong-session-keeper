@@ -618,8 +618,9 @@ public sealed class TournamentService : IDisposable
     /// <summary>A player or a judge does something at a table of the round being played.</summary>
     /// <param name="phone">The player's; null for a judge.</param>
     /// <param name="find">The table meant, in the round as it is once it is this request's turn.</param>
+    /// <param name="undo">A judge takes the last hand back, or opens a game that was ended early.</param>
     public async Task ChangeTableAsync(Guid tournament, Func<TournamentRound, TournamentTable?> find,
-        Func<SessionDocument, TournamentTable, SessionDocument> change, string? phone = null)
+        Func<SessionDocument, TournamentTable, SessionDocument> change, string? phone = null, bool undo = false)
     {
         if (phone is not null) limits.Calls(phone);
         limits.OthersSave(tournament);
@@ -632,13 +633,28 @@ public sealed class TournamentService : IDisposable
         var id = Table(await GetAsync(tournament, ToTheEnd)).SessionId;
         using var turn = await tableLocks.EnterAsync(id, ToTheEnd);
         // The round may have ended while this waited.
-        var table = Table(await GetAsync(tournament, ToTheEnd));
+        var now = await GetAsync(tournament, ToTheEnd);
+        var table = Table(now);
         if (table.SessionId != id || await GetTableAsync(id, ToTheEnd) is not { } document) throw new InvalidOperationException("The table has moved on since. Look at it again.");
         var changed = change(document, table);
         if (ReferenceEquals(changed, document)) return;
+        changed = OnTheClock(document, changed, now!.Snapshot.Tournament, undo);
         await SaveTableAsync(changed with { UpdatedAt = Now });
         live.TournamentChanged(tournament, table.Number);
         if (changed.JudgeWanted is { Coming: false } wanted && wanted != document.JudgeWanted) _ = CallJudgesAsync(tournament, table, wanted);
+    }
+
+    /// <summary>
+    /// Changes to the round's clock pass by the tables that are over. One that a judge opens again goes on by the clock as
+    /// it is now, not as it was when its game ended.
+    /// </summary>
+    private static SessionDocument OnTheClock(SessionDocument before, SessionDocument after, Tournament t, bool undo)
+    {
+        if (t.Current is not { } round || !before.Snapshot.ToSession().IsOver) return after;
+        var game = after.Snapshot.ToSession();
+        // A game opened again can still be over by the clock it had.
+        if (game.IsOver && !undo) return after;
+        return after with { Snapshot = SessionSnapshot.From(game.WithRoundClock(round.Clock?.EndsAt, t.LengthOf(round).ExtraHands)) };
     }
 
     // ---- Judges' phones ----

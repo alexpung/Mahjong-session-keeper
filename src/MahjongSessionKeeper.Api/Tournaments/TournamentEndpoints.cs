@@ -174,7 +174,7 @@ public static class TournamentEndpoints
             if (await FindOpenAsync(code, http, tournaments, ct) is not { } d) return NoSuchCode();
             if (!tournaments.IsJudge(http, d)) return NotAJudge();
             await once.RunAsync(http, $"judge:{d.Id}", () => tournaments.ChangeTableAsync(d.Id, round => round.Tables.FirstOrDefault(t => t.Number == number),
-                (document, _) => TableRules.Apply(document, call, tournaments.Now)));
+                (document, _) => TableRules.Apply(document, call, tournaments.Now), undo: call.Action == JudgeAction.Undo));
             return Results.NoContent();
         });
 

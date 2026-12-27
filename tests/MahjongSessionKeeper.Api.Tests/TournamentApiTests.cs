@@ -710,6 +710,24 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_table_that_a_judge_opens_again_goes_on_by_the_rounds_clock()
+    {
+        var (code, judge, seats) = await Playing(Rules());
+        var umpire = Phone(judge);
+        await Do(new(OrganizerAction.AddTime, Number: -300)); // time is up now
+        await Call(seats[0], code, new(PlayerAction.AbortiveDraw, 0));
+        Assert.True((await Table(seats[0], code)).IsOver);
+
+        await Do(new(OrganizerAction.AddTime, Number: 30));
+        Assert.True((await Table(seats[0], code)).IsOver); // more time alone opens no table again
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(umpire, code, new(JudgeAction.Undo, 1))).StatusCode);
+        var clock = (await View(seats[0], code)).Tournament.Current!.Clock!.EndsAt;
+        Assert.Equal(clock, (await Table(seats[0], code)).Deadline);
+        await Call(seats[0], code, new(PlayerAction.AbortiveDraw, 0));
+        Assert.False((await Table(seats[0], code)).IsOver);
+    }
+
+    [Fact]
     public async Task A_players_name_can_be_taken_out_of_every_round()
     {
         var (code, judge, seats) = await Playing();

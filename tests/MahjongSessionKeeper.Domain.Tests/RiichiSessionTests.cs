@@ -545,4 +545,28 @@ public class RiichiSessionTests
         Assert.Throws<InvalidOperationException>(() => dead.RecordRiichiWin(3, 0, value, [], T0, sameDiscard: true));
     }
 
+    [Fact]
+    public void A_dead_hand_of_a_hand_taken_back_waits_for_that_hand_when_the_one_before_gets_or_loses_a_second_ron()
+    {
+        RiichiValue value = new(1, 30);
+        // Hand 1 is won, hand 2 too, Dan's hand is dead in hand 3. Then hand 2 is taken back: hand 1 had a second winner.
+        var one = Win(New(), 1, 0);
+        var over = Win(one, 2, 0).RuleHandDead(3, null, T0).UndoLastHand();
+        var both = over.RecordRiichiWin(2, 0, value, [], T0, sameDiscard: true);
+        Assert.False(both.HasDeadHand(3)); // hand 2
+        Assert.True(Win(both, 1, 0).HasDeadHand(3));
+        Assert.False(both.UndoLastHand().HasDeadHand(3));
+        Assert.True(Win(both.UndoLastHand(), 1, 0).HasDeadHand(3));
+
+        // The other way round: hand 1's second winner was a mistake.
+        var alone = Win(one.RecordRiichiWin(2, 0, value, [], T0, sameDiscard: true), 1, 0).RuleHandDead(3, null, T0).UndoLastHand().UndoLastHand();
+        Assert.False(alone.HasDeadHand(3));
+        Assert.True(Win(alone, 1, 0).HasDeadHand(3));
+
+        // A riichi of the second winner that the first record missed: hand 1 is worked out again, the rulings stay.
+        var late = new WinDeclaration { Discarder = 0, Han = 1, Fu = 30, Riichi = true }.ApplyTo(over, 2, over.LastHandStart, T0);
+        Assert.False(late.HasDeadHand(3));
+        Assert.True(Win(late, 1, 0).HasDeadHand(3));
+    }
+
 }
