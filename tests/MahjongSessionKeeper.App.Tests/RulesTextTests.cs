@@ -48,11 +48,27 @@ public class RulesTextTests
             s with { PlayOnUntilReturnScore = !s.PlayOnUntilReturnScore }, s with { LeftoverSticksToFirst = !s.LeftoverSticksToFirst }, s with { AllowNegativeScores = !s.AllowNegativeScores },
         ];
         changed = [.. changed, .. RiichiYaku.Local.Select(l => s with { LocalYaku = l.Setting })];
+        var chips = ChipRules.Tenhou;
+        changed = [.. changed, .. new[] { chips, chips with { Value = 0 }, chips with { Value = 5000 }, chips with { RedFives = RedFiveChips.None }, chips with { RedFives = RedFiveChips.ClosedHand },
+            chips with { YakumanRon = 5 }, chips with { YakumanTsumo = 3 }, chips with { Kazoe = true }, chips with { Bust = 1 }, chips with { Bust = 2 } }.Select(c => s with { Chips = c })];
         var texts = changed.Select(Text).Append(Text(s)).ToList();
         Assert.Equal(texts.Count, texts.Distinct().Count());
 
         var target = s with { PlayOnUntilReturnScore = true };
         Assert.NotEqual(Text(target), Text(target with { TargetScore = 35_000 }));
+    }
+
+    [Fact]
+    public void Chips_survive_the_form_and_a_preset_takes_them_off()
+    {
+        var form = new JapaneseForm { Chips = ChipRules.Tenhou with { Bust = 1 } };
+        Assert.Equal(form.Chips, form.ToSettings().Chips);
+        Assert.Null(form.Matching());
+        form.Apply(RiichiPreset.Tenhou);
+        Assert.Null(form.ToSettings().Chips);
+        Assert.Equal(RiichiPreset.Tenhou, form.Matching());
+        Assert.All(new[] { ChipRules.Tenhou.Value, 5000 }, v => Assert.Contains(v, JapaneseForm.ChipValues));
+        Assert.Contains((ChipRules.Tenhou.YakumanRon, ChipRules.Tenhou.YakumanTsumo), JapaneseForm.YakumanChipChoices);
     }
 
     [Fact]

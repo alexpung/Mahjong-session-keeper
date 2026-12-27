@@ -147,6 +147,12 @@
                     <ZungJungBonuses @bind-Value="bonuses" SelfDrawn="selfDrawn!.Value" Dealer="winner == Session.DealerSeat" />
                 }
             </Options>
+            <Extra Context="scored">
+                @if (scored.Chips is { } counted)
+                {
+                    <ChipCounter Counted="counted" Base="counted.Total" @bind-Extra="riichi.ExtraChips" SelfDrawn="selfDrawn!.Value" />
+                }
+            </Extra>
         </HandEditor>
         <div class="actions">
             @if (photo is not null && !photoFromCamera)
@@ -425,6 +431,7 @@
             Hand = WinDetailsSnapshot.From(WinDetails.From(r.Hand, r.Score) with { RedFiveTiles = [.. riichi.RedTiles], RedWinningTile = riichi.RedWinning }),
             // The winner's riichi as the hand says, so the stick is paid (or not) to match.
             Riichi = r.Hand.Riichi != RiichiCall.None,
+            Chips = outcome.Chips is { } counted ? ChipCounter.Sum(counted.Total, riichi.ExtraChips) : 0,
         }, photo, RiichiPao.Of(r.Hand, (JapaneseSettings)Session.Settings)),
         _ => Task.CompletedTask,
     };
@@ -519,6 +526,6 @@
         score.Value is { } value ? SendAsync(Points(value, score, details: null), null) : Task.CompletedTask;
 
     /// <summary>A riichi win entered as han and fu.</summary>
-    private Task RecordHanFu(RiichiValue value) => AskPaoAsync(HanFu(value), null,
-        value.Yakuman > 0 ? [.. RiichiPao.Names((JapaneseSettings)Session.Settings).Select(name => new PaoSet(name, 1))] : [], known: false);
+    private Task RecordHanFu(RiichiHanFuPicker.Picked picked) => AskPaoAsync(HanFu(picked.Value) with { Chips = picked.Chips }, null,
+        picked.Value.Yakuman > 0 ? [.. RiichiPao.Names((JapaneseSettings)Session.Settings).Select(name => new PaoSet(name, 1))] : [], known: false);
 }

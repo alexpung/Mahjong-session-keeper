@@ -113,8 +113,8 @@
             }
         }
 
-        var parts = s.LastHandParts;
-        <ol class="seats @(parts.Mixed && !s.IsOver ? "split" : "")" aria-label="@L.T("Players")">
+        var parts = s.LastHandParts; var chips = s.LastHandChips;
+        <ol class="seats @((parts.Mixed || chips.Any(c => c != 0)) && !s.IsOver ? "split" : "")" aria-label="@L.T("Players")">
             @foreach (var seat in SeatOrder(s))
             {
                 var last = s.LastHandDeltas[seat];
@@ -131,7 +131,7 @@
                         <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
                     }
                     <span class="seat-name">
-                        @s.Players[seat]
+                        @s.Players[seat] <ChipNote Session="s" Seat="seat" />
                         @if (seat == s.DealerSeat && !s.IsOver)
                         {
                             <small>@L.H("Dealer")</small>
@@ -170,7 +170,7 @@
                     }
                     @if (!s.IsOver)
                     {
-                        <DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
+                        <DeltaPartsLine Parts="parts" Seat="seat" Chips="chips[seat]" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                     }
                 </li>
             }
@@ -178,7 +178,7 @@
 
         @if (s.IsOver && s.Settings is JapaneseSettings ended)
         {
-            <p class="hint small">@L.H($"Result: (points − {ended.ReturnScore:N0}) ÷ 1,000, plus uma {ended.UmaLarge}–{ended.UmaSmall} and oka {ended.Oka / 1000} for first.", $"結果：（點數 − {ended.ReturnScore:N0}）÷ 1,000，加順位點 {ended.UmaLarge}–{ended.UmaSmall}，頭名另加 {ended.Oka / 1000}。", $"結果：（持ち点 − {ended.ReturnScore:N0}）÷ 1,000 ＋ ウマ {ended.UmaSmall}-{ended.UmaLarge}、トップにオカ {ended.Oka / 1000}。")</p>
+            <p class="hint small">@L.H($"Result: (points − {ended.ReturnScore:N0}) ÷ 1,000, plus uma {ended.UmaLarge}–{ended.UmaSmall} and oka {ended.Oka / 1000} for first.", $"結果：（點數 − {ended.ReturnScore:N0}）÷ 1,000，加順位點 {ended.UmaLarge}–{ended.UmaSmall}，頭名另加 {ended.Oka / 1000}。", $"結果：（持ち点 − {ended.ReturnScore:N0}）÷ 1,000 ＋ ウマ {ended.UmaSmall}-{ended.UmaLarge}、トップにオカ {ended.Oka / 1000}。")@(ended.Chips is { Value: > 0 and var worth } ? L.H($" Each chip adds {worth / 1000m:0.#}.", $"每枚祝儀加 {worth / 1000m:0.#}。", $"チップは1枚につき {worth / 1000m:0.#}。") : default)</p>
         }
 
         @if (s.Hands.Count == 0)

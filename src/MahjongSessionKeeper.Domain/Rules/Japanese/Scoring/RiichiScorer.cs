@@ -309,13 +309,8 @@ public static class RiichiScorer
 
         // Dora: han, but not yaku.
         // A North set aside is one by itself, and once more for each indicator that points to it.
-        int Count(Tile indicator)
-        {
-            var pointed = RiichiHand.DoraFrom(indicator, hand.ThreePlayers);
-            return tiles.Count(t => t == pointed) + (pointed == Tile.Wind(4) ? hand.NorthDora : 0);
-        }
-        var dora = hand.Dora.Sum(Count);
-        var ura = hand.Riichi == RiichiCall.None ? 0 : hand.Ura.Sum(Count);
+        var dora = hand.Dora.Sum(hand.CountPointedTo);
+        var ura = hand.Riichi == RiichiCall.None ? 0 : hand.Ura.Sum(hand.CountPointedTo);
         if (dora > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.Dora, dora, dora));
         if (ura > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.UraDora, ura, ura));
         if (hand.RedFives > 0) yaku.Add(new(RiichiScore.DoraKind, RiichiYaku.RedFive, hand.RedFives, hand.RedFives));

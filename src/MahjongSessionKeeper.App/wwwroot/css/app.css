@@ -3774,3 +3774,27 @@ a.guest-patterns-button {
     padding-left: 0.9rem;
     color: var(--muted);
 }
+
+/* Chips (shuugi): a round token with a notched rim, before a number of them. */
+.chip-icon {
+    display: inline-block;
+    width: 0.95em;
+    height: 0.95em;
+    vertical-align: -0.12em;
+    border-radius: 50%;
+    background: radial-gradient(circle, #f7efd8 0 28%, #1f7a4d 31% 50%, transparent 52%), repeating-conic-gradient(#f7efd8 0 30deg, #1f7a4d 30deg 60deg);
+    box-shadow: 0 0 0 0.05em rgba(0, 0, 0, 0.35);
+}
+
+.seat-name small.chip-note { display: inline-block; margin-left: 0.3rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.big-seat-name small.chip-note {
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.chip-counter .stepper-row { flex-wrap: nowrap; }
+.chip-counter .sub-label { min-width: 0; white-space: nowrap; }
+.chip-counter .chip-total { flex: 1; text-align: center; }
+.chip-counter .stepper { flex: none; padding: 0; }

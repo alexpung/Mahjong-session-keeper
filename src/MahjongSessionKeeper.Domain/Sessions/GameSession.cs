@@ -349,7 +349,8 @@ public sealed record GameSession
 
     /// <summary>
     /// Final result points for riichi, in tenths (523 is +52.3): (score − return score) / 1,000, plus the uma for
-    /// the player's place, plus the oka for first, less any <see cref="Penalties"/>. Null for other rules.
+    /// the player's place, plus the oka for first, less any <see cref="Penalties"/>, plus what the <see cref="Chips"/> are
+    /// worth. Null for other rules.
     /// </summary>
     public ImmutableArray<int>? FinalPoints
     {
@@ -372,6 +373,11 @@ public sealed record GameSession
             points[order[0]] += (scores.Sum() - j.StartingScore * PlayerCount) / 100 - points.Sum();
             var penalties = Penalties;
             for (var seat = 0; seat < PlayerCount; seat++) points[seat] += penalties[seat] / 100;
+            if (j.Chips is { Value: > 0 } rules)
+            {
+                var chips = Chips;
+                for (var seat = 0; seat < PlayerCount; seat++) points[seat] += chips[seat] * rules.Value / 100;
+            }
             return [.. points];
         }
     }
@@ -496,8 +502,9 @@ public sealed record GameSession
     /// </summary>
     /// <param name="discarder">The seat that dealt in, or null for tsumo.</param>
     /// <param name="pao">Who fed the last set of a yakuman and is liable for it, if anyone.</param>
+    /// <param name="chips">Under <see cref="ChipRules"/>: the chips each player who pays gives the winner.</param>
     public GameSession RecordRiichiWin(int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
-        DateTimeOffset now, WinDetails? details = null, bool sameDiscard = false, PaoLiability? pao = null)
+        DateTimeOffset now, WinDetails? details = null, bool sameDiscard = false, PaoLiability? pao = null, int chips = 0)
     {
         if (Settings is not JapaneseSettings j) throw new InvalidOperationException("Han and fu are for riichi rules.");
         ArgumentNullException.ThrowIfNull(value);
@@ -509,8 +516,10 @@ public sealed record GameSession
         }
         var errors = value.Validate();
         if (errors.Count > 0) throw new ArgumentException(string.Join(" ", errors), nameof(value));
+        if (chips != 0 && j.Chips is null) throw new InvalidOperationException("These rules have no chips.");
+        if (chips is < 0 or > ChipRules.MaxPerWin) throw new ArgumentException($"A win earns at most {ChipRules.MaxPerWin} chips from a player.", nameof(chips));
         pao = CheckedPao(j, winner, discarder, value, pao);
-        if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details, pao);
+        if (sameDiscard) return AlsoWon(j, winner, discarder, value, patterns, now, details, pao, chips);
         EnsureInProgress();
         EnsureLiveHand(winner, Hands.Count);
 
@@ -521,7 +530,7 @@ public sealed record GameSession
         return this with
         {
             Hands = Hands.Add(new WinRecord(winner, discarder is null, discarder, handValue, [.. deltas], [.. patterns], now, details,
-                value, PendingRiichi.Any(r => r) ? PendingRiichi : default) { Pao = pao }),
+                value, PendingRiichi.Any(r => r) ? PendingRiichi : default) { Pao = pao, Chips = chips }),
             PendingRiichi = NoSeats,
             DrawCalled = false,
         };
@@ -622,6 +631,59 @@ public sealed record GameSession
         return new DeltaParts([.. record.Deltas.Select((d, seat) => d - honba[seat] - sticks[seat])], [.. honba], [.. sticks]);
     }
 
+    /// <summary>Riichi: the rules for chips, when the table plays with them.</summary>
+    public ChipRules? ChipRules => (Settings as JapaneseSettings)?.Chips;
+
+    /// <summary>The chips each seat has won or lost so far; they always add up to zero.</summary>
+    public ImmutableArray<int> Chips => SumChips(0);
+
+    /// <summary>The chips the last hand moved: all its winners together after a double or triple ron.</summary>
+    public ImmutableArray<int> LastHandChips => SumChips(LastHandStart);
+
+    private ImmutableArray<int> SumChips(int from)
+    {
+        var total = new int[PlayerCount];
+        if (ChipRules is null) return [.. total];
+        for (var i = from; i < Hands.Count; i++)
+        {
+            var moved = ChipsOf(i);
+            for (var seat = 0; seat < PlayerCount; seat++) total[seat] += moved[seat];
+        }
+        return [.. total];
+    }
+
+    /// <summary>
+    /// The chips record <paramref name="index"/> moved, for each seat. The discarder pays them, or each of the others on a
+    /// tsumo; whoever is liable for the hand (pao) pays for everyone, as on Tenhou. Players the hand took below zero pay the
+    /// winner, the first in turn after a double ron, the <see cref="ChipRules.Bust"/> chips as well.
+    /// </summary>
+    public ImmutableArray<int> ChipsOf(int index)
+    {
+        var moved = new int[PlayerCount];
+        if (ChipRules is not { } rules || Hands[index] is not WinRecord win) return [.. moved];
+        void Pay(int seat, int count) => (moved[seat], moved[win.Winner]) = (moved[seat] - count, moved[win.Winner] + count);
+
+        if (win.Pao is { } pao) Pay(pao.Seat, win.Discarder is null ? win.Chips * (PlayerCount - 1) : win.Chips);
+        else if (win.Discarder is { } discarder) Pay(discarder, win.Chips);
+        else
+            for (var seat = 0; seat < PlayerCount; seat++)
+                if (seat != win.Winner) Pay(seat, win.Chips);
+
+        if (rules.Bust > 0)
+        {
+            var start = GroupStart(index);
+            var group = Hands.Skip(start).Take(GroupEnd(start) - start + 1).Cast<WinRecord>().ToList();
+            if (win.Discarder is null || FirstInTurn([.. group.Select(w => w.Winner)], win.Discarder.Value) == win.Winner)
+                for (var seat = 0; seat < PlayerCount; seat++)
+                {
+                    var before = Settings.StartingScore + Hands.Take(start).Sum(h => h.Deltas[seat])
+                        + Adjustments.Where(a => !a.AtEnd && a.AfterHand <= start).Sum(a => a.Deltas[seat]);
+                    if (before >= 0 && before + group.Sum(w => w.Deltas[seat]) < 0) Pay(seat, rules.Bust);
+                }
+        }
+        return [.. moved];
+    }
+
     /// <summary>The winners of the last hand, when it was won on a discard: one, or more after a double ron.</summary>
     public IReadOnlyList<WinRecord> LastRonWinners =>
         Hands.Count == 0 || Hands[^1] is not WinRecord { Discarder: not null }
@@ -688,7 +750,7 @@ public sealed record GameSession
     /// riichi also takes their own stick back.
     /// </summary>
     private GameSession AlsoWon(JapaneseSettings j, int winner, int? discarder, RiichiValue value, IEnumerable<string> patterns,
-        DateTimeOffset now, WinDetails? details, PaoLiability? pao)
+        DateTimeOffset now, WinDetails? details, PaoLiability? pao, int chips)
     {
         var group = LastRonWinners;
         if (!CanAddRonWinner) throw new InvalidOperationException("No other player can win on that discard.");
@@ -721,7 +783,7 @@ public sealed record GameSession
         return this with
         {
             Hands = Hands.Add(new WinRecord(winner, false, discarder, handValue, [.. deltas], [.. patterns], now, details, value,
-                default, SameDiscard: true) { Pao = pao }),
+                default, SameDiscard: true) { Pao = pao, Chips = chips }),
             // Rulings in a hand that was taken back since wait for it to be played over: it now starts a record later.
             Adjustments = [.. Adjustments.Select(a => a.AfterHand > Hands.Count ? a with { AfterHand = a.AfterHand + 1 } : a)],
         };
@@ -746,7 +808,7 @@ public sealed record GameSession
         for (var i = 0; i < group.Count; i++)
         {
             var w = group[i];
-            again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0, w.Pao);
+            again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0, w.Pao, w.Chips);
         }
         // What has already happened in the hand after it stays.
         return again with { PendingRiichi = PendingRiichi, DrawCalled = DrawCalled, Adjustments = Adjustments };

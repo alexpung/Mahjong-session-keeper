@@ -17,6 +17,15 @@ public sealed class JapaneseForm
     /// <summary>What a honba is worth with three players: on a ron, and from each on a tsumo.</summary>
     public static IReadOnlyList<(int Ron, int Tsumo)> HonbaChoices { get; } = [(300, 100), (200, 100), (600, 300), (1000, 500)];
 
+    /// <summary>What a chip may be worth in the result; 0 only counts them.</summary>
+    public static IReadOnlyList<int> ChipValues { get; } = [0, 500, 1000, 2000, 3000, 5000, 10_000];
+
+    /// <summary>The chips for a yakuman: from the discarder, and from each on a tsumo.</summary>
+    public static IReadOnlyList<(int Ron, int Tsumo)> YakumanChipChoices { get; } = [(10, 5), (5, 5), (5, 3), (0, 0)];
+
+    /// <summary>The chips for taking someone below zero.</summary>
+    public static IReadOnlyList<int> BustChoices { get; } = [0, 1, 2, 3, 5];
+
     /// <summary>What those not ready at a draw pay in all, with three players.</summary>
     public static IReadOnlyList<int> NotenChoices { get; } = [2000, 3000];
 
@@ -41,6 +50,8 @@ public sealed class JapaneseForm
     public MultipleRon MultipleRon { get; set; } = Defaults.MultipleRon;
     public bool Renhou { get; set; } = Defaults.Renhou;
     public LocalYaku LocalYaku { get; set; }
+    /// <summary>Null when the table plays without chips.</summary>
+    public ChipRules? Chips { get; set; }
     public bool SplitTies { get; set; } = Defaults.SplitTies;
     public bool AbortiveDraws { get; set; } = Defaults.AbortiveDraws;
     public bool TripleRonDraw { get; set; } = Defaults.TripleRonDraw;
@@ -101,6 +112,7 @@ public sealed class JapaneseForm
         MultipleRon = p.MultipleRon;
         Renhou = p.Renhou;
         LocalYaku = p.LocalYaku;
+        Chips = p.Chips;
         SplitTies = p.SplitTies;
         AbortiveDraws = p.AbortiveDraws;
         TripleRonDraw = p.TripleRonDraw;
@@ -191,6 +203,7 @@ public sealed class JapaneseForm
         MultipleRon = MultipleRon,
         Renhou = Renhou,
         LocalYaku = LocalYaku & Offered,
+        Chips = Chips,
         SplitTies = SplitTies,
         AbortiveDraws = AbortiveDraws,
         TripleRonDraw = TripleRonDraw && !ThreePlayers && AbortiveDraws && MultipleRon != MultipleRon.HeadBump,

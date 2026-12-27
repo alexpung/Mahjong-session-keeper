@@ -109,7 +109,7 @@
 
             @* Riichi scores (25,000) are twice as long as Zung Jung ones: smaller, so they stay inside the seats. *@
             <div class="table-layout @(s.Scores.Any(v => v.ToString("N0").Length >= 6) ? "long-scores" : "")">
-                @{ var parts = s.LastHandParts; }
+                @{ var parts = s.LastHandParts; var chips = s.LastHandChips; }
                 @for (var position = 0; position < GameSession.MaxPlayers; position++)
                 {
                     var seat = (position + rotation) % GameSession.MaxPlayers;
@@ -128,7 +128,7 @@
                             }
                         </div>
                         <div class="big-seat-name">
-                            @s.Players[seat]
+                            @s.Players[seat] <ChipNote Session="s" Seat="seat" />
                             @if (dealer)
                             {
                                 <small>@L.H("Dealer")</small>
@@ -146,7 +146,7 @@
                         }
                         else
                         {
-                            <div class="big-seat-change @(last > 0 ? "up" : last < 0 ? "down" : "")">@(last != 0 ? Labels.Signed(last) : " ")<DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" /></div>
+                            <div class="big-seat-change @(last > 0 ? "up" : last < 0 ? "down" : "")">@(last != 0 ? Labels.Signed(last) : " ")<DeltaPartsLine Parts="parts" Seat="seat" Chips="chips[seat]" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" /></div>
                         }
                     </section>
                 }

@@ -28,6 +28,9 @@ public sealed record WinDeclaration
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Pao { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PaoYakuman { get; init; }
 
+    /// <summary>Riichi with chips: how many each player who pays gives the winner; left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Chips { get; init; }
+
     /// <summary>
     /// The third win on the last hand's discard, under rules where that makes the hand an abortive draw
     /// (<see cref="GameSession.ThirdRonWinner"/>): what the hand scored doesn't matter then.
@@ -78,7 +81,7 @@ public sealed record WinDeclaration
                     else if (riichi != session.PendingRiichi[seat]) session = session.ToggleRiichi(seat);
                 }
                 after = session.RecordRiichiWin(seat, Discarder, new RiichiValue(Han ?? 0, Fu ?? 0, Yakuman ?? 0), Patterns ?? [], now, details, also,
-                    Pao is { } liable ? new PaoLiability(liable, PaoYakuman ?? 1) : null);
+                    Pao is { } liable ? new PaoLiability(liable, PaoYakuman ?? 1) : null, Chips);
             }
             else
             {

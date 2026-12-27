@@ -234,6 +234,10 @@
                     }
                 </ul>
             }
+            @if (outcome.Allowed && Extra is not null)
+            {
+                @Extra(outcome)
+            }
         }
 
         <button type="button" class="primary" disabled="@(outcome?.Allowed != true)" @onclick="() => OnConfirm.InvokeAsync(outcome!)">@L.H("Record win")</button>
@@ -249,6 +253,9 @@
 
     /// <summary>The ruleset's questions about how the hand was won (special wins, riichi, dora), above the score.</summary>
     [Parameter] public RenderFragment? Options { get; set; }
+
+    /// <summary>What the ruleset adds to a valid hand's score, under the payments (riichi: chips).</summary>
+    [Parameter] public RenderFragment<HandOutcome>? Extra { get; set; }
 
     /// <summary>The photo and boxes the tiles came from; null for manual entry.</summary>
     [Parameter] public DetectionResult? Photo { get; set; }

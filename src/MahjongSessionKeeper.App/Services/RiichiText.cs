@@ -103,6 +103,12 @@ public static class RiichiText
     public static string Sticks(Lang L, int pot) =>
         L.T(pot == 1 ? "1 riichi stick" : $"{pot} riichi sticks", $"立直棒 {pot} 支", $"供託{pot}本");
 
+    /// <summary>"3 chips from each player": what a win earns, on a tsumo or from the discarder.</summary>
+    public static string ChipsPaid(Lang L, int chips, bool selfDrawn) => chips == 0 ? L.T("None", "無", "なし")
+        : selfDrawn
+            ? L.T($"{chips} from each player", $"每人 {chips} 枚", $"{chips}枚オール")
+            : L.T($"{chips} from the discarder", $"出銃者 {chips} 枚", $"放銃者から{chips}枚");
+
     /// <summary>"3麻（ツモ損有）": how many play, and what a tsumo costs with three.</summary>
     public static string TableName(Lang L, RiichiTable table) => table switch
     {

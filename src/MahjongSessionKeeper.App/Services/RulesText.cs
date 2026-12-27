@@ -178,6 +178,7 @@ public static class RulesText
                 new(L.H("Pair of your seat and round wind", "連風牌對子", "連風牌の雀頭"), s.DoubleWindPairFourFu ? L.H("4 fu", "4 符", "4符") : L.H("2 fu", "2 符", "2符")),
             ]),
             .. s.LocalYaku == LocalYaku.None ? Array.Empty<RuleGroup>() : [new(L.H("Local yaku", "地方役", "ローカル役"), LocalYakuText.Rules(L, s))],
+            .. s.Chips is not { } chips ? Array.Empty<RuleGroup>() : [new(L.H("Chips (shuugi)", "祝儀", "チップ（祝儀）"), Chips(L, s, chips))],
             new(L.H("Wins and draws", "和牌與流局", "和了と流局"),
             [
                 new(s.ThreePlayers ? L.H("Both others win on one discard", "一炮雙響", "ダブロン") : L.H("Two or three win on one discard", "一炮多響", "ダブロン・トリロン"), s.MultipleRon switch
@@ -208,6 +209,36 @@ public static class RulesText
             ]),
         ];
     }
+
+    private static Rule[] Chips(Lang L, JapaneseSettings s, ChipRules c) =>
+    [
+        new(L.H("Ippatsu", "一發", "一発"), L.H("1 chip", "1 枚", "1枚")),
+        new(L.H("Ura dora", "裏寶牌", "裏ドラ"), L.H("1 chip each", "每張 1 枚", "1つにつき1枚")),
+        .. s.RedFives == 0 ? Array.Empty<Rule>() : [new(L.H("Red fives", "赤五", "赤ドラ"), RedFiveChipsText(L, c.RedFives))],
+        new(L.H("Yakuman", "役滿", "役満"), YakumanChips(L, c.YakumanRon, c.YakumanTsumo)),
+        .. !s.KazoeYakuman || c is { YakumanRon: 0, YakumanTsumo: 0 } ? Array.Empty<Rule>() :
+            [new(L.H("Kazoe yakuman", "累計役滿", "数え役満"), c.Kazoe ? L.H("Earns yakuman chips", "計役滿祝儀", "役満祝儀あり") : L.H("No yakuman chips", "不計役滿祝儀", "役満祝儀なし"))],
+        new(L.H("Taking a player below zero", "令玩家跌穿零", "トビ賞"), c.Bust == 0 ? None(L) : BustChips(L, c.Bust)),
+        new(L.H("Who pays", "誰付", "支払い"), L.H("The discarder; on a tsumo, each player in full", "出銃者；自摸則每人各付全數", "放銃者。ツモは全員が同じ枚数")),
+        new(L.H("Each chip in the result", "每枚計入結果", "1枚の価値"), ChipWorth(L, c.Value)),
+    ];
+
+    public static MarkupString RedFiveChipsText(Lang L, RedFiveChips red) => red switch
+    {
+        RedFiveChips.None => None(L),
+        RedFiveChips.ClosedHand => L.H("1 chip each, closed hand only", "每張 1 枚，限門前", "1枚ずつ（門前のみ）"),
+        _ => L.H("1 chip each, open hands too", "每張 1 枚，副露亦計", "1枚ずつ（鳴きあり）"),
+    };
+
+    public static MarkupString YakumanChips(Lang L, int ron, int tsumo) => ron == 0 && tsumo == 0 ? None(L)
+        : L.H($"{ron} on a ron, {tsumo} from each on a tsumo", $"榮和 {ron} 枚，自摸每人 {tsumo} 枚", $"ロン{ron}枚・ツモ{tsumo}枚オール");
+
+    public static MarkupString BustChips(Lang L, int chips) =>
+        L.H(chips == 1 ? "1 chip to the winner" : $"{chips} chips to the winner", $"付和牌者 {chips} 枚", $"和了者へ{chips}枚");
+
+    public static MarkupString ChipWorth(Lang L, int points) => points == 0
+        ? L.H("Counted only, not in the result", "只計數目，不計入結果", "枚数のみ（結果に含めない）")
+        : L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点");
 
     /// <summary>"300 on a ron, 100 from each on a tsumo", for each honba.</summary>
     public static MarkupString HonbaText(Lang L, int ron, int tsumo) =>

@@ -268,13 +268,13 @@
                         @* Below the buttons, which must stay at hand. *@
                         <AdvanceNote Tournament="t" Me="me" Live="v.Live" />
                         <ol class="seats" aria-label="@L.T("Players")">
-                            @{ var parts = s.LastHandParts; }
+                            @{ var parts = s.LastHandParts; var chips = s.LastHandChips; }
                             @foreach (var i in s.IsOver ? Enumerable.Range(0, 4).OrderBy(x => SessionText.Rank(s, x)) : Enumerable.Range(0, 4).Select(x => (s.DealerSeat + x) % 4))
                             {
                                 <li class="seat @(i == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings ? "dealer" : "") @(!s.IsOver && s.PendingRiichi[i] ? "in-riichi" : "") @(i == seat ? "mine" : "")">
                                     <span class="seat-wind @(s.IsOver ? "rank" : "")">@(s.IsOver ? SessionText.Rank(s, i).ToString() : L.WindMark(s.SeatWind(i)))</span>
                                     <span class="seat-name">
-                                        @s.Players[i]
+                                        @s.Players[i] <ChipNote Session="s" Seat="i" />
                                         @if (i == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings)
                                         {
                                             <small>@L.H("Dealer")</small>
@@ -294,7 +294,7 @@
                                     </span>
                                     @if (!s.IsOver)
                                     {
-                                        <DeltaPartsLine Parts="parts" Seat="i" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
+                                        <DeltaPartsLine Parts="parts" Seat="i" Chips="chips[i]" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                                     }
                                 </li>
                             }

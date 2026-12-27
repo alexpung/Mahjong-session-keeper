@@ -44,6 +44,12 @@ public sealed record WinRecord(
     /// <summary>Riichi: who was liable for a yakuman in the hand, besides whoever dealt in.</summary>
     public PaoLiability? Pao { get; init; }
 
+    /// <summary>
+    /// Riichi with chips: how many each player who pays gives the winner. Who that is, and the chips for going below zero,
+    /// are worked out in <see cref="GameSession.ChipsOf"/>.
+    /// </summary>
+    public int Chips { get; init; }
+
     /// <summary>The seats that declared riichi this hand, a flag each.</summary>
     public ImmutableArray<bool> RiichiSeats => Riichi.IsDefaultOrEmpty ? HandRecords.None(PaymentDeltas.Length) : Riichi;
 }

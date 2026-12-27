@@ -1,0 +1,59 @@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+
+@* The chips a win earns: what the app counted, and buttons to add or take off some, for house rules it doesn't know. *@
+<section class="chip-counter" aria-label="@L.T("Chips", "祝儀", "チップ")">
+    <div class="stepper-row">
+        <span class="sub-label"><span class="chip-icon" aria-hidden="true"></span> @L.H("Chips", "祝儀", "チップ（祝儀）")</span>
+        <button type="button" class="stepper" disabled="@(Total == 0)" aria-label="@L.T("One chip fewer", "減一枚祝儀", "チップを1枚減らす")" @onclick="() => Set(Total - 1)">−</button>
+        <strong class="chip-total" aria-live="polite">@RiichiText.ChipsPaid(L, Total, SelfDrawn)</strong>
+        <button type="button" class="stepper" disabled="@(Total == ChipRules.MaxPerWin)" aria-label="@L.T("One chip more", "加一枚祝儀", "チップを1枚増やす")" @onclick="() => Set(Total + 1)">+</button>
+    </div>
+    @if (Reasons is { Length: > 0 } reasons)
+    {
+        <p class="hint small">@reasons</p>
+    }
+    @if (Counted is null)
+    {
+        <p class="hint small">@L.H("Without the tiles the app can't count them: add one for ippatsu, for each ura dora and for each red five that earns a chip. Yakuman chips are added for you.", "沒有輸入牌，程式無法計算：請為一發、每張裏寶牌及每張可得祝儀的赤五各加一枚。役滿祝儀會自動加上。", "牌を入力していないため自動で数えられません。一発・裏ドラ・対象の赤ドラ1つにつき1枚ずつ足してください。役満祝儀は自動で入ります。")</p>
+    }
+</section>
+
+@code {
+    /// <summary>What the tiles earn; null when the hand was entered without them.</summary>
+    [Parameter] public HandChips? Counted { get; set; }
+
+    /// <summary>The chips the app counted.</summary>
+    [Parameter, EditorRequired] public int Base { get; set; }
+
+    /// <summary>Chips added by hand to those counted, or taken off when below zero.</summary>
+    [Parameter, EditorRequired] public int Extra { get; set; }
+    [Parameter] public EventCallback<int> ExtraChanged { get; set; }
+    [Parameter] public bool SelfDrawn { get; set; }
+
+    private int Total => Sum(Base, Extra);
+
+    /// <summary>What is recorded: never below zero, whatever was taken off before the hand changed.</summary>
+    public static int Sum(int counted, int extra) => Math.Clamp(counted + extra, 0, ChipRules.MaxPerWin);
+
+    private Task Set(int total) => ExtraChanged.InvokeAsync(total - Base);
+
+    private string Reasons
+    {
+        get
+        {
+            var parts = new List<string>();
+            void Add(int count, string en, string zh, string ja) { if (count > 0) parts.Add($"{L.T(en, zh, ja)} {count}"); }
+            if (Counted is { } c)
+            {
+                Add(c.Ippatsu, "Ippatsu", "一發", "一発");
+                Add(c.Ura, "Ura dora", "裏寶牌", "裏ドラ");
+                Add(c.RedFives, "Red fives", "赤五", "赤ドラ");
+            }
+            Add(Counted?.Yakuman ?? Base, "Yakuman", "役滿", "役満");
+            if (Total != Base) parts.Add($"{L.T("By hand", "手動", "手入力")} {Labels.Signed(Total - Base)}");
+            return string.Join(" · ", parts);
+        }
+    }
+}

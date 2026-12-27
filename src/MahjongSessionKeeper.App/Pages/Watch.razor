@@ -123,7 +123,7 @@
             }
 
             <ol class="seats" aria-label="@L.T("Players")">
-                @{ var parts = s.LastHandParts; }
+                @{ var parts = s.LastHandParts; var chips = s.LastHandChips; }
                 @foreach (var seat in SeatOrder(s))
                 {
                     var last = s.LastHandDeltas[seat];
@@ -138,7 +138,7 @@
                             <span class="seat-wind rank">@SessionText.Rank(s, seat)</span>
                         }
                         <span class="seat-name">
-                            @s.Players[seat]
+                            @s.Players[seat] <ChipNote Session="s" Seat="seat" />
                             @if (seat == s.DealerSeat && !s.IsOver && s.Settings is not CustomSettings)
                             {
                                 <small>@L.H("Dealer")</small>
@@ -158,7 +158,7 @@
                         </span>
                         @if (!s.IsOver)
                         {
-                            <DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
+                            <DeltaPartsLine Parts="parts" Seat="seat" Chips="chips[seat]" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                         }
                     </li>
                 }
