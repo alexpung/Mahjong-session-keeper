@@ -656,6 +656,8 @@ public sealed record GameSession
         {
             Hands = Hands.Add(new WinRecord(winner, false, discarder, handValue, [.. deltas], [.. patterns], now, details, value,
                 default, SameDiscard: true) { Pao = pao }),
+            // Rulings in a hand that was taken back since wait for it to be played over: it now starts a record later.
+            Adjustments = [.. Adjustments.Select(a => a.AfterHand > Hands.Count ? a with { AfterHand = a.AfterHand + 1 } : a)],
         };
     }
 
@@ -681,7 +683,7 @@ public sealed record GameSession
             again = again.RecordRiichiWin(w.Winner, w.Discarder, w.HanFu!, w.Patterns, w.FinishedAt, w.Details, sameDiscard: i > 0, w.Pao);
         }
         // What has already happened in the hand after it stays.
-        return again with { PendingRiichi = PendingRiichi, DrawCalled = DrawCalled };
+        return again with { PendingRiichi = PendingRiichi, DrawCalled = DrawCalled, Adjustments = Adjustments };
     }
 
     /// <summary>Who holds the riichi sticks of a hand won by these players on a discard.</summary>
@@ -795,8 +797,12 @@ public sealed record GameSession
         return this with
         {
             Hands = hands, EndedEarlyAt = null, PendingRiichi = riichi,
-            // Penalty sticks put down since are still on the table, for the hand that is played over.
-            Adjustments = [.. Adjustments.Select(a => (a.ToPool || (a.DeadHand && sameHand)) && a.AfterHand > hands.Count ? a with { AfterHand = hands.Count } : a)],
+            // Penalty sticks put down since are still on the table, for the hand that is played over. A dead hand moves with
+            // the record it follows; one in a hand taken back earlier stays with that hand.
+            Adjustments = [.. Adjustments.Select(a => a.AfterHand <= hands.Count ? a
+                : a.ToPool ? a with { AfterHand = hands.Count }
+                : a.DeadHand && sameHand ? a with { AfterHand = a.AfterHand - 1 }
+                : a)],
         };
     }
 
