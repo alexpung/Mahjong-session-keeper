@@ -55,19 +55,9 @@
         <h2>@Heading("photo")</h2>
         <p>@L.H("Lay the winning hand out like this, then hold the phone sideways and fill the picture with it.", "把食糊的牌照以下方式擺好，再打橫手機，讓牌填滿畫面。", "和了った手牌をこのように並べ、スマホを横向きにして画面いっぱいに写します。")</p>
         <figure class="user-guide-figure">
-            <div class="guide-example">
-                <span class="guide-set">
-                    @foreach (var t in Hand)
-                    {
-                        <TileFace Tile="t" />
-                    }
-                </span>
-                <span class="guide-set winning"><TileFace Tile="WinningTile" /></span>
-                <span class="guide-set meld">
-                    <span class="guide-turned"><TileFace Tile="Called" /></span>
-                    <TileFace Tile="Called" />
-                    <TileFace Tile="Called" />
-                </span>
+            <div class="guide-photo">
+                <img src="img/guide/winning-hand.webp" width="1400" height="245" alt="@L.T("Photo of a winning hand", "食糊牌的相片", "和了した手牌の写真")" />
+                <span class="guide-photo-mark" style="left: 65.4%; top: 16%; width: 7.4%; height: 56%"></span>
             </div>
             <figcaption>@L.H("The hand in one row, the winning tile a little apart (outlined here), then the called tiles.", "手牌排成一行，食糊的牌稍為分開（圖中加框），旁邊是上碰槓的牌。", "手牌を一列に、和了牌は少し離し（枠付き）、その横に副露を置きます。")</figcaption>
         </figure>
@@ -116,7 +106,16 @@
             <li>@L.H("When a win could have pao, such as daisangen with all three dragons called, the app asks who is liable. Tap the player who fed the last set, or “Nobody”.", "和牌可能涉及包牌時（例如三組三元牌全部副露的大三元），程式會問誰須負責。按打出最後一組的玩家，或按「無人」。", "責任払い（包）がありうる和了（三元牌を3組とも副露した大三元など）では、誰の責任払いかを尋ねます。最後の1組を鳴かせた人、または「なし」を押してください。")</li>
             <li>@L.H("Playing head bump? Only the first winner in turn after the discarder counts, so the second winner must not declare their win in the app. The app takes the first win it receives.", "採用截和？只有放銃者之後的首位和牌者有效，所以第二位請勿在程式宣告和牌。程式會以最先收到的為準。", "頭ハネの場合、有効なのは放銃者から見て最初の和了者だけです。2人目はアプリで和了を宣言しないでください。アプリは先に届いた和了を記録します。")</li>
             <li>@L.H("Three players: choose it under “Players” in the riichi settings. With tsumo loss, nobody pays the missing North player's share of a self-drawn win. Without it, the two who pay split that share.", "三人麻雀：在日本麻雀設定的「人數」選擇。選「ツモ損有」時，自摸無人代付北家的份；選「ツモ損無」時，由付點的兩家平分。", "3麻：日本麻雀の設定の「人数」で選びます。ツモ損有では、ツモ和了のとき北家の分は誰も払いません。ツモ損無では、払う2人が折半します。")</li>
-            <li>@L.H("Norths set aside with three players each count as a dora. When you enter tiles by hand, choose how many under “Norths set aside”. For a photo, lay them beside the hand with a small gap and the app counts them. Lay the dora indicator above the hand.", "三人麻雀拔出的北每張計一隻寶牌。手動輸入牌時，在「拔北」選擇數目。拍照時，把北放在手牌旁邊並留少許空隙，程式便會自動計算。寶牌指示牌請放在手牌上方。", "3麻の北抜きは1枚につきドラ1つです。牌を手入力するときは、「北抜き」で枚数を選びます。写真では、手牌の横に少し離して置いた北を自動で数えます。ドラ表示牌は手牌の上に置いてください。")</li>
+            <li>
+                @L.H("Norths set aside with three players each count as a dora. When you enter tiles by hand, choose how many under “Norths set aside”. For a photo, lay them beside the hand with a small gap and the app counts them. Lay the dora indicator above the hand.", "三人麻雀拔出的北每張計一隻寶牌。手動輸入牌時，在「拔北」選擇數目。拍照時，把北放在手牌旁邊並留少許空隙，程式便會自動計算。寶牌指示牌請放在手牌上方。", "3麻の北抜きは1枚につきドラ1つです。牌を手入力するときは、「北抜き」で枚数を選びます。写真では、手牌の横に少し離して置いた北を自動で数えます。ドラ表示牌は手牌の上に置いてください。")
+                <figure class="user-guide-figure">
+                    <div class="guide-photo">
+                        <img src="img/guide/north-dora.webp" width="1400" height="463" loading="lazy" alt="@L.T("Photo of a three-player hand with two Norths set aside", "三人麻雀手牌連兩張拔北的相片", "北を2枚抜いた3麻の手牌の写真")" />
+                        <span class="guide-photo-mark" style="left: 85.6%; top: 64.5%; width: 12.4%; height: 26%"></span>
+                    </div>
+                    <figcaption>@L.H("From the left: the hand, the winning tile, a called set and two Norths set aside (outlined), which count as two dora. The tile above is the dora indicator.", "由左至右：手牌、和牌的牌、一組副露，以及兩張拔北（加框），計兩隻寶牌。上方是寶牌指示牌。", "左から、手牌、和了牌、副露、抜いた北2枚（枠付き、ドラ2つ）。上の1枚はドラ表示牌です。")</figcaption>
+                </figure>
+            </li>
             <li>@L.H("Add the dora indicators as they lie on the wall. The app counts the dora they point to.", "照牌牆上的樣子加入寶牌指示牌，程式會計算所指的寶牌。", "ドラ表示牌は、表示されている牌をそのまま追加します。ドラはアプリが数えます。")</li>
             <li>@L.H("House rules with local yaku, such as Daisharin? Turn them on under “Local yaku” in the riichi settings: all of them, Mahjong Soul's set, or one by one. The app then finds them in the tiles. The two about someone's discard, tsubame gaeshi and kanburi, are boxes to tick when you enter a win.", "想玩大車輪等地方役？在日本麻雀設定的「地方役」開啟：可選全部、雀魂古役或逐一選擇。程式會按手牌自動判定。燕返及槓振與別家的捨牌有關，請在輸入和牌時勾選。", "大車輪などのローカル役を使う場合は、日本麻雀の設定の「ローカル役」で選びます。すべて、雀魂の古役、または1つずつ選べます。手牌からアプリが判定します。他家の捨て牌に関わる燕返しと槓振りは、和了の入力時にチェックを入れてください。")</li>
         </ul>
@@ -229,10 +228,6 @@
         ("help", "If something goes wrong", "遇到問題", "困った時は"),
     ];
 
-    // The sample layout: 234m 567p 34s 88s waiting on 2s or 5s, won on 5s, with a called pung of Red Dragons.
-    private static readonly Tile[] Hand = [.. new[] { "2m", "3m", "4m", "5p", "6p", "7p", "3s", "4s", "8s", "8s" }.Select(Tile.Parse)];
-    private static readonly Tile WinningTile = Tile.Parse("5s");
-    private static readonly Tile Called = Tile.Parse("7z");
     private static readonly Tile Kong = Tile.Parse("9p");
     private static readonly Tile Dora = Tile.Parse("1m");
     private static readonly Tile Ura = Tile.Parse("6s");
