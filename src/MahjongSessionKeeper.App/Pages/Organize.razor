@@ -237,8 +237,18 @@
                         <div class="scroll-x"><TournamentStandings Tournament="t" /></div>
                         @if (t.IsOver)
                         {
-                            <TournamentExport Tournament="t" />
+                            <TournamentExport View="v" />
                         }
+                    </section>
+                }
+                break;
+            case "backup":
+                @if (t.Started)
+                {
+                    <section class="settings-group">
+                        <p>@L.H("A spreadsheet of the tournament as it stands: the standings after the finished rounds, every table with its scores right now, and the penalties.", "比賽現況的試算表：已完結各輪後的排名、每桌的即時分數，以及罰則。", "現時点の大会の表計算ファイルです。終了した回戦までの順位、すべての卓の今の点数、罰則が入っています。")</p>
+                        <TournamentExport View="v" />
+                        <p class="hint small">@L.H("Save it as often as you like: each file has the time in its name. It is for you to read, or to carry on by hand. It can't be loaded back into the app.", "可隨時儲存，檔案名稱附有時間。備份供你查閱，或改用人手繼續比賽；不能重新載入本程式。", "何度でも保存でき、ファイル名に時刻が付きます。確認用、または手作業で続けるためのもので、アプリに読み込んで戻すことはできません。")</p>
                     </section>
                 }
                 break;
@@ -362,7 +372,7 @@
                     @if (t.IsOver)
                     {
                         <p>@L.H("The tournament is over. The big screen shows the final standings.", "比賽已結束，大螢幕顯示最終排名。", "大会は終了しました。大画面に最終順位が表示されています。")</p>
-                        <TournamentExport Tournament="t" />
+                        <TournamentExport View="v" />
                         <button type="button" class="@Ask("reopen")" disabled="@busy" @onclick='() => Twice("reopen", new(OrganizerAction.ReopenRound))'>@(asking == "reopen" ? L.H("Tap again to confirm", "再按一次確定", "もう一度押して確定") : L.H("Go back to the last round, to correct it", "返回最後一輪以更正", "最後の回戦に戻って訂正"))</button>
                     }
                     else if (t.Current is null or { State: RoundState.Finished })
@@ -490,6 +500,10 @@
                     {
                         var penalties = t.PenaltyRecord(v.Live).Count;
                         <MenuTile Href="@To("penalties")" Title="@Name("penalties")" Note="@(penalties == 0 ? L.H("none", "沒有", "なし") : L.H($"{penalties} given", $"{penalties} 項", $"{penalties}件"))" />
+                    }
+                    @if (t.Started && !t.IsOver)
+                    {
+                        <MenuTile Href="@To("backup")" Title="@Name("backup")" Note="@TournamentText.Plain("Excel")" />
                     }
                     @if (!t.IsOver)
                     {
@@ -626,6 +640,7 @@
         "screen" => L.H("Big screen", "大螢幕", "大画面"),
         "standings" => L.H("Standings", "排名", "順位表"),
         "penalties" => L.H("Penalty record", "罰分紀錄", "罰符の記録"),
+        "backup" => L.H("Save a backup", "儲存備份", "バックアップを保存"),
         "schedule" => L.H("Schedule", "時間表", "タイムテーブル"),
         "look" => L.H("Background and logo", "背景及標誌", "背景とロゴ"),
         "hands" => L.H("Big hands", "大牌", "高い手"),

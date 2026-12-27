@@ -1,19 +1,22 @@
-@* Saves the results of a tournament that is over as a spreadsheet: the ranking, every table of every round, and the penalties. *@
+@* Saves the tournament as a spreadsheet: the ranking, every table of every round, and the penalties. Before the end, a backup of how it stands. *@
 @using MahjongSessionKeeper.Domain.Tournaments
 
-<a class="button primary" href="@href" download="@TournamentResults.FileName(L, Tournament)" data-share>@L.H("Save the results (Excel)", "儲存賽果（Excel）", "結果を保存（Excel）")</a>
+<a class="button primary" href="@href" download="@name" data-share>@(Tournament.IsOver ? L.H("Save the results (Excel)", "儲存賽果（Excel）", "結果を保存（Excel）") : L.H("Save a backup (Excel)", "儲存備份（Excel）", "バックアップを保存（Excel）"))</a>
 
 @code {
-    [Parameter, EditorRequired] public Tournament Tournament { get; set; } = default!;
+    [Parameter, EditorRequired] public OrganizerView View { get; set; } = default!;
 
-    private string href = "";
-    private (Tournament, Language)? made;
+    private Tournament Tournament => View.Tournament;
+
+    private string href = "", name = "";
+    private (OrganizerView, Language)? made;
 
     // Not at every render: the organizer's page renders often, and the file only changes with these.
     protected override void OnParametersSet()
     {
-        if (made is { } m && ReferenceEquals(m.Item1, Tournament) && m.Item2 == L.Mode) return;
-        made = (Tournament, L.Mode);
-        href = $"data:{Spreadsheet.MediaType};base64,{Convert.ToBase64String(TournamentResults.File(L, Tournament))}";
+        if (made is { } m && ReferenceEquals(m.Item1, View) && m.Item2 == L.Mode) return;
+        made = (View, L.Mode);
+        name = TournamentResults.FileName(L, Tournament, View.Now);
+        href = $"data:{Spreadsheet.MediaType};base64,{Convert.ToBase64String(TournamentResults.File(L, Tournament, View.Live, View.Now))}";
     }
 }
