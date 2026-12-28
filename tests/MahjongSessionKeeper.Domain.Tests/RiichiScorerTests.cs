@@ -75,6 +75,25 @@ public class RiichiScorerTests
     }
 
     [Fact]
+    public void A_yakuman_goes_before_a_reading_that_counts_to_thirteen_han()
+    {
+        // Four triplets in a row, or three identical sequences: with the riichi and the flush the second reading is a kazoe yakuman.
+        var s = RiichiScorer.Score(new RiichiHand(Tile.ParseMany("222333444555s99s"), [], Tile.Parse("2s"), true, Wind.West, Wind.East,
+            RiichiCall.DoubleRiichi, RiichiBonus.Ippatsu, [Tile.Parse("8s")]), Rules);
+        Assert.Equal(["Suuankou"], Names(s));
+        Assert.Equal(1, s.Value.Yakuman);
+    }
+
+    [Fact]
+    public void The_most_fu_a_hand_can_have_can_be_recorded()
+    {
+        var s = RiichiScorer.Score(new RiichiHand(Tile.ParseMany("999s11z"), [Meld.Kong(Tile.Parse("1m"), true), Meld.Kong(Tile.Parse("9m"), true), Meld.Kong(Tile.Parse("1p"), true)],
+            Tile.Parse("9s"), false, Wind.East, Wind.East), Rules with { DoubleWindPairFourFu = true });
+        Assert.Equal(RiichiValue.MaxFu, s.Value.Fu);
+        Assert.Empty(s.Value.Validate());
+    }
+
+    [Fact]
     public void Suuankou_on_a_discard_is_only_sanankou_and_toitoi()
     {
         var ron = Score("111m222p333s444s55z", "4s"); // shanpon: the ron triplet is open

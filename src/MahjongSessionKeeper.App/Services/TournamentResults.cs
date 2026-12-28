@@ -169,8 +169,7 @@ public static class TournamentResults
         Tables = [.. r.Tables.Select(table => table with
         {
             Result = r.State == RoundState.Playing && live.FirstOrDefault(l => l.Number == table.Number) is { Points: { } points, Places: { } places } now
-                // As TableResult.Of: a game with nothing but penalties gives nobody a place.
-                ? new(now.Scores, points, places, Played: now.Hands > 0 || now.Scores.Distinct().Count() > 1 || (now.Over && t.Rules.Game.Ruleset == RulesetKind.Custom)) { FormerPenalties = now.FormerPenalties }
+                ? new(now.Scores, points, places, Played: now.Played) { FormerPenalties = now.FormerPenalties }
                 : null,
         })],
     };

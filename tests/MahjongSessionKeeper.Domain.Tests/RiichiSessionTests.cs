@@ -186,6 +186,45 @@ public class RiichiSessionTests
     }
 
     [Fact]
+    public void A_correction_after_the_hand_does_not_stop_another_winner()
+    {
+        // 1,000 points each: seat 1 wins, then a correction takes more from the winner than they had before the hand.
+        GameSession First(JapaneseSettings rules) => Win(GameSession.StartSeated(Guid.NewGuid(), rules with { StartingScore = 1000, AllowNegativeScores = false }, Names, T0), 1, 3);
+        GameSession Corrected(GameSession s) => s.ApplyAdjustment(1, AdjustmentPayment.LosesPoints, 1500, null, AdjustmentReason.ScoreCorrection, null, T0);
+        var win = new WinDeclaration { Discarder = 3, Han = 1, Fu = 30, Patterns = ["Riichi"], Riichi = true };
+
+        var two = win.ApplyTo(Corrected(First(JapaneseSettings.For(RiichiPreset.MahjongSoul))), 0, 0, T0);
+        Assert.Equal(2, two.Hands.Count);
+        Assert.Single(two.Adjustments);
+
+        var tenhou = First(JapaneseSettings.For(RiichiPreset.Tenhou)).RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+        var draw = WinDeclaration.ThirdRon(tenhou).ApplyTo(Corrected(tenhou), 2, 0, T0);
+        Assert.True(Assert.IsType<DrawRecord>(Assert.Single(draw.Hands)).Abortive);
+        Assert.Equal([1000, -500, 1000, 1000], draw.Scores.ToArray());
+    }
+
+    [Fact]
+    public void Another_winner_entered_after_the_time_is_up_does_not_end_the_game()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.MahjongSoul) with { Length = new TimeLimit(60) }, Names, T0);
+        s = s.RecordRiichiWin(1, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(59));
+        s = s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(61), sameDiscard: true);
+        Assert.False(s.IsOver);
+        Assert.True(s.RecordRiichiWin(1, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(62)).IsOver);
+    }
+
+    [Fact]
+    public void Hands_after_three_wins_on_one_discard_belong_to_whoever_sits_there()
+    {
+        var s = Win(GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), Names, T0), 1, 3)
+            .RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true)
+            .ChangeSeat(0, new(7, "Gone"), 8);
+        s = Win(s.RecordTripleRonDraw(), 0, 2);
+        Assert.Equal(7, s.FormerAt(0, 0)?.Id);
+        Assert.Null(s.FormerAt(0, 1));
+    }
+
+    [Fact]
     public void Leftover_sticks_go_to_first_place()
     {
         var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly), DealerMayEndInLead = false });

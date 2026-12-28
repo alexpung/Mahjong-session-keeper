@@ -16,7 +16,8 @@ public enum RiichiLimit
 public sealed record RiichiValue(int Han, int Fu, int Yakuman = 0)
 {
     public const int MaxHan = 99;
-    public const int MaxFu = 130;
+    /// <summary>Three concealed kongs of terminals or honours, a triplet of them won on a discard and a pair of the round wind.</summary>
+    public const int MaxFu = 140;
     public const int MaxYakuman = 6;
 
     /// <summary>Problems with the numbers; empty when they are fine.</summary>
@@ -27,7 +28,7 @@ public sealed record RiichiValue(int Han, int Fu, int Yakuman = 0)
         if (Yakuman == 0)
         {
             if (Han is < 1 or > MaxHan) errors.Add("A winning hand has at least 1 han.");
-            if (Fu is < 20 or > MaxFu || (Fu != 25 && Fu % 10 != 0)) errors.Add("Fu is 20, 25, or a multiple of 10 up to 130.");
+            if (Fu is < 20 or > MaxFu || (Fu != 25 && Fu % 10 != 0)) errors.Add("Fu is 20, 25, or a multiple of 10 up to 140.");
         }
         return errors;
     }

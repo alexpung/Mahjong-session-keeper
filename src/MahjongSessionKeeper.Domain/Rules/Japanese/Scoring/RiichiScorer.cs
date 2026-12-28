@@ -98,6 +98,8 @@ public static class RiichiScorer
     {
         if (a.IsValid != b.IsValid) return a.IsValid;
         if (a.BasePoints != b.BasePoints) return a.BasePoints > b.BasePoints;
+        // A real yakuman goes before one counted from 13 han: it pays the same, but may earn chips or make someone liable.
+        if (a.Value.Yakuman != b.Value.Yakuman) return a.Value.Yakuman > b.Value.Yakuman;
         if (a.Value.Han != b.Value.Han) return a.Value.Han > b.Value.Han;
         return a.Value.Fu > b.Value.Fu;
     }

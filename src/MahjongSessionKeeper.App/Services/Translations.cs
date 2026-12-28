@@ -355,7 +355,7 @@ public static partial class Translations
         ["Riichi needs 1,000 points under these rules."] = new("按這套規則，立直需要 1,000 點。", "このルールでは、リーチに1,000点が必要です。"),
         ["Riichi payments depend on the han and fu."] = new("日本麻雀的付款取決於番數及符數。", "リーチ麻雀の支払いは翻と符で決まります。"),
         ["A winning hand has at least 1 han."] = new("和牌最少要有 1 番。", "和了には最低1翻が必要です。"),
-        ["Fu is 20, 25, or a multiple of 10 up to 130."] = new("符數是 20、25，或 130 以下 10 的倍數。", "符は20、25、または130までの10の倍数です。"),
+        ["Fu is 20, 25, or a multiple of 10 up to 140."] = new("符數是 20、25，或 140 以下 10 的倍數。", "符は20、25、または140までの10の倍数です。"),
         ["Riichi needs a closed hand."] = new("立直必須門前清（沒有副露）。", "リーチは門前（副露なし）でなければできません。"),
         ["There is no such seat."] = new("沒有這個座位。", "その席はありません。"),
         ["Someone else has already claimed that seat."] = new("這個座位已有其他人認領。", "その席はすでに他の人が選んでいます。"),
