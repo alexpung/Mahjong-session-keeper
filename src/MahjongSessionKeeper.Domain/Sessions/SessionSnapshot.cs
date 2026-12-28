@@ -219,6 +219,8 @@ public sealed record SettingsSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MultipleRon? MultipleRon { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Renhou { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LocalYaku? LocalYaku { get; init; }
+    /// <summary>Chips (shuugi); left out when the table plays without.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ChipRules? Chips { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? SplitTies { get; init; }
 
     /// <summary>See <see cref="RulesetSettings.TiesShared"/>.</summary>
@@ -267,6 +269,7 @@ public sealed record SettingsSnapshot
             TargetScore = j.TargetScore == j.ReturnScore ? null : j.TargetScore,
             MultipleRon = j.MultipleRon,
             Renhou = j.Renhou,
+            Chips = j.Chips,
             LocalYaku = j.LocalYaku == Rules.Japanese.LocalYaku.None ? null : j.LocalYaku,
             SplitTies = j.SplitTies,
             AbortiveDraws = j.AbortiveDraws,
@@ -351,6 +354,7 @@ public sealed record SettingsSnapshot
                     TargetScore = TargetScore ?? ReturnScore ?? JapaneseSettings.DefaultReturnScore,
                     MultipleRon = Defined(MultipleRon ?? JapaneseSettings.Default.MultipleRon),
                     Renhou = Renhou ?? JapaneseSettings.Default.Renhou,
+                    Chips = Chips,
                     LocalYaku = (LocalYaku ?? 0) is var local && (local & ~Rules.Japanese.LocalYaku.All) == 0 ? local : throw new FormatException("Unknown local yaku."),
                     SplitTies = SplitTies ?? JapaneseSettings.Default.SplitTies,
                     AbortiveDraws = AbortiveDraws ?? JapaneseSettings.Default.AbortiveDraws,
@@ -421,6 +425,9 @@ public sealed record HandSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Pao { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? PaoYakuman { get; init; }
 
+    /// <summary>Riichi with chips: how many each player who pays gives the winner; left out when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Chips { get; init; }
+
     /// <summary>Riichi: seats that declared riichi in this hand.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Riichi { get; init; }
 
@@ -468,6 +475,7 @@ public sealed record HandSnapshot
             Yakuman = w.HanFu is { Yakuman: > 0 } v ? v.Yakuman : null,
             Pao = w.Pao?.Seat,
             PaoYakuman = w.Pao?.Yakuman,
+            Chips = w.Chips,
             Riichi = Seats(w.RiichiSeats),
             SameDiscard = w.SameDiscard,
         },
@@ -525,8 +533,10 @@ public sealed record HandSnapshot
             if (!IsSeat(pao.Seat) || pao.Seat == Winner || pao.Seat == Discarder || pao.Yakuman < 1 || pao.Yakuman > (hanFu?.Yakuman ?? 0))
                 throw new FormatException($"{label}: the liable player doesn't fit the win.");
         }
+        if (Chips is < 0 or > ChipRules.MaxPerWin || (Chips > 0 && settings is not JapaneseSettings { Chips: not null }))
+            throw new FormatException($"{label}: the chips don't fit the rules.");
         return new WinRecord(Winner.Value, SelfDrawn, Discarder, HandValue, [.. Deltas], [.. Patterns ?? []], At,
-            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard) { Pao = pao };
+            Hand?.ToDetails(label), hanFu, riichi.Any(r => r) ? [.. riichi] : default, SameDiscard) { Pao = pao, Chips = Chips };
     }
 }
 

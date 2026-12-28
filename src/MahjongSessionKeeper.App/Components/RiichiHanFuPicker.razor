@@ -67,7 +67,12 @@
                     <li><span>@Session.Players[seat]</span><span class="@(deltas[seat] >= 0 ? "up" : "down")">@Labels.Signed(deltas[seat])</span><DeltaPartsLine Parts="parts" Seat="seat" /></li>
                 }
             </ul>
-            <button type="button" class="primary" @onclick="() => OnConfirm.InvokeAsync(value)">@L.H("Record win")</button>
+            @{ var counted = Settings.Chips?.ForYakuman(value, Discarder is null, Settings) ?? 0; }
+            @if (Settings.Chips is not null)
+            {
+                <ChipCounter Base="counted" @bind-Extra="extraChips" SelfDrawn="Discarder is null" />
+            }
+            <button type="button" class="primary" @onclick="() => OnConfirm.InvokeAsync(new(value, Settings.Chips is null ? 0 : ChipCounter.Sum(counted, extraChips)))">@L.H("Record win")</button>
         </div>
     }
     <p class="hint small">@L.H("Payments include the honba and the riichi sticks on the table. Mark the riichi on the scoreboard before recording.", "付款已包括本場及枱上的立直棒。請先在計分板標記立直。", "支払いには本場と供託リーチ棒が含まれます。リーチは記録の前にスコア画面で付けてください。")</p>
@@ -80,7 +85,10 @@
     [Parameter] public int? Discarder { get; set; }
     /// <summary>What each seat pays or gets, when this isn't the only win on its discard.</summary>
     [Parameter] public Func<RiichiValue, bool?, DeltaParts>? Payments { get; set; }
-    [Parameter] public EventCallback<RiichiValue> OnConfirm { get; set; }
+    [Parameter] public EventCallback<Picked> OnConfirm { get; set; }
+
+    /// <summary>What was entered, with the chips each player who pays gives.</summary>
+    public sealed record Picked(RiichiValue Value, int Chips);
 
     private static readonly int[] FuChoices = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
 
@@ -88,6 +96,7 @@
     private int yakumanCount = 1;
     private int han = 1;
     private int fu = 30;
+    private int extraChips;
 
     private RiichiValue Value => yakuman ? new RiichiValue(0, 0, yakumanCount) : new RiichiValue(han, han >= 5 ? 30 : fu);
 }

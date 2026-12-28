@@ -31,9 +31,11 @@
                         var hand = Session.Hands[i];
                         var win = hand as WinRecord;
                         var parts = Session.PartsOf(index);
+                        var chips = Session.ChipsOf(index);
+                        var opens = parts.Mixed || chips.Any(c => c != 0);
                         <tr class="@(win is null ? "draw" : "")">
                             <th scope="row" class="sheet-hand">
-                                @if (parts.Mixed)
+                                @if (opens)
                                 {
                                     <button type="button" class="link sheet-open" aria-expanded="@opened.Contains(index)" @onclick="() => { if (!opened.Remove(index)) opened.Add(index); }">
                                         <span class="sheet-round">@L.RoundMarkup(Session, index)</span> <span aria-hidden="true">@(opened.Contains(index) ? "▴" : "▾")</span>
@@ -62,11 +64,12 @@
                                 }
                             </td>
                         </tr>
-                        @if (parts.Mixed && opened.Contains(index))
+                        @if (opens && opened.Contains(index))
                         {
-                            @PartRow(win is null ? L.H("Tenpai", "聽牌", "聴牌") : L.H("Hand", "和牌", "和了"), parts.Hand)
+                            @PartRow(win is null ? L.H("Tenpai", "聽牌", "聴牌") : L.H("Hand", "和牌", "和了"), parts.Mixed ? parts.Hand : [])
                             @PartRow(L.H("Honba", "本場", "本場"), parts.Honba)
                             @PartRow(L.H("Sticks", "立直棒", "リーチ棒"), parts.Sticks)
+                            @PartRow(ChipsLabel, chips)
                         }
                         @if (Session.PositionOf(index + 1).Round / 2 > Session.PositionOf(index).Round / 2)
                         {
@@ -123,17 +126,28 @@
                             }
                             <td></td>
                         </tr>
-                        @if (Session.IsOver)
-                        {
-                            <tr class="sheet-scores">
-                                <th scope="row" class="sheet-hand">@L.H("Result", "結果", "結果")</th>
-                                @for (var seat = 0; seat < Session.PlayerCount; seat++)
-                                {
-                                    <td>@(Session.FinalPoints is { } final ? RiichiText.Points(final[seat]) : (Session.Scores[seat] + Session.Penalties[seat]).ToString("N0"))</td>
-                                }
-                                <td></td>
-                            </tr>
-                        }
+                    }
+                    @if (Session.ChipRules is not null)
+                    {
+                        <tr>
+                            <th scope="row" class="sheet-hand">@ChipsLabel</th>
+                            @foreach (var count in Session.Chips)
+                            {
+                                <td class="@(count > 0 ? "up" : count < 0 ? "down" : "")">@(count == 0 ? "0" : Labels.Signed(count))</td>
+                            }
+                            <td></td>
+                        </tr>
+                    }
+                    @if (Session.IsOver && (Session.ChipRules is not null || Session.Penalties.Any(p => p != 0)))
+                    {
+                        <tr class="sheet-scores">
+                            <th scope="row" class="sheet-hand">@L.H("Result", "結果", "結果")</th>
+                            @for (var seat = 0; seat < Session.PlayerCount; seat++)
+                            {
+                                <td>@(Session.FinalPoints is { } final ? RiichiText.Points(final[seat]) : (Session.Scores[seat] + Session.Penalties[seat]).ToString("N0"))</td>
+                            }
+                            <td></td>
+                        </tr>
                     }
                 </tfoot>
             </table>
@@ -150,6 +164,8 @@
 
     /// <summary>The hands opened to show what their points are made of.</summary>
     private readonly HashSet<int> opened = [];
+
+    private MarkupString ChipsLabel => L.H("Chips", "祝儀", "チップ");
 
     private RenderFragment PartRow(MarkupString label, IReadOnlyList<int> points) => points.All(p => p == 0) ? @<text></text> :
         @<tr class="sheet-part">

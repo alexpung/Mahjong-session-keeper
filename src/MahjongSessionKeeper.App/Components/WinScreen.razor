@@ -15,6 +15,7 @@
     var w = (WinRecord)Session.Hands[HandIndex];
     var players = Session.PlayersAt(HandIndex);
     var parts = Session.PartsOf(HandIndex);
+    var chips = Session.ChipsOf(HandIndex);
     var d = w.Details;
     var tileIndex = 0;
     var red = d is null ? null : new RedFivePool(d);
@@ -258,7 +259,7 @@
             <span class="win-payment @(seat == w.Winner ? "winner" : "") @(delta > 0 ? "up" : delta < 0 ? "down" : "")" style="--q:@seat">
                 <span class="win-payment-name">@players[seat]</span>
                 <strong>@Labels.Signed(delta)</strong>
-                <DeltaPartsLine Parts="parts" Seat="seat" />
+                <DeltaPartsLine Parts="parts" Seat="seat" Chips="chips[seat]" />
             </span>
         }
     </section>

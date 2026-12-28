@@ -1,0 +1,14 @@
+@* Under a player's name, where the table plays with chips: how many they have won or lost so far. *@
+@using MahjongSessionKeeper.App.Services
+@using MahjongSessionKeeper.Domain.Sessions
+
+@if (Session.ChipRules is not null)
+{
+    var chips = Session.Chips[Seat];
+    <small class="chip-note" title="@L.T("Chips", "祝儀", "チップ")"><span class="chip-icon" role="img" aria-label="@L.T("Chips", "祝儀", "チップ")"></span> @Labels.Signed(chips)</small>
+}
+
+@code {
+    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public int Seat { get; set; }
+}

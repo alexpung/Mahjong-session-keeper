@@ -24,6 +24,9 @@ public sealed record HandOutcome(bool Allowed, long Rank, (string En, string Zh,
 
     /// <summary>Riichi: what <see cref="Deltas"/> are made of.</summary>
     public DeltaParts? Parts { get; init; }
+
+    /// <summary>Riichi with chips: what the hand earns, as counted from its tiles.</summary>
+    public HandChips? Chips { get; init; }
 }
 
 /// <summary>The ruleset's side of the hand editor: what makes a hand complete and what it scores.</summary>
@@ -122,6 +125,8 @@ public sealed class RiichiContext
         }
     }
     public int RedFives { get; set; }
+    /// <summary>Chips added by hand to those the app counts, or taken off when below zero.</summary>
+    public int ExtraChips { get; set; }
     /// <summary>Three players: the Norths set aside.</summary>
     public int NorthDora { get; set; }
     /// <summary>The red fives marked in the hand editor, one per red tile, and whether the winning tile is one.</summary>
@@ -188,6 +193,7 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
             new ScoredRiichiHand(hand, score))
         {
             Parts = parts,
+            Chips = settings.Chips is null || !score.IsValid ? null : HandChips.Of(new(hand, score), settings),
             Subtitle = score.IsValid ? L => RiichiText.HanFu(L, score.Value, settings) : null,
         };
     }

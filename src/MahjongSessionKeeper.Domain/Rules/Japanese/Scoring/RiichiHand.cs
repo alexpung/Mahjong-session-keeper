@@ -86,6 +86,13 @@ public sealed record RiichiHand(
         _ => Tile.Number(indicator.Suit, indicator.Rank % 9 + 1),
     };
 
+    /// <summary>How many dora an indicator makes of this hand; a North set aside counts too.</summary>
+    public int CountPointedTo(Tile indicator)
+    {
+        var pointed = DoraFrom(indicator, ThreePlayers);
+        return AllTiles.Count(t => t == pointed) + (pointed == Tile.Wind(4) ? NorthDora : 0);
+    }
+
     /// <summary>Problems that make the hand impossible to score; empty when it is a complete hand.</summary>
     public IReadOnlyList<string> Validate()
     {

@@ -250,6 +250,67 @@
         </label>
     </fieldset>
 
+    <fieldset class="settings-group chip-settings">
+        <legend>@L.H("Chips (shuugi)", "祝儀（籌碼）", "チップ（祝儀）")</legend>
+        <div class="preset-row">
+            @foreach (var (rules, name) in ChipSets)
+            {
+                var on = Form.Chips == rules;
+                <button type="button" class="preset @(on ? "on" : "")" aria-pressed="@on" @onclick="() => Set(() => Form.Chips = rules)">@name</button>
+            }
+        </div>
+        <p class="hint">@L.H("As in Japanese parlors: ippatsu, each ura dora, red fives and yakuman earn chips on top of the points. The discarder pays them, or on a tsumo each player in full. They don't change the scores or places, only the result at the end. Tenhou's own chip tables also play uma 10–30 and kiriage mangan.", "日本雀莊規則：一發、每張裏寶牌、赤五及役滿，除點數外另得祝儀。由出銃者付；自摸則每人各付全數。祝儀不影響點數及名次，只在終局時計入結果。天鳳的祝儀桌另採用順位點 10–30 及切上滿貫。", "雀荘でおなじみの祝儀です。一発・裏ドラ・赤ドラ・役満に、点数とは別にチップが付きます。ロンは放銃者、ツモは全員が同じ枚数を払います。持ち点や順位には影響せず、終局時の結果にだけ加わります。天鳳の雀荘戦はウマ10–30・切り上げ満貫です。")</p>
+        @if (Form.Chips is { } chips)
+        {
+            <label class="field">
+                <span class="sub-label">@L.H("Each chip in the result", "每枚計入結果", "1枚の価値")</span>
+                <select value="@chips.Value" @onchange="e => Set(() => Form.Chips = chips with { Value = int.Parse((string)e.Value!) })">
+                    @foreach (var points in JapaneseForm.ChipValues)
+                    {
+                        <option value="@points">@RulesText.ChipWorth(L, points)</option>
+                    }
+                </select>
+            </label>
+            @if (Form.RedFives > 0)
+            {
+                <label class="field">
+                    <span class="sub-label">@L.H("Red fives", "赤五", "赤ドラ")</span>
+                    <select value="@chips.RedFives" @onchange="e => Set(() => Form.Chips = chips with { RedFives = Enum.Parse<RedFiveChips>((string)e.Value!) })">
+                        @foreach (var red in new[] { RedFiveChips.AnyHand, RedFiveChips.ClosedHand, RedFiveChips.None })
+                        {
+                            <option value="@red">@RulesText.RedFiveChipsText(L, red)</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="field">
+                <span class="sub-label">@L.H("Each yakuman", "每個役滿", "役満1つにつき")</span>
+                <select value="@YakumanChipChoice(chips)" @onchange="e => Set(() => Form.Chips = WithYakumanChips(chips, int.Parse((string)e.Value!)))">
+                    @for (var i = 0; i < JapaneseForm.YakumanChipChoices.Count; i++)
+                    {
+                        <option value="@i">@RulesText.YakumanChips(L, JapaneseForm.YakumanChipChoices[i].Ron, JapaneseForm.YakumanChipChoices[i].Tsumo)</option>
+                    }
+                </select>
+            </label>
+            @if (Form.KazoeYakuman && chips.YakumanRon > 0)
+            {
+                <label class="choice nested">
+                    <input type="checkbox" checked="@chips.Kazoe" @onchange="() => Set(() => Form.Chips = chips with { Kazoe = !chips.Kazoe })" />
+                    <span>@L.H("Kazoe yakuman (13 han) earns them too", "累計役滿（13 番）亦計", "数え役満も対象")</span>
+                </label>
+            }
+            <label class="field">
+                <span class="sub-label">@L.H("A player whom a win takes below zero pays", "因別人和牌而跌穿零的玩家另付", "トビ賞（和了で飛ばされた人が払う）")</span>
+                <select value="@chips.Bust" @onchange="e => Set(() => Form.Chips = chips with { Bust = int.Parse((string)e.Value!) })">
+                    @foreach (var count in JapaneseForm.BustChoices)
+                    {
+                        <option value="@count">@(count == 0 ? L.H("None", "無", "なし") : RulesText.BustChips(L, count))</option>
+                    }
+                </select>
+            </label>
+        }
+    </fieldset>
+
     <fieldset class="settings-group">
         <legend>@L.H("Local yaku", "地方役（古役）", "ローカル役（古役）")</legend>
         <div class="preset-row">
@@ -299,6 +360,23 @@
         (LocalYaku.MahjongSoul, L.H("Mahjong Soul's", "雀魂古役", "雀魂の古役")),
         (LocalYaku.All, L.H("All", "全部", "すべて")),
     ];
+
+    private IEnumerable<(ChipRules? Rules, MarkupString Name)> ChipSets =>
+    [
+        (null, L.H("None", "無", "なし")),
+        (ChipRules.Tenhou, L.H("Tenhou, 2,000 each", "天鳳 祝2（每枚 2,000）", "天鳳 祝2（1枚2,000点）")),
+        (ChipRules.Tenhou with { Value = 5000 }, L.H("Tenhou, 5,000 each", "天鳳 祝5（每枚 5,000）", "天鳳 祝5（1枚5,000点）")),
+    ];
+
+    private static int YakumanChipChoice(ChipRules chips)
+    {
+        for (var i = 0; i < JapaneseForm.YakumanChipChoices.Count; i++)
+            if (JapaneseForm.YakumanChipChoices[i] == (chips.YakumanRon, chips.YakumanTsumo)) return i;
+        return -1;
+    }
+
+    private static ChipRules WithYakumanChips(ChipRules chips, int choice) =>
+        chips with { YakumanRon = JapaneseForm.YakumanChipChoices[choice].Ron, YakumanTsumo = JapaneseForm.YakumanChipChoices[choice].Tsumo };
 
     private string NagashiChoice => !Form.NagashiMangan ? "off" : Form.NagashiAsWin ? "win" : "draw";
 

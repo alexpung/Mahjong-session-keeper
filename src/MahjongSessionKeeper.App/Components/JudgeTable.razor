@@ -32,13 +32,13 @@ else
             <p class="banner">@L.H("Session over.") @L.H(s.EndReason!)</p>
         }
         <ol class="seats">
-            @{ var parts = s.LastHandParts; }
+            @{ var parts = s.LastHandParts; var chips = s.LastHandChips; }
             @for (var i = 0; i < GameSession.MaxPlayers; i++)
             {
                 var seat = i;
                 <li class="seat @(Riichi && !s.IsOver ? "with-riichi" : "") @(seat == s.DealerSeat && !s.IsOver && !OnlyScores ? "dealer" : "")">
                     <span class="seat-wind">@(s.IsOver ? SessionText.Rank(s, seat).ToString() : L.WindMark(s.SeatWind(seat)))</span>
-                    <span class="seat-name">@s.Players[seat] <PenaltyNote Session="s" Seat="seat" /></span>
+                    <span class="seat-name">@s.Players[seat] <ChipNote Session="s" Seat="seat" /><PenaltyNote Session="s" Seat="seat" /></span>
                     <span class="seat-score @(s.Scores[seat] < 0 ? "negative" : "")">
                         @s.Scores[seat].ToString("N0")
                         @if (s.LastHandDeltas[seat] is not 0 and var last)
@@ -53,7 +53,7 @@ else
                             @(asking == $"riichi{seat}" ? s.PendingRiichi[seat] ? L.H("Take back?", "取消？", "取消？") : L.H("Sure?", "確定？", "確定？") : L.H("Riichi", "立直", "リーチ"))
                         </button>
                     }
-                    <DeltaPartsLine Parts="parts" Seat="seat" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
+                    <DeltaPartsLine Parts="parts" Seat="seat" Chips="chips[seat]" Draw="@(s.Hands.LastOrDefault() is DrawRecord)" />
                 </li>
             }
         </ol>

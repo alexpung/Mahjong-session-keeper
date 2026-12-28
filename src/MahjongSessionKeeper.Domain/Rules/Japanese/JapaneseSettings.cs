@@ -250,6 +250,15 @@ public sealed record JapaneseSettings : RulesetSettings
     /// <summary>The local yaku the table plays; none unless chosen.</summary>
     public LocalYaku LocalYaku { get; init; }
 
+    /// <summary>The chips (shuugi) a win earns apart from its points; null when the table plays without.</summary>
+    public ChipRules? Chips
+    {
+        get => chips;
+        init => chips = value is null or { IsValid: true } ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
+    private readonly ChipRules? chips;
+
     /// <summary>Players tied on points share the uma (and oka) of their places evenly (EMA, WRC, M-League); otherwise the seat that dealt first is ahead.</summary>
     public bool SplitTies { get; init; }
 
