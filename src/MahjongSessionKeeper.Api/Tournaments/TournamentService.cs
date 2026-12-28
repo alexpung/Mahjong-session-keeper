@@ -252,10 +252,12 @@ public sealed class TournamentService : IDisposable
             // Not while it is being replaced: what was read before could then be kept over the new one.
             using var turn = await locks.EnterAsync(d.Id, ToTheEnd);
             if (await GetAsync(d.Id, ToTheEnd) is not { Snapshot.Tournament.Logo: not null } now || await store.GetLogoAsync(d.Id, ToTheEnd) is not { } saved) return null;
+            // One saved before the server looked this closely is held to the same rules.
+            if (TournamentLogo.TryRead(saved.Logo.Data) is not { } logo) return null;
             // Every change to the tournament keeps that for longer, so the logo has to follow.
-            if (saved.ExpiresAt < now.ExpiresAt.AddDays(-1)) await SaveLogoAsync(now, saved.Logo);
-            else RememberLogo(d.Id, saved.Logo);
-            return saved.Logo;
+            if (saved.ExpiresAt < now.ExpiresAt.AddDays(-1)) await SaveLogoAsync(now, logo);
+            else RememberLogo(d.Id, logo);
+            return logo;
         }, ct))?.Data;
     }
 
