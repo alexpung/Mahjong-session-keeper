@@ -948,7 +948,11 @@ public sealed class TournamentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.Conflict, (await Send(new(OrganizerAction.ChangeShowcase, Showcase: new() { AtEnd = 9 }))).StatusCode);
     }
 
-    private static string Png(int size, byte fill = 1) => "data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. Enumerable.Repeat(fill, size - 8)]);
+    /// <summary>A PNG of this many bytes, as far as the server looks into it.</summary>
+    private static string Png(int size, byte fill = 1) => "data:image/png;base64," + Convert.ToBase64String([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0, 0, 0, 13, .. "IHDR"u8, 0, 0, 0, 9, 0, 0, 0, 9, 8, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, (byte)((size - 57) >> 8), (byte)(size - 57), .. "IDAT"u8, .. Enumerable.Repeat(fill, size - 57), 0, 0, 0, 0,
+        0, 0, 0, 0, .. "IEND"u8, 0, 0, 0, 0]);
 
     [Fact]
     public async Task The_organizer_sets_the_big_screens_background_and_logo()
@@ -1005,6 +1009,11 @@ public sealed class TournamentApiTests : IDisposable
         var document = (await fresh.GetAsync(id, default))!;
         Assert.Equal(Png(100), await fresh.LogoAsync(document, new DefaultHttpContext(), default));
         Assert.Equal(document.ExpiresAt, (await store.GetLogoAsync(id, default))!.ExpiresAt);
+
+        // One saved when the server took more than it does now isn't shown.
+        await store.SaveLogoAsync(id, saved with { Logo = new("old", "data:image/png;base64,iVBORw0KGgo=") }, 1000, default);
+        fresh = ActivatorUtilities.CreateInstance<TournamentService>(factory.Services);
+        Assert.Null(await fresh.LogoAsync(document, new DefaultHttpContext(), default));
     }
 
     [Fact]
