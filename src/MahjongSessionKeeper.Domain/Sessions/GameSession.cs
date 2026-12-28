@@ -704,9 +704,20 @@ public sealed record GameSession
         return this with { Hands = Hands.RemoveRange(start, Hands.Count - start), PendingRiichi = ((WinRecord)Hands[start]).RiichiSeats };
     }
 
+    /// <summary>
+    /// True when points were corrected after the last hand. The correction stands on that hand as it was recorded: it has to be
+    /// taken back before the hand is undone or another winner is added to it.
+    /// </summary>
+    public bool CorrectedSinceLastHand => Hands.Count > 0 && Adjustments.Any(a => !a.IsPenalty && a.AfterHand > LastHandStart);
+
+    internal void EnsureNotCorrected()
+    {
+        if (CorrectedSinceLastHand) throw new InvalidOperationException("Points have been corrected since that hand. Take the correction back first.");
+    }
+
     /// <summary>True when another player can still be added as a winner on the last hand's discard.</summary>
     public bool CanAddRonWinner =>
-        Settings is JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } && EndedEarlyAt is null &&
+        Settings is JapaneseSettings { MultipleRon: not MultipleRon.HeadBump } && EndedEarlyAt is null && !CorrectedSinceLastHand &&
         LastRonWinners.Count > 0 && LastRonWinners.Count < (Settings is JapaneseSettings { ThreeRonsAbort: true } ? PlayerCount - 2 : PlayerCount - 1);
 
     /// <summary>
@@ -717,7 +728,7 @@ public sealed record GameSession
     {
         get
         {
-            if (Settings is not JapaneseSettings { ThreeRonsAbort: true } || EndedEarlyAt is not null || LastRonWinners is not { Count: MaxPlayers - 2 } won) return null;
+            if (Settings is not JapaneseSettings { ThreeRonsAbort: true } || EndedEarlyAt is not null || CorrectedSinceLastHand || LastRonWinners is not { Count: MaxPlayers - 2 } won) return null;
             var third = Enumerable.Range(0, PlayerCount).Single(seat => seat != won[0].Discarder && won.All(w => w.Winner != seat));
             return HasDeadHand(third, LastHandStart) ? null : third;
         }
@@ -726,11 +737,12 @@ public sealed record GameSession
     /// <summary>A third player won on the last hand's discard too: the two wins are taken back and the hand is an abortive draw.</summary>
     public GameSession RecordTripleRonDraw()
     {
+        EnsureNotCorrected();
         if (ThirdRonWinner is null) throw new InvalidOperationException("No other player can win on that discard.");
         var (start, at) = (LastHandStart, Hands[LastHandStart].FinishedAt);
         var session = this;
         while (session.Hands.Count > start) session = session.UndoLastHand();
-        // As it stood then: points moved since mustn't have ended the game before the hand.
+        // As it stood then: penalty sticks put down since mustn't have ended the game before the hand.
         var adjustments = session.Adjustments;
         session = (session with { Adjustments = [.. Adjustments.Where(a => a.AfterHand <= start)] })
             .RecordRiichiDraw(new bool[PlayerCount], abortive: true, at) with { Adjustments = adjustments };
@@ -761,6 +773,7 @@ public sealed record GameSession
         DateTimeOffset now, WinDetails? details, PaoLiability? pao, int chips)
     {
         var group = LastRonWinners;
+        EnsureNotCorrected();
         if (!CanAddRonWinner) throw new InvalidOperationException("No other player can win on that discard.");
         if (discarder != group[0].Discarder) throw new ArgumentException("The discard was someone else's.", nameof(discarder));
         if (group.Any(w => w.Winner == winner)) throw new ArgumentException("That player has already won this hand.", nameof(winner));
@@ -812,7 +825,7 @@ public sealed record GameSession
     {
         var group = LastRonWinners;
         if (group[0].RiichiSeats[seat] == declared) return this;
-        // As it stood then: points moved since mustn't have ended the game before the hand.
+        // As it stood then: penalty sticks put down since mustn't have ended the game before the hand.
         var before = BeforeLastRon();
         var again = (before with { Adjustments = [.. Adjustments.Where(a => a.AfterHand <= before.Hands.Count)] }).ToggleRiichi(seat);
         for (var i = 0; i < group.Count; i++)
@@ -919,9 +932,11 @@ public sealed record GameSession
     /// Undoes the last hand; a session ended early is open again. In riichi, the riichi declared in the undone
     /// hand are declared again, as the hand is played over.
     /// </summary>
+    /// <exception cref="InvalidOperationException">Points were corrected since: see <see cref="CorrectedSinceLastHand"/>.</exception>
     public GameSession UndoLastHand()
     {
         if (Hands.Count == 0) return this with { EndedEarlyAt = null };
+        EnsureNotCorrected();
         var riichi = Hands[^1] switch
         {
             WinRecord { SameDiscard: true } => PendingRiichi,
@@ -935,10 +950,10 @@ public sealed record GameSession
         return this with
         {
             Hands = hands, EndedEarlyAt = null, PendingRiichi = riichi,
-            // Penalty sticks put down since are still on the table, and points moved since still count, for the hand that is
-            // played over. A dead hand moves with the record it follows; one in a hand taken back earlier stays with that hand.
+            // Penalty sticks put down since are still on the table, for the hand that is played over. A dead hand moves with
+            // the record it follows; one in a hand taken back earlier stays with that hand.
             Adjustments = [.. Adjustments.Select(a => a.AfterHand <= hands.Count ? a
-                : a.ToPool || !a.IsPenalty ? a with { AfterHand = hands.Count }
+                : a.ToPool ? a with { AfterHand = hands.Count }
                 : a.DeadHand && sameHand ? a with { AfterHand = a.AfterHand - 1 }
                 : a)],
         };

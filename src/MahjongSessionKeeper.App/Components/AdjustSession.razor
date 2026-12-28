@@ -15,6 +15,14 @@
             <button type="button" @onclick="Close">@L.H("Close")</button>
         </header>
 
+        @if (Blocked)
+        {
+            <section class="settings-group penalty">
+                <p class="errors" role="alert">@AdjustmentText.TakeBackFirst(L)</p>
+                @Applied
+            </section>
+        }
+
         @if (!Session.IsOver)
         {
         <section class="settings-group">
@@ -147,6 +155,10 @@
                     <span>@(payment is AdjustmentPayment.PaysEachPlayer or AdjustmentPayment.PaysEachDealerDouble ? L.H("Points to each player", "每人分數", "1人あたりの点数") : L.H("Points", "分數", "点数"))</span>
                     <input type="number" inputmode="numeric" min="@Least" step="@Least" max="@PointAdjustment.MaxAmount" required @bind="amount" @bind:event="oninput" />
                 </label>
+                @if (payment is not (AdjustmentPayment.DeductAtEnd or AdjustmentPayment.IntoPool) && (Session.CanAddRonWinner || Session.ThirdRonWinner is not null))
+                {
+                    <p class="hint">@AdjustmentText.WinnersFirst(L)</p>
+                }
                 @if (AdjustmentText.Guide(L, reason) is { } guide)
                 {
                     <p class="hint">@guide</p>
@@ -177,36 +189,50 @@
                 <button type="submit" class="primary" disabled="@(Preview is null)">@L.H("Apply", "套用", "適用")</button>
             </form>
 
-            @if (Session.Adjustments.Count > 0)
+            @if (!Blocked)
             {
-                <h3 class="penalty-list-title">@L.H("Applied", "已套用", "適用済み")</h3>
-                <ol class="penalty-list">
-                    @for (var i = Session.Adjustments.Count - 1; i >= 0; i--)
-                    {
-                        var index = i;
-                        <li>
-                            <span>@AdjustmentText.Describe(L, Session, Session.Adjustments[index])</span>
-                            @if (!Session.CanRemoveAdjustment(index))
-                            {
-                                <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
-                            }
-                            else if (removing == index)
-                            {
-                                <button type="button" class="link danger" @onclick="() => Remove(index)">@L.H("Tap to remove", "再按一下移除", "もう一度タップで削除")</button>
-                            }
-                            else
-                            {
-                                <button type="button" class="link" @onclick="() => removing = index">@L.H("Remove", "移除", "削除")</button>
-                            }
-                        </li>
-                    }
-                </ol>
+                @Applied
             }
         </section>
     </div>
 </div>
 
 @code {
+    /// <summary>Opened by an undo that a correction stands in the way of: the list of them comes first.</summary>
+    [Parameter] public bool Undoing { get; set; }
+
+    private bool Blocked => Undoing && Session.CorrectedSinceLastHand;
+
+    /// <summary>What was applied, each with a way to take it back.</summary>
+    private RenderFragment Applied => __builder =>
+    {
+        @if (Session.Adjustments.Count > 0)
+        {
+            <h3 class="penalty-list-title">@L.H("Applied", "已套用", "適用済み")</h3>
+            <ol class="penalty-list">
+                @for (var i = Session.Adjustments.Count - 1; i >= 0; i--)
+                {
+                    var index = i;
+                    <li>
+                        <span>@AdjustmentText.Describe(L, Session, Session.Adjustments[index])</span>
+                        @if (!Session.CanRemoveAdjustment(index))
+                        {
+                            <small>· @L.H("A winner has taken it", "已由和牌者取得", "和了者が獲得済み")</small>
+                        }
+                        else if (removing == index)
+                        {
+                            <button type="button" class="link danger" @onclick="() => Remove(index)">@L.H("Tap to remove", "再按一下移除", "もう一度タップで削除")</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="link" @onclick="() => removing = index">@L.H("Remove", "移除", "削除")</button>
+                        }
+                    </li>
+                }
+            </ol>
+        }
+    };
+
     private int? penaltySeat;
     private int? receiver;
     private int? amount;

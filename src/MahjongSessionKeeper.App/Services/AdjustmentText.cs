@@ -9,6 +9,14 @@ public static class AdjustmentText
     /// <summary>The reasons in the order the dropdown lists them.</summary>
     public static IReadOnlyList<AdjustmentReason> Reasons { get; } = Enum.GetValues<AdjustmentReason>();
 
+    /// <summary>Why the last hand can't be undone yet.</summary>
+    public static string TakeBackFirst(Lang L) => L.T("Points were corrected after the last hand. Take the correction back here first, then undo the hand.",
+        "上一局之後曾更正分數。請先在此撤銷更正，再撤銷該局。", "前の局の後に点数が訂正されています。先にここで訂正を取り消してから、局を取り消してください。");
+
+    /// <summary>Before a correction, while the last discard may have had another winner.</summary>
+    public static string WinnersFirst(Lang L) => L.T("Did someone else win on the same discard? Record every winner first. None can be added after a correction.",
+        "同一張捨牌還有其他人和牌？請先記錄所有和牌者，更正分數後便不能再加入。", "同じ捨て牌で他にも和了した人がいれば、先に全員の和了を記録してください。訂正した後は追加できません。");
+
     /// <summary>The ways to settle one; only riichi has a pool of sticks.</summary>
     public static IReadOnlyList<AdjustmentPayment> Payments(bool riichi) =>
         [.. Enum.GetValues<AdjustmentPayment>().Where(p => riichi || p != AdjustmentPayment.IntoPool)];

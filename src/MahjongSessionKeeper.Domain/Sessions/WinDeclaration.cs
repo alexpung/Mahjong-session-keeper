@@ -58,6 +58,7 @@ public sealed record WinDeclaration
     public GameSession ApplyTo(GameSession session, int seat, int hand, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(session);
+        if (hand != session.Hands.Count && hand == session.LastHandStart && session.LastRonWinners.Count > 0) session.EnsureNotCorrected();
         var also = session.IsLastRonHand(hand);
         if (hand != session.Hands.Count && !also) throw new InvalidOperationException("That hand is already over.");
         if (also && (SelfDrawn || Discarder != session.LastRonWinners[0].Discarder))

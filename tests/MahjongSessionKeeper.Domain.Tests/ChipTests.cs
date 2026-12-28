@@ -146,15 +146,6 @@ public class ChipTests
     }
 
     [Fact]
-    public void Points_corrected_before_a_hand_is_played_over_count_when_it_takes_someone_below_zero()
-    {
-        var rules = Rules with { Chips = ChipRules.Tenhou with { Bust = 5 }, AllowNegativeScores = true };
-        var s = Win(Start(rules), 0, 1, 0).ApplyAdjustment(1, AdjustmentPayment.LosesPoints, 20000, null, AdjustmentReason.ScoreCorrection, null, T0).UndoLastHand();
-        Assert.Equal(5000, s.Scores[1]);
-        Assert.Equal([5, -5, 0, 0], Win(s, 0, 1, 0, han: 5).LastHandChips.ToArray());
-    }
-
-    [Fact]
     public void They_are_added_to_the_result_but_not_to_the_scores_or_the_places()
     {
         GameSession Played(int value) => Win(Start(Rules with { Chips = ChipRules.Tenhou with { Value = value } }), 1, 3, 3).EndNow(T0);

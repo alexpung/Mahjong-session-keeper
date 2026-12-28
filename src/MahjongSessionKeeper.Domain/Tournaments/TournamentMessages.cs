@@ -119,7 +119,7 @@ public enum JudgeAction
     End,
     /// <summary>A penalty of <see cref="JudgeCall.Amount"/> points: it comes off the result, not the score at the table.</summary>
     Penalty,
-    /// <summary>Takes back the penalty or the sticks given at <see cref="JudgeCall.Given"/>.</summary>
+    /// <summary>Takes back the penalty, the sticks or the correction given at <see cref="JudgeCall.Given"/>.</summary>
     CancelPenalty,
     /// <summary>A small penalty at the table: <see cref="JudgeCall.Amount"/> points as sticks into the pool, for the next winner.</summary>
     PoolPenalty,
