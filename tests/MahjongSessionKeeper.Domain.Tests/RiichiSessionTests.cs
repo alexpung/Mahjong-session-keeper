@@ -186,6 +186,72 @@ public class RiichiSessionTests
     }
 
     [Fact]
+    public void A_correction_has_to_be_taken_back_before_the_hand_changes()
+    {
+        var win = new WinDeclaration { Discarder = 3, Han = 1, Fu = 30, Patterns = ["Riichi"], Riichi = true };
+        GameSession Corrected(GameSession s) => s.ApplyAdjustment(1, AdjustmentPayment.LosesPoints, 1500, null, AdjustmentReason.ScoreCorrection, null, T0);
+        var one = Win(GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), Names, T0), 1, 3);
+        var two = one.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+
+        var s = Saved(Corrected(one));
+        Assert.True(s.CorrectedSinceLastHand);
+        Assert.False(s.CanAddRonWinner);
+        Assert.Contains("corrected", Assert.Throws<InvalidOperationException>(() => win.ApplyTo(s, 0, 0, T0)).Message);
+        Assert.Contains("corrected", Assert.Throws<InvalidOperationException>(() => s.UndoLastHand()).Message);
+        Assert.Null(Corrected(two).ThirdRonWinner);
+        Assert.Throws<InvalidOperationException>(() => WinDeclaration.ThirdRon(two).ApplyTo(Corrected(two), 2, 0, T0));
+
+        // Without it both work again, and the next hand can be played and undone with it.
+        Assert.Equal(2, win.ApplyTo(s.RemoveAdjustment(0), 0, 0, T0).Hands.Count);
+        Assert.Empty(s.RemoveAdjustment(0).UndoLastHand().Hands);
+        var next = Win(s, 2, 0);
+        Assert.False(next.CorrectedSinceLastHand);
+        Assert.Single(next.UndoLastHand().Hands);
+    }
+
+    [Fact]
+    public void Penalties_and_corrections_before_the_hand_do_not_stop_an_undo()
+    {
+        var s = New().ApplyAdjustment(1, AdjustmentPayment.PaysEachDealerDouble, 2000, null, AdjustmentReason.FalseWin, null, T0);
+        s = Win(s, 0, 2).ApplyAdjustment(1, AdjustmentPayment.DeductAtEnd, 20000, null, AdjustmentReason.Conduct, null, T0).Warn(2, null, T0);
+        Assert.False(s.CorrectedSinceLastHand);
+        Assert.Empty(Stick(s, 3).UndoLastHand().Hands);
+    }
+
+    [Fact]
+    public void Penalty_sticks_after_the_hand_do_not_stop_another_winner()
+    {
+        // 1,000 points each: seat 1 wins, then puts more into the pool than they had before the hand.
+        GameSession First(JapaneseSettings rules) => Win(GameSession.StartSeated(Guid.NewGuid(), rules with { StartingScore = 1000, AllowNegativeScores = false }, Names, T0), 1, 3);
+        var win = new WinDeclaration { Discarder = 3, Han = 1, Fu = 30, Patterns = ["Riichi"], Riichi = true };
+        Assert.Equal(2, win.ApplyTo(Stick(First(JapaneseSettings.For(RiichiPreset.MahjongSoul)), 1, 2000), 0, 0, T0).Hands.Count);
+        var tenhou = First(JapaneseSettings.For(RiichiPreset.Tenhou)).RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true);
+        var draw = WinDeclaration.ThirdRon(tenhou).ApplyTo(Stick(tenhou, 1, 2000), 2, 0, T0);
+        Assert.True(Assert.IsType<DrawRecord>(Assert.Single(draw.Hands)).Abortive);
+    }
+
+    [Fact]
+    public void Another_winner_entered_after_the_time_is_up_does_not_end_the_game()
+    {
+        var s = GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.MahjongSoul) with { Length = new TimeLimit(60) }, Names, T0);
+        s = s.RecordRiichiWin(1, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(59));
+        s = s.RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(61), sameDiscard: true);
+        Assert.False(s.IsOver);
+        Assert.True(s.RecordRiichiWin(1, 3, new RiichiValue(1, 30), ["Riichi"], T0.AddMinutes(62)).IsOver);
+    }
+
+    [Fact]
+    public void Hands_after_three_wins_on_one_discard_belong_to_whoever_sits_there()
+    {
+        var s = Win(GameSession.StartSeated(Guid.NewGuid(), JapaneseSettings.For(RiichiPreset.Tenhou), Names, T0), 1, 3)
+            .RecordRiichiWin(0, 3, new RiichiValue(1, 30), ["Riichi"], T0, sameDiscard: true)
+            .ChangeSeat(0, new(7, "Gone"), 8);
+        s = Win(s.RecordTripleRonDraw(), 0, 2);
+        Assert.Equal(7, s.FormerAt(0, 0)?.Id);
+        Assert.Null(s.FormerAt(0, 1));
+    }
+
+    [Fact]
     public void Leftover_sticks_go_to_first_place()
     {
         var s = New(JapaneseSettings.Default with { Length = new RoundLimit(JapaneseSettings.EastOnly), DealerMayEndInLead = false });

@@ -141,10 +141,10 @@ public class TournamentResultsTests
         TablePenalty warning = new(3, PenaltyKind.Warning, 0, AdjustmentReason.Conduct, null, null, T0);
         LiveTable[] live =
         [
-            new(1, [33000, 25000, 25000, 17000], 3, new(0, 2, 1), false, false, [230, 0, 0, -230], [1, 2, 3, 4]) { Penalties = [warning], FormerPenalties = new Dictionary<int, int> { [gone] = 1000 } },
-            new(2, [40000, 30000, 20000, 10000], 9, new(1, 3, 0), true, false, [300, 100, -100, -300], [1, 2, 3, 4]),
+            new(1, [33000, 25000, 25000, 17000], 3, new(0, 2, 1), false, false, [230, 0, 0, -230], [1, 2, 3, 4]) { Played = true, Penalties = [warning], FormerPenalties = new Dictionary<int, int> { [gone] = 1000 } },
+            new(2, [40000, 30000, 20000, 10000], 9, new(1, 3, 0), true, false, [300, 100, -100, -300], [1, 2, 3, 4]) { Played = true },
             new(3, [25000, 25000, 25000, 25000], 0, new(0, 0, 0), false, false),
-            new(4, [25000, 25000, 25000, 25000], 0, new(0, 0, 0), false, false, [0, -200, 0, 0], [1, 2, 3, 4]), // only a penalty so far
+            new(4, [25000, 25000, 24000, 25000], 0, new(0, 0, 0), false, false, [0, -200, 0, 0], [1, 2, 3, 4]), // only a penalty and a riichi so far
         ];
 
         // The ranking is that of the finished round.

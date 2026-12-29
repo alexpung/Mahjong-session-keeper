@@ -107,7 +107,7 @@ public static class TableRules
 
         var s = table.Snapshot.ToSession();
         // A win may also be for the hand just over, on the same discard.
-        if (call.Hand != s.Hands.Count && !(call.Action == JudgeAction.Win && s.IsLastRonHand(call.Hand)))
+        if (call.Hand != s.Hands.Count && !(call.Action == JudgeAction.Win && (s.IsLastRonHand(call.Hand) || (call.Hand == s.LastHandStart && s.CorrectedSinceLastHand))))
             throw new InvalidOperationException(MovedOn);
         if (s.Settings is CustomSettings && call.Action is not (JudgeAction.SetScores or JudgeAction.Undo or JudgeAction.Penalty or JudgeAction.Warn or JudgeAction.CancelPenalty))
             throw new InvalidOperationException(OnlyScores);
@@ -175,8 +175,14 @@ public static class TableRules
 
     private static GameSession CancelPenalty(GameSession s, DateTimeOffset? given)
     {
-        var at = s.Adjustments.FindIndex(a => a.IsPenalty && a.At == given);
-        return at >= 0 ? s.RemoveAdjustment(at) : throw new InvalidOperationException("That penalty has already been taken back.");
+        // Where only the final scores are entered, they are taken back with an undo.
+        var at = s.Adjustments.FindIndex(a => a.At == given && (a.IsPenalty || s.Settings is not CustomSettings));
+        if (at < 0) throw new InvalidOperationException("That has already been taken back.");
+        var penalty = s.Adjustments[at].IsPenalty;
+        s = s.RemoveAdjustment(at);
+        // Final scores are one correction for each player, given together.
+        while (!penalty && s.Adjustments.FindIndex(a => a.At == given && !a.IsPenalty) is >= 0 and var next) s = s.RemoveAdjustment(next);
+        return s;
     }
 
     /// <summary>The scores a judge entered are the whole game: without them it is as it was at the start, but for the penalties.</summary>

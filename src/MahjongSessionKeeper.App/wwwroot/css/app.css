@@ -2941,6 +2941,10 @@ input[type=time] {
 
 /* ---- Penalties (Adjust session) ---- */
 
+.adjust-session .penalty + .settings-group {
+    margin-top: 1rem;
+}
+
 .adjust-session .penalty {
     margin-top: 1rem;
 }

@@ -75,7 +75,7 @@ else
                 }
                 @if (s.Hands.Count > 0 || s.EndedEarlyAt is not null)
                 {
-                    <button type="button" class="button @(asking == "undo" ? "primary" : "")" disabled="@busy" @onclick='() => Twice("undo", new(JudgeAction.Undo, s.Hands.Count))'>
+                    <button type="button" class="button @(asking == "undo" ? "primary" : "")" disabled="@busy" @onclick="() => Undo(s)">
                         @if (asking == "undo")
                         {
                             @L.H("Tap again to undo", "再按一次撤銷", "もう一度押すと取り消します")
@@ -158,6 +158,11 @@ else
             {
                 <section class="draw-panel judge-form">
                     <h2>@(OnlyScores ? L.H("Penalty", "罰分", "罰符") : L.H("Penalty or correction", "罰分或更正", "罰符・点数の訂正"))</h2>
+                    @if (undoing && s.CorrectedSinceLastHand)
+                    {
+                        <p class="errors" role="alert">@AdjustmentText.TakeBackFirst(L)</p>
+                        @Given(s)
+                    }
                     <select aria-label="@L.T("Player", "玩家", "プレイヤー")" value="@who" @onchange="e => who = int.Parse((string)e.Value!)">
                         @for (var i = 0; i < GameSession.MaxPlayers; i++)
                         {
@@ -173,6 +178,10 @@ else
                                 : L.H("Correction: changes the table score", "更正：更改牌桌分數", "訂正：卓の点数を変える"))</span>
                         </label>
                     }
+                    @if (settle == JudgeAction.Adjust && (s.CanAddRonWinner || s.ThirdRonWinner is not null))
+                    {
+                        <p class="hint small">@AdjustmentText.WinnersFirst(L)</p>
+                    }
                     <label class="field">
                         <span class="sub-label">@(settle != JudgeAction.Adjust ? L.H("Points to take off", "扣除分數", "減点する点数") : L.H("Points: minus to take off, plus to add", "分數：減號為扣分，正數為加分", "点数：マイナスで減点、プラスで加点"))</span>
                         <input type="text" inputmode="text" placeholder="@(settle == JudgeAction.Penalty ? Riichi ? "20000" : "200" : settle == JudgeAction.PoolPenalty ? "1000" : "-8000")" value="@amount" @oninput='e => amount = (string?)e.Value ?? ""' />
@@ -183,7 +192,10 @@ else
                     </label>
                     <button type="button" class="primary" disabled="@(busy || Number(amount) is null or 0)"
                             @onclick="() => Send(new(settle, s.Hands.Count, who, Amount: settle == JudgeAction.Adjust ? Number(amount) ?? 0 : Math.Abs(Number(amount) ?? 0), Note: note))">@L.H("Apply", "套用", "適用")</button>
-                    @Given(s)
+                    @if (!(undoing && s.CorrectedSinceLastHand))
+                    {
+                        @Given(s)
+                    }
                 </section>
             }
             else if (panel == "dead" && !s.IsOver)
@@ -331,14 +343,15 @@ else
     /// <summary>What was given at this table, each with a way to take it back.</summary>
     private RenderFragment Given(GameSession s) => __builder =>
     {
-        var list = s.Adjustments.Where(a => a.IsPenalty).ToList();
+        // The final scores are one correction for each player: one line for them all.
+        var list = s.Adjustments.Where(a => a.IsPenalty || !OnlyScores).GroupBy(a => (a.At, a.IsPenalty, One: a.IsPenalty ? s.Adjustments.IndexOf(a) : 0)).Select(g => (Given: g.First(), Several: g.Count() > 1)).ToList();
         if (list.Count == 0) return;
         <ol class="penalty-list">
-            @foreach (var given in list)
+            @foreach (var (given, several) in list)
             {
                 var key = $"penalty{given.At.Ticks}";
                 <li>
-                    <span>@AdjustmentText.Describe(L, s, given)</span>
+                    <span>@(several ? L.H("Final scores entered", "已輸入最終分數", "最終得点の入力") : AdjustmentText.Describe(L, s, given))</span>
                     @if (s.CanRemoveAdjustment(s.Adjustments.IndexOf(given)))
                     {
                         <button type="button" class="link @(asking == key ? "danger" : "")" disabled="@busy" @onclick="() => Twice(key, new(JudgeAction.CancelPenalty, s.Hands.Count, Given: given.At))">@(asking == key ? L.H("Tap again", "再按一次", "もう一度") : L.H("Take back", "撤銷", "取り消す"))</button>
@@ -368,8 +381,24 @@ else
         if (watcher.Code != Table.Code) await watcher.StartAsync(Table.Code, TimeSpan.FromSeconds(3));
     }
 
+    /// <summary>The undo was tapped, but a correction made since has to go first: the panel says so.</summary>
+    private bool undoing;
+
+    private async Task Undo(GameSession s)
+    {
+        if (s.EndedEarlyAt is null && s.CorrectedSinceLastHand)
+        {
+            panel = null;
+            Open("adjust");
+            undoing = true;
+            return;
+        }
+        await Twice("undo", new(JudgeAction.Undo, s.Hands.Count));
+    }
+
     private void Open(string which)
     {
+        undoing = false;
         panel = panel == which ? null : which;
         asking = null;
         error = null;

@@ -119,7 +119,7 @@ public enum JudgeAction
     End,
     /// <summary>A penalty of <see cref="JudgeCall.Amount"/> points: it comes off the result, not the score at the table.</summary>
     Penalty,
-    /// <summary>Takes back the penalty or the sticks given at <see cref="JudgeCall.Given"/>.</summary>
+    /// <summary>Takes back the penalty, the sticks or the correction given at <see cref="JudgeCall.Given"/>.</summary>
     CancelPenalty,
     /// <summary>A small penalty at the table: <see cref="JudgeCall.Amount"/> points as sticks into the pool, for the next winner.</summary>
     PoolPenalty,
@@ -183,10 +183,13 @@ public sealed record LiveTable(int Number, IReadOnlyList<int> Scores, int Hands,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TablePenalty>? Penalties { get; init; }
 
+    /// <inheritdoc cref="TableResult.Played"/>
+    public bool Played { get; init; }
+
     public static LiveTable Of(int number, GameSession s, JudgeWanted? wanted = null)
     {
         var result = s.Hands.Count > 0 || s.Adjustments.Count > 0 || s.IsOver ? TableResult.Of(s) : null;
-        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties, Penalties = result?.Penalties };
+        return new(number, [.. s.Scores], s.Hands.Count, s.Position, s.IsOver, s.DrawCalled, result?.Points, result?.Places, wanted) { FormerPenalties = result?.FormerPenalties, Penalties = result?.Penalties, Played = result?.Played == true };
     }
 }
 

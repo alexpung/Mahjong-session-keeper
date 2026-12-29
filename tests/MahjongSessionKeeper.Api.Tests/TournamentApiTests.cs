@@ -1351,6 +1351,30 @@ public sealed class TournamentApiTests : IDisposable
     }
 
     [Fact]
+    public async Task A_judge_takes_a_correction_back_before_the_hand_is_undone()
+    {
+        var (code, judgeCode, seats) = await Playing();
+        var judge = Phone(judgeCode);
+        await Call(seats[2], code, new(PlayerAction.Win, 0, Mangan(null)));
+        await Judge(judge, code, new(JudgeAction.Adjust, 1, Seat: 0, Amount: -8000));
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.Undo, 1))).StatusCode);
+        var given = (await Table(seats[0], code)).Adjustments!.Single().At;
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: given))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: given))).StatusCode);
+
+        // Final scores go back together, once the game is open again.
+        await Judge(judge, code, new(JudgeAction.SetScores, 1, Scores: [10000, 20000, 30000, 40000]));
+        await Judge(judge, code, new(JudgeAction.Undo, 1));
+        Assert.Equal(HttpStatusCode.Conflict, (await Judge(judge, code, new(JudgeAction.Undo, 1))).StatusCode);
+        var table = await Table(seats[0], code);
+        Assert.True(table.Adjustments!.Count > 1);
+        await Judge(judge, code, new(JudgeAction.CancelPenalty, 1, Given: table.Adjustments[0].At));
+        Assert.Empty((await Table(seats[0], code)).Adjustments ?? []);
+        Assert.Equal(HttpStatusCode.NoContent, (await Judge(judge, code, new(JudgeAction.Undo, 1))).StatusCode);
+        Assert.Empty((await Table(seats[0], code)).Hands);
+    }
+
+    [Fact]
     public async Task The_organizer_has_a_record_of_what_the_judges_gave()
     {
         var (code, judgeCode, seats) = await Playing();

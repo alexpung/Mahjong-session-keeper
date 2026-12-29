@@ -55,7 +55,7 @@
 
         @if (adjusting)
         {
-            <AdjustSession Session="s" Changed="() => confirmingEnd = false" OnClose="() => adjusting = false" />
+            <AdjustSession Session="s" Changed="() => confirmingEnd = false" Undoing="undoing" OnClose="() => adjusting = undoing = false" />
         }
 
         @if (s.IsOver)
@@ -282,6 +282,9 @@
     private bool confirmingEnd;
     private bool adjusting;
 
+    /// <summary>The Adjust session menu was opened by an undo: a correction has to be taken back first.</summary>
+    private bool undoing;
+
     private string EndWarning => "Tap again to end the session (it stays saved on this phone)";
 
     private bool menuOpen;
@@ -441,7 +444,12 @@
 
     private async Task Undo()
     {
-        var gameId = Sessions.Current!.Id;
+        if (Sessions.Current!.CorrectedSinceLastHand)
+        {
+            adjusting = undoing = true;
+            return;
+        }
+        var gameId = Sessions.Current.Id;
         var last = Sessions.Current.Hands.Count - 1;
         Sessions.UndoLastHand();
         await Photos.RemoveAsync(gameId, last);

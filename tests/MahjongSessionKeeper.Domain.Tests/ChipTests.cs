@@ -135,6 +135,17 @@ public class ChipTests
     }
 
     [Fact]
+    public void A_winner_taken_below_zero_pays_the_other_winner()
+    {
+        var rules = Rules with { Chips = ChipRules.Tenhou with { Bust = 5 }, AllowNegativeScores = true };
+        // Ben wins two yakuman on Cat's discard, with Ann liable for them. Ann wins on it too, and is the first in turn.
+        var s = Win(Win(Start(rules), 1, 2, 0, yakuman: 2, pao: new(0, 2)), 0, 2, 0, also: true);
+        Assert.True(s.Scores[0] < 0 && s.Scores[2] < 0);
+        // Cat pays the first in turn, Ann; Ann pays Ben, the other winner.
+        Assert.Equal([0, 5, -5, 0], s.LastHandChips.ToArray());
+    }
+
+    [Fact]
     public void They_are_added_to_the_result_but_not_to_the_scores_or_the_places()
     {
         GameSession Played(int value) => Win(Start(Rules with { Chips = ChipRules.Tenhou with { Value = value } }), 1, 3, 3).EndNow(T0);
