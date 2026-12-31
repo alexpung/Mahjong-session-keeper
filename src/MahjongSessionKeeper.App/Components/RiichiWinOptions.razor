@@ -37,7 +37,7 @@
         {
             <label class="choice">
                 <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.FirstDraw)" @onchange="() => Toggle(RiichiBonus.FirstDraw)" />
-                <span>@(Dealer ? L.H("Tenhou: the dealer won on the initial deal", "天和：莊家配牌即和", "天和") : L.H("Chiihou: won on the first draw, with no calls", "地和：第一巡自摸和牌", "地和"))</span>
+                <span>@(EitherSeat ? L.H("Won on the first draw, with no calls: tenhou for the dealer, chiihou for others", "第一巡自摸和牌：莊家為天和，閒家為地和", "第一ツモで和了：親は天和、子は地和") : Dealer ? L.H("Tenhou: the dealer won on the initial deal", "天和：莊家配牌即和", "天和") : L.H("Chiihou: won on the first draw, with no calls", "地和：第一巡自摸和牌", "地和"))</span>
             </label>
         }
     }
@@ -61,7 +61,7 @@
                 <span>@L.H("Kanburi: won on the tile someone discarded after a kong", "槓振：和別家開槓後打出的牌", "槓振り：他家がカンした直後の捨て牌でロン")</span>
             </label>
         }
-        @if (Settings.Renhou && !Dealer && Closed && Context.Riichi == RiichiCall.None)
+        @if (Settings.Renhou && (!Dealer || EitherSeat) && Closed && Context.Riichi == RiichiCall.None)
         {
             <label class="choice">
                 <input type="checkbox" checked="@Context.Bonuses.HasFlag(RiichiBonus.Renhou)" @onchange="() => Toggle(RiichiBonus.Renhou)" />
@@ -130,6 +130,9 @@
     [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
     [Parameter] public bool SelfDrawn { get; set; }
     [Parameter] public bool Dealer { get; set; }
+
+    /// <summary>The hand is scored for the dealer and for the others at once.</summary>
+    [Parameter] public bool EitherSeat { get; set; }
 
     /// <summary>False once the hand has an open meld: riichi is then impossible.</summary>
     [Parameter] public bool Closed { get; set; } = true;

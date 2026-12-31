@@ -1,0 +1,43 @@
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* The ways to use the app, on the home page. Also in the page sent before the app loads (tools/prerender). *@
+<nav class="mode-cards" aria-label="@L.T("What to do", "選擇模式", "モードを選ぶ")">
+    @foreach (var card in Cards)
+    {
+        <a class="mode-card" href="@L.Link(card.Page)">
+            <span class="mode-art" aria-hidden="true">
+                @foreach (var tile in card.Tiles)
+                {
+                    <TileFace Tile="Tile.Parse(tile)" />
+                }
+            </span>
+            <span class="mode-text">
+                <strong>@L.H(card.Name.English, card.Name.Chinese, card.Name.Japanese)</strong>
+                <span>@L.H(card.About.English, card.About.Chinese, card.About.Japanese)</span>
+            </span>
+        </a>
+    }
+</nav>
+
+@code {
+    private sealed record Card(string Page, string[] Tiles, PublicPages.Wording Name, PublicPages.Wording About);
+
+    private static readonly Card[] Cards =
+    [
+        new("table", ["1z", "2z", "3z"],
+            new("Single table session", "單桌牌局", "1卓の対局"),
+            new("Keep score of a whole game, hand by hand. Friends can watch on their phones or a TV.",
+                "為整場牌局逐局記分，朋友可用手機或電視觀看。",
+                "対局の点数を1局ずつ記録。スマホやテレビで観戦もできます。")),
+        new("tournament", ["7z", "6z", "5z"],
+            new("Tournaments", "比賽", "大会"),
+            new("Play in, judge or organize a tournament with many tables.",
+                "參加、裁判或主辦多桌比賽。",
+                "多くの卓での大会に参加・審判・主催できます。")),
+        new("hand", ["2p", "3p", "4p"],
+            new("Single hand", "單手牌計分", "手牌の点数計算"),
+            new("Find out what one riichi hand is worth, for the dealer and a non-dealer.",
+                "計算一手日本麻雀牌的點數，同時顯示莊家及閒家。",
+                "リーチ麻雀の手牌が何点か、親と子の両方を計算します。")),
+    ];
+}

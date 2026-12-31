@@ -1,0 +1,294 @@
+@page "/hand"
+@page "/zh/hand"
+@page "/ja/hand"
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+@using MahjongSessionKeeper.Domain.Tiles
+@inject Detector Detector
+@inject IJSRuntime JS
+
+@* One riichi hand on its own: what it is worth to a non-dealer and to the dealer. Nothing is recorded. *@
+
+<PageTitle>@PublicPages.Title("hand", L.Mode)</PageTitle>
+
+<main class="page">
+    <header class="page-header with-back">
+        @if (step == Step.Entry)
+        {
+            <a class="back" href="@L.Link("")">‹ @L.H("Home", "主頁", "ホーム")</a>
+            <LanguagePicker />
+        }
+        else
+        {
+            <button type="button" class="link back" @onclick="Back">‹ @L.H("Back")</button>
+        }
+        <h1>@L.H("Single hand", "單手牌計分", "手牌の点数計算")</h1>
+        @if (step == Step.Entry)
+        {
+            <p>@L.H("How much is this riichi hand worth? See it for a non-dealer and for the dealer.", "這手日本麻雀牌值多少點？同時顯示閒家及莊家的點數。", "リーチ麻雀の手牌は何点？子と親の点数を両方表示します。")</p>
+        }
+    </header>
+
+    @if (step is Step.Entry or Step.Tiles or Step.Yaku)
+    {
+        <div class="preset-row how-won" role="group" aria-label="@L.T("How was it won?", "怎樣和牌？", "和了り方")">
+            <button type="button" class="preset @(selfDrawn ? "" : "on")" aria-pressed="@(!selfDrawn)" @onclick="() => SetSelfDrawn(false)">@L.H("Ron (discard)", "榮和（食出銃）", "ロン")</button>
+            <button type="button" class="preset @(selfDrawn ? "on" : "")" aria-pressed="@selfDrawn" @onclick="() => SetSelfDrawn(true)">@L.H("Tsumo (self-draw)", "自摸", "ツモ")</button>
+        </div>
+    }
+
+    @switch (step)
+    {
+        case Step.Entry:
+            <div class="choices entry-choices">
+                <button type="button" class="choice-button" @onclick="() => step = Step.Capture">
+                    <span>@L.H("Take a photo of the hand", "拍攝這手牌", "手牌の写真を撮る")</span>
+                    <small>@L.H("The tiles are read from the photo; you check them.", "從相片辨認牌，再由你核對。", "写真から牌を読み取り、あなたが確認します。")</small>
+                </button>
+                <label class="button choice-button @(reading ? "disabled" : "")">
+                    <span>@L.H("Choose a photo", "選擇相片", "写真を選ぶ")</span>
+                    <small>@L.H("One already taken, from the phone's photos or files.", "從手機的相片或檔案中選擇已拍的相片。", "スマホの写真やファイルから、撮影済みの写真を選びます。")</small>
+                    <input type="file" accept="image/*" class="visually-hidden" @ref="fileInput" @onchange="FromFileAsync" disabled="@reading" />
+                </label>
+                <button type="button" class="choice-button" @onclick="ByHand">
+                    <span>@L.H("Enter tiles by hand")</span>
+                    <small>@L.H("Tap the tiles in from a list.", "從牌表逐隻點選。", "一覧から牌を1枚ずつタップします。")</small>
+                </button>
+                <button type="button" class="choice-button" @onclick="() => step = Step.Yaku">
+                    <span>@L.H("Enter the yaku and fu", "輸入役及符數", "役と符を入力")</span>
+                    <small>@L.H("No tiles: tick the yaku, or give the han.", "不用輸入牌：選擇役，或直接輸入番數。", "牌の入力なし：役を選ぶか、翻数を入力します。")</small>
+                </button>
+            </div>
+            @if (reading)
+            {
+                <p class="hint" role="status">@L.H(readingStatus)</p>
+            }
+            @if (readError is not null)
+            {
+                <ErrorList Errors="[readError]" />
+            }
+            <div class="settings">
+                <fieldset class="settings-group">
+                    <legend>@L.H("Rules", "規則", "ルール")</legend>
+                    <label class="field">
+                        <span class="sub-label">@L.H("Players", "人數", "人数")</span>
+                        <select value="@table" @onchange="e => SetRulesAsync(Enum.Parse<RiichiTable>((string)e.Value!), preset)">
+                            @foreach (var t in Enum.GetValues<RiichiTable>())
+                            {
+                                <option value="@t">@RiichiText.TableName(L, t)</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span class="sub-label">@L.H("Rule preset", "規則預設", "ルールプリセット")</span>
+                        <select @key="Presets.Count" value="@(preset?.ToString() ?? "")" @onchange="e => SetRulesAsync(table, Enum.TryParse<RiichiPreset>((string)e.Value!, out var p) ? p : null)">
+                            <option value="">@L.T("Usual rules", "一般規則", "一般的なルール")</option>
+                            @foreach (var p in Presets)
+                            {
+                                <option value="@p">@RiichiText.PresetName(L, p)</option>
+                            }
+                        </select>
+                    </label>
+                    <p class="hint small">@RuleNote</p>
+                </fieldset>
+            </div>
+            break;
+
+        case Step.Capture:
+            <HandCapture OnDetected="r => { Detected(r); fromCamera = true; }" OnManual="ByHand" OnBack="Back" Title="@L.H("Single hand", "單手牌計分", "手牌の点数計算")" />
+            break;
+
+        case Step.Tiles:
+            <HandEditor Scoring="new SingleHandScoring(settings, selfDrawn, roundWind, seatWind, riichi)" SelfDrawn="selfDrawn" Photo="photo"
+                        RedFiveLimit="settings.RedFives" OnRedFives="RedFives" FindDora="true" OnIndicators="riichi.SetFromPhoto"
+                        ThreePlayers="settings.ThreePlayers" OnNorths="Norths">
+                <Options>
+                    <section class="riichi-options">
+                        <h2>@L.H("Winds", "場風及自風", "場風と自風")</h2>
+                        <div class="dora-row" role="group" aria-label="@L.T("Round wind", "場風", "場風")">
+                            <span class="sub-label">@L.H("Round wind", "場風", "場風")</span>
+                            @foreach (var wind in Winds)
+                            {
+                                <button type="button" class="tool-chip @(roundWind == wind ? "on" : "")" aria-pressed="@(roundWind == wind)" @onclick="() => roundWind = wind">@L.WindMark(wind)</button>
+                            }
+                        </div>
+                        <div class="dora-row" role="group" aria-label="@L.T("Seat wind of the non-dealer", "閒家的自風", "子の自風")">
+                            <span class="sub-label">@L.H("Seat wind of the non-dealer", "閒家的自風", "子の自風")</span>
+                            @foreach (var wind in Winds.Skip(1))
+                            {
+                                <button type="button" class="tool-chip @(seatWind == wind ? "on" : "")" aria-pressed="@(seatWind == wind)" @onclick="() => seatWind = wind">@L.WindMark(wind)</button>
+                            }
+                        </div>
+                        <p class="hint small">@L.H("The dealer's seat wind is always East, so a hand with winds can have other yaku as the dealer.", "莊家的自風必定是東，所以有風牌的手牌，莊家的役可能不同。", "親の自風は必ず東なので、風牌のある手は親だと役が変わることがあります。")</p>
+                    </section>
+                    <RiichiWinOptions Context="riichi" Settings="settings" SelfDrawn="selfDrawn" EitherSeat="true" Changed="StateHasChanged" />
+                </Options>
+                <Result Context="outcome">
+                    @if (outcome.Allowed)
+                    {
+                        <HandWorthPanel Scores="(BothSeats)outcome.Result" Settings="settings" SelfDrawn="selfDrawn" />
+                    }
+                    else
+                    {
+                        <h2>@L.H("No yaku", "無役", "役なし")</h2>
+                        <p class="hint small">@L.H(outcome.Note!)</p>
+                    }
+                </Result>
+            </HandEditor>
+            break;
+
+        case Step.Yaku:
+            <YakuFuPicker Settings="settings" SelfDrawn="selfDrawn" />
+            break;
+    }
+
+    @if (step is Step.Tiles or Step.Yaku)
+    {
+        <div class="actions another-hand">
+            <button type="button" @onclick="Another">@L.H("Another hand", "計另一手牌", "別の手牌を計算")</button>
+        </div>
+    }
+    @if (step == Step.Entry)
+    {
+        <p class="hint small terms-link"><a href="@L.Link("terms")">@L.H("Terms of use", "使用條款", "利用規約")</a> · <a href="@L.Link("privacy")">@L.H("Privacy", "私隱", "プライバシー")</a></p>
+
+        <VersionLine />
+    }
+</main>
+
+@code {
+    private enum Step { Entry, Capture, Tiles, Yaku }
+
+    private const string StorageKey = "msk.singleHandRules";
+
+    private Step step = Step.Entry;
+    private bool selfDrawn;
+    private Wind roundWind = Wind.East;
+    private Wind seatWind = Wind.South;
+    private RiichiContext riichi = new();
+
+    private RiichiTable table;
+    private RiichiPreset? preset; // null: the app's usual rules
+    private JapaneseSettings settings = JapaneseSettings.Default;
+
+    private DetectionResult? photo;
+    private bool fromCamera;
+    private ElementReference fileInput;
+    private bool reading;
+    private string readingStatus = "";
+    private string? readError;
+
+    private IReadOnlyList<RiichiPreset> Presets => JapaneseSettings.PresetsFor(table);
+
+    private IEnumerable<Wind> Winds => Enum.GetValues<Wind>().Take(settings.Players);
+
+    /// <summary>The rules in force that change what a hand is worth.</summary>
+    private string RuleNote
+    {
+        get
+        {
+            var s = settings;
+            return L.T(
+                $"Red fives: {s.RedFives}. Open tanyao: {(s.OpenTanyao ? "yes" : "no")}. 4 han 30 fu: {(s.KiriageMangan ? "8,000 (mangan)" : "7,700")}. 13 han: {(s.KazoeYakuman ? "yakuman" : "sanbaiman")}. Double yakuman: {(s.DoubleYakuman ? "yes" : "no")}.",
+                $"赤五：{s.RedFives} 張。食斷：{(s.OpenTanyao ? "有" : "無")}。4番30符：{(s.KiriageMangan ? "8,000（滿貫）" : "7,700")}。13番：{(s.KazoeYakuman ? "役滿" : "三倍滿")}。雙倍役滿：{(s.DoubleYakuman ? "有" : "無")}。",
+                $"赤ドラ{s.RedFives}枚。喰いタン{(s.OpenTanyao ? "あり" : "なし")}。4翻30符は{(s.KiriageMangan ? "8,000点（切り上げ満貫）" : "7,700点")}。13翻は{(s.KazoeYakuman ? "役満" : "三倍満")}。ダブル役満{(s.DoubleYakuman ? "あり" : "なし")}。");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if ((await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey))?.Split(':') is [var t, var p] && Enum.TryParse<RiichiTable>(t, out var savedTable))
+                Choose(savedTable, Enum.TryParse<RiichiPreset>(p, out var savedPreset) ? savedPreset : null);
+        }
+        catch (JSException) { }
+    }
+
+    private void Choose(RiichiTable newTable, RiichiPreset? newPreset)
+    {
+        table = Enum.IsDefined(newTable) ? newTable : RiichiTable.FourPlayers;
+        preset = newPreset is { } p && Presets.Contains(p) ? p : null;
+        settings = preset is not { } chosen ? JapaneseSettings.DefaultFor(table)
+            : table == RiichiTable.FourPlayers ? JapaneseSettings.For(chosen)
+            : JapaneseSettings.ForThreePlayers(chosen) with { Table = table };
+        if (!Winds.Contains(seatWind)) seatWind = Wind.South;
+        if (!Winds.Contains(roundWind)) roundWind = Wind.East;
+    }
+
+    private async Task SetRulesAsync(RiichiTable newTable, RiichiPreset? newPreset)
+    {
+        Choose(newTable, newPreset);
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey, $"{table}:{preset}");
+        }
+        catch (JSException) { }
+    }
+
+    /// <summary>What was ticked for the other way of winning goes.</summary>
+    private void SetSelfDrawn(bool value)
+    {
+        selfDrawn = value;
+        riichi.Bonuses &= value
+            ? ~(RiichiBonus.RobbingKong | RiichiBonus.RiichiDiscard | RiichiBonus.KongDiscard | RiichiBonus.Renhou)
+            : ~(RiichiBonus.AfterKong | RiichiBonus.FirstDraw);
+    }
+
+    private void ByHand()
+    {
+        photo = null;
+        riichi = new RiichiContext();
+        step = Step.Tiles;
+    }
+
+    private void Detected(DetectionResult result)
+    {
+        photo = result;
+        riichi = new RiichiContext();
+        step = Step.Tiles;
+    }
+
+    private void Another()
+    {
+        photo = null;
+        step = Step.Entry;
+    }
+
+    private void Back() => step = step == Step.Tiles && photo is not null && fromCamera ? Step.Capture : Step.Entry;
+
+    /// <summary>A photo chosen from the phone: read without opening the camera.</summary>
+    private async Task FromFileAsync()
+    {
+        reading = true;
+        readError = null;
+        readingStatus = "Loading the tile recogniser… (about 25 MB the first time)";
+        StateHasChanged();
+        try
+        {
+            await Detector.InitAsync();
+            readingStatus = "Recognising tiles…";
+            StateHasChanged();
+            Detected(await Detector.DetectFileInputAsync(fileInput));
+            fromCamera = false;
+        }
+        catch (JSException ex)
+        {
+            readError = $"Couldn't recognise the tiles: {ex.Message.Split('\n')[0]}";
+        }
+        finally
+        {
+            reading = false;
+        }
+    }
+
+    /// <summary>Three players: Norths set aside, read from the photo or taken out of the hand.</summary>
+    private void Norths(int count, bool fromPhoto) => riichi.NorthDora = Math.Min(4, fromPhoto ? count : riichi.NorthDora + count);
+
+    private void RedFives(IReadOnlyList<Tile> red, bool winning)
+    {
+        riichi.RedFives = Math.Min(red.Count, settings.RedFives);
+        riichi.RedWinning = winning;
+    }
+}

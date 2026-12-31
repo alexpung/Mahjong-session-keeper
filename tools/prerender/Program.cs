@@ -23,6 +23,8 @@ var template = File.ReadAllText(Path.Combine(root, "index.html"));
 var components = new Dictionary<string, Type>
 {
     [""] = typeof(HomeText),
+    ["table"] = typeof(TableText),
+    ["hand"] = typeof(HandText),
     ["guide"] = typeof(Guide),
     ["guide/tournament"] = typeof(TournamentGuide),
     ["tournament"] = typeof(TournamentsText),

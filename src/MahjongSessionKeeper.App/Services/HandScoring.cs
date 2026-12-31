@@ -132,6 +132,21 @@ public sealed class RiichiContext
     /// <summary>The red fives marked in the hand editor, one per red tile, and whether the winning tile is one.</summary>
     public List<Tile> RedTiles { get; } = [];
     public bool RedWinning { get; set; }
+
+    /// <summary>
+    /// The hand to score. Left out of what was entered: renhou where it can't apply (it is offered only when it can, but
+    /// melds come later), what is only for a discard on a self-draw, and red fives beyond the fives held.
+    /// </summary>
+    public RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning, bool selfDrawn, Wind seat, Wind round, JapaneseSettings settings)
+    {
+        var bonuses = Bonuses;
+        if (!settings.Renhou || selfDrawn || melds.Count > 0 || seat == Wind.East) bonuses &= ~RiichiBonus.Renhou;
+        if (selfDrawn) bonuses &= ~(RiichiBonus.RiichiDiscard | RiichiBonus.KongDiscard);
+        var fives = concealed.Concat(melds.SelectMany(m => m.Tiles)).Count(t => t.IsNumber && t.Rank == 5);
+        return new(concealed, melds, winning, selfDrawn, seat, round, Riichi, bonuses,
+            [.. Dora], Riichi == RiichiCall.None ? [] : [.. Ura], Math.Min(RedFives, fives),
+            settings.ThreePlayers, settings.ThreePlayers ? NorthDora : 0);
+    }
 }
 
 /// <summary>Riichi: yaku, han and fu, and the payments with honba and riichi sticks.</summary>
@@ -141,26 +156,11 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
 {
     private bool SelfDrawn => discarder is null;
 
-    /// <summary>
-    /// The bonuses ticked, less renhou where it can't apply (it is offered only when it can, but melds come later) and,
-    /// on a self-draw, those for a discard ticked before it was changed to one.
-    /// </summary>
-    private RiichiBonus Bonuses(IReadOnlyList<Meld> melds)
-    {
-        var bonuses = context.Bonuses;
-        if (!settings.Renhou || SelfDrawn || melds.Count > 0 || winner == session.DealerSeat) bonuses &= ~RiichiBonus.Renhou;
-        if (SelfDrawn) bonuses &= ~(RiichiBonus.RiichiDiscard | RiichiBonus.KongDiscard);
-        return bonuses;
-    }
-
     public RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning) =>
-        new(concealed, melds, winning, SelfDrawn, session.SeatWind(winner), session.Position.RoundWind, context.Riichi, Bonuses(melds),
-            [.. context.Dora], context.Riichi == RiichiCall.None ? [] : [.. context.Ura], context.RedFives,
-            settings.ThreePlayers, settings.ThreePlayers ? context.NorthDora : 0);
+        context.Hand(concealed, melds, winning, SelfDrawn, session.SeatWind(winner), session.Position.RoundWind, settings);
 
     public override IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
-        WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault()).Validate()
-            .Where(e => !e.StartsWith("The hand doesn't hold", StringComparison.Ordinal)).ToList());
+        WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault()).Validate());
 
     public override IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
         RiichiScorer.WinningTiles(concealed, melds, settings.ThreePlayers);
@@ -168,9 +168,6 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
     public override HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning)
     {
         var hand = Hand(concealed, melds, winning);
-        // Red fives can't be more than the fives held; the stepper may still be above that for a moment.
-        var fives = hand.AllTiles.Count(t => t.IsNumber && t.Rank == 5);
-        if (hand.RedFives > fives) hand = hand with { RedFives = fives };
         if (hand.Validate().Count > 0 || !RiichiScorer.IsComplete(hand)) return null;
         var score = RiichiScorer.Score(hand, settings);
         var position = session.Position;
@@ -180,15 +177,10 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
             ? payments?.Invoke(score.Value, riichi[winner]) ?? DeltaParts.OfWin(score.BasePoints, winner, discarder, position, riichi, settings)
             : null;
         var points = score.IsValid ? RiichiPoints.HandPayments(score.BasePoints, winner, discarder, position.Dealer, settings)[winner] : 0;
-        var lines = score.Yaku.Select(y => y.Number switch
-        {
-            RiichiScore.YakumanKind => new OutcomeLine(y.Name, 1, y.Value == 1 ? "Yakuman" : "Double yakuman", y.Value == 1 ? "役滿" : "雙倍役滿", y.Value == 1 ? "役満" : "ダブル役満"),
-            _ => new OutcomeLine(y.Name, y.Number == RiichiScore.DoraKind ? y.Count : 1, $"{y.Value} han", $"{y.Value}番", $"{y.Value}翻"),
-        }).ToList();
         return new HandOutcome(
             score.IsValid, score.IsValid ? score.BasePoints * 100L + score.Value.Han : -1,
             score.IsValid ? ($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点") : ("No yaku", "無役", "役なし"),
-            lines, score.Note, parts?.Total,
+            Lines(score), score.Note, parts?.Total,
             score.IsValid ? ($"{points:N0}", $"{points:N0}", $"{points:N0}") : ("–", "–", "–"),
             new ScoredRiichiHand(hand, score))
         {
@@ -198,6 +190,56 @@ public sealed class RiichiHandScoring(GameSession session, JapaneseSettings sett
         };
     }
 
-    public override string NotAWin =>
+    /// <summary>The yaku and dora of a score, each with its worth.</summary>
+    public static IReadOnlyList<OutcomeLine> Lines(RiichiScore score) =>
+    [
+        .. score.Yaku.Select(y => y.Number switch
+        {
+            RiichiScore.YakumanKind => new OutcomeLine(y.Name, 1, y.Value == 1 ? "Yakuman" : "Double yakuman", y.Value == 1 ? "役滿" : "雙倍役滿", y.Value == 1 ? "役満" : "ダブル役満"),
+            _ => new OutcomeLine(y.Name, y.Number == RiichiScore.DoraKind ? y.Count : 1, $"{y.Value} han", $"{y.Value}番", $"{y.Value}翻"),
+        }),
+    ];
+
+    public const string NotAWinText =
         "These tiles don't form a winning hand (4 sets and a pair, Seven Pairs or Thirteen Orphans). Check for missing or wrong tiles, and mark declared melds.";
+
+    public override string NotAWin => NotAWinText;
+}
+
+/// <summary>A riichi hand on its own, scored both for a non-dealer and for the dealer, whose seat wind is East.</summary>
+/// <param name="NonDealer">Null when it has no yaku in that seat.</param>
+/// <param name="Dealer">Null when it has no yaku in that seat.</param>
+public sealed record BothSeats(RiichiScore? NonDealer, RiichiScore? Dealer);
+
+/// <summary>Riichi without a session: one hand, for the single hand page.</summary>
+/// <param name="seatWind">The winner's wind when they aren't the dealer.</param>
+public sealed class SingleHandScoring(JapaneseSettings settings, bool selfDrawn, Wind roundWind, Wind seatWind, RiichiContext context) : HandScoring
+{
+    public override IReadOnlyList<string> Problems(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        WithoutWinningTile(Hand(concealed, melds, concealed.FirstOrDefault(), seatWind).Validate());
+
+    private RiichiHand Hand(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning, Wind seat) =>
+        context.Hand(concealed, melds, winning, selfDrawn, seat, roundWind, settings);
+
+    public override IReadOnlyList<Tile> WinningTiles(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds) =>
+        RiichiScorer.WinningTiles(concealed, melds, settings.ThreePlayers);
+
+    public override HandOutcome? Score(IReadOnlyList<Tile> concealed, IReadOnlyList<Meld> melds, Tile winning)
+    {
+        var hand = Hand(concealed, melds, winning, seatWind);
+        if (hand.Validate().Count > 0 || !RiichiScorer.IsComplete(hand)) return null;
+        var others = RiichiScorer.Score(hand, settings);
+        var dealers = RiichiScorer.Score(Hand(concealed, melds, winning, Wind.East), settings);
+        var both = new BothSeats(others.IsValid ? others : null, dealers.IsValid ? dealers : null);
+        var worth = $"{Points(both.NonDealer, false)} / {Points(both.Dealer, true)}";
+        return new HandOutcome(others.IsValid || dealers.IsValid, Rank(both.NonDealer) + Rank(both.Dealer), ("", "", ""), [], others.Note, null,
+            (worth, worth, worth), both);
+    }
+
+    private string Points(RiichiScore? score, bool dealer) =>
+        score is null ? "–" : HandWorth.Of(score.BasePoints, dealer, selfDrawn, settings).Points.ToString("N0");
+
+    private static long Rank(RiichiScore? score) => score is null ? -1 : score.BasePoints * 100L + score.Value.Han;
+
+    public override string NotAWin => RiichiHandScoring.NotAWinText;
 }
