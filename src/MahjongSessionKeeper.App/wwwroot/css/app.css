@@ -818,7 +818,8 @@ label.button {
     width: 2.6rem;
     aspect-ratio: 3 / 4;
     border-radius: 0.3rem;
-    background: url(../tiles/front.svg) center / 100% 100% no-repeat;
+    /* The colour stands in until the picture has loaded: without it the face floats on the page. */
+    background: #f4efeb url(../tiles/front.svg) center / 100% 100% no-repeat;
     box-shadow: 0 0.18rem 0 #b9ad8c, 0 0.25rem 0.35rem rgba(0, 0, 0, 0.35);
     user-select: none;
     vertical-align: top;
@@ -3898,52 +3899,23 @@ a.guest-patterns-button {
     margin-top: 1.25rem;
 }
 
-.hand-worth {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.6rem;
+.seat-pick {
+    margin-bottom: 1rem;
 }
 
-.worth-side {
-    min-width: 0;
-    padding: 0.7rem 0.75rem;
-    border: 1px solid #3b5f56;
-    border-radius: var(--radius);
-    background: var(--surface-2);
-}
-
-    .worth-side.dealer {
-        border-color: var(--accent);
+    .seat-pick .preset {
+        flex-basis: 0;
+        padding-inline: 0.3rem;
     }
 
-    .score-preview .worth-side h2 {
-        font-size: 0.95rem;
+    .seat-pick small {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 400;
     }
 
-    .worth-side p {
-        margin: 0.15rem 0 0;
-    }
-
-    .worth-side .worth-points {
-        font-size: 1.9rem;
-        font-weight: 700;
-        line-height: 1.2;
-        font-variant-numeric: tabular-nums;
-    }
-
-        .worth-side .worth-points.none {
-            font-size: 1.3rem;
-            color: var(--muted);
-        }
-
-    .worth-side .worth-paid {
-        font-size: 0.85rem;
-        color: var(--muted);
-    }
-
-.worth-yaku {
-    margin: 0.4rem 0 0;
-    font-size: 0.95rem;
+.hand-worth p {
+    margin: 0.2rem 0 0;
 }
 
 .yaku-fu {

@@ -8,7 +8,7 @@
 @inject Detector Detector
 @inject IJSRuntime JS
 
-@* One riichi hand on its own: what it is worth to a non-dealer and to the dealer. Nothing is recorded. *@
+@* One riichi hand on its own: what it is worth in the winner's seat. Nothing is recorded. *@
 
 <PageTitle>@PublicPages.Title("hand", L.Mode)</PageTitle>
 
@@ -26,7 +26,7 @@
         <h1>@L.H("Single hand", "單手牌計分", "手牌の点数計算")</h1>
         @if (step == Step.Entry)
         {
-            <p>@L.H("How much is this riichi hand worth? See it for a non-dealer and for the dealer.", "這手日本麻雀牌值多少點？同時顯示閒家及莊家的點數。", "リーチ麻雀の手牌は何点？子と親の点数を両方表示します。")</p>
+            <p>@L.H("How much is this riichi hand worth?", "這手日本麻雀牌值多少點？", "このリーチ麻雀の手牌は何点？")</p>
         }
     </header>
 
@@ -35,6 +35,21 @@
         <div class="preset-row how-won" role="group" aria-label="@L.T("How was it won?", "怎樣和牌？", "和了り方")">
             <button type="button" class="preset @(selfDrawn ? "" : "on")" aria-pressed="@(!selfDrawn)" @onclick="() => SetSelfDrawn(false)">@L.H("Ron (discard)", "榮和（食出銃）", "ロン")</button>
             <button type="button" class="preset @(selfDrawn ? "on" : "")" aria-pressed="@selfDrawn" @onclick="() => SetSelfDrawn(true)">@L.H("Tsumo (self-draw)", "自摸", "ツモ")</button>
+        </div>
+        <div class="seat-pick">
+            <span class="sub-label" id="seat-wind">@L.H("Seat wind", "自風", "自風")</span>
+            <div class="preset-row" role="group" aria-labelledby="seat-wind">
+                @foreach (var wind in Winds)
+                {
+                    <button type="button" class="preset @(seatWind == wind ? "on" : "")" aria-pressed="@(seatWind == wind ? "true" : "false")" @onclick="() => seatWind = wind">
+                        @L.H($"{wind}", $"{Lang.WindChar(wind)}", $"{Lang.WindChar(wind)}")
+                        @if (wind == Wind.East)
+                        {
+                            <small>@L.H("dealer", "莊家", "親")</small>
+                        }
+                    </button>
+                }
+            </div>
         </div>
     }
 
@@ -105,29 +120,20 @@
                         ThreePlayers="settings.ThreePlayers" OnNorths="Norths">
                 <Options>
                     <section class="riichi-options">
-                        <h2>@L.H("Winds", "場風及自風", "場風と自風")</h2>
+                        <h2>@L.H("Round wind", "場風", "場風")</h2>
                         <div class="dora-row" role="group" aria-label="@L.T("Round wind", "場風", "場風")">
-                            <span class="sub-label">@L.H("Round wind", "場風", "場風")</span>
                             @foreach (var wind in Winds)
                             {
                                 <button type="button" class="tool-chip @(roundWind == wind ? "on" : "")" aria-pressed="@(roundWind == wind)" @onclick="() => roundWind = wind">@L.WindMark(wind)</button>
                             }
                         </div>
-                        <div class="dora-row" role="group" aria-label="@L.T("Seat wind of the non-dealer", "閒家的自風", "子の自風")">
-                            <span class="sub-label">@L.H("Seat wind of the non-dealer", "閒家的自風", "子の自風")</span>
-                            @foreach (var wind in Winds.Skip(1))
-                            {
-                                <button type="button" class="tool-chip @(seatWind == wind ? "on" : "")" aria-pressed="@(seatWind == wind)" @onclick="() => seatWind = wind">@L.WindMark(wind)</button>
-                            }
-                        </div>
-                        <p class="hint small">@L.H("The dealer's seat wind is always East, so a hand with winds can have other yaku as the dealer.", "莊家的自風必定是東，所以有風牌的手牌，莊家的役可能不同。", "親の自風は必ず東なので、風牌のある手は親だと役が変わることがあります。")</p>
                     </section>
-                    <RiichiWinOptions Context="riichi" Settings="settings" SelfDrawn="selfDrawn" EitherSeat="true" Changed="StateHasChanged" />
+                    <RiichiWinOptions Context="riichi" Settings="settings" SelfDrawn="selfDrawn" Dealer="seatWind == Wind.East" Changed="StateHasChanged" />
                 </Options>
                 <Result Context="outcome">
                     @if (outcome.Allowed)
                     {
-                        <HandWorthPanel Scores="(BothSeats)outcome.Result" Settings="settings" SelfDrawn="selfDrawn" />
+                        <HandWorthPanel Score="(RiichiScore)outcome.Result" Settings="settings" SelfDrawn="selfDrawn" Seat="seatWind" />
                     }
                     else
                     {
@@ -139,7 +145,7 @@
             break;
 
         case Step.Yaku:
-            <YakuFuPicker Settings="settings" SelfDrawn="selfDrawn" />
+            <YakuFuPicker Settings="settings" SelfDrawn="selfDrawn" Seat="seatWind" />
             break;
     }
 

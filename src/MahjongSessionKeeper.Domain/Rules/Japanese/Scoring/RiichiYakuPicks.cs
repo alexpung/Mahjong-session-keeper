@@ -9,7 +9,7 @@ namespace MahjongSessionKeeper.Domain.Rules.Japanese.Scoring;
 public static class RiichiYakuPicks
 {
     /// <summary>The yaku to pick from: menzen tsumo is left out, as a closed tsumo always has it.</summary>
-    public static IReadOnlyList<YakuInfo> Choices(bool selfDrawn, bool open, JapaneseSettings settings)
+    public static IReadOnlyList<YakuInfo> Choices(bool selfDrawn, bool open, bool dealer, JapaneseSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         return
@@ -18,6 +18,8 @@ public static class RiichiYakuPicks
                 y != RiichiYaku.MenzenTsumo && y != RiichiYaku.Renhou
                 && (open ? y.OpenHan > 0 : y.ClosedHan > 0)
                 && !(open && y == RiichiYaku.Tanyao && !settings.OpenTanyao)
+                // A win on the first draw is tenhou for the dealer and chiihou for the others.
+                && y != (dealer ? RiichiYaku.Chiihou : RiichiYaku.Tenhou)
                 && !(selfDrawn ? RonOnly : TsumoOnly).Contains(y)
                 // Without double yakuman these are the same as the plain ones.
                 && (settings.DoubleYakuman || !Doubles.Contains(y))),
@@ -54,14 +56,11 @@ public static class RiichiYakuPicks
 
     /// <summary>The score of these picks: as a hand with their tiles would score.</summary>
     /// <param name="dora">All the dora: ura dora, red fives and Norths set aside too.</param>
-    /// <param name="dealer">Whose hand it is; null for either. A win on the first draw is tenhou for the dealer and chiihou for the others, whichever was ticked.</param>
-    public static RiichiScore Score(IReadOnlyCollection<YakuInfo> picks, bool selfDrawn, bool open, int dora, int fu, JapaneseSettings settings, bool? dealer = null)
+    public static RiichiScore Score(IReadOnlyCollection<YakuInfo> picks, bool selfDrawn, bool open, int dora, int fu, JapaneseSettings settings)
     {
         ArgumentNullException.ThrowIfNull(picks);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentOutOfRangeException.ThrowIfNegative(dora);
-        if (dealer is { } east)
-            picks = [.. picks.Select(y => y == RiichiYaku.Tenhou || y == RiichiYaku.Chiihou ? east ? RiichiYaku.Tenhou : RiichiYaku.Chiihou : y)];
         // In the order a score lists them.
         var yaku = RiichiYaku.All.Where(picks.Contains).ToList();
 

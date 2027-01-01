@@ -6,7 +6,7 @@ A mobile web app for keeping score in mahjong sessions. It's built with Blazor W
 
 **Home page:** three cards: a single table session (`/table`), tournaments (`/tournament`) and a single hand (`/hand`).
 
-**Single hand (`/hand`, riichi only):** what one hand is worth, for a non-dealer and for the dealer side by side, with who pays. Enter it from a photo, tile by tile, or as its yaku (or han) and fu. Nothing is recorded. Honba and riichi sticks are left out.
+**Single hand (`/hand`, riichi only):** what one hand is worth in the chosen seat (East is the dealer), with who pays. Enter it from a photo, tile by tile, or as its yaku (or han) and fu. Nothing is recorded. Honba and riichi sticks are left out.
 
 **What it does now (Zung Jung):** (with **Voice** on in Display control, the win screen calls out each pattern in Cantonese)
 1. **Settings:** choose the ruleset, then set the discard payout (everyone pays the same, or everyone pays up to a cap, default 25, and the discarder pays the rest), the Chicken Hand value (1, 0 or not allowed), the session length (1–4 rounds of 4 hands, or a custom number up to 16, or a time limit), the starting chips, and whether play continues below zero.

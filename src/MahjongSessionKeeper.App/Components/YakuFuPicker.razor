@@ -1,5 +1,6 @@
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
 
 @* A riichi hand entered without its tiles: the yaku ticked, or just the han, with the fu. The worth shows at once. *@
 <section class="yaku-fu">
@@ -42,12 +43,13 @@
                 }
             </div>
         }
-        @if (Scores is not { NonDealer: null, Dealer: null })
+        @if (Score.IsValid)
         {
             @* The list is long: the points stay in view while ticking. The panel below says it to screen readers. *@
             <p class="worth-bar" aria-hidden="true">
-                <span>@L.H("Non-dealer", "閒家", "子") <strong>@Points(Scores.NonDealer, false)</strong></span>
-                <span>@L.H("Dealer", "莊家", "親") <strong>@Points(Scores.Dealer, true)</strong></span>
+                @{ var points = HandWorth.Of(Score.BasePoints, Seat == Wind.East, SelfDrawn, Settings).Points; }
+                <strong>@L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点")</strong>
+                <span>@RiichiText.HanFu(L, Score.Value, Settings)</span>
             </p>
         }
         <div class="field">
@@ -81,13 +83,13 @@
     }
 
     <div class="score-preview">
-        @if (Scores is { NonDealer: null, Dealer: null })
+        @if (!hanOnly && !Score.IsValid)
         {
             <p class="hint">@(dora > 0 ? L.H("Tick at least one yaku. Dora alone don't make a win.", "請選擇最少一個役。只有寶牌不能和牌。", "役を1つ以上選んでください。ドラだけでは和了できません。") : L.H("Tick the yaku in the hand to see what it is worth.", "選擇這手牌的役，便會顯示點數。", "手牌の役を選ぶと点数が表示されます。"))</p>
         }
         else
         {
-            <HandWorthPanel Scores="Scores" Settings="Settings" SelfDrawn="SelfDrawn" />
+            <HandWorthPanel Score="Score" Settings="Settings" SelfDrawn="SelfDrawn" Seat="Seat" />
         }
     </div>
 </section>
@@ -95,6 +97,9 @@
 @code {
     [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
     [Parameter] public bool SelfDrawn { get; set; }
+
+    /// <summary>The winner's seat; East is the dealer.</summary>
+    [Parameter] public Wind Seat { get; set; }
 
     private const int MostDora = 30;
 
@@ -117,10 +122,10 @@
         DropUnfit();
     }
 
-    /// <summary>What can't be in an open hand, on a tsumo or on a ron doesn't stay picked.</summary>
+    /// <summary>What can't be in an open hand, in this seat, on a tsumo or on a ron doesn't stay picked.</summary>
     private void DropUnfit()
     {
-        var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Settings);
+        var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Seat == Wind.East, Settings);
         picks = [.. picks.Where(choices.Contains)];
     }
 
@@ -128,7 +133,7 @@
     {
         get
         {
-            var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Settings);
+            var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Seat == Wind.East, Settings);
             return from g in choices.GroupBy(y => y.IsYakuman ? 0 : open ? y.OpenHan : y.ClosedHan)
                    orderby g.Key == 0 ? int.MaxValue : g.Key
                    select (g.Key == 0 ? L.H("Yakuman", "役滿", "役満") : L.H($"{g.Key} han", $"{g.Key} 番", $"{g.Key}翻"), (IReadOnlyList<YakuInfo>)[.. g]);
@@ -141,23 +146,16 @@
     private int[] FuChoices => hanOnly ? [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110] : [30, 40, 50, 60, 70, 80, 90, 100, 110];
 
     /// <summary>From 5 han the fu no longer matter.</summary>
-    private bool NeedsFu => hanOnly ? han is > 0 and < 5 : Picked(null) is { Value: { Yakuman: 0, Han: < 5 } };
+    private bool NeedsFu => hanOnly ? han is > 0 and < 5 : Score is { Value: { Yakuman: 0, Han: < 5 } };
 
-    private RiichiScore Picked(bool? dealer) => RiichiYakuPicks.Score(picks, SelfDrawn, open, dora, fu, Settings, dealer);
-
-    private BothSeats Scores
+    /// <summary>The hand as entered. From the han alone it lists no yaku.</summary>
+    private RiichiScore Score
     {
         get
         {
-            if (!hanOnly) return new(Valid(Picked(false)), Valid(Picked(true)));
+            if (!hanOnly) return RiichiYakuPicks.Score(picks, SelfDrawn, open, dora, fu, Settings);
             var value = han < 0 ? new RiichiValue(0, 0, -han) : new RiichiValue(han, han < 5 ? fu : 30);
-            var score = new RiichiScore([], value, RiichiPoints.BasePoints(value, Settings), RiichiPoints.Limit(value, Settings), null);
-            return new(score, score);
+            return new RiichiScore([], value, RiichiPoints.BasePoints(value, Settings), RiichiPoints.Limit(value, Settings), null);
         }
     }
-
-    private string Points(RiichiScore? score, bool dealer) =>
-        score is null ? "–" : HandWorth.Of(score.BasePoints, dealer, SelfDrawn, Settings).Points.ToString("N0");
-
-    private static RiichiScore? Valid(RiichiScore score) => score.IsValid ? score : null;
 }

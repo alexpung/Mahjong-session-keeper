@@ -59,11 +59,10 @@ public class RiichiYakuPicksTests
     [Fact]
     public void Tenhou_is_the_dealers_and_chiihou_the_others()
     {
-        foreach (var ticked in new[] { RiichiYaku.Tenhou, RiichiYaku.Chiihou })
-        {
-            Assert.Equal(["Tenhou"], RiichiYakuPicks.Score([ticked], true, false, 0, 30, Rules, dealer: true).Names);
-            Assert.Equal(["Chiihou"], RiichiYakuPicks.Score([ticked], true, false, 0, 30, Rules, dealer: false).Names);
-        }
+        var dealers = RiichiYakuPicks.Choices(selfDrawn: true, open: false, dealer: true, Rules);
+        var others = RiichiYakuPicks.Choices(selfDrawn: true, open: false, dealer: false, Rules);
+        Assert.Equal([RiichiYaku.Tenhou], dealers.Except(others));
+        Assert.Equal([RiichiYaku.Chiihou], others.Except(dealers));
     }
 
     /// <summary>
@@ -89,7 +88,7 @@ public class RiichiYakuPicksTests
                     Assert.True(RiichiYakuPicks.Compatible(a, b), $"{a.Name} + {b.Name}: {string.Join(" ", hand.AllTiles)}");
                 }
 
-            var choices = RiichiYakuPicks.Choices(hand.SelfDrawn, !hand.IsClosed, rules);
+            var choices = RiichiYakuPicks.Choices(hand.SelfDrawn, !hand.IsClosed, hand.IsDealer, rules);
             IReadOnlyList<YakuInfo> picks = [];
             foreach (var y in found.Where(y => y != RiichiYaku.MenzenTsumo))
             {

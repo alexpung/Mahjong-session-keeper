@@ -1,78 +1,52 @@
 @using MahjongSessionKeeper.Domain.Rules.Japanese
 @using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
 
-@* What one riichi hand is worth, for a non-dealer and for the dealer side by side, and who pays it. *@
+@* What one riichi hand is worth in the winner's seat, and who pays it. *@
+@{ var worth = HandWorth.Of(Score.BasePoints, Dealer, SelfDrawn, Settings); }
 <div class="hand-worth" role="status">
-    @foreach (var dealer in new[] { false, true })
-    {
-        var score = dealer ? Scores.Dealer : Scores.NonDealer;
-        <section class="worth-side @(dealer ? "dealer" : "")">
-            <h2>@(dealer ? L.H("Dealer", "莊家", "親") : L.H("Non-dealer", "閒家", "子"))</h2>
-            @if (score is null)
-            {
-                <p class="worth-points none">@L.H("No yaku", "無役", "役なし")</p>
-                <p class="hint small">@L.H("The hand can't win in this seat.", "在這個座位不能和牌。", "この席では和了できません。")</p>
-            }
-            else
-            {
-                var worth = HandWorth.Of(score.BasePoints, dealer, SelfDrawn, Settings);
-                <p class="worth-points">@worth.Points.ToString("N0")</p>
-                <p class="score-subtitle">@RiichiText.HanFu(L, score.Value, Settings)</p>
-                <p class="worth-paid">
-                    @if (worth.FromEach is not { } each)
-                    {
-                        @L.H("Ron: the discarder pays it all", "榮和：放銃者全付", "ロン：放銃者が全額")
-                    }
-                    else if (worth.FromDealer is { } fromDealer)
-                    {
-                        @(Settings.ThreePlayers
-                            ? L.H($"Tsumo: dealer pays {fromDealer:N0}, the other {each:N0}", $"自摸：莊家付 {fromDealer:N0}，閒家付 {each:N0}", $"ツモ：親 {fromDealer:N0}、子 {each:N0}")
-                            : L.H($"Tsumo: dealer pays {fromDealer:N0}, others {each:N0} each", $"自摸：莊家付 {fromDealer:N0}，閒家各付 {each:N0}", $"ツモ：親 {fromDealer:N0}、子 {each:N0} ずつ"))
-                    }
-                    else
-                    {
-                        @L.H($"Tsumo: everyone pays {each:N0}", $"自摸：各付 {each:N0}", $"ツモ：{each:N0} オール")
-                    }
-                </p>
-            }
-        </section>
-    }
+    <h2>@L.H($"{worth.Points:N0} points", $"{worth.Points:N0} 點", $"{worth.Points:N0}点")</h2>
+    <p class="score-subtitle">@RiichiText.HanFu(L, Score.Value, Settings)</p>
+    <p>
+        @if (worth.FromEach is not { } each)
+        {
+            @L.H("Ron: the discarder pays it all.", "榮和：放銃者全付。", "ロン：放銃者が全額を払います。")
+        }
+        else if (worth.FromDealer is { } fromDealer)
+        {
+            @(Settings.ThreePlayers
+                ? L.H($"Tsumo: the dealer pays {fromDealer:N0} and the other player {each:N0}.", $"自摸：莊家付 {fromDealer:N0}，另一閒家付 {each:N0}。", $"ツモ：親が{fromDealer:N0}点、もう1人の子が{each:N0}点を払います。")
+                : L.H($"Tsumo: the dealer pays {fromDealer:N0} and the others {each:N0} each.", $"自摸：莊家付 {fromDealer:N0}，其他閒家各付 {each:N0}。", $"ツモ：親が{fromDealer:N0}点、他の子が{each:N0}点ずつ払います。"))
+        }
+        else
+        {
+            @L.H($"Tsumo: everyone pays {each:N0}.", $"自摸：各付 {each:N0}。", $"ツモ：{each:N0}点オール。")
+        }
+    </p>
 </div>
-@if (SameYaku)
+@if (Score.Yaku.Count > 0)
 {
-    @YakuList(Scores.NonDealer!)
+    <ul class="patterns">
+        @foreach (var line in RiichiHandScoring.Lines(Score))
+        {
+            <li><span>@L.H(line.Name)@(line.Count > 1 ? $" ×{line.Count}" : "")</span><span>@L.H(line.En, line.Zh, line.Ja)</span></li>
+        }
+    </ul>
 }
-else
+@if (Score.Note is { } note)
 {
-    @if (Scores.NonDealer is { } others)
-    {
-        <h3 class="worth-yaku">@L.H("Yaku for a non-dealer", "閒家的役", "子の役")</h3>
-        @YakuList(others)
-    }
-    @if (Scores.Dealer is { } dealers)
-    {
-        <h3 class="worth-yaku">@L.H("Yaku for the dealer", "莊家的役", "親の役")</h3>
-        @YakuList(dealers)
-    }
+    <p class="hint small">@L.H(note)</p>
 }
-<p class="hint small">@L.H("Without honba and riichi sticks.", "未計本場及立直棒。", "本場と供託は含みません。")</p>
+<p class="hint small">@L.H($"{Seat} seat ({(Dealer ? "dealer" : "non-dealer")}). Without honba and riichi sticks.", $"{Lang.WindChar(Seat)}家（{(Dealer ? "莊家" : "閒家")}）。未計本場及立直棒。", $"{Lang.WindChar(Seat)}家（{(Dealer ? "親" : "子")}）。本場と供託は含みません。")</p>
 
 @code {
-    [Parameter, EditorRequired] public BothSeats Scores { get; set; } = default!;
+    /// <summary>A score with a yaku.</summary>
+    [Parameter, EditorRequired] public RiichiScore Score { get; set; } = default!;
     [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
     [Parameter] public bool SelfDrawn { get; set; }
 
-    private bool SameYaku => Scores is { NonDealer: { } a, Dealer: { } b } && a.Yaku.SequenceEqual(b.Yaku);
+    /// <summary>The winner's seat; East is the dealer.</summary>
+    [Parameter] public Wind Seat { get; set; }
 
-    private RenderFragment YakuList(RiichiScore score) =>
-        @<ul class="patterns">
-            @foreach (var line in RiichiHandScoring.Lines(score))
-            {
-                <li><span>@L.H(line.Name)@(line.Count > 1 ? $" ×{line.Count}" : "")</span><span>@L.H(line.En, line.Zh, line.Ja)</span></li>
-            }
-            @if (score.Note is { } note)
-            {
-                <li class="hint small">@L.H(note)</li>
-            }
-        </ul>;
+    private bool Dealer => Seat == Wind.East;
 }
