@@ -250,6 +250,23 @@ public static class HandAssembler
         rows.RemoveAll(r => r.Count == 0);
     }
 
+    /// <summary>A box under this share of a hand tile's area is no tile someone could have meant for the hand.</summary>
+    public const double TinyStray = 0.4;
+
+    /// <summary>
+    /// The strays worth showing: those about as big as the hand's tiles. Much smaller boxes are tiles far off,
+    /// or no tiles at all, such as the letters in a screenshot.
+    /// </summary>
+    public static IReadOnlyList<int> StraysToShow(IReadOnlyList<Detection> detections, IReadOnlyList<DetectedTile> arranged, IReadOnlyList<int> strays)
+    {
+        ArgumentNullException.ThrowIfNull(detections);
+        ArgumentNullException.ThrowIfNull(arranged);
+        ArgumentNullException.ThrowIfNull(strays);
+        if (arranged.Count == 0) return strays;
+        var handTile = arranged.Select(t => Area(detections[t.DetectionIndex])).Order().ElementAt(arranged.Count / 2);
+        return [.. strays.Where(i => Area(detections[i]) >= TinyStray * handTile)];
+    }
+
     /// <summary>
     /// Finds declared melds in an arranged hand: around each sideways tile, an exposed kong
     /// (4 identical), pung (3 identical) or chow (3 in sequence); and a separate group of exactly

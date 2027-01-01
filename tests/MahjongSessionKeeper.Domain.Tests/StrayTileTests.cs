@@ -271,4 +271,21 @@ public class StrayTileTests
         Assert.Equal(Meld.Kong(Tile.Parse("1z")) with { Concealed = true }, Assert.Single(melds).Meld);
         Assert.Equal(4, melds[0].Tiles.Count);
     }
+
+    [Fact]
+    public void Letters_in_a_screenshot_are_not_shown_as_tiles_left_out()
+    {
+        // A screenshot of the app: the hand's tiles, a tile drawn under them, and two letters read as tiles.
+        var detections = Enumerable.Range(1, 9).Select(n => new Detection($"{n}m", 0.95, 60 + 58 * n, 640, 58, 80))
+            .Append(new Detection("7z", 0.95, 48, 1103, 89, 121))
+            .Append(new Detection("4p", 0.95, 265, 141, 32, 34))
+            .Append(new Detection("8s", 0.72, 293, 897, 36, 26))
+            .ToList();
+
+        var arranged = HandAssembler.Arrange(detections, out var strays, 1390);
+
+        Assert.Equal(9, arranged.Count);
+        Assert.Equal([9, 10, 11], strays);
+        Assert.Equal([9], HandAssembler.StraysToShow(detections, arranged, strays));
+    }
 }

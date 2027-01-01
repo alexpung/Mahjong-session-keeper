@@ -396,7 +396,7 @@
                     dora.Count == 1 && ura.Count == 1 && HandAssembler.InOneRow(detections[dora[0]], detections[ura[0]]));
         }
         var arranged = HandAssembler.Arrange(detections, out strays, Photo.Height, indicators);
-        strays = [.. strays.Select(i => boxes[i])];
+        strays = [.. HandAssembler.StraysToShow(detections, arranged, strays).Select(i => boxes[i])];
         indicators = [.. indicators.Select(i => boxes[i])];
         foundCount = arranged.Count + norths.Count;
         var loaded = arranged
