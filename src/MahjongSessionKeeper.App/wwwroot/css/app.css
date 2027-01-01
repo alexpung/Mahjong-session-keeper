@@ -3837,13 +3837,38 @@ a.guest-patterns-button {
 .mode-art {
     flex: none;
     display: flex;
-    gap: 0.15rem;
-    width: 6rem;
+    align-items: center;
+    justify-content: center;
+    width: 6.5rem;
+    height: 5rem;
 }
 
-    .mode-art .tile {
-        flex: 1;
-        min-width: 0;
+    .mode-art svg {
+        height: 100%;
+    }
+
+.mode-hand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    width: 100%;
+}
+
+    .mode-hand > span {
+        display: flex;
+        gap: 1px;
+    }
+
+    .mode-hand .tile {
+        width: 0.75rem;
+        border-radius: 0.1rem;
+        box-shadow: 0 0.1rem 0 #b9ad8c;
+    }
+
+    .mode-hand > span:last-child .tile:last-child {
+        margin-left: 0.15rem;
+        outline: 2px solid var(--accent);
     }
 
 .mode-text {
@@ -3877,9 +3902,19 @@ a.guest-patterns-button {
         padding: 1.4rem 1.25rem;
     }
 
+    /* All three pictures are as tall, so the headings line up. */
     .mode-art {
-        width: 8rem;
+        width: auto;
+        height: 6rem;
     }
+
+    .mode-hand {
+        align-items: flex-start;
+    }
+
+        .mode-hand .tile {
+            width: 1.5rem;
+        }
 }
 
 /* ---- Single hand ---- */
