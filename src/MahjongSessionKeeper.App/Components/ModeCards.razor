@@ -1,0 +1,86 @@
+@using MahjongSessionKeeper.Domain.Tiles
+
+@* The ways to use the app, on the home page. Also in the page sent before the app loads (tools/prerender). *@
+<nav class="mode-cards" aria-label="@L.T("What to do", "選擇模式", "モードを選ぶ")">
+    @foreach (var card in Cards)
+    {
+        <a class="mode-card" href="@L.Link(card.Page)">
+            <span class="mode-art" aria-hidden="true">
+                @card.Art
+            </span>
+            <span class="mode-text">
+                <strong>@L.H(card.Name.English, card.Name.Chinese, card.Name.Japanese)</strong>
+                <span>@L.H(card.About.English, card.About.Chinese, card.About.Japanese)</span>
+            </span>
+        </a>
+    }
+</nav>
+
+@code {
+    private sealed record Card(string Page, RenderFragment Art, PublicPages.Wording Name, PublicPages.Wording About);
+
+    /// <summary>A square table with its four walls seen from above, and a player at each side.</summary>
+    private static readonly RenderFragment Table =
+        @<svg viewBox="0 0 96 96">
+            <g fill="#e8b84a">
+                <circle cx="48" cy="10" r="9" />
+                <circle cx="86" cy="48" r="9" />
+                <circle cx="48" cy="86" r="9" />
+                <circle cx="10" cy="48" r="9" />
+            </g>
+            <rect x="22" y="22" width="52" height="52" rx="5" fill="#8a5a33" />
+            <rect x="27" y="27" width="42" height="42" rx="2" fill="#2f8f6b" />
+            <g fill="#f5f0eb">
+                <rect x="32" y="32" width="24" height="5" rx="1" />
+                <rect x="59" y="32" width="5" height="24" rx="1" />
+                <rect x="40" y="59" width="24" height="5" rx="1" />
+                <rect x="32" y="40" width="5" height="24" rx="1" />
+            </g>
+        </svg>;
+
+    private static readonly RenderFragment Trophy =
+        @<svg viewBox="0 0 96 96">
+            <g fill="none" stroke="#c9952f" stroke-width="6" stroke-linecap="round">
+                <path d="M28 20H13c0 17 6 27 20 29" />
+                <path d="M68 20h15c0 17-6 27-20 29" />
+            </g>
+            <path d="M25 10h46v20c0 18-9 29-23 29S25 48 25 30z" fill="#e8b84a" />
+            <path d="M33 16v15c0 9 3 15 7 18" fill="none" stroke="#fbe6ae" stroke-width="4" stroke-linecap="round" />
+            <path d="M44 58h8v11h-8z" fill="#c9952f" />
+            <path d="M36 69h24l3 8H33z" fill="#e8b84a" />
+            <rect x="27" y="77" width="42" height="10" rx="2" fill="#8a5a33" />
+        </svg>;
+
+    /// <summary>A whole hand in two rows, the winning tile ringed in gold at the end.</summary>
+    private static readonly RenderFragment Hand =
+        @<span class="mode-hand">
+            @foreach (var row in new[] { "7z 7z 7z 6z 6z 6z", "1z 1z 1z 5z 5z 2p 3p 4p" })
+            {
+                <span>
+                    @foreach (var tile in row.Split(' '))
+                    {
+                        <TileFace Tile="Tile.Parse(tile)" />
+                    }
+                </span>
+            }
+        </span>;
+
+    private static readonly Card[] Cards =
+    [
+        new("table", Table,
+            new("Single table session", "單桌牌局", "1卓の対局"),
+            new("Keep score of a whole game, hand by hand. Friends can watch on their phones or a TV.",
+                "為整場牌局逐局記分，朋友可用手機或電視觀看。",
+                "対局の点数を1局ずつ記録。スマホやテレビで観戦もできます。")),
+        new("tournament", Trophy,
+            new("Tournaments", "比賽", "大会"),
+            new("Play in, judge or organize a tournament with many tables.",
+                "參加、裁判或主辦多桌比賽。",
+                "多くの卓での大会に参加・審判・主催できます。")),
+        new("hand", Hand,
+            new("Single hand", "單手牌計分", "手牌の点数計算"),
+            new("Find out what one riichi hand is worth, from a photo, its tiles, or its yaku and fu.",
+                "用相片、牌，或役及符數計算一手日本麻雀牌的點數。",
+                "リーチ麻雀の手牌が何点か、写真・牌・役と符から計算します。")),
+    ];
+}

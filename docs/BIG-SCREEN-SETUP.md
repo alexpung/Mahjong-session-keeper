@@ -170,7 +170,7 @@ If the API was set up when it still had Google sign-in:
     password manager): it is the only way to reach the games from another phone, or after the phone's
     browser data is cleared. **Use a key from another phone** switches this phone to that key.
   - **Past games** lists the games on this phone and those saved under the key in the last 14 days.
-    Unfinished ones can be carried on; the home page also offers the latest unfinished ones.
+    Unfinished ones can be carried on; the single table page (`/table`) also offers the latest unfinished ones.
   - **Change the code** makes a new one; the old code stops working at once (on the display and on guests' phones).
   - **Turning the big screen:** under the code, a small map shows which name is on each side of the big
     screen. **↺ / ↻** turn it until each name faces its player; the display follows at once.

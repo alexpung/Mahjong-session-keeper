@@ -1,0 +1,52 @@
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* What one riichi hand is worth in the winner's seat, and who pays it. *@
+@{ var worth = HandWorth.Of(Score.BasePoints, Dealer, SelfDrawn, Settings); }
+<div class="hand-worth" role="status">
+    <h2>@L.H($"{worth.Points:N0} points", $"{worth.Points:N0} 點", $"{worth.Points:N0}点")</h2>
+    <p class="score-subtitle">@RiichiText.HanFu(L, Score.Value, Settings)</p>
+    <p>
+        @if (worth.FromEach is not { } each)
+        {
+            @L.H("Ron: the discarder pays it all.", "榮和：放銃者全付。", "ロン：放銃者が全額を払います。")
+        }
+        else if (worth.FromDealer is { } fromDealer)
+        {
+            @(Settings.ThreePlayers
+                ? L.H($"Tsumo: the dealer pays {fromDealer:N0} and the other player {each:N0}.", $"自摸：莊家付 {fromDealer:N0}，另一閒家付 {each:N0}。", $"ツモ：親が{fromDealer:N0}点、もう1人の子が{each:N0}点を払います。")
+                : L.H($"Tsumo: the dealer pays {fromDealer:N0} and the others {each:N0} each.", $"自摸：莊家付 {fromDealer:N0}，其他閒家各付 {each:N0}。", $"ツモ：親が{fromDealer:N0}点、他の子が{each:N0}点ずつ払います。"))
+        }
+        else
+        {
+            @L.H($"Tsumo: everyone pays {each:N0}.", $"自摸：各付 {each:N0}。", $"ツモ：{each:N0}点オール。")
+        }
+    </p>
+</div>
+@if (Score.Yaku.Count > 0)
+{
+    <ul class="patterns">
+        @foreach (var line in RiichiHandScoring.Lines(Score))
+        {
+            <li><span>@L.H(line.Name)@(line.Count > 1 ? $" ×{line.Count}" : "")</span><span>@L.H(line.En, line.Zh, line.Ja)</span></li>
+        }
+    </ul>
+}
+@if (Score.Note is { } note)
+{
+    <p class="hint small">@L.H(note)</p>
+}
+<p class="hint small">@L.H($"{Seat} seat ({(Dealer ? "dealer" : "non-dealer")}). Without honba and riichi sticks.", $"{Lang.WindChar(Seat)}家（{(Dealer ? "莊家" : "閒家")}）。未計本場及立直棒。", $"{Lang.WindChar(Seat)}家（{(Dealer ? "親" : "子")}）。本場と供託は含みません。")</p>
+
+@code {
+    /// <summary>A score with a yaku.</summary>
+    [Parameter, EditorRequired] public RiichiScore Score { get; set; } = default!;
+    [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
+    [Parameter] public bool SelfDrawn { get; set; }
+
+    /// <summary>The winner's seat; East is the dealer.</summary>
+    [Parameter] public Wind Seat { get; set; }
+
+    private bool Dealer => Seat == Wind.East;
+}

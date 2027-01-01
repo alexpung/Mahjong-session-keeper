@@ -27,7 +27,7 @@
     <section id="guide-start">
         <h2>@Heading("start")</h2>
         <ol>
-            <li>@L.H("On the home page, choose the ruleset: Zung Jung or Japanese (Riichi). For riichi, a preset such as Tenhou, M-League or EMA fills in the rules for you.", "在主頁選擇規則：中庸麻雀或日本麻雀（立直）。日本麻雀可選天鳳、M聯賽、EMA 等預設，自動填好規則。", "ホームでルールを選びます：中庸麻雀か日本麻雀（リーチ）。日本麻雀は天鳳・Mリーグ・EMAなどのプリセットでルールをまとめて設定できます。")</li>
+            <li>@L.H("On the home page, tap “Single table session” and choose the ruleset: Zung Jung or Japanese (Riichi). For riichi, a preset such as Tenhou, M-League or EMA fills in the rules for you.", "在主頁按「單桌牌局」，再選擇規則：中庸麻雀或日本麻雀（立直）。日本麻雀可選天鳳、M聯賽、EMA 等預設，自動填好規則。", "ホームで「1卓の対局」をタップし、ルールを選びます：中庸麻雀か日本麻雀（リーチ）。日本麻雀は天鳳・Mリーグ・EMAなどのプリセットでルールをまとめて設定できます。")</li>
             <li>@L.H("Check the length, the starting points and the other options, then tap “Next: players”.", "檢查牌局長度、起始分數及其他選項，再按「下一步：玩家」。", "対局の長さ、持ち点などを確認し、「次へ：プレイヤー」をタップします。")</li>
             <li>@L.H("Type the players' names and tap “Start session”. Seats are drawn at random, and the scoreboard shows who sits where, East first.", "輸入各玩家的名字，按「開始牌局」。座位隨機抽出，計分板會顯示各人的座位，由東家開始。", "プレイヤーの名前を入力して「対局を始める」をタップします。席はランダムに決まり、スコアボードに東家から順に表示されます。")</li>
         </ol>
@@ -123,6 +123,18 @@
         </ul>
     </section>
 
+    <section id="guide-hand">
+        <h2>@Heading("hand")</h2>
+        <p>@L.H("Not keeping score, just wondering what a riichi hand is worth? Tap “Single hand” on the home page. Nothing is recorded.", "不用記分，只想知道一手日本麻雀牌值多少點？在主頁按「單手牌計分」。不會儲存任何記錄。", "点数を記録せず、リーチ麻雀の手牌が何点かだけ知りたい時は、ホームの「手牌の点数計算」をタップします。記録は残りません。")</p>
+        <ol>
+            <li>@L.H("Choose ron or tsumo, and your seat wind. East is the dealer. You can still change them once the hand is in.", "選擇榮和或自摸，以及自風。東即莊家。輸入牌後仍可更改。", "ロンかツモと、自風を選びます。東が親です。手牌を入力した後でも変更できます。")</li>
+            <li>@L.H("Take a photo, choose one, enter the tiles by hand, or enter the yaku and fu without the tiles.", "拍照、選擇相片、手動輸入牌，或不輸入牌而只輸入役及符數。", "写真を撮る、写真を選ぶ、牌を手で入力する、または牌なしで役と符を入力します。")</li>
+            <li>@L.H("With tiles, set the round wind, and tick riichi or any special win.", "輸入牌時，請設定場風，並勾選立直或特殊和牌。", "牌を入力した時は、場風を選び、リーチや偶然役にチェックを入れます。")</li>
+            <li>@L.H("The points show at the bottom, with who pays what. Honba and riichi sticks aren't included.", "點數顯示在下方，並列出各人付多少。未計本場及立直棒。", "点数は下に表示され、誰がいくら払うかもわかります。本場と供託は含みません。")</li>
+        </ol>
+        <p>@L.H("The number of players and the rule preset are under “Rules” on the same page. The phone remembers them.", "人數及規則預設在同一頁的「規則」選擇，手機會記住。", "人数とルールプリセットは同じページの「ルール」で選べます。選択はスマホに保存されます。")</p>
+    </section>
+
     @if (Account.IsConfigured)
     {
         <section id="guide-share-phone">
@@ -181,7 +193,7 @@
     <section id="guide-after">
         <h2>@Heading("after")</h2>
         <ul>
-            <li>@L.H("Every game is saved on the phone. If the page closes, open the home page and carry on where you left off.", "每場牌局都儲存在手機上。如頁面關閉了，開啟主頁即可繼續。", "対局はすべてスマホに保存されます。ページを閉じてしまっても、ホームから続きができます。")</li>
+            <li>@L.H("Every game is saved on the phone. If the page closes, open “Single table session” from the home page and carry on where you left off.", "每場牌局都儲存在手機上。如頁面關閉了，在主頁按「單桌牌局」即可繼續。", "対局はすべてスマホに保存されます。ページを閉じてしまっても、ホームの「1卓の対局」から続きができます。")</li>
             <li>@L.H("When a session ends, you can share or download the photos of the winning hands. “Past games” on the home page has them later too.", "牌局結束後，可分享或下載食糊的相片。之後亦可在主頁的「過往牌局」找到。", "対局が終わると、和了の写真を共有・ダウンロードできます。後からでもホームの「過去の対局」で見られます。")</li>
             @if (Account.IsConfigured)
             {
@@ -222,6 +234,7 @@
         ("win", "Record a hand", "記錄每一局", "局を記録する"),
         ("photo", "Photograph the hand", "拍攝牌", "手牌を撮影する"),
         ("riichi", "Riichi tables", "日本麻雀", "日本麻雀の卓"),
+        ("hand", "Score a single hand", "只計一手牌", "1つの手牌だけ計算する"),
         ("share-phone", "Follow on a phone", "用手機觀看", "スマホで見る"),
         ("share-screen", "Show on a big screen", "在大螢幕顯示", "大画面に映す"),
         ("share-tournament", "Run a tournament", "舉辦比賽", "大会を開く"),

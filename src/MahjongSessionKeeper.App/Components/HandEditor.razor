@@ -208,6 +208,10 @@
         {
             <ErrorList Errors="errors" />
         }
+        else if (outcome is not null && Result is not null)
+        {
+            @Result(outcome)
+        }
         else if (outcome is not null)
         {
             <h2>@L.H(outcome.Title.En, outcome.Title.Zh, outcome.Title.Ja)</h2>
@@ -225,7 +229,7 @@
             {
                 <p class="hint small">@L.H(outcome.Note)</p>
             }
-            @if (outcome.Deltas is { } deltas)
+            @if (outcome.Deltas is { } deltas && Session is not null)
             {
                 <ul class="payments">
                     @for (var seat = 0; seat < Session.PlayerCount; seat++)
@@ -240,12 +244,19 @@
             }
         }
 
-        <button type="button" class="primary" disabled="@(outcome?.Allowed != true)" @onclick="() => OnConfirm.InvokeAsync(outcome!)">@L.H("Record win")</button>
+        @if (OnConfirm.HasDelegate)
+        {
+            <button type="button" class="primary" disabled="@(outcome?.Allowed != true)" @onclick="() => OnConfirm.InvokeAsync(outcome!)">@L.H("Record win")</button>
+        }
     </section>
 </div>
 
 @code {
-    [Parameter, EditorRequired] public GameSession Session { get; set; } = default!;
+    /// <summary>The game the win is for, to name who pays; null for a hand on its own.</summary>
+    [Parameter] public GameSession? Session { get; set; }
+
+    /// <summary>Shown for a complete hand in place of the usual score and payments.</summary>
+    [Parameter] public RenderFragment<HandOutcome>? Result { get; set; }
 
     /// <summary>The ruleset's scoring.</summary>
     [Parameter, EditorRequired] public HandScoring Scoring { get; set; } = default!;
@@ -308,6 +319,7 @@
 
     private const double RedFiveSure = 0.6;
 
+    /// <summary>Records the win; without it there is no button to.</summary>
     [Parameter] public EventCallback<HandOutcome> OnConfirm { get; set; }
 
     private enum PaletteMode { Add, Change, Winning }

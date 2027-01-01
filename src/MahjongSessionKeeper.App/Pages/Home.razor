@@ -1,52 +1,32 @@
 @page "/"
 @page "/zh"
 @page "/ja"
-@using MahjongSessionKeeper.App.Forms
-@using MahjongSessionKeeper.App.Services
-@using MahjongSessionKeeper.Domain.Rules
-@using MahjongSessionKeeper.Domain.Sessions
-@implements IDisposable
 @inject SessionState Sessions
-@inject NavigationManager Nav
 @inject Account Account
-@inject ApiClient Api
 @inject GameStore Games
+
+@* The landing page: a card for each way to use the app. *@
 
 <PageTitle>@PublicPages.Title("", L.Mode)</PageTitle>
 
-<main class="page">
+<main class="page home">
     <header class="page-header">
         <LanguagePicker />
         <h1>@L.H("Mahjong Session Keeper")</h1>
-        <p>@L.H(step == Step.Settings ? "Choose the rules for a new session." : "Who's playing? Seats are drawn at random.")</p>
+        <p>@L.H("What would you like to do?", "你想做甚麼？", "何をしますか？")</p>
     </header>
-
-    <p class="guide-link"><a class="button" href="@L.Link("guide")">@L.H("New here? Read the user guide", "第一次使用？請看使用說明", "初めての方へ：使い方") ›</a></p>
 
     @if (Sessions.Current is { IsOver: false })
     {
         <p class="notice">@L.H("A session is in progress.") <a href="session">@L.H("Return to it")</a></p>
     }
-    else if (Sessions.Current is { } over)
+    else if (unfinished)
     {
-        <p class="notice">@L.H("The last session is over.", "上一場牌局已結束。", "前回の対局は終了しました。") <a href="games/@over.Id">@L.H("Its photos and cloud copy", "牌相及雲端副本", "写真とクラウドのコピー")</a></p>
-    }
-    @if (saved.Count > 0)
-    {
-        <section class="resume">
-            <h2>@L.H("Carry on a saved session")</h2>
-            @foreach (var game in saved)
-            {
-                <button type="button" class="button" disabled="@resuming" @onclick="() => Resume(game.Id)">
-                    @string.Join(", ", game.Players)
-                    <small>@L.T(game.HandsPlayed == 1 ? "1 hand" : $"{game.HandsPlayed} hands", $"{game.HandsPlayed} 局", $"{game.HandsPlayed}局") · @L.When(game.UpdatedAt)</small>
-                </button>
-            }
-            <ErrorList Errors="resumeErrors" />
-        </section>
+        @* After the page was closed or reloaded: the single table page lists them to carry on. *@
+        <p class="notice">@L.H("A session on this phone isn't finished.", "這部手機上有未完成的牌局。", "このスマホに終わっていない対局があります。") <a href="@L.Link("table")">@L.H("Carry on", "繼續", "続ける")</a></p>
     }
 
-    <p class="past-games-link"><a href="games">@L.H("Past games", "過往牌局", "過去の対局") ›</a></p>
+    <ModeCards />
 
     @if (Account.IsConfigured)
     {
@@ -55,77 +35,11 @@
             <a href="watch?view=phone">@L.H("on your phone", "用手機觀看", "スマホで")</a> ·
             <a href="display">@L.H("on a TV or monitor", "在電視或螢幕顯示", "テレビやモニターで")</a>
         </p>
-        <p class="past-games-link"><a href="@L.Link("tournament")">@L.H("Tournaments: play, judge or organize one", "比賽：參賽、裁判或主辦", "大会：参加・審判・主催") ›</a></p>
     }
 
-    @if (step == Step.Settings)
-    {
-        <form class="settings" @onsubmit="ToPlayers">
-            <label class="field">
-                <span>@L.H("Ruleset")</span>
-                <select value="@(ruleset?.ToString() ?? "")" @onchange="OnRulesetChanged">
-                    <option value="" disabled>@L.T("Choose a ruleset…")</option>
-                    @foreach (var r in Rulesets.All)
-                    {
-                        <option value="@r.Kind" disabled="@(!r.IsAvailable)">
-                            @L.T(r.Name)@(r.IsAvailable ? "" : L.T(" – coming soon", "（即將推出）", "（近日公開）"))
-                        </option>
-                    }
-                </select>
-            </label>
+    <p class="guide-link"><a class="button" href="@L.Link("guide")">@L.H("New here? Read the user guide", "第一次使用？請看使用說明", "初めての方へ：使い方") ›</a></p>
 
-            @if (ruleset == RulesetKind.ZungJung)
-            {
-                <ZungJungSettingsEditor Form="zungJung" Changed="StateHasChanged" />
-            }
-            else if (ruleset == RulesetKind.Japanese)
-            {
-                <JapaneseSettingsEditor Form="japanese" Changed="StateHasChanged" />
-            }
-
-            @if (ruleset is RulesetKind.ZungJung or RulesetKind.Japanese && Account.IsConfigured)
-            {
-                <fieldset class="settings-group">
-                    <legend>@L.H("Players' phones", "玩家手機", "プレイヤーのスマホ")</legend>
-                    <PlayersDeclareChoice @bind-Value="playersDeclare" Riichi="ruleset == RulesetKind.Japanese" />
-                </fieldset>
-            }
-
-            <ErrorList Errors="SettingsErrors" />
-
-            <button type="submit" class="primary" disabled="@(!CanContinue)">@L.H("Next: players")</button>
-        </form>
-    }
-    else
-    {
-        <form class="settings" @onsubmit="Start">
-            <fieldset class="settings-group">
-                <legend>@L.H("Players")</legend>
-                @if (Account.IsConfigured)
-                {
-                    <p class="hint small">@L.H("Nicknames are best: anyone with the table's code can see them.", "建議使用暱稱：任何人有牌桌代碼便可看到。", "ニックネームがおすすめです。卓コードを知っている人は誰でも見られます。") <a href="@L.Link("privacy")" target="_blank">@L.H("Privacy", "私隱", "プライバシー")</a></p>
-                }
-                @for (var i = 0; i < Players; i++)
-                {
-                    var index = i;
-                    <label class="field">
-                        <span class="sub-label">@L.H($"Player {index + 1}", $"玩家 {index + 1}", $"プレイヤー{index + 1}")</span>
-                        <input type="text" autocomplete="off" autocapitalize="words" enterkeyhint="next"
-                               maxlength="@GameSession.MaxNameLength" value="@names[index]"
-                               @oninput="e => names[index] = (string?)e.Value ?? string.Empty" />
-                    </label>
-                }
-            </fieldset>
-
-            @if (triedToStart)
-            {
-                <ErrorList Errors="NameErrors" />
-            }
-
-            <button type="submit" class="primary">@L.H("Start session")</button>
-            <button type="button" @onclick="() => step = Step.Settings">@L.H("Back to settings")</button>
-        </form>
-    }
+    <p class="past-games-link"><a href="games">@L.H("Past games", "過往牌局", "過去の対局") ›</a></p>
 
     <KeyPanel />
 
@@ -137,98 +51,7 @@
 </main>
 
 @code {
-    private enum Step { Settings, Players }
+    private bool unfinished;
 
-    private Step step = Step.Settings;
-    private RulesetKind? ruleset;
-    private ZungJungForm zungJung = new();
-    private JapaneseForm japanese = new();
-    private readonly string[] names = new string[GameSession.MaxPlayers];
-    private bool playersDeclare;
-
-    private int Players => ruleset == RulesetKind.Japanese && japanese.ThreePlayers ? 3 : GameSession.MaxPlayers;
-    private IReadOnlyList<string> NameErrors => GameSession.ValidateNames(names[..Players], Players);
-    private bool triedToStart;
-    private List<GameListing.Row> saved = [];
-    private List<string> resumeErrors = [];
-    private bool resuming;
-
-    protected override async Task OnInitializedAsync()
-    {
-        Account.Changed += OnAccountChanged;
-        await LoadSavedAsync();
-    }
-
-    private void OnAccountChanged() => InvokeAsync(async () =>
-    {
-        await LoadSavedAsync();
-        StateHasChanged();
-    });
-
-    /// <summary>Unfinished games, on this phone or in the cloud under this phone's key, newest first.</summary>
-    private async Task LoadSavedAsync()
-    {
-        if (Sessions.Current is { IsOver: false })
-        {
-            saved = [];
-            return;
-        }
-        saved = [.. GameListing.FromPhone(Games).Where(r => !r.IsOver).Take(3)];
-        StateHasChanged();
-        var all = await GameListing.LoadAsync(Games, Account, Api);
-        saved = [.. all.Where(r => !r.IsOver).Take(3)];
-    }
-
-    private async Task Resume(Guid id)
-    {
-        resuming = true;
-        try
-        {
-            Sessions.Resume(await GameListing.OpenAsync(id, Games, Api));
-            Nav.NavigateTo("session");
-        }
-        catch (Exception e) when (e is ApiException or FormatException)
-        {
-            resumeErrors = [e.Message];
-        }
-        finally
-        {
-            resuming = false;
-        }
-    }
-
-    public void Dispose() => Account.Changed -= OnAccountChanged;
-
-    private IReadOnlyList<string> SettingsErrors => ruleset switch
-    {
-        RulesetKind.ZungJung => zungJung.Validate(),
-        RulesetKind.Japanese => japanese.Validate(),
-        _ => [],
-    };
-
-    private bool CanContinue => ruleset is { } r && Rulesets.Get(r).IsAvailable && SettingsErrors.Count == 0;
-
-    private void OnRulesetChanged(ChangeEventArgs e) =>
-        ruleset = Enum.TryParse<RulesetKind>(e.Value as string, out var kind) ? kind : null;
-
-    private void ToPlayers()
-    {
-        if (CanContinue) step = Step.Players;
-    }
-
-    private void Start()
-    {
-        triedToStart = true;
-        if (!CanContinue || NameErrors.Count > 0) return;
-
-        RulesetSettings settings = ruleset switch
-        {
-            RulesetKind.ZungJung => zungJung.ToSettings(),
-            RulesetKind.Japanese => japanese.ToSettings(),
-            _ => throw new InvalidOperationException($"Ruleset {ruleset} is not available."),
-        };
-
-        Sessions.Start(settings, names[..Players], playersDeclare && Account.IsConfigured);
-        Nav.NavigateTo("session");
-    }
+    protected override void OnInitialized() => unfinished = GameListing.FromPhone(Games).Any(g => !g.IsOver);
 }

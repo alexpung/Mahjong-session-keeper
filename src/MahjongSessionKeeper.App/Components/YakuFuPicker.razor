@@ -1,0 +1,161 @@
+@using MahjongSessionKeeper.Domain.Rules.Japanese
+@using MahjongSessionKeeper.Domain.Rules.Japanese.Scoring
+@using MahjongSessionKeeper.Domain.Sessions
+
+@* A riichi hand entered without its tiles: the yaku ticked, or just the han, with the fu. The worth shows at once. *@
+<section class="yaku-fu">
+    <div class="preset-row">
+        <button type="button" class="preset @(hanOnly ? "" : "on")" aria-pressed="@(!hanOnly)" @onclick="() => hanOnly = false">@L.H("Pick the yaku", "選擇役", "役を選ぶ")</button>
+        <button type="button" class="preset @(hanOnly ? "on" : "")" aria-pressed="@hanOnly" @onclick="() => hanOnly = true">@L.H("I know the han", "已知番數", "翻数を入力")</button>
+    </div>
+
+    @if (hanOnly)
+    {
+        <label class="field">
+            <span class="sub-label">@L.H("Han (dora included)", "番數（包括寶牌）", "翻数（ドラ込み）")</span>
+            <select value="@han" @onchange="e => han = int.Parse((string)e.Value!)">
+                @for (var n = 1; n <= 13; n++)
+                {
+                    <option value="@n">@(n == 13 ? "13+" : n)</option>
+                }
+                @for (var n = 1; n <= RiichiValue.MaxYakuman; n++)
+                {
+                    <option value="@(-n)">@RiichiText.Yakuman(L, n)</option>
+                }
+            </select>
+        </label>
+    }
+    else
+    {
+        <label class="choice">
+            <input type="checkbox" checked="@open" @onchange="ToggleOpen" />
+            <span>@L.H("Open hand: a chi, pon or open kan was called", "有副露（吃、碰、明槓）", "鳴きあり（チー・ポン・明槓）")</span>
+        </label>
+        @foreach (var group in Groups)
+        {
+            <h3>@group.Name</h3>
+            <div class="yaku-picks">
+                @foreach (var yaku in group.Yaku)
+                {
+                    var on = picks.Contains(yaku);
+                    <button type="button" class="yaku-pick @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")"
+                            @onclick="() => picks = RiichiYakuPicks.Toggle(picks, yaku, Settings)">@L.H(yaku.Name)</button>
+                }
+            </div>
+        }
+        @if (Score.IsValid)
+        {
+            @* The list is long: the points stay in view while ticking. The panel below says it to screen readers. *@
+            <p class="worth-bar" aria-hidden="true">
+                @{ var points = HandWorth.Of(Score.BasePoints, Seat == Wind.East, SelfDrawn, Settings).Points; }
+                <strong>@L.H($"{points:N0} points", $"{points:N0} 點", $"{points:N0}点")</strong>
+                <span>@RiichiText.HanFu(L, Score.Value, Settings)</span>
+            </p>
+        }
+        <div class="field">
+            <span class="sub-label" id="dora-count">@L.H("Dora, ura dora and red fives", "寶牌、裏寶牌及赤五", "ドラ・裏ドラ・赤ドラ")</span>
+            <span class="pattern-count" role="group" aria-labelledby="dora-count">
+                <button type="button" aria-label="@L.T("One fewer dora", "減少一張寶牌", "ドラを1枚減らす")" disabled="@(dora == 0)" @onclick="() => dora--">−</button>
+                <output aria-live="polite">@dora</output>
+                <button type="button" aria-label="@L.T("One more dora", "增加一張寶牌", "ドラを1枚増やす")" disabled="@(dora == MostDora)" @onclick="() => dora++">+</button>
+            </span>
+        </div>
+    }
+
+    @if (NeedsFu)
+    {
+        <label class="field">
+            <span class="sub-label">@L.H("Fu", "符數", "符")</span>
+            @if (FixedFu is { } known)
+            {
+                <select disabled><option>@known</option></select>
+            }
+            else
+            {
+                <select value="@fu" @onchange="e => fu = int.Parse((string)e.Value!)">
+                    @foreach (var f in FuChoices)
+                    {
+                        <option value="@f">@f</option>
+                    }
+                </select>
+            }
+        </label>
+    }
+
+    <div class="score-preview">
+        @if (!hanOnly && !Score.IsValid)
+        {
+            <p class="hint">@(dora > 0 ? L.H("Tick at least one yaku. Dora alone don't make a win.", "請選擇最少一個役。只有寶牌不能和牌。", "役を1つ以上選んでください。ドラだけでは和了できません。") : L.H("Tick the yaku in the hand to see what it is worth.", "選擇這手牌的役，便會顯示點數。", "手牌の役を選ぶと点数が表示されます。"))</p>
+        }
+        else
+        {
+            <HandWorthPanel Score="Score" Settings="Settings" SelfDrawn="SelfDrawn" Seat="Seat" />
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public JapaneseSettings Settings { get; set; } = default!;
+    [Parameter] public bool SelfDrawn { get; set; }
+
+    /// <summary>The winner's seat; East is the dealer.</summary>
+    [Parameter] public Wind Seat { get; set; }
+
+    private const int MostDora = 30;
+
+    private bool hanOnly;
+    private int han = 1; // below zero: that many yakuman
+    private bool open;
+    private IReadOnlyList<YakuInfo> picks = [];
+    private int dora;
+    private int fu = 30;
+
+    protected override void OnParametersSet()
+    {
+        DropUnfit();
+        if (!FuChoices.Contains(fu)) fu = 30;
+    }
+
+    private void ToggleOpen()
+    {
+        open = !open;
+        DropUnfit();
+    }
+
+    /// <summary>What can't be in an open hand, in this seat, on a tsumo or on a ron doesn't stay picked.</summary>
+    private void DropUnfit()
+    {
+        var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Seat == Wind.East, Settings);
+        picks = [.. picks.Where(choices.Contains)];
+    }
+
+    private IEnumerable<(MarkupString Name, IReadOnlyList<YakuInfo> Yaku)> Groups
+    {
+        get
+        {
+            var choices = RiichiYakuPicks.Choices(SelfDrawn, open, Seat == Wind.East, Settings);
+            return from g in choices.GroupBy(y => y.IsYakuman ? 0 : open ? y.OpenHan : y.ClosedHan)
+                   orderby g.Key == 0 ? int.MaxValue : g.Key
+                   select (g.Key == 0 ? L.H("Yakuman", "役滿", "役満") : L.H($"{g.Key} han", $"{g.Key} 番", $"{g.Key}翻"), (IReadOnlyList<YakuInfo>)[.. g]);
+        }
+    }
+
+    private int? FixedFu => hanOnly ? null : RiichiYakuPicks.FixedFu(picks, SelfDrawn);
+
+    /// <summary>25 is for seven pairs and 20 for a pinfu tsumo; with the yaku picked those are set already.</summary>
+    private int[] FuChoices => hanOnly ? [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110] : [30, 40, 50, 60, 70, 80, 90, 100, 110];
+
+    /// <summary>From 5 han the fu no longer matter.</summary>
+    private bool NeedsFu => hanOnly ? han is > 0 and < 5 : Score is { Value: { Yakuman: 0, Han: < 5 } };
+
+    /// <summary>The hand as entered. From the han alone it lists no yaku.</summary>
+    private RiichiScore Score
+    {
+        get
+        {
+            if (!hanOnly) return RiichiYakuPicks.Score(picks, SelfDrawn, open, dora, fu, Settings);
+            var value = han < 0 ? new RiichiValue(0, 0, -han) : new RiichiValue(han, han < 5 ? fu : 30);
+            return new RiichiScore([], value, RiichiPoints.BasePoints(value, Settings), RiichiPoints.Limit(value, Settings), null);
+        }
+    }
+}
